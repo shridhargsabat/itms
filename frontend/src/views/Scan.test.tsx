@@ -25,15 +25,22 @@ const SCAN_OK: QrScanResult = {
 };
 
 let scanImpl: (id: string) => Promise<QrScanResult> = () => Promise.resolve(SCAN_OK);
+// R3-FE-35 (#285): configurable lookup mock — default mirrors the old
+// always-hit stub so the R3-FE-02 outbox tests below are untouched.
+let listImpl: () => Promise<{ items: typeof HIT[]; total: number }> = () =>
+  Promise.resolve({ items: [HIT], total: 1 });
+let listCalls = 0;
 beforeEach(() => {
   scanImpl = () => Promise.resolve(SCAN_OK);
+  listImpl = () => Promise.resolve({ items: [HIT], total: 1 });
+  listCalls = 0;
 });
 
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
   return {
     ...mod,
-    listAssets: () => Promise.resolve({ items: [HIT], total: 1 }),
+    listAssets: () => { listCalls += 1; return listImpl(); },
     scanAudit: (id: string) => scanImpl(id),
   };
 });
@@ -125,5 +132,51 @@ describe('Scan offline outbox (R3-FE-02)', () => {
     } finally {
       Object.defineProperty(navigator, 'onLine', { value: orig, configurable: true });
     }
+  });
+});
+
+describe('Scan manual lookup errors (R3-FE-35 / #285)', () => {
+  it('surfaces lookup failures in the result flash without queueing', async () => {
+    listImpl = () => Promise.reject(new Error('HTTP 500'));
+    renderScan();
+    await submitManual('AST-0001');
+    expect(await screen.findByText('Lookup failed — HTTP 500')).toBeInTheDocument();
+    expect(loadOutbox()).toHaveLength(0);
+    expect(screen.queryByText(/waiting to sync/)).not.toBeInTheDocument();
+  });
+
+  it('shows a loading state on Enter while the lookup is in flight', async () => {
+    let release!: (v: { items: typeof HIT[]; total: number }) => void;
+    listImpl = () => new Promise((res) => { release = res; });
+    renderScan();
+    fireEvent.change(screen.getByPlaceholderText(/AST-0012/), { target: { value: 'AST-0001' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enter' }));
+    const pending = await screen.findByRole('button', { name: 'Enter' });
+    expect(pending).toBeDisabled();
+    expect(pending).toHaveAttribute('aria-busy', 'true');
+    release({ items: [HIT], total: 1 });
+    expect(await screen.findByText(/audit logged — AST-0001/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enter' })).not.toBeDisabled();
+  });
+
+  it('shows a no-match flash when the tag resolves to nothing', async () => {
+    listImpl = () => Promise.resolve({ items: [], total: 0 });
+    renderScan();
+    await submitManual('AST-9999');
+    expect(await screen.findByText('No asset found for "AST-9999"')).toBeInTheDocument();
+    expect(loadOutbox()).toHaveLength(0);
+  });
+
+  it('ignores a second submit while a lookup is pending', async () => {
+    let release!: (v: { items: typeof HIT[]; total: number }) => void;
+    listImpl = () => new Promise((res) => { release = res; });
+    renderScan();
+    fireEvent.change(screen.getByPlaceholderText(/AST-0012/), { target: { value: 'AST-0001' } });
+    const btn = screen.getByRole('button', { name: 'Enter' });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    expect(listCalls).toBe(1);
+    release({ items: [HIT], total: 1 });
+    expect(await screen.findByText(/audit logged — AST-0001/i)).toBeInTheDocument();
   });
 });

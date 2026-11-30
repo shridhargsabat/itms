@@ -60,6 +60,9 @@ export default function Scan() {
   const [camActive, setCamActive] = useState(false);
   const [last, setLast] = useState<{ ok: boolean; msg: string; tag?: string; name?: string } | null>(null);
   const [manual, setManual] = useState('');
+  // R3-FE-35 (#285): manual lookup pending + failure were silent — an
+  // unhandled listAssets rejection left zero UI feedback.
+  const [lookupPending, setLookupPending] = useState(false);
   const [run, setRun] = useState<RunState | null>(() => loadRun());
   const [targets] = useState<Target[]>(loadTargets);
   const [ended, setEnded] = useState(false);
@@ -189,12 +192,23 @@ export default function Scan() {
   const manualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const tag = manual.trim().toUpperCase();
-    if (!tag) return;
-    const res = await listAssets({ search: tag, limit: 3 });
-    const hit = (res.items ?? []).find((a: Asset) => a.asset_tag.toUpperCase() === tag || a.serial_number?.toUpperCase() === tag);
-    if (!hit) { setLast({ ok: false, msg: `No asset found for "${tag}"` }); return; }
-    record.mutate({ id: hit.id, tag: hit.asset_tag });
-    setManual('');
+    if (!tag || lookupPending) return;
+    setLookupPending(true);
+    try {
+      const res = await listAssets({ search: tag, limit: 3 });
+      const hit = (res.items ?? []).find((a: Asset) => a.asset_tag.toUpperCase() === tag || a.serial_number?.toUpperCase() === tag);
+      if (!hit) { setLast({ ok: false, msg: `No asset found for "${tag}"` }); return; }
+      record.mutate({ id: hit.id, tag: hit.asset_tag });
+      setManual('');
+    } catch (err) {
+      // R3-FE-35 (#285): surface lookup resolution failures in the result
+      // flash instead of dying with an unhandled rejection. (Offline scan
+      // queueing stays in record.onError — untouched R3-FE-02 behavior.)
+      const msg = err instanceof Error ? err.message : 'Unknown error';
+      setLast({ ok: false, msg: `Lookup failed — ${msg}` });
+    } finally {
+      setLookupPending(false);
+    }
   };
 
   const foundTags = new Set(run?.found.map((f) => f.tag) ?? []);
@@ -273,7 +287,7 @@ export default function Scan() {
                 placeholder="e.g. AST-0012 or serial"
                 className={cn(inputCls, 'min-w-0 flex-1 font-mono')}
               />
-              <Button type="submit" variant="primary" size="sm" className="shrink-0">Enter</Button>
+              <Button type="submit" variant="primary" size="sm" className="shrink-0" loading={lookupPending}>Enter</Button>
             </div>
           </form>
 
