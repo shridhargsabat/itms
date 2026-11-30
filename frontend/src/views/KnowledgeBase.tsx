@@ -99,7 +99,7 @@ export default function KnowledgeBase() {
         ))}
         <div className="relative ml-auto">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-          <input
+          <input name="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search articles…"
@@ -307,7 +307,7 @@ function ArticleForm({ article, onClose }: { article: KbArticle | null; onClose:
           <label htmlFor="kb-article-title" className={labelCls}>
             Title <span aria-hidden="true" className="text-red-400">*</span>
           </label>
-          <input
+          <input name="article-title"
             id="kb-article-title"
             className={inputCls}
             placeholder="Title"
@@ -320,7 +320,7 @@ function ArticleForm({ article, onClose }: { article: KbArticle | null; onClose:
           <label htmlFor="kb-article-body" className={labelCls}>
             Solution <span aria-hidden="true" className="text-red-400">*</span>
           </label>
-          <textarea
+          <textarea name="article-body"
             id="kb-article-body"
             className={cn(inputCls, 'min-h-32 resize-y')}
             placeholder="Solution / steps…"
@@ -369,7 +369,7 @@ function CannedForm({ onDone }: { onDone: () => void }) {
           <label htmlFor="kb-canned-title" className={labelCls}>
             Title <span aria-hidden="true" className="text-red-400">*</span>
           </label>
-          <input
+          <input name="canned-title"
             id="kb-canned-title"
             className={inputCls}
             placeholder="Title (e.g. Password reset steps)"
@@ -382,7 +382,7 @@ function CannedForm({ onDone }: { onDone: () => void }) {
           <label htmlFor="kb-canned-body" className={labelCls}>
             Body <span aria-hidden="true" className="text-red-400">*</span>
           </label>
-          <textarea
+          <textarea name="canned-body"
             id="kb-canned-body"
             className={cn(inputCls, 'min-h-24 resize-y')}
             placeholder="Template body…"

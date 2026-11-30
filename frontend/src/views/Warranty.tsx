@@ -192,7 +192,7 @@ export default function WarrantyView() {
           <FilterBar>
             <div className="relative min-w-0 flex-1 basis-full sm:basis-56">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input
+              <input name="search"
                 type="search"
                 inputMode="search"
                 aria-label="Search warranty alerts"

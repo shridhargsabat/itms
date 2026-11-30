@@ -102,7 +102,7 @@ export default function ConsoleLogin() {
               >
                 EMAIL
               </label>
-              <input
+              <input name="email"
                 id="console-email"
                 type="email"
                 required
@@ -121,7 +121,7 @@ export default function ConsoleLogin() {
                 PASSPHRASE
               </label>
               <div className="relative">
-                <input
+                <input name="password"
                   id="console-password"
                   type={showPassword ? 'text' : 'password'}
                   required

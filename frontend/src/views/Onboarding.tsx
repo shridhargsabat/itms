@@ -423,7 +423,7 @@ function CreateEventModal({
             <span className={labelCls}>
               Full name <span aria-hidden="true" className="text-red-400">*</span>
             </span>
-            <input
+            <input name="full-name"
               id="onboard-name"
               className={inputCls}
               value={name}
@@ -441,7 +441,7 @@ function CreateEventModal({
             <span className={labelCls}>
               Email <span aria-hidden="true" className="text-red-400">*</span>
             </span>
-            <input
+            <input name="email"
               id="onboard-email"
               className={inputCls}
               value={email}
@@ -458,7 +458,7 @@ function CreateEventModal({
         </div>
         <label className="flex flex-col gap-1">
           <span className={labelCls}>Start date</span>
-          <input type="date" className={inputCls} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          <input name="start-date" type="date" className={inputCls} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
         </label>
 
         <div className="flex flex-col gap-2">
@@ -477,7 +477,7 @@ function CreateEventModal({
           <div className="flex flex-col gap-2">
             {tasks.map((t, i) => (
               <div key={i} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
-                <input
+                <input name="task-title"
                   className={cn(inputCls, 'min-w-0 flex-1')}
                   value={t.title}
                   onChange={(e) => setTask(i, { title: e.target.value })}
@@ -638,7 +638,7 @@ function EventDetailModal({
 
         {/* add task */}
         <div className="flex items-center gap-2">
-          <input
+          <input name="new-task-title"
             className={cn(inputCls, 'flex-1')}
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
@@ -762,7 +762,7 @@ function EditEventModal({
           <span className={labelCls}>
             Full name <span aria-hidden="true" className="text-red-400">*</span>
           </span>
-          <input
+          <input name="full-name"
             id="edit-event-name"
             className={inputCls}
             value={name}
@@ -779,7 +779,7 @@ function EditEventModal({
           <span className={labelCls}>
             Email <span aria-hidden="true" className="text-red-400">*</span>
           </span>
-          <input
+          <input name="email"
             id="edit-event-email"
             className={inputCls}
             value={email}
@@ -794,7 +794,7 @@ function EditEventModal({
         </label>
         <label className="flex flex-col gap-1">
           <span className={labelCls}>Start date</span>
-          <input type="date" className={inputCls} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          <input name="start-date" type="date" className={inputCls} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
         </label>
         <div className="flex justify-end gap-2">
           <Button onClick={onClose} variant="secondary">Cancel</Button>

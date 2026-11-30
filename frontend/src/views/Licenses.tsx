@@ -582,7 +582,7 @@ function LicenseFormModal({ license, onClose, onSaved }: { license: License | nu
       <div className="flex flex-col gap-3.5">
         <label className="flex flex-col gap-1" htmlFor="license-name">
           <span className={labelCls}>Software name *</span>
-          <input
+          <input name="license-name"
             id="license-name"
             className={inputCls}
             value={name}
@@ -599,7 +599,7 @@ function LicenseFormModal({ license, onClose, onSaved }: { license: License | nu
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1">
             <span className={labelCls}>Vendor</span>
-            <input className={inputCls} value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="e.g. Microsoft" />
+            <input name="vendor" className={inputCls} value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="e.g. Microsoft" />
           </label>
           <label className="flex flex-col gap-1">
             <span className={labelCls}>Type</span>
@@ -613,7 +613,7 @@ function LicenseFormModal({ license, onClose, onSaved }: { license: License | nu
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1" htmlFor="license-seats">
             <span className={labelCls}>Seats purchased *</span>
-            <input
+            <input name="seats"
               id="license-seats"
               className={inputCls}
               type="number"
@@ -640,26 +640,26 @@ function LicenseFormModal({ license, onClose, onSaved }: { license: License | nu
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1">
             <span className={labelCls}>Cost / seat / yr</span>
-            <input className={inputCls} type="number" min={0} value={costPerSeat} onChange={(e) => setCostPerSeat(e.target.value)} placeholder="e.g. 6,120" />
+            <input name="cost-per-seat" className={inputCls} type="number" min={0} value={costPerSeat} onChange={(e) => setCostPerSeat(e.target.value)} placeholder="e.g. 6,120" />
           </label>
           <label className="flex flex-col gap-1">
             <span className={labelCls}>Total cost / yr</span>
-            <input className={inputCls} type="number" min={0} value={costTotal} onChange={(e) => setCostTotal(e.target.value)} placeholder="e.g. 153,000" />
+            <input name="cost-total" className={inputCls} type="number" min={0} value={costTotal} onChange={(e) => setCostTotal(e.target.value)} placeholder="e.g. 153,000" />
           </label>
         </div>
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1">
             <span className={labelCls}>Expiry date</span>
-            <input className={inputCls} type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+            <input name="expiry-date" className={inputCls} type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
           </label>
           <label className="flex flex-col gap-1">
             <span className={labelCls}>Renewal cost</span>
-            <input className={inputCls} type="number" min={0} value={renewal} onChange={(e) => setRenewal(e.target.value)} />
+            <input name="renewal-cost" className={inputCls} type="number" min={0} value={renewal} onChange={(e) => setRenewal(e.target.value)} />
           </label>
         </div>
         <label className="flex flex-col gap-1">
           <span className={labelCls}>Notes</span>
-          <textarea className={cn(inputCls, 'min-h-[64px]')} value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <textarea name="notes" className={cn(inputCls, 'min-h-[64px]')} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
         {err && <p role="alert" className="text-xs text-red-400">{err}</p>}
         <div className="flex justify-end gap-2">

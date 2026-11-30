@@ -248,7 +248,7 @@ export default function AuditLog() {
       <FilterBar className="items-end">
         <label htmlFor="audit-actor" className="flex min-w-[140px] flex-1 flex-col gap-1 sm:max-w-[200px] sm:flex-none">
           <span className={labelCls}>Actor</span>
-          <input
+          <input name="actor"
             id="audit-actor"
             type="text"
             value={actor}
@@ -282,7 +282,7 @@ export default function AuditLog() {
         </label>
         <label htmlFor="audit-from" className="flex flex-col gap-1">
           <span className={labelCls}>From date</span>
-          <input
+          <input name="from-date"
             id="audit-from"
             type="date"
             value={from}
@@ -292,7 +292,7 @@ export default function AuditLog() {
         </label>
         <label htmlFor="audit-to" className="flex flex-col gap-1">
           <span className={labelCls}>To date</span>
-          <input
+          <input name="to-date"
             id="audit-to"
             type="date"
             value={to}

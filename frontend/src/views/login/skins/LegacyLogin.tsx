@@ -69,7 +69,7 @@ export default function LegacyLogin() {
                 <label htmlFor="legacy-email" className="mb-1.5 block text-xs font-medium uppercase tracking-wide text-secondary">
                   Email
                 </label>
-                <input
+                <input name="email"
                   id="legacy-email"
                   type="email"
                   required
@@ -85,7 +85,7 @@ export default function LegacyLogin() {
                   Password
                 </label>
                 <div className="relative">
-                  <input
+                  <input name="password"
                     id="legacy-password"
                     type={showPassword ? 'text' : 'password'}
                     required

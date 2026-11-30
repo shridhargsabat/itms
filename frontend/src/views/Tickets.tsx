@@ -720,7 +720,7 @@ export default function Tickets() {
         {/* UX-18 (#192): the placeholder names the search scope (title + ticket
             number + description). */}
         <div className="min-w-0 flex-1 basis-full sm:basis-56">
-        <div className="relative"><Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" /><input value={searchInput} type="search" inputMode="search" onChange={(e) => setSearchInput(e.target.value)} placeholder="Search by title, ticket #, or description" aria-label="Search tickets" className={cn(inputCls, 'pl-9')} /></div>
+        <div className="relative"><Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" /><input name="search" value={searchInput} type="search" inputMode="search" onChange={(e) => setSearchInput(e.target.value)} placeholder="Search by title, ticket #, or description" aria-label="Search tickets" className={cn(inputCls, 'pl-9')} /></div>
         {/* UX-19 (#193): recent searches — clickable chips + clear, persisted in
             localStorage. Lives inside the search cell so the mobile grid's
             4-cell pin (Mobile #4) is untouched. */}
@@ -1150,7 +1150,7 @@ export default function Tickets() {
               <div className="mt-3 space-y-3 rounded-lg glass-card liquid-glass-subcard p-3">
                 <div>
                   <label className={labelCls} htmlFor="ticket-edit-title">Title</label>
-                  <input
+                  <input name="title"
                     id="ticket-edit-title"
                     ref={titleRef}
                     className={inputCls}
@@ -1184,7 +1184,7 @@ export default function Tickets() {
                 </div>
                 <div>
                   <label className={labelCls} htmlFor="ticket-edit-description">Description</label>
-                  <textarea
+                  <textarea name="description"
                     id="ticket-edit-description"
                     className={cn(inputCls, 'min-h-[80px] resize-y')}
                     rows={3}
@@ -1748,7 +1748,7 @@ function TicketThread({ ticketId, isAdmin }: { ticketId: string; isAdmin: boolea
       {/* new comment */}
       <div className="flex min-w-0 flex-col gap-2">
         <CannedPicker onPick={(t) => setDraft((d) => (d ? d + '\n\n' + t : t))} />
-        <textarea
+        <textarea name="comment"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Add a comment…"
@@ -1782,7 +1782,7 @@ function TicketThread({ ticketId, isAdmin }: { ticketId: string; isAdmin: boolea
             {/* UX-38 (#212): the action names what it attaches. */}
             {upload.isPending ? 'Uploading…' : 'Attach file'}
           </Button>
-          <input
+          <input name="attachment"
             ref={fileRef}
             type="file"
             className="hidden"

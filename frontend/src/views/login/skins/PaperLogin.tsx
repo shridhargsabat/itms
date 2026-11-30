@@ -111,7 +111,7 @@ export default function PaperLogin() {
               >
                 Work email
               </label>
-              <input
+              <input name="email"
                 id="paper-email"
                 type="email"
                 required
@@ -130,7 +130,7 @@ export default function PaperLogin() {
                 Password
               </label>
               <div className="relative">
-                <input
+                <input name="password"
                   id="paper-password"
                   type={showPassword ? 'text' : 'password'}
                   required
