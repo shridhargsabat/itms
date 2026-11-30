@@ -12,7 +12,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::{
@@ -179,6 +179,91 @@ pub struct RequestQuery {
     pub offset: Option<i64>,
 }
 
+/// R3-OPS-01: `?assignee=` parsed structurally — `me` | `unassigned` | uuid.
+/// Anything else 422s, so untrusted text never reaches SQL and the
+/// `?assignee=' OR '1'='1` breakout is impossible by construction.
+enum AssigneeFilter {
+    Me,
+    Unassigned,
+    One(Uuid),
+}
+
+fn parse_assignee_filter(a: &str) -> Result<AssigneeFilter, AppError> {
+    match a {
+        "me" => Ok(AssigneeFilter::Me),
+        "unassigned" => Ok(AssigneeFilter::Unassigned),
+        _ => Uuid::parse_str(a)
+            .map(AssigneeFilter::One)
+            .map_err(|_| AppError::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid assignee")),
+    }
+}
+
+/// R3-OPS-01: shared WHERE builder for the data + count queries. Every
+/// caller-controlled value is BOUND — `qb.sql()` never contains user text.
+/// Pure over (&RequestQuery, role, actor) so tests assert the SQL shape
+/// without a database.
+fn push_request_filters<'a>(
+    qb: &mut QueryBuilder<'a, Postgres>,
+    q: &'a RequestQuery,
+    role: &str,
+    actor_id: Uuid,
+) -> Result<(), AppError> {
+    let is_agent = role == "ADMIN" || role == "AGENT";
+    let show_all = is_agent && q.mine != Some(true) && q.pending != Some(true);
+    qb.push(" WHERE 1 = 1");
+    if !show_all && q.pending != Some(true) {
+        qb.push(" AND r.requester_id = ").push_bind(actor_id);
+    }
+    if q.mine == Some(true) {
+        qb.push(" AND r.requester_id = ").push_bind(actor_id);
+    }
+    if let Some(st) = q.status.as_deref() {
+        if !matches!(
+            st,
+            "SUBMITTED" | "APPROVED" | "REJECTED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED"
+        ) {
+            return Err(AppError::new(StatusCode::BAD_REQUEST, "invalid status"));
+        }
+        qb.push(" AND r.status = ").push_bind(st);
+    }
+    if q.pending == Some(true) {
+        // SUBMITTED on approval-required catalog items
+        qb.push(" AND r.status = 'SUBMITTED' AND c.approval_required = TRUE");
+    }
+    if let Some(a) = q.assignee.as_deref() {
+        match parse_assignee_filter(a)? {
+            AssigneeFilter::Me => {
+                qb.push(" AND r.assignee_id = ").push_bind(actor_id);
+            }
+            AssigneeFilter::Unassigned => {
+                qb.push(" AND r.assignee_id IS NULL");
+            }
+            AssigneeFilter::One(id) => {
+                qb.push(" AND r.assignee_id = ").push_bind(id);
+            }
+        }
+    }
+    if let Some(s) = q.search.as_deref() {
+        // TBE-11 escape + bind (same helper as tickets.rs): LIKE wildcards
+        // neutralized, quotes never reach SQL text.
+        let pat = format!("%{}%", super::tickets::escape_like(s));
+        qb.push(" AND (r.request_number ILIKE ")
+            .push_bind(pat.clone())
+            .push(" ESCAPE '\\'");
+        qb.push(" OR r.subject ILIKE ")
+            .push_bind(pat.clone())
+            .push(" ESCAPE '\\'");
+        qb.push(" OR u.name ILIKE ")
+            .push_bind(pat.clone())
+            .push(" ESCAPE '\\'");
+        qb.push(" OR c.name ILIKE ")
+            .push_bind(pat)
+            .push(" ESCAPE '\\'");
+        qb.push(")");
+    }
+    Ok(())
+}
+
 async fn list_requests(
     State(state): State<AppState>,
     Extension(actor_id): Extension<Uuid>,
@@ -192,63 +277,32 @@ async fn list_requests(
 
     // Non-agents see only their own requests unless they explicitly ask for
     // pending approvals (approvers = ADMIN/AGENT can see the queue).
-    let mut where_sql = String::from(" WHERE 1 = 1");
+    // R3-OPS-01: every filter is BOUND via QueryBuilder — no caller text is
+    // interpolated into SQL (`?assignee=` and `?search=` were injectable).
     let is_agent = role == "ADMIN" || role == "AGENT";
-    let show_all = is_agent && q.mine != Some(true) && q.pending != Some(true);
-    if !show_all && q.pending != Some(true) {
-        where_sql.push_str(&format!(" AND r.requester_id = '{actor_id}'"));
-    }
-    if q.mine == Some(true) {
-        where_sql.push_str(&format!(" AND r.requester_id = '{actor_id}'"));
-    }
-    if let Some(st) = q.status.as_deref() {
-        if !matches!(st, "SUBMITTED" | "APPROVED" | "REJECTED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED") {
-            return Err(AppError::new(StatusCode::BAD_REQUEST, "invalid status"));
-        }
-        where_sql.push_str(&format!(" AND r.status = '{st}'"));
-    }
-    if q.pending == Some(true) {
+    if q.pending == Some(true) && !is_agent {
         // approval queue is agent-facing; non-agents get an empty list
-        if !is_agent {
-            return Ok((crate::pagination::total_header(0), Json(vec![])));
-        }
-        // SUBMITTED on approval-required catalog items
-        where_sql.push_str(" AND r.status = 'SUBMITTED' AND c.approval_required = TRUE");
+        return Ok((crate::pagination::total_header(0), Json(vec![])));
     }
-    if let Some(a) = q.assignee.as_deref() {
-        match a {
-            "me" => where_sql.push_str(&format!(" AND r.assignee_id = '{actor_id}'")),
-            "unassigned" => where_sql.push_str(" AND r.assignee_id IS NULL"),
-            _ => where_sql.push_str(&format!(" AND r.assignee_id = '{a}'")),
-        }
-    }
-    if let Some(s) = q.search.as_deref() {
-        let pat = s.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
-        where_sql.push_str(&format!(
-            " AND (r.request_number ILIKE '%{pat}%' ESCAPE '\\' OR r.subject ILIKE '%{pat}%' ESCAPE '\\' \
-                 OR u.name ILIKE '%{pat}%' ESCAPE '\\' OR c.name ILIKE '%{pat}%' ESCAPE '\\')"
-        ));
-    }
-
-    // Count query mirrors the data query's joins + WHERE (u/a/c are 1:1 so
-    // COUNT(*) is exact).
-    let total: i64 = sqlx::query_scalar(&format!(
+    let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(REQUEST_SELECT);
+    let mut cqb: QueryBuilder<Postgres> = QueryBuilder::new(
         "SELECT COUNT(*) FROM service_requests r \
          JOIN users u ON u.id = r.requester_id \
          LEFT JOIN users a ON a.id = r.assignee_id \
-         JOIN request_catalog_items c ON c.id = r.catalog_item_id{where_sql}"
-    ))
-    .fetch_one(pool)
-    .await?;
+         JOIN request_catalog_items c ON c.id = r.catalog_item_id",
+    );
+    push_request_filters(&mut qb, &q, &role, actor_id)?;
+    push_request_filters(&mut cqb, &q, &role, actor_id)?;
 
-    let mut sql = String::from(REQUEST_SELECT);
-    sql.push_str(&where_sql);
-    sql.push_str(" ORDER BY r.created_at DESC");
+    // Count query mirrors the data query's joins + WHERE (u/a/c are 1:1 so
+    // COUNT(*) is exact).
+    let total: i64 = cqb.build_query_scalar().fetch_one(pool).await?;
+
+    qb.push(" ORDER BY r.created_at DESC");
     let (limit, offset) = crate::pagination::page_params(q.limit, q.offset);
-    let limit = limit.unwrap_or(100);
-    sql.push_str(&format!(" LIMIT {limit} OFFSET {offset}"));
+    crate::pagination::push_pagination(&mut qb, Some(limit.unwrap_or(100)), offset);
 
-    let rows = sqlx::query(&sql).fetch_all(pool).await?;
+    let rows = qb.build().fetch_all(pool).await?;
     let requests = rows
         .iter()
         .map(|r| sqlx::FromRow::from_row(r).unwrap())
@@ -437,6 +491,16 @@ async fn update_request(
     }
     if body.assignee_id.is_some() && !is_agent {
         return Err(AppError::new(StatusCode::FORBIDDEN, "only agents can reassign"));
+    }
+    // R3-OPS-04: subject/priority edits need ownership too — status and
+    // reassign were already gated, but anyone could rewrite anyone's
+    // subject/priority.
+    if !is_agent && (body.subject.is_some() || body.priority.is_some()) && actor_id != requester_id
+    {
+        return Err(AppError::new(
+            StatusCode::FORBIDDEN,
+            "only the requester or agents can edit this request",
+        ));
     }
 
     let req = sqlx::query_as::<_, ServiceRequest>(
@@ -629,4 +693,262 @@ pub async fn open_request_count(pool: &PgPool) -> Result<i64, sqlx::Error> {
     .fetch_one(pool)
     .await?;
     Ok(n)
+}
+
+#[cfg(test)]
+mod r3_p1_regression_tests {
+    use super::*;
+    use axum::response::IntoResponse;
+
+    const DEFAULT_TEST_DB_URL: &str = "postgres://itms:itms@localhost:5432/itms_test";
+
+    fn query_with(search: Option<&str>, assignee: Option<&str>) -> RequestQuery {
+        RequestQuery {
+            mine: None,
+            status: None,
+            assignee: assignee.map(str::to_string),
+            pending: None,
+            search: search.map(str::to_string),
+            limit: None,
+            offset: None,
+        }
+    }
+
+    fn filtered_sql(q: &RequestQuery, role: &str, actor: Uuid) -> String {
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(REQUEST_SELECT);
+        push_request_filters(&mut qb, q, role, actor).unwrap();
+        qb.sql().to_string()
+    }
+
+    // ── R3-OPS-01: no caller text in SQL ─────────────────────────────────
+
+    #[test]
+    fn search_injection_never_reaches_sql_text() {
+        let actor = Uuid::new_v4();
+        for payload in ["' OR '1'='1", "'; DROP TABLE users; --", "%_\\", "me'--"] {
+            let q = query_with(Some(payload), None);
+            let sql = filtered_sql(&q, "EMPLOYEE", actor);
+            assert!(!sql.contains(payload), "payload leaked into SQL: {sql}");
+        }
+        let sql = filtered_sql(&query_with(Some("' OR '1'='1"), None), "EMPLOYEE", actor);
+        assert!(!sql.contains("' OR '"), "boolean breakout in SQL: {sql}");
+    }
+
+    #[test]
+    fn assignee_garbage_rejected_with_422() {
+        let actor = Uuid::new_v4();
+        for bad in ["' OR '1'='1", "not-a-uuid", "", "me ", "NULL"] {
+            let q = query_with(None, Some(bad));
+            let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(REQUEST_SELECT);
+            let err = push_request_filters(&mut qb, &q, "ADMIN", actor).unwrap_err();
+            assert_eq!(
+                err.status,
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "input {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn assignee_literals_and_uuid_accepted() {
+        let actor = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let sql = filtered_sql(&query_with(None, Some("me")), "ADMIN", actor);
+        assert!(sql.contains("r.assignee_id = $"), "{sql}");
+        let sql = filtered_sql(&query_with(None, Some("unassigned")), "ADMIN", actor);
+        assert!(sql.contains("r.assignee_id IS NULL"), "{sql}");
+        let sql = filtered_sql(&query_with(None, Some(&other.to_string())), "ADMIN", actor);
+        assert!(sql.contains("r.assignee_id = $"), "{sql}");
+        assert!(
+            !sql.contains(&other.to_string()),
+            "uuid interpolated: {sql}"
+        );
+    }
+
+    // ── DB-backed (TEST_DATABASE_URL, skipped when absent) ───────────────
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url =
+            std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| DEFAULT_TEST_DB_URL.to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r3_p1 (requests): skipping — no test DB at {url} ({e})");
+                None
+            }
+        }
+    }
+
+    fn test_state(pool: sqlx::PgPool) -> AppState {
+        AppState {
+            pool,
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        }
+    }
+
+    async fn create_user(pool: &sqlx::PgPool, tag: &str, role: &str) -> Uuid {
+        let email = format!("r3-p1-{tag}-{}@example.com", Uuid::new_v4().simple());
+        sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('R3 P1 Tester', $1, $2, 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(&email)
+        .bind(role)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn create_catalog_item(pool: &sqlx::PgPool) -> Uuid {
+        let code = format!("R3P1-{}", Uuid::new_v4().simple());
+        sqlx::query_scalar(
+            "INSERT INTO request_catalog_items (code, name, active) \
+             VALUES ($1, 'r3 p1 item', TRUE) RETURNING id",
+        )
+        .bind(&code)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn create_request(
+        pool: &sqlx::PgPool,
+        item: Uuid,
+        requester: Uuid,
+        subject: &str,
+    ) -> Uuid {
+        let number = format!("REQ-R3P1-{}", Uuid::new_v4().simple());
+        sqlx::query_scalar(
+            "INSERT INTO service_requests (request_number, catalog_item_id, requester_id, subject) \
+             VALUES ($1, $2, $3, $4) RETURNING id",
+        )
+        .bind(&number)
+        .bind(item)
+        .bind(requester)
+        .bind(subject)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn injection_search_returns_no_rows_but_legit_search_works() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = test_state(pool.clone());
+        let emp = create_user(&pool, "req-emp", "EMPLOYEE").await;
+        let item = create_catalog_item(&pool).await;
+        create_request(&pool, item, emp, "r3p1 alpha laptop").await;
+        create_request(&pool, item, emp, "r3p1 beta monitor").await;
+
+        // Classic breakout: bound code matches the literal string → zero rows
+        // (vulnerable code returned BOTH rows).
+        let q = query_with(Some("' OR '1'='1"), None);
+        let res = list_requests(State(state.clone()), Extension(emp), Query(q))
+            .await
+            .unwrap()
+            .into_response();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.headers()["x-total-count"].to_str().unwrap(), "0");
+        let body = axum::body::to_bytes(res.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let arr: Vec<serde_json::Value> = serde_json::from_slice(&body).unwrap();
+        assert!(arr.is_empty());
+
+        // ...and a legit search still works through the same path.
+        let q = query_with(Some("r3p1 alpha"), None);
+        let res = list_requests(State(state), Extension(emp), Query(q))
+            .await
+            .unwrap()
+            .into_response();
+        assert_eq!(res.headers()["x-total-count"].to_str().unwrap(), "1");
+    }
+
+    #[tokio::test]
+    async fn injection_assignee_is_422_not_500() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = test_state(pool.clone());
+        let emp = create_user(&pool, "req-emp2", "EMPLOYEE").await;
+        let q = query_with(None, Some("' OR '1'='1"));
+        let err = match list_requests(State(state), Extension(emp), Query(q)).await {
+            Ok(_) => panic!("injection assignee should be 422"),
+            Err(e) => e,
+        };
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+
+    // ── R3-OPS-04: subject/priority need ownership ───────────────────────
+
+    fn update_body(subject: Option<&str>, priority: Option<&str>) -> UpdateRequestInput {
+        UpdateRequestInput {
+            status: None,
+            assignee_id: None,
+            priority: priority.map(str::to_string),
+            subject: subject.map(str::to_string),
+        }
+    }
+
+    #[tokio::test]
+    async fn non_owner_cannot_edit_subject_or_priority() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = test_state(pool.clone());
+        let owner = create_user(&pool, "req-owner", "EMPLOYEE").await;
+        let other = create_user(&pool, "req-other", "EMPLOYEE").await;
+        let agent = create_user(&pool, "req-agent", "AGENT").await;
+        let item = create_catalog_item(&pool).await;
+        let id = create_request(&pool, item, owner, "r3p1 owner subject").await;
+
+        let err = update_request(
+            State(state.clone()),
+            Extension(other),
+            Path(id),
+            Json(update_body(Some("pwned"), Some("URGENT"))),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::FORBIDDEN);
+        // Untouched on the denied path.
+        let subject: String =
+            sqlx::query_scalar("SELECT subject FROM service_requests WHERE id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(subject, "r3p1 owner subject");
+
+        // Owner can still self-edit; agents can edit any.
+        let _ = update_request(
+            State(state.clone()),
+            Extension(owner),
+            Path(id),
+            Json(update_body(Some("owner edit"), None)),
+        )
+        .await
+        .unwrap();
+        let _ = update_request(
+            State(state),
+            Extension(agent),
+            Path(id),
+            Json(update_body(None, Some("LOW"))),
+        )
+        .await
+        .unwrap();
+    }
 }

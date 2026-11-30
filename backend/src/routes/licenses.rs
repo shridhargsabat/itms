@@ -11,6 +11,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::json;
+use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::{
@@ -46,6 +47,50 @@ pub struct LicenseQuery {
     pub offset: Option<i64>,
 }
 
+/// R3-OPS-03: shared WHERE builder for the data + count queries. Every
+/// caller-controlled value is BOUND — `qb.sql()` never contains user text.
+/// Pure over &LicenseQuery so tests assert the SQL shape without a database.
+fn push_license_filters<'a>(
+    qb: &mut QueryBuilder<'a, Postgres>,
+    q: &'a LicenseQuery,
+) -> Result<(), AppError> {
+    qb.push(" WHERE 1 = 1");
+    if q.include_inactive != Some(true) {
+        qb.push(" AND l.active = TRUE");
+    }
+    if let Some(s) = q.search.as_deref() {
+        // TBE-11 escape + bind (same helper as tickets.rs): LIKE wildcards
+        // neutralized, quotes never reach SQL text.
+        let pat = format!("%{}%", super::tickets::escape_like(s));
+        qb.push(" AND (l.name ILIKE ")
+            .push_bind(pat.clone())
+            .push(" ESCAPE '\\'");
+        qb.push(" OR COALESCE(l.vendor, '') ILIKE ")
+            .push_bind(pat)
+            .push(" ESCAPE '\\'");
+        qb.push(")");
+    }
+    match q.scope.as_deref() {
+        Some("expired") => {
+            qb.push(" AND l.expiry_date IS NOT NULL AND l.expiry_date < CURRENT_DATE");
+        }
+        Some("expiring") => {
+            qb.push(
+                " AND l.expiry_date IS NOT NULL AND l.expiry_date >= CURRENT_DATE \
+                   AND l.expiry_date <= CURRENT_DATE + 90",
+            );
+        }
+        Some("all") | None => {}
+        Some(_) => {
+            return Err(AppError::new(
+                StatusCode::BAD_REQUEST,
+                "scope must be all, expired or expiring",
+            ))
+        }
+    }
+    Ok(())
+}
+
 async fn list_licenses(
     State(state): State<AppState>,
     Query(q): Query<LicenseQuery>,
@@ -54,38 +99,20 @@ async fn list_licenses(
 
     // WHERE fragment is shared by the data query and the count query so the
     // X-Total-Count header always matches the filtered result set.
-    let mut where_sql = String::from(" WHERE 1 = 1");
-    if q.include_inactive != Some(true) {
-        where_sql.push_str(" AND l.active = TRUE");
-    }
-    if let Some(s) = q.search.as_deref() {
-        let pat = s.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
-        where_sql.push_str(&format!(
-            " AND (l.name ILIKE '%{pat}%' ESCAPE '\\' OR COALESCE(l.vendor, '') ILIKE '%{pat}%' ESCAPE '\\')"
-        ));
-    }
-    match q.scope.as_deref() {
-        Some("expired") => where_sql.push_str(" AND l.expiry_date IS NOT NULL AND l.expiry_date < CURRENT_DATE"),
-        Some("expiring") => where_sql.push_str(
-            " AND l.expiry_date IS NOT NULL AND l.expiry_date >= CURRENT_DATE \
-               AND l.expiry_date <= CURRENT_DATE + 90",
-        ),
-        Some("all") | None => {}
-        Some(_) => return Err(AppError::new(StatusCode::BAD_REQUEST, "scope must be all, expired or expiring")),
-    }
+    // R3-OPS-03: every filter is BOUND via QueryBuilder — no caller text is
+    // interpolated into SQL (`?search=` was injectable).
+    let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(LICENSE_SELECT);
+    let mut cqb: QueryBuilder<Postgres> = QueryBuilder::new("SELECT COUNT(*) FROM licenses l");
+    push_license_filters(&mut qb, &q)?;
+    push_license_filters(&mut cqb, &q)?;
 
-    let total: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM licenses l{where_sql}"))
-        .fetch_one(pool)
-        .await?;
+    let total: i64 = cqb.build_query_scalar().fetch_one(pool).await?;
 
-    let mut sql = String::from(LICENSE_SELECT);
-    sql.push_str(&where_sql);
-    sql.push_str(" ORDER BY l.expiry_date ASC NULLS LAST, l.name");
+    qb.push(" ORDER BY l.expiry_date ASC NULLS LAST, l.name");
     let (limit, offset) = crate::pagination::page_params(q.limit, q.offset);
-    let limit = limit.unwrap_or(100);
-    sql.push_str(&format!(" LIMIT {limit} OFFSET {offset}"));
+    crate::pagination::push_pagination(&mut qb, Some(limit.unwrap_or(100)), offset);
 
-    let rows = sqlx::query(&sql).fetch_all(pool).await?;
+    let rows = qb.build().fetch_all(pool).await?;
     let licenses = rows
         .iter()
         .map(|r| sqlx::FromRow::from_row(r).unwrap())
@@ -457,4 +484,100 @@ pub async fn license_alert_count(pool: &sqlx::PgPool) -> Result<i64, sqlx::Error
     .fetch_one(pool)
     .await?;
     Ok(n)
+}
+
+#[cfg(test)]
+mod r3_p1_regression_tests {
+    use super::*;
+    use axum::response::IntoResponse;
+
+    const DEFAULT_TEST_DB_URL: &str = "postgres://itms:itms@localhost:5432/itms_test";
+
+    fn query_with(search: Option<&str>) -> LicenseQuery {
+        LicenseQuery {
+            search: search.map(str::to_string),
+            scope: None,
+            include_inactive: None,
+            limit: None,
+            offset: None,
+        }
+    }
+
+    // ── R3-OPS-03: no caller text in SQL ─────────────────────────────────
+
+    #[test]
+    fn search_injection_never_reaches_sql_text() {
+        for payload in ["' OR '1'='1", "'; DROP TABLE users; --", "%_\\"] {
+            let q = query_with(Some(payload));
+            let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(LICENSE_SELECT);
+            push_license_filters(&mut qb, &q).unwrap();
+            let sql = qb.sql().to_string();
+            assert!(!sql.contains(payload), "payload leaked into SQL: {sql}");
+        }
+    }
+
+    // ── DB-backed (TEST_DATABASE_URL, skipped when absent) ───────────────
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url =
+            std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| DEFAULT_TEST_DB_URL.to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r3_p1 (licenses): skipping — no test DB at {url} ({e})");
+                None
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn injection_search_returns_no_rows_but_legit_search_works() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        for name in ["r3p1 acme editor", "r3p1 acme viewer"] {
+            sqlx::query("INSERT INTO licenses (name) VALUES ($1)")
+                .bind(format!("{name} {}", Uuid::new_v4().simple()))
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let uniq = Uuid::new_v4().simple().to_string();
+        let wanted = format!("r3p1 acme wanted {uniq}");
+        sqlx::query("INSERT INTO licenses (name) VALUES ($1)")
+            .bind(&wanted)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let q = query_with(Some("' OR '1'='1"));
+        let res = list_licenses(State(state.clone()), Query(q))
+            .await
+            .unwrap()
+            .into_response();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.headers()["x-total-count"].to_str().unwrap(), "0");
+
+        let q = query_with(Some(&uniq));
+        let res = list_licenses(State(state), Query(q))
+            .await
+            .unwrap()
+            .into_response();
+        assert_eq!(res.headers()["x-total-count"].to_str().unwrap(), "1");
+    }
 }
