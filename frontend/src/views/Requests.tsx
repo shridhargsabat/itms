@@ -447,7 +447,7 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
     }
     if (f.type === 'textarea') {
       return (
-        <textarea
+        <textarea name={f.key}
           id={fieldId}
           className={cn(inputCls, 'min-h-[72px]')}
           value={answers[f.key] ?? ''}
@@ -470,7 +470,7 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
     }
     if (f.type === 'date') {
       return (
-        <input
+        <input name={f.key}
           id={fieldId}
           type="date"
           className={inputCls}
@@ -482,7 +482,7 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
       );
     }
     return (
-      <input
+      <input name={f.key}
         id={fieldId}
         className={inputCls}
         value={answers[f.key] ?? ''}
@@ -526,7 +526,7 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
               <span className={labelCls}>
                 Subject <span aria-hidden="true" className="text-red-400">*</span>
               </span>
-              <input
+              <input name="subject"
                 id="req-subject"
                 className={inputCls}
                 value={subject}

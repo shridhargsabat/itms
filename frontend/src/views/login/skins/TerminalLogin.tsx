@@ -112,7 +112,7 @@ export default function TerminalLogin() {
               <span aria-hidden className="pointer-events-none whitespace-nowrap text-accent">
                 _____ :
               </span>
-              <input
+              <input name="email"
                 id="terminal-email"
                 type="email"
                 required
@@ -130,7 +130,7 @@ export default function TerminalLogin() {
               <span aria-hidden className="pointer-events-none whitespace-nowrap text-accent">
                 :
               </span>
-              <input
+              <input name="password"
                 id="terminal-password"
                 type={showPassword ? 'text' : 'password'}
                 required

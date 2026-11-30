@@ -27,7 +27,7 @@ describe('FilterBar', () => {
   it('renders filter children', () => {
     render(
       <FilterBar>
-        <input aria-label="Search" placeholder="Search…" />
+        <input aria-label="Search" name="search" placeholder="Search…" />
         <button type="button">Apply</button>
       </FilterBar>,
     );

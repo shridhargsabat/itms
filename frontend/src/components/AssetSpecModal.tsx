@@ -220,6 +220,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
               <div>
                 <label className={labelCls}>Name</label>
                 <input
+                  name="name"
                   className={inputCls}
                   value={form.name ?? ''}
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
@@ -238,6 +239,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
                 <div>
                   <label className={labelCls}>Serial Number</label>
                   <input
+                    name="serial-number"
                     className={inputCls}
                     value={form.serial_number ?? ''}
                     onChange={(e) => setForm((f) => ({ ...f, serial_number: e.target.value }))}
@@ -259,6 +261,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
                 <div>
                   <label className={labelCls}>Purchase Date</label>
                   <input
+                    name="purchase-date"
                     type="date"
                     className={inputCls}
                     value={form.purchase_date ?? ''}
@@ -268,6 +271,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
                 <div>
                   <label className={labelCls}>Warranty Expiry</label>
                   <input
+                    name="warranty-expiry"
                     type="date"
                     className={inputCls}
                     value={form.warranty_expiry ?? ''}
@@ -277,6 +281,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
                 <div>
                   <label className={labelCls}>Unit Cost (₹)</label>
                   <input
+                    name="unit-cost"
                     type="number"
                     min="0"
                     step="0.01"
@@ -288,6 +293,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
                 <div>
                   <label className={labelCls}>Expected EOL</label>
                   <input
+                    name="expected-eol"
                     type="date"
                     className={inputCls}
                     value={form.expected_eol ?? ''}
@@ -331,6 +337,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
                   {specRows.map(([k, v], i) => (
                     <div key={i} className="flex items-center gap-2">
                       <input
+                        name="spec-key"
                         className={cn(inputCls, 'w-2/5')}
                         placeholder="Key (e.g. processor)"
                         value={k}
@@ -339,6 +346,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
                         }
                       />
                       <input
+                        name="spec-value"
                         className={cn(inputCls, 'flex-1')}
                         placeholder="Value (e.g. Intel i7-13700H)"
                         value={v}
@@ -539,6 +547,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
                       options={[{ value: '', label: '— choose vendor —' }, ...(vendors.data ?? []).map((v) => ({ value: v.id, label: v.name }))]}
                     />
                     <input
+                      name="claim-issue"
                       placeholder="Issue (e.g. 'RMA — power port dead')"
                       value={claimIssue}
                       onChange={(e) => setClaimIssue(e.target.value)}
@@ -616,6 +625,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
               <div className="relative min-w-[200px] flex-1 basis-full sm:basis-auto">
                 <input
                   id="asset-assign-user"
+                  name="assign-user"
                   role="combobox"
                   aria-label="Assign user"
                   aria-expanded={assignOpen}

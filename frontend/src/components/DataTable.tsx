@@ -200,6 +200,7 @@ export default function DataTable<T extends { id: string }>({
           <th scope="col" className={cn('w-10 sticky top-0 z-10 bg-surface', TABLE_SPEC.checkboxCell)}>
             <input
               type="checkbox"
+              name="row-select"
               aria-label="Select all on page"
               checked={allPageSelected}
               ref={(el) => {
@@ -401,6 +402,7 @@ export default function DataTable<T extends { id: string }>({
                       >
                         <input
                           type="checkbox"
+                          name="row-select"
                           aria-label={`Select ${rowLabel}`}
                           checked={selectedIds!.has(row.id)}
                           onChange={() => toggleRow(row.id)}

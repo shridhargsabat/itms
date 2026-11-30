@@ -391,11 +391,18 @@ export const deleteCanned = (id: string) => apiFetch<void>(`/kb/canned/${id}`, {
 export const convertTicketToArticle = (ticketId: string, body: { title?: string; body?: string }) =>
   apiFetch<KbArticle>(`/tickets/${ticketId}/convert-to-article`, { method: 'POST', body: JSON.stringify(body) });
 
-export const suggestArticles = (query: string) =>
-  apiFetch<KbArticle[]>('/kb/suggest?search=' + encodeURIComponent(query));
+export const suggestArticles = (query: string) => {
+  const q = new URLSearchParams();
+  q.set('search', query);
+  return apiFetch<KbArticle[]>(`/kb/suggest?${q}`);
+};
 
-export const listTemplates = (activeOnly = false) =>
-  apiFetch<TicketTemplate[]>('/templates' + (activeOnly ? '?active_only=1' : ''));
+export const listTemplates = (activeOnly = false) => {
+  const q = new URLSearchParams();
+  if (activeOnly) q.set('active_only', '1');
+  const qs = q.toString();
+  return apiFetch<TicketTemplate[]>(`/templates${qs ? `?${qs}` : ''}`);
+};
 
 export const createTemplate = (body: { name: string; ticket_type?: string; priority?: string; description?: string }) =>
   apiFetch<TicketTemplate>('/templates', { method: 'POST', body: JSON.stringify(body) });
@@ -435,8 +442,11 @@ export const setThemePref = (theme: string) =>
 
 // ---- dashboard ----
 export const getDashboardMetrics = () => apiFetch<DashboardMetrics>('/dashboard/metrics');
-export const getVelocity = (range: '7d' | '30d') =>
-  apiFetch<VelocityResponse>(`/dashboard/velocity?range=${range}`);
+export const getVelocity = (range: '7d' | '30d') => {
+  const q = new URLSearchParams();
+  q.set('range', range);
+  return apiFetch<VelocityResponse>(`/dashboard/velocity?${q}`);
+};
 export const getAuditLog = (params?: {
   limit?: number;
   offset?: number;
@@ -489,8 +499,12 @@ export const getAssetLifecycle = (assetId: string) =>
 // Warranty alerts: fetch the full bounded bucket list (≤500/server cap); the
 // Warranty view client-paginates each bucket. Pass a generous limit so the
 // whole scope arrives in one call.
-export const getWarrantyAlerts = (scope?: 'all' | 'expired' | 'expiring') =>
-  apiFetch<WarrantyAlert[]>(`/assets/alerts${scope ? `?scope=${scope}&limit=500` : '?limit=500'}`);
+export const getWarrantyAlerts = (scope?: 'all' | 'expired' | 'expiring') => {
+  const q = new URLSearchParams();
+  if (scope) q.set('scope', scope);
+  q.set('limit', '500');
+  return apiFetch<WarrantyAlert[]>(`/assets/alerts?${q}`);
+};
 
 // ---- bulk asset actions ----
 export interface BulkResult {
@@ -801,8 +815,12 @@ export const getLicenses = (params?: { search?: string; scope?: string; limit?: 
   return apiFetchCount<License>(`/licenses${qs ? `?${qs}` : ''}`);
 };
 
-export const getLicenseAlerts = (scope?: 'all' | 'expired' | 'expiring') =>
-  apiFetch<LicenseAlerts>(`/licenses/alerts${scope && scope !== 'all' ? `?scope=${scope}` : ''}`);
+export const getLicenseAlerts = (scope?: 'all' | 'expired' | 'expiring') => {
+  const q = new URLSearchParams();
+  if (scope && scope !== 'all') q.set('scope', scope);
+  const qs = q.toString();
+  return apiFetch<LicenseAlerts>(`/licenses/alerts${qs ? `?${qs}` : ''}`);
+};
 
 export const getLicenseDetail = (id: string) =>
   apiFetch<{ license: License; allocations: LicenseAllocation[] }>(`/licenses/${id}`);
@@ -933,7 +951,12 @@ export const markAllNotificationsRead = () =>
 
 export const getSlaPolicy = () => apiFetch<SlaPolicy>('/sla/policy');
 
-export const listOverdueTickets = (limit = 10) => apiFetchCount<Ticket>(`/tickets?overdue=true&limit=${limit}`);
+export const listOverdueTickets = (limit = 10) => {
+  const q = new URLSearchParams();
+  q.set('overdue', 'true');
+  q.set('limit', String(limit));
+  return apiFetchCount<Ticket>(`/tickets?${q}`);
+};
 
 // ── Phase 2: vendors + claims (#39) ─────────────────────────────────────────
 export const listVendors = () => apiFetch<Vendor[]>('/vendors');
@@ -970,8 +993,10 @@ export const scanAudit = (id: string) =>
 
 // ── Phase 2 (#40 multi-location) ────────────────────────────────────────────
 export const listLocations = (search?: string) => {
-  const q = search ? `?search=${encodeURIComponent(search)}` : '';
-  return apiFetch<LocationWithCount[]>(`/locations${q}`);
+  const q = new URLSearchParams();
+  if (search) q.set('search', search);
+  const qs = q.toString();
+  return apiFetch<LocationWithCount[]>(`/locations${qs ? `?${qs}` : ''}`);
 };
 export const createLocation = (input: LocationInput) =>
   apiFetch<Location>('/locations', { method: 'POST', body: JSON.stringify(input) });

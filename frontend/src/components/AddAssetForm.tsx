@@ -165,6 +165,7 @@ export default function AddAssetForm({
           <label className={labelCls} htmlFor="asset-name">Name <span aria-hidden="true">*</span></label>
           <input
             id="asset-name"
+            name="name"
             aria-required="true"
             {...errProps('asset-name', errors.name)}
             className={inputCls}
@@ -181,6 +182,7 @@ export default function AddAssetForm({
           <label className={labelCls} htmlFor="asset-tag">Asset Tag</label>
           <input
             id="asset-tag"
+            name="asset-tag"
             className={inputCls}
             value={form.asset_tag ?? ''}
             onChange={(e) => set('asset_tag', e.target.value)}
@@ -193,6 +195,7 @@ export default function AddAssetForm({
           <label className={labelCls} htmlFor="asset-serial">Serial Number</label>
           <input
             id="asset-serial"
+            name="serial-number"
             className={inputCls}
             value={form.serial_number ?? ''}
             onChange={(e) => set('serial_number', e.target.value)}
@@ -224,6 +227,7 @@ export default function AddAssetForm({
           <label className={labelCls} htmlFor="asset-purchase-date">Purchase Date</label>
           <input
             id="asset-purchase-date"
+            name="purchase-date"
             type="date"
             className={inputCls}
             value={purchaseDate}
@@ -234,6 +238,7 @@ export default function AddAssetForm({
           <label className={labelCls} htmlFor="asset-warranty-expiry">Warranty Expiry</label>
           <input
             id="asset-warranty-expiry"
+            name="warranty-expiry"
             type="date"
             className={inputCls}
             value={warrantyExpiry}
@@ -246,6 +251,7 @@ export default function AddAssetForm({
           <label className={labelCls} htmlFor="asset-unit-cost">Unit Cost (₹)</label>
           <input
             id="asset-unit-cost"
+            name="unit-cost"
             type="number"
             min="0"
             step="0.01"
@@ -264,6 +270,7 @@ export default function AddAssetForm({
           <label className={labelCls} htmlFor="asset-expected-eol">Expected EOL</label>
           <input
             id="asset-expected-eol"
+            name="expected-eol"
             type="date"
             className={inputCls}
             value={expectedEol}
@@ -306,6 +313,7 @@ export default function AddAssetForm({
           {specRows.map(([k, v], i) => (
             <div key={i} className="flex items-center gap-2">
               <input
+                name="spec-key"
                 className={cn(inputCls, 'w-2/5')}
                 placeholder="Key (e.g. processor)"
                 value={k}
@@ -314,6 +322,7 @@ export default function AddAssetForm({
                 }
               />
               <input
+                name="spec-value"
                 className={cn(inputCls, 'flex-1')}
                 placeholder="Value (e.g. Intel i7-13700H)"
                 value={v}

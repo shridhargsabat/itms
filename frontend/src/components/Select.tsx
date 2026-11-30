@@ -30,6 +30,10 @@ interface SelectProps {
    *  unchanged — arrows/Home/End/Enter/Escape/Tab operate on the filtered
    *  list. Default false. */
   searchable?: boolean;
+  /** Name for the searchable filter input (MWG forms). Defaults to
+   *  'filter-options'; the Select trigger itself is a button, so this names
+   *  only the transient option-filter box, never the field value. */
+  name?: string;
 }
 
 /**
@@ -61,6 +65,7 @@ export default function Select({
   ariaLabel,
   'aria-label': ariaLabelAttr,
   searchable = false,
+  name = 'filter-options',
 }: SelectProps) {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<{ top: number; left: number; width: number; maxWidth: number } | null>(null);
@@ -345,6 +350,7 @@ export default function Select({
               <div className="sticky -top-1 bg-surface pb-1 pt-1">
                 <input
                   ref={searchRef}
+                  name={name}
                   value={query}
                   onChange={(e) => {
                     setQuery(e.target.value);

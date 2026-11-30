@@ -125,6 +125,7 @@ export default function PaginationFooter({
           <span className="flex shrink-0 items-center gap-1">
             <input
               aria-label="Go to page"
+              name="go-to-page"
               inputMode="numeric"
               autoComplete="off"
               spellCheck={false}

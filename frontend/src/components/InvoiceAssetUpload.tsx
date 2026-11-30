@@ -282,6 +282,7 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
                     <ConfidenceBadge value={draft.confidence?.name} />
                   </label>
                   <input
+                    name="name"
                     className={inputCls}
                     value={draft.name}
                     placeholder="e.g. Dell XPS 15"
@@ -294,6 +295,7 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
                     <ConfidenceBadge value={draft.confidence?.serialNumber} />
                   </label>
                   <input
+                    name="serial-number"
                     className={inputCls}
                     value={draft.serialNumber}
                     placeholder="Optional"
@@ -327,6 +329,7 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
                       <ConfidenceBadge value={draft.confidence?.purchaseDate} />
                     </label>
                     <input
+                      name="purchase-date"
                       type="date"
                       className={inputCls}
                       value={draft.purchaseDate}
@@ -339,6 +342,7 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
                       <ConfidenceBadge value={draft.confidence?.warrantyExpiry} />
                     </label>
                     <input
+                      name="warranty-expiry"
                       type="date"
                       className={inputCls}
                       value={draft.warrantyExpiry}
@@ -421,6 +425,7 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
     <div className="space-y-4">
       <input
         ref={fileInputRef}
+        name="invoice-pdf"
         type="file"
         accept="application/pdf"
         className="hidden"
