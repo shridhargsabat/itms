@@ -5,8 +5,8 @@ import type { WarrantyAlert } from '@/api/types';
  * first), rows with unknown days_left (null) last.
  */
 export function topExpiringAlerts(alerts: WarrantyAlert[], n: number): WarrantyAlert[] {
-  return [...alerts]
-    .sort((a, b) => {
+  return alerts
+    .toSorted((a, b) => {
       if (a.days_left == null && b.days_left == null) return 0;
       if (a.days_left == null) return 1;
       if (b.days_left == null) return -1;

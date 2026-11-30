@@ -655,6 +655,9 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
                       setAssignActive((a) => (a - 1 + assignMatches.length) % assignMatches.length);
                     } else if (e.key === 'Enter' && assignOpen && assignMatches.length > 0) {
                       e.preventDefault();
+                      // IME-safe: the Enter that confirms an IME conversion
+                      // candidate must not select a user (MWG ime-safe-enter-submit).
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       selectAssignUser(assignMatches[Math.min(assignActive, assignMatches.length - 1)]);
                     } else if (e.key === 'Escape') {
                       // Don't let the modal's window-level Escape handler

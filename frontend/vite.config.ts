@@ -77,7 +77,7 @@ export default defineConfig({
     },
   },
   build: {
-    target: 'es2022',
+    target: 'es2023',
     rollupOptions: {
       output: {
         // Stable vendor chunk: framework libs change rarely → cached long-term;

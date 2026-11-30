@@ -158,6 +158,17 @@ export default function Select({
         // UX-04: a Space typed in the filter input is filter text, not "select".
         if (e.key === ' ' && (e.target as HTMLElement | null)?.tagName === 'INPUT') return;
         e.preventDefault();
+        // IME-safe: the Enter that confirms an IME conversion candidate in
+        // the filter input must not select (MWG ime-safe-enter-submit).
+        // Scoped to the filter INPUT only — menu/option Enter activation
+        // never composes text and stays unguarded.
+        if (
+          e.key === 'Enter' &&
+          (e.target as HTMLElement | null)?.tagName === 'INPUT' &&
+          (e.nativeEvent.isComposing || e.keyCode === 229)
+        ) {
+          return;
+        }
         choose(safeActive);
         break;
       }

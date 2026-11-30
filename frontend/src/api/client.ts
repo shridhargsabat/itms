@@ -167,8 +167,8 @@ export function getCachedUser(): AuthUser | null {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
-    super(message);
+  constructor(status: number, message: string, options?: { cause?: unknown }) {
+    super(message, options);
     this.status = status;
   }
 }
@@ -250,6 +250,21 @@ async function enforceSessionFreshness(): Promise<void> {
   );
 }
 
+/**
+ * Standard client-side deadline for GETs (see apiFetchRaw: iOS service-worker
+ * stalls otherwise hang forever). A caller-supplied signal is COMBINED with
+ * the deadline via AbortSignal.any — the composite aborts when the first
+ * input aborts, propagating that signal's reason — never replaced by it.
+ * The timeout anchors the list (AbortSignal.any requires ≥1 signal) so a
+ * missing caller signal still yields a plain 20s deadline. Exported for
+ * unit tests; apiFetchRaw and the raw download path share it.
+ */
+export function combineWithTimeout(callerSignal?: AbortSignal | null, timeoutMs = 20_000): AbortSignal {
+  return AbortSignal.any(
+    [callerSignal, AbortSignal.timeout(timeoutMs)].filter((s): s is AbortSignal => s != null),
+  );
+}
+
 async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await apiFetchRaw(path, init);
   // 204 No Content (e.g. DELETE) has no body — don't try to parse it.
@@ -287,8 +302,7 @@ async function apiFetchRaw(path: string, init: RequestInit = {}): Promise<Respon
   // Mutations are exempt — aborting a POST client-side while the server
   // still processes it invites double-submits.
   const method = (init.method ?? 'GET').toUpperCase();
-  const signal =
-    method === 'GET' ? (init.signal ?? AbortSignal.timeout(20_000)) : init.signal;
+  const signal = method === 'GET' ? combineWithTimeout(init.signal) : init.signal;
 
   // Wave-2a: always send cookies — the httpOnly itms_session rides along
   // while the Bearer header keeps transitional API clients working.
@@ -309,13 +323,16 @@ async function apiFetchRaw(path: string, init: RequestInit = {}): Promise<Respon
   }
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
+    // Non-JSON error bodies (proxy/HTML pages) keep the default detail; the
+    // parse failure rides along as the cause for debugging (MWG error-cause).
+    const options: { cause?: unknown } = {};
     try {
       const body = (await res.json()) as { error?: string };
       if (body?.error) detail = body.error;
-    } catch {
-      /* keep default */
+    } catch (err) {
+      options.cause = err;
     }
-    throw new ApiError(res.status, detail);
+    throw new ApiError(res.status, detail, options);
   }
   notifyRequestSuccess();
   return res;
@@ -551,8 +568,15 @@ export const parseInvoicePdf = async (file: File) => {
     throw new ApiError(401, 'Session expired — please sign in again');
   }
   if (!res.ok) {
-    const err = await res.json().catch(() => null);
-    throw new Error(err?.error || `parse failed: ${res.status}`);
+    let detail = `parse failed: ${res.status}`;
+    const options: { cause?: unknown } = {};
+    try {
+      const body = (await res.json()) as { error?: string };
+      if (body?.error) detail = body.error;
+    } catch (err) {
+      options.cause = err;
+    }
+    throw new Error(detail, options);
   }
   notifyRequestSuccess();
   return res.json() as Promise<InvoiceParseResult>;
@@ -839,8 +863,15 @@ export const uploadTicketAttachment = async (ticketId: string, file: File) => {
     throw new ApiError(401, 'Session expired — please sign in again');
   }
   if (!res.ok) {
-    const err = (await res.json().catch(() => null)) as { error?: string } | null;
-    throw new ApiError(res.status, err?.error || `upload failed: ${res.status}`);
+    let detail = `upload failed: ${res.status}`;
+    const options: { cause?: unknown } = {};
+    try {
+      const body = (await res.json()) as { error?: string };
+      if (body?.error) detail = body.error;
+    } catch (err) {
+      options.cause = err;
+    }
+    throw new ApiError(res.status, detail, options);
   }
   notifyRequestSuccess();
   return res.json() as Promise<TicketAttachment>;
@@ -856,6 +887,9 @@ export const downloadTicketAttachment = async (attachmentId: string) => {
   const res = await fetch(`/api/v1/attachments/${attachmentId}/download`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
     credentials: 'include',
+    // Same 20s deadline as every other GET (apiFetchRaw) — raw fetch bypasses
+    // it, so attach the standard combined signal explicitly.
+    signal: combineWithTimeout(),
   });
   if (res.status === 401) {
     await clearSession();
@@ -863,8 +897,15 @@ export const downloadTicketAttachment = async (attachmentId: string) => {
     throw new ApiError(401, 'Session expired — please sign in again');
   }
   if (!res.ok) {
-    const err = await res.json().catch(() => null) as { error?: string } | null;
-    throw new ApiError(res.status, err?.error || `download failed: ${res.status}`);
+    let detail = `download failed: ${res.status}`;
+    const options: { cause?: unknown } = {};
+    try {
+      const body = (await res.json()) as { error?: string };
+      if (body?.error) detail = body.error;
+    } catch (err) {
+      options.cause = err;
+    }
+    throw new ApiError(res.status, detail, options);
   }
   notifyRequestSuccess();
   return res.blob();

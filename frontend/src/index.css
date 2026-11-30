@@ -23,6 +23,7 @@
 }
 
 :root {
+  accent-color: var(--t-accent);
   --t-base: #ffffff;
   --t-surface: #f8fafc;
   --t-elevated: #e2e8f0;

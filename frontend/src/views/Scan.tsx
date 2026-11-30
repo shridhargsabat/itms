@@ -279,12 +279,17 @@ export default function Scan() {
 
         <div className="space-y-5">
           <form onSubmit={manualSubmit} className="space-y-2 rounded-xl glass-card p-3">
-            <label className={labelCls}>Manual tag lookup</label>
+            <label className={labelCls} htmlFor="scan-manual">Manual tag lookup</label>
             <div className="flex gap-2">
               <input
+                id="scan-manual"
+                name="scan-manual"
                 value={manual}
                 onChange={(e) => setManual(e.target.value)}
                 placeholder="e.g. AST-0012 or serial"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
                 className={cn(inputCls, 'min-w-0 flex-1 font-mono')}
               />
               <Button type="submit" variant="primary" size="sm" className="shrink-0" loading={lookupPending}>Enter</Button>
