@@ -3,17 +3,19 @@
 // from stock, revoke access, schedule return, data-wipe flag) → audit-logged,
 // overdue-tracked. Event CRUD is ADMIN-only; task completion is open to any
 // authenticated user (technicians execute the checklist).
+// R3-OPS-05: task add/delete are ADMIN-only — technicians complete tasks
+// but must not restructure the checklist (e.g. delete revoke-access).
 
 use axum::{
     extract::{Extension, Path, Query, State},
     http::StatusCode,
     response::Json,
-    routing::{get, patch, post},
+    routing::{delete, get, patch, post},
     Router,
 };
 use serde::Deserialize;
 use serde_json::json;
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::{
@@ -28,18 +30,22 @@ use super::AppError;
 use sqlx::Row;
 
 pub fn router() -> Router<AppState> {
-    // Reads open to any authenticated user; event CRUD ADMIN-only. Task
-    // mutation (completing checklist items) is open — technicians execute.
+    // Reads open to any authenticated user; event CRUD + task add/delete
+    // ADMIN-only (R3-OPS-05). Task status flips stay open — technicians
+    // execute the checklist.
     Router::new()
         .route("/", get(list_events))
         .route("/{id}", get(get_event))
-        .route("/{id}/tasks", post(add_task))
-        .route("/tasks/{task_id}", patch(update_task).delete(delete_task))
+        .route("/tasks/{task_id}", patch(update_task))
         .merge(
             Router::new()
                 .route("/", post(create_event))
                 .route("/{id}", patch(update_event).delete(delete_event))
-                .route_layer(axum::middleware::from_fn(crate::routes::auth::require_admin)),
+                .route("/{id}/tasks", post(add_task))
+                .route("/tasks/{task_id}", delete(delete_task))
+                .route_layer(axum::middleware::from_fn(
+                    crate::routes::auth::require_admin,
+                )),
         )
 }
 
@@ -60,41 +66,58 @@ const EVENT_SELECT: &str = "SELECT id, event_type, person_name, person_email, st
 
 // ── list / get ──────────────────────────────────────────────────────────────
 
+/// R3-OPS-02: shared WHERE builder for the data + count queries. Every
+/// caller-controlled value is BOUND — `qb.sql()` never contains user text.
+/// (The old "push_bind inlines dangerously" comment was wrong: push_bind
+/// emits $N placeholders; raw format!-interpolation was the actual hole.)
+/// Pure over &EventQuery so tests assert the SQL shape without a database.
+fn push_event_filters<'a>(
+    qb: &mut QueryBuilder<'a, Postgres>,
+    q: &'a EventQuery,
+) -> Result<(), AppError> {
+    qb.push(" WHERE 1 = 1");
+    if let Some(ty) = q.event_type.as_deref() {
+        if !matches!(ty, "ONBOARDING" | "OFFBOARDING") {
+            return Err(AppError::new(
+                axum::http::StatusCode::BAD_REQUEST,
+                "event_type must be ONBOARDING or OFFBOARDING",
+            ));
+        }
+        qb.push(" AND e.event_type = ").push_bind(ty);
+    }
+    if let Some(st) = q.status.as_deref() {
+        if !matches!(st, "OPEN" | "CLOSED") {
+            return Err(AppError::new(
+                axum::http::StatusCode::BAD_REQUEST,
+                "status must be OPEN or CLOSED",
+            ));
+        }
+        qb.push(" AND e.status = ").push_bind(st);
+    }
+    if let Some(s) = q.search.as_deref() {
+        // TBE-11 escape + bind (same helper as tickets.rs): LIKE wildcards
+        // neutralized, quotes never reach SQL text.
+        let pat = format!("%{}%", super::tickets::escape_like(s));
+        qb.push(" AND (e.person_name ILIKE ")
+            .push_bind(pat.clone())
+            .push(" ESCAPE '\\'");
+        qb.push(" OR e.person_email ILIKE ")
+            .push_bind(pat)
+            .push(" ESCAPE '\\'");
+        qb.push(")");
+    }
+    Ok(())
+}
+
 async fn list_events(
     State(state): State<AppState>,
     Query(q): Query<EventQuery>,
 ) -> Result<impl axum::response::IntoResponse, AppError> {
     let pool = &state.pool;
 
-    // Interpolated values are whitelist-validated strings, numbers, or an
-    // escaped ILIKE pattern — no raw user text reaches SQL text (P0-4 lesson:
-    // Box<dyn Encode> fails sqlx bind; push_bind inlines dangerously).
-    let mut where_sql = String::from(" WHERE 1 = 1");
-    if let Some(ty) = q.event_type.as_deref() {
-        if !matches!(ty, "ONBOARDING" | "OFFBOARDING") {
-            return Err(AppError::new(axum::http::StatusCode::BAD_REQUEST, "event_type must be ONBOARDING or OFFBOARDING"));
-        }
-        where_sql.push_str(&format!(" AND e.event_type = '{ty}'"));
-    }
-    if let Some(st) = q.status.as_deref() {
-        if !matches!(st, "OPEN" | "CLOSED") {
-            return Err(AppError::new(axum::http::StatusCode::BAD_REQUEST, "status must be OPEN or CLOSED"));
-        }
-        where_sql.push_str(&format!(" AND e.status = '{st}'"));
-    }
-    if let Some(s) = q.search.as_deref() {
-        let pat = s.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
-        where_sql.push_str(&format!(
-            " AND (e.person_name ILIKE '%{pat}%' ESCAPE '\\' OR e.person_email ILIKE '%{pat}%' ESCAPE '\\')"
-        ));
-    }
-
-    // Count query shares the WHERE (no join needed for the event rows).
-    let total: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM onboarding_events e{where_sql}"))
-        .fetch_one(pool)
-        .await?;
-
-    let mut sql = String::from(
+    // R3-OPS-02: every filter is BOUND via QueryBuilder — no caller text is
+    // interpolated into SQL (`?search=` was injectable).
+    let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
         "SELECT e.id, e.event_type, e.person_name, e.person_email, e.start_date, e.notes, \
                 e.status, e.created_by, e.created_at, e.updated_at, \
                 COUNT(t.id)::bigint AS total_tasks, \
@@ -104,13 +127,19 @@ async fn list_events(
          FROM onboarding_events e \
          LEFT JOIN onboarding_tasks t ON t.event_id = e.id",
     );
-    sql.push_str(&where_sql);
-    sql.push_str(" GROUP BY e.id ORDER BY e.created_at DESC");
-    let (limit, offset) = crate::pagination::page_params(q.limit, q.offset);
-    let limit = limit.unwrap_or(100);
-    sql.push_str(&format!(" LIMIT {limit} OFFSET {offset}"));
+    let mut cqb: QueryBuilder<Postgres> =
+        QueryBuilder::new("SELECT COUNT(*) FROM onboarding_events e");
+    push_event_filters(&mut qb, &q)?;
+    push_event_filters(&mut cqb, &q)?;
 
-    let rows = sqlx::query(&sql).fetch_all(pool).await?;
+    // Count query shares the WHERE (no join needed for the event rows).
+    let total: i64 = cqb.build_query_scalar().fetch_one(pool).await?;
+
+    qb.push(" GROUP BY e.id ORDER BY e.created_at DESC");
+    let (limit, offset) = crate::pagination::page_params(q.limit, q.offset);
+    crate::pagination::push_pagination(&mut qb, Some(limit.unwrap_or(100)), offset);
+
+    let rows = qb.build().fetch_all(pool).await?;
     let events = rows
         .iter()
         .map(|r| {
@@ -587,4 +616,223 @@ pub async fn overdue_task_count(pool: &PgPool) -> Result<i64, sqlx::Error> {
     .fetch_one(pool)
     .await?;
     Ok(n)
+}
+
+#[cfg(test)]
+mod r3_p1_regression_tests {
+    use super::*;
+    use axum::response::IntoResponse;
+
+    const DEFAULT_TEST_DB_URL: &str = "postgres://itms:itms@localhost:5432/itms_test";
+
+    fn query_with(search: Option<&str>) -> EventQuery {
+        EventQuery {
+            event_type: None,
+            status: None,
+            search: search.map(str::to_string),
+            limit: None,
+            offset: None,
+        }
+    }
+
+    // ── R3-OPS-02: no caller text in SQL ─────────────────────────────────
+
+    #[test]
+    fn search_injection_never_reaches_sql_text() {
+        for payload in ["' OR '1'='1", "'; DROP TABLE users; --", "%_\\"] {
+            let q = query_with(Some(payload));
+            let mut qb: QueryBuilder<Postgres> =
+                QueryBuilder::new("SELECT COUNT(*) FROM onboarding_events e");
+            push_event_filters(&mut qb, &q).unwrap();
+            let sql = qb.sql().to_string();
+            assert!(!sql.contains(payload), "payload leaked into SQL: {sql}");
+        }
+    }
+
+    // ── DB-backed (TEST_DATABASE_URL, skipped when absent) ───────────────
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url =
+            std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| DEFAULT_TEST_DB_URL.to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r3_p1 (onboarding): skipping — no test DB at {url} ({e})");
+                None
+            }
+        }
+    }
+
+    fn test_state(pool: sqlx::PgPool) -> AppState {
+        AppState {
+            pool,
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        }
+    }
+
+    async fn create_user(pool: &sqlx::PgPool, tag: &str, role: &str) -> Uuid {
+        let email = format!("r3-p1-{tag}-{}@example.com", Uuid::new_v4().simple());
+        sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('R3 P1 Tester', $1, $2, 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(&email)
+        .bind(role)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn bearer(pool: &sqlx::PgPool, user: Uuid) -> String {
+        let token = format!(
+            "r3p1-{}-{}",
+            Uuid::new_v4().simple(),
+            Uuid::new_v4().simple()
+        );
+        sqlx::query(
+            "INSERT INTO sessions (user_id, token_hash, expires_at) \
+             VALUES ($1, $2, NOW() + INTERVAL '1 hour')",
+        )
+        .bind(user)
+        .bind(crate::auth::hash_token(&token))
+        .execute(pool)
+        .await
+        .unwrap();
+        token
+    }
+
+    async fn create_event(pool: &sqlx::PgPool, by: Uuid, name: &str) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO onboarding_events (event_type, person_name, person_email, created_by) \
+             VALUES ('ONBOARDING', $1, 'r3p1@example.com', $2) RETURNING id",
+        )
+        .bind(name)
+        .bind(by)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn create_task(pool: &sqlx::PgPool, event: Uuid, title: &str) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO onboarding_tasks (event_id, title, category) \
+             VALUES ($1, $2, 'ACCESS') RETURNING id",
+        )
+        .bind(event)
+        .bind(title)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn injection_search_returns_no_rows_but_legit_search_works() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = test_state(pool.clone());
+        let admin = create_user(&pool, "ob-seed", "ADMIN").await;
+        let uniq = Uuid::new_v4().simple().to_string();
+        create_event(&pool, admin, &format!("r3p1 alice Anderson {uniq}")).await;
+        create_event(&pool, admin, "r3p1 bob Baker").await;
+
+        let q = query_with(Some("' OR '1'='1"));
+        let res = list_events(State(state.clone()), Query(q))
+            .await
+            .unwrap()
+            .into_response();
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.headers()["x-total-count"].to_str().unwrap(), "0");
+
+        let q = query_with(Some(&uniq));
+        let res = list_events(State(state), Query(q))
+            .await
+            .unwrap()
+            .into_response();
+        assert_eq!(res.headers()["x-total-count"].to_str().unwrap(), "1");
+    }
+
+    // ── R3-OPS-05: task add/delete admin-only, completion open ────────────
+    // Router-level gate: exercised end-to-end (serve + reqwest) through the
+    // real middleware stack.
+
+    async fn serve(pool: sqlx::PgPool) -> (String, tokio::task::JoinHandle<()>) {
+        let state = test_state(pool);
+        let app = crate::routes::api_router(state.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let handle = tokio::spawn(async move {
+            axum::serve(listener, app.with_state(state).into_make_service())
+                .await
+                .unwrap();
+        });
+        (base, handle)
+    }
+
+    #[tokio::test]
+    async fn task_add_delete_require_admin_but_completion_stays_open() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let admin = create_user(&pool, "ob-admin", "ADMIN").await;
+        let emp = create_user(&pool, "ob-emp", "EMPLOYEE").await;
+        let admin_tok = bearer(&pool, admin).await;
+        let emp_tok = bearer(&pool, emp).await;
+        let event = create_event(&pool, admin, "r3p1 carol").await;
+        let task = create_task(&pool, event, "r3p1 revoke access").await;
+        let (base, server) = serve(pool.clone()).await;
+        let client = reqwest::Client::new();
+
+        // EMPLOYEE cannot add tasks.
+        let res = client
+            .post(format!("{base}/onboarding/{event}/tasks"))
+            .bearer_auth(&emp_tok)
+            .json(&serde_json::json!({"title": "sneaky", "category": "ACCESS"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::FORBIDDEN);
+
+        // EMPLOYEE cannot delete tasks.
+        let res = client
+            .delete(format!("{base}/onboarding/tasks/{task}"))
+            .bearer_auth(&emp_tok)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::FORBIDDEN);
+
+        // EMPLOYEE can still complete tasks (status flip stays open).
+        let res = client
+            .patch(format!("{base}/onboarding/tasks/{task}"))
+            .bearer_auth(&emp_tok)
+            .json(&serde_json::json!({"status": "DONE"}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::OK);
+
+        // ADMIN can delete.
+        let task2 = create_task(&pool, event, "r3p1 temp").await;
+        let res = client
+            .delete(format!("{base}/onboarding/tasks/{task2}"))
+            .bearer_auth(&admin_tok)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::NO_CONTENT);
+
+        server.abort();
+    }
 }
