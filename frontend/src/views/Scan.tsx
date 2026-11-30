@@ -212,7 +212,7 @@ export default function Scan() {
 
       {/* Result flash */}
       {last && (
-        <div className={`flex items-center gap-2 rounded-xl border p-3 text-sm ${last.ok ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-amber-500/30 bg-amber-500/10 text-amber-300'}`}>
+        <div className={`flex items-center gap-2 rounded-xl border p-3 text-sm ${last.ok ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400'}`}>
           {last.ok ? <CheckCircle2 className="h-4 w-4 shrink-0" /> : <CircleAlert className="h-4 w-4 shrink-0" />}
           <div className="min-w-0">
             <p>{last.msg}</p>
@@ -223,7 +223,7 @@ export default function Scan() {
 
       {/* Pending-sync banner (R3-FE-02 outbox) */}
       {pendingCount > 0 && (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-400">
           <p>{pendingCount} scan{pendingCount === 1 ? '' : 's'} waiting to sync</p>
           <Button type="button" variant="secondary" size="sm" onClick={() => void flushOutbox()}>
             Sync now
