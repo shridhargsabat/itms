@@ -13,4 +13,12 @@ describe('chartData', () => {
   it('computes license days-left like Licenses view', () => {
     expect(licenseDaysLeft(null)).toBeNull();
   });
+  it('does not mutate the input array (toSorted)', () => {
+    const input = [
+      { id: 'a', days_left: 5 },
+      { id: 'b', days_left: 1 },
+    ] as never[];
+    topExpiringAlerts(input, 5);
+    expect(input.map((r) => (r as { id: string }).id)).toEqual(['a', 'b']);
+  });
 });
