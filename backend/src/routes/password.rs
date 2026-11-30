@@ -65,6 +65,15 @@ pub async fn forgot_password(
     if let Some((uid,)) = user {
         let raw = generate_token();
         let token_hash = hash_token(&raw);
+        // R3-SEC-04 (#232): a fresh request supersedes all prior live
+        // tokens — burn them first so only the newest link works.
+        sqlx::query(
+            "UPDATE password_resets SET used_at = NOW() \
+             WHERE user_id = $1 AND used_at IS NULL",
+        )
+        .bind(uid)
+        .execute(&state.pool)
+        .await?;
         sqlx::query(
             "INSERT INTO password_resets (user_id, token_hash, expires_at) \
              VALUES ($1, $2, NOW() + $3 * INTERVAL '1 minute')",
@@ -143,6 +152,17 @@ pub async fn reset_password(
         .bind(&new_hash)
         .execute(&state.pool)
         .await?;
+    // R3-SEC-04 (#232): a completed reset kills ALL of the user's live
+    // tokens (siblings included) in one atomic UPDATE — the atomic claim
+    // above already burned this token; this burns the rest. Mirrors the
+    // all-sessions revocation below.
+    sqlx::query(
+        "UPDATE password_resets SET used_at = NOW() \
+         WHERE user_id = $1 AND used_at IS NULL",
+    )
+    .bind(uid)
+    .execute(&state.pool)
+    .await?;
     // wave-1a: a completed reset proves the old credentials leaked — revoke
     // ALL of the user's sessions (columns per 0002_auth.sql).
     sqlx::query("DELETE FROM sessions WHERE user_id = $1")
@@ -409,5 +429,163 @@ mod r3_sec05_regression_tests {
         let _ = reset_password(State(state), req(&raw, &format!("r3-sec05-pw-{uid}-1")))
             .await
             .expect("token still redeemable after validation failure");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sqlx::postgres::PgPoolOptions;
+
+    /// Test pool against a scratch DB. Skips (passes) when
+    /// TEST_DATABASE_URL is unset — CI runs `cargo test` with no DB.
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        match std::env::var("TEST_DATABASE_URL") {
+            Ok(url) => PgPoolOptions::new()
+                .max_connections(2)
+                .connect(&url)
+                .await
+                .ok(),
+            Err(_) => {
+                eprintln!("skipping DB-backed password test (TEST_DATABASE_URL unset)");
+                None
+            }
+        }
+    }
+
+    fn test_state(pool: sqlx::PgPool) -> AppState {
+        AppState {
+            pool,
+            login_attempts: std::sync::Arc::new(std::sync::Mutex::new(
+                std::collections::HashMap::new(),
+            )),
+            opencode_api_key: None,
+        }
+    }
+
+    async fn make_user(pool: &sqlx::PgPool) -> Uuid {
+        let email = format!("r3-232-{}@itms.local", Uuid::new_v4());
+        sqlx::query_scalar(
+            "INSERT INTO users (email, name, role, department, password_hash) \
+             VALUES ($1, 'R3 232', 'EMPLOYEE', 'QA', 'dummy') RETURNING id",
+        )
+        .bind(&email)
+        .fetch_one(pool)
+        .await
+        .expect("insert test user")
+    }
+
+    async fn issue_token(pool: &sqlx::PgPool, uid: Uuid) -> String {
+        let raw = generate_token();
+        sqlx::query(
+            "INSERT INTO password_resets (user_id, token_hash, expires_at) \
+             VALUES ($1, $2, NOW() + INTERVAL '30 minutes')",
+        )
+        .bind(uid)
+        .bind(hash_token(&raw))
+        .execute(pool)
+        .await
+        .expect("insert reset token");
+        raw
+    }
+
+    async fn live_tokens(pool: &sqlx::PgPool, uid: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM password_resets \
+             WHERE user_id = $1 AND used_at IS NULL AND expires_at > NOW()",
+        )
+        .bind(uid)
+        .fetch_one(pool)
+        .await
+        .expect("count live tokens")
+    }
+
+    /// R3-SEC-04 (#232): redeeming token A must burn sibling token B —
+    /// after a successful reset no live tokens may remain.
+    #[tokio::test]
+    async fn sibling_tokens_die_on_successful_reset() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = test_state(pool.clone());
+        let uid = make_user(&pool).await;
+        let token_a = issue_token(&pool, uid).await;
+        let token_b = issue_token(&pool, uid).await;
+
+        let out = reset_password(
+            State(state.clone()),
+            Json(ResetPasswordRequest {
+                token: token_a,
+                new_password: format!("test-pw-{}-1", uid).into(),
+            }),
+        )
+        .await
+        .expect("redeem token A");
+        assert_eq!(out.0["ok"], true);
+        assert_eq!(live_tokens(&pool, uid).await, 0);
+
+        let err = reset_password(
+            State(state),
+            Json(ResetPasswordRequest {
+                token: token_b,
+                new_password: format!("test-pw-{}-2", uid).into(),
+            }),
+        )
+        .await
+        .expect_err("sibling token B must be dead");
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(uid)
+            .execute(&pool)
+            .await
+            .expect("cleanup test user");
+    }
+
+    /// R3-SEC-04 (#232): a fresh forgot-password supersedes prior live
+    /// tokens — only the newest link may work.
+    #[tokio::test]
+    async fn forgot_password_supersedes_prior_tokens() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = test_state(pool.clone());
+        let uid = make_user(&pool).await;
+        let email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+            .bind(uid)
+            .fetch_one(&pool)
+            .await
+            .expect("read test email");
+        let old_raw = issue_token(&pool, uid).await;
+        assert_eq!(live_tokens(&pool, uid).await, 1);
+
+        let peer: SocketAddr = "127.0.0.1:18001".parse().unwrap();
+        let _ = forgot_password(
+            State(state.clone()),
+            ConnectInfo(peer),
+            HeaderMap::new(),
+            Json(ForgotPasswordRequest { email }),
+        )
+        .await
+        .expect("forgot-password");
+        // Exactly one live token (the fresh one); the old one is burned.
+        assert_eq!(live_tokens(&pool, uid).await, 1);
+
+        let err = reset_password(
+            State(state),
+            Json(ResetPasswordRequest {
+                token: old_raw,
+                new_password: format!("test-pw-{}-3", uid).into(),
+            }),
+        )
+        .await
+        .expect_err("superseded token must be dead");
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(uid)
+            .execute(&pool)
+            .await
+            .expect("cleanup test user");
     }
 }
