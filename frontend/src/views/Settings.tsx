@@ -34,11 +34,15 @@ function CurrentThemeSummary() {
  */
 export default function Settings() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ['admin-oauth'], queryFn: getOAuthAdmin });
-  const [enabled, setEnabled] = useState(false);
-  const [clientId, setClientId] = useState('');
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['admin-oauth'], queryFn: getOAuthAdmin });
+  // R3-FE-01: local overrides start UNDEFINED so `?? cfg.*` hydration works.
+  // useState(false)/useState('') made every fallback dead code — the form
+  // always rendered OFF/empty and an untouched Save disabled SSO + wiped
+  // the domain allowlist.
+  const [enabled, setEnabled] = useState<boolean | undefined>(undefined);
+  const [clientId, setClientId] = useState<string | undefined>(undefined);
   const [clientSecret, setClientSecret] = useState('');
-  const [domains, setDomains] = useState('');
+  const [domains, setDomains] = useState<string | undefined>(undefined);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState('');
   const [themeOpen, setThemeOpen] = useState(false);
@@ -49,7 +53,12 @@ export default function Settings() {
     mutationFn: (input: Parameters<typeof updateOAuthAdmin>[0]) => updateOAuthAdmin(input),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['admin-oauth'] });
+      // Drop local overrides so the re-fetched (server-normalized) config
+      // hydrates the form instead of stale pre-save edits.
+      setEnabled(undefined);
+      setClientId(undefined);
       setClientSecret('');
+      setDomains(undefined);
       setSaved(true);
       setTimeout(() => setSaved(false), 4000);
     },
@@ -57,6 +66,22 @@ export default function Settings() {
   });
 
   if (isLoading) return <div className="p-8 text-sm text-secondary">Loading settings…</div>;
+  // R3-FE-01: never render the form on a failed load — `data ?? defaults`
+  // would present (and Save) a phantom disabled/empty config over the real one.
+  if (isError || !data) {
+    return (
+      <div className="mx-auto max-w-2xl space-y-4 p-8">
+        <p className="text-sm text-secondary">Couldn&apos;t load the SSO configuration.</p>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   const cfg: OAuthConfig = data ?? { provider: 'google', enabled: false, client_id: '', has_secret: false, allowed_domains: [] };
   const redirectUri = `${window.location.origin}/api/v1/auth/oauth/callback`;

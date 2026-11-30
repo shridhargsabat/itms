@@ -15,6 +15,8 @@ import { Button } from '@/components/Button';
  * - Camera decode loop (jsQR) → POST /assets/{id}/scan-audit.
  * - Audit-run reconciliation: targets picked on /labels; found/expected/missing
  *   tally persists in localStorage (PWA/offline friendly).
+ * - Offline outbox (R3-FE-02): scans failing with a network error queue in
+ *   localStorage and flush on reconnect (mount + 'online' + Sync now).
  * - Manual tag fallback for cameras without QR support (iOS + Safari quirks).
  */
 interface RunState {
@@ -31,6 +33,24 @@ const loadRun = (): RunState | null => {
   try { return JSON.parse(localStorage.getItem('itms-audit-run') ?? 'null') as RunState | null; } catch { return null; }
 };
 
+// R3-FE-02: offline outbox — scans that fail with a network error persist to
+// localStorage and flush on reconnect (mount + 'online' event + manual sync).
+// The old code showed "recorded locally, will sync" while persisting nothing.
+export interface PendingScan { id: string; tag: string; at: string }
+const OUTBOX_KEY = 'itms-audit-outbox';
+export const loadOutbox = (): PendingScan[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(OUTBOX_KEY) ?? '[]') as PendingScan[];
+    return Array.isArray(v) ? v : [];
+  } catch { return []; }
+};
+const saveOutbox = (items: PendingScan[]) => {
+  try { localStorage.setItem(OUTBOX_KEY, JSON.stringify(items)); } catch { /* quota — banner still shows the count */ }
+};
+export const isOfflineError = (e: Error): boolean =>
+  e.message.includes('Failed to fetch') ||
+  (typeof navigator !== 'undefined' && !navigator.onLine);
+
 export default function Scan() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -43,25 +63,65 @@ export default function Scan() {
   const [run, setRun] = useState<RunState | null>(() => loadRun());
   const [targets] = useState<Target[]>(loadTargets);
   const [ended, setEnded] = useState(false);
+  const [pendingCount, setPendingCount] = useState(() => loadOutbox().length);
   const lastDecodeRef = useRef('');
+  const flushingRef = useRef(false);
+
+  // Functional tally update — safe for rapid successive scans AND the flush
+  // loop (a closure over `run` would drop entries under quick succession).
+  const applyScanSuccess = useCallback((res: QrScanResult) => {
+    const found = { tag: res.asset_tag, name: res.name, at: new Date().toISOString() };
+    setRun((prev) => {
+      const next: RunState = {
+        startedAt: prev?.startedAt ?? new Date().toISOString(),
+        found: [...(prev?.found ?? []).filter((f) => f.tag !== res.asset_tag), found],
+      };
+      try { localStorage.setItem('itms-audit-run', JSON.stringify(next)); } catch { /* private mode */ }
+      return next;
+    });
+    setLast({ ok: true, msg: `Audit logged — ${res.asset_tag}`, tag: res.asset_tag, name: res.name });
+  }, []);
 
   const record = useMutation({
-    mutationFn: (id: string) => scanAudit(id),
-    onSuccess: (res: QrScanResult) => {
-      const found = { tag: res.asset_tag, name: res.name, at: new Date().toISOString() };
-      const next: RunState = {
-        startedAt: run?.startedAt ?? new Date().toISOString(),
-        found: [...(run?.found ?? []).filter((f) => f.tag !== res.asset_tag), found],
-      };
-      localStorage.setItem('itms-audit-run', JSON.stringify(next));
-      setRun(next);
-      setLast({ ok: true, msg: `Audit logged — ${res.asset_tag}`, tag: res.asset_tag, name: res.name });
-    },
-    onError: (e: Error) => {
-      // Offline (factory floor): keep the tally local; sync when back online.
-      setLast({ ok: false, msg: e.message.includes('Failed to fetch') ? 'Offline — recorded locally, will sync' : e.message });
+    mutationFn: (v: { id: string; tag?: string }) => scanAudit(v.id),
+    onSuccess: (res: QrScanResult) => applyScanSuccess(res),
+    onError: (e: Error, v) => {
+      if (!isOfflineError(e)) {
+        setLast({ ok: false, msg: e.message });
+        return;
+      }
+      // Offline (factory floor): persist to the outbox; flush on reconnect.
+      const box = loadOutbox();
+      if (!box.some((p) => p.id === v.id)) {
+        box.push({ id: v.id, tag: v.tag ?? v.id.slice(0, 8), at: new Date().toISOString() });
+        saveOutbox(box);
+      }
+      setPendingCount(box.length);
+      setLast({ ok: false, msg: `Offline — recorded locally, will sync (${box.length} pending)` });
     },
   });
+
+  const flushOutbox = useCallback(async () => {
+    if (flushingRef.current) return;
+    flushingRef.current = true;
+    try {
+      let box = loadOutbox();
+      for (const p of box) {
+        try {
+          // applyScanSuccess posts the per-scan "Audit logged" confirmation;
+          // the pending banner clearing is the sync feedback (no summary).
+          applyScanSuccess(await scanAudit(p.id));
+          box = box.filter((x) => x.id !== p.id);
+          saveOutbox(box);
+        } catch {
+          break; // still offline — keep the rest queued, retry later
+        }
+      }
+      setPendingCount(box.length);
+    } finally {
+      flushingRef.current = false;
+    }
+  }, [applyScanSuccess]);
 
   const flash = (raw: string) => {
     const p = parsePayload(raw);
@@ -73,7 +133,7 @@ export default function Scan() {
     if (raw === lastDecodeRef.current) return;
     lastDecodeRef.current = raw;
     setTimeout(() => { lastDecodeRef.current = ''; }, 1500);
-    record.mutate(p.id);
+    record.mutate({ id: p.id, tag: p.tag });
   };
 
   const tick = useCallback(() => {
@@ -118,6 +178,14 @@ export default function Scan() {
     };
   }, [startCamera]);
 
+  // R3-FE-02: flush leftovers from a previous session on mount + on reconnect.
+  useEffect(() => {
+    if (loadOutbox().length > 0) void flushOutbox();
+    const onOnline = () => void flushOutbox();
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [flushOutbox]);
+
   const manualSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const tag = manual.trim().toUpperCase();
@@ -125,7 +193,7 @@ export default function Scan() {
     const res = await listAssets({ search: tag, limit: 3 });
     const hit = (res.items ?? []).find((a: Asset) => a.asset_tag.toUpperCase() === tag || a.serial_number?.toUpperCase() === tag);
     if (!hit) { setLast({ ok: false, msg: `No asset found for "${tag}"` }); return; }
-    record.mutate(hit.id);
+    record.mutate({ id: hit.id, tag: hit.asset_tag });
     setManual('');
   };
 
@@ -150,6 +218,16 @@ export default function Scan() {
             <p>{last.msg}</p>
             {last.tag && <p className="truncate font-mono text-[11px] opacity-80">{last.tag} · {last.name}</p>}
           </div>
+        </div>
+      )}
+
+      {/* Pending-sync banner (R3-FE-02 outbox) */}
+      {pendingCount > 0 && (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-300">
+          <p>{pendingCount} scan{pendingCount === 1 ? '' : 's'} waiting to sync</p>
+          <Button type="button" variant="secondary" size="sm" onClick={() => void flushOutbox()}>
+            Sync now
+          </Button>
         </div>
       )}
 
