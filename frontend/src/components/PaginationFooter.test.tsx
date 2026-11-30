@@ -114,6 +114,24 @@ describe('pagination footer jump controls (UX-09 #183)', () => {
     expect(onPageChange).toHaveBeenCalledWith(5);
   });
 
+  it('go-to ignores IME-confirming Enter (isComposing / keyCode 229)', () => {
+    // MWG ime-safe-enter-submit: the Enter that confirms an IME conversion
+    // candidate must not commit navigation.
+    const onPageChange = vi.fn();
+    render(
+      <PaginationFooter page={3} pageSize={20} total={100} rowsLength={20} onPageChange={onPageChange} />,
+    );
+    const box = () => screen.getByLabelText('Go to page');
+    fireEvent.change(box(), { target: { value: '5' } });
+    fireEvent.keyDown(box(), { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(box(), { key: 'Enter', keyCode: 229 });
+    expect(onPageChange).not.toHaveBeenCalled();
+    expect(gotoValue()).toBe('5');
+    // A real Enter still commits.
+    fireEvent.keyDown(box(), { key: 'Enter' });
+    expect(onPageChange).toHaveBeenCalledWith(5);
+  });
+
   it('go-to clamps out-of-range input into [1, pages]', () => {
     const onPageChange = vi.fn();
     render(

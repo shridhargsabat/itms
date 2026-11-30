@@ -136,6 +136,9 @@ export default function PaginationFooter({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
+                  // IME-safe: the Enter that confirms an IME conversion
+                  // candidate must not commit the draft (MWG ime-safe-enter-submit).
+                  if (e.isComposing || e.keyCode === 229) return;
                   commitDraft();
                 } else if (e.key === 'Escape') {
                   setDraft(null);

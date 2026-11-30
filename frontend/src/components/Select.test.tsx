@@ -328,6 +328,31 @@ describe('Select searchable filter (UX-04, issue 178)', () => {
     expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
   });
 
+  it('IME-confirming Enter in the filter does not select (MWG ime-safe-enter-submit)', () => {
+    const { onChange } = openSearchable();
+    const input = filterInput();
+    fireEvent.change(input, { target: { value: 'urg' } });
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+    // A real Enter still selects the filtered option.
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith('URGENT');
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+  });
+
+  it('Enter with IME flags on the menu itself still selects (guard is input-scoped)', () => {
+    // Scoping pin: the IME guard applies to the filter INPUT only —
+    // menu/option Enter activation never composes text and stays unguarded.
+    const { menu, onChange } = openSearchable();
+    fireEvent.keyDown(menu, { key: 'Enter', keyCode: 229 });
+    expect(onChange).toHaveBeenCalledWith('LOW');
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+  });
+
   it('ArrowDown/Enter operate on the filtered list and return focus to the trigger', () => {
     const { onChange } = openSearchable();
     const input = filterInput();
