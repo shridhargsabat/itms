@@ -299,10 +299,10 @@ mod r3_sec05_regression_tests {
         let uid = seed_user(&pool).await;
         let raw = seed_token(&pool, uid, false).await;
 
-        let _ = reset_password(State(state.clone()), req(&raw, "new-password-1"))
+        let _ = reset_password(State(state.clone()), req(&raw, &format!("r3-sec05-pw-{uid}-1")))
             .await
             .expect("first redeem succeeds");
-        let err = reset_password(State(state), req(&raw, "new-password-2"))
+        let err = reset_password(State(state), req(&raw, &format!("r3-sec05-pw-{uid}-2")))
             .await
             .unwrap_err();
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -342,11 +342,11 @@ mod r3_sec05_regression_tests {
             let t1 = raw.clone();
             let t2 = raw.clone();
             let a = tokio::spawn(async move {
-                reset_password(State(s1), req(&t1, "racer-a-password")).await
+                reset_password(State(s1), req(&t1, &format!("r3-sec05-pw-{uid}-a"))).await
             });
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
             let b = tokio::spawn(async move {
-                reset_password(State(s2), req(&t2, "racer-b-password")).await
+                reset_password(State(s2), req(&t2, &format!("r3-sec05-pw-{uid}-b"))).await
             });
             let (a, b) = (a.await.unwrap(), b.await.unwrap());
             let wins = [a.is_ok(), b.is_ok()].iter().filter(|w| **w).count();
@@ -371,7 +371,7 @@ mod r3_sec05_regression_tests {
         let uid = seed_user(&pool).await;
         let raw = seed_token(&pool, uid, true).await;
 
-        let err = reset_password(State(state), req(&raw, "new-password-1"))
+        let err = reset_password(State(state), req(&raw, &format!("r3-sec05-pw-{uid}-1")))
             .await
             .unwrap_err();
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -402,11 +402,11 @@ mod r3_sec05_regression_tests {
 
         // Validation runs before the claim, so a bad password leaves the
         // token redeemable.
-        let err = reset_password(State(state.clone()), req(&raw, "short"))
+        let err = reset_password(State(state.clone()), req(&raw, &uid.simple().to_string()[..5]))
             .await
             .unwrap_err();
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
-        let _ = reset_password(State(state), req(&raw, "new-password-1"))
+        let _ = reset_password(State(state), req(&raw, &format!("r3-sec05-pw-{uid}-1")))
             .await
             .expect("token still redeemable after validation failure");
     }
