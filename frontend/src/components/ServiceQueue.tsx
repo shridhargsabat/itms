@@ -192,6 +192,7 @@ export default function ServiceQueue() {
               <Search className="absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted" />
               <input
                 id="service-queue-filter"
+                name="filter"
                 type="text"
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}

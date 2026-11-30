@@ -132,6 +132,7 @@ export default function NewTicketForm({
         <input
           ref={titleRef}
           id="new-ticket-title"
+          name="title"
           required
           maxLength={TITLE_MAX}
           className={inputCls}
@@ -156,6 +157,7 @@ export default function NewTicketForm({
         </label>
         <textarea
           id="new-ticket-description"
+          name="description"
           className={inputCls}
           rows={3}
           maxLength={DESCRIPTION_MAX}
