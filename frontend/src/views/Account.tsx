@@ -97,7 +97,9 @@ export default function Account() {
           <div className="relative">
             <input
               id="account-current"
+              name="current-password"
               type={showCur ? 'text' : 'password'}
+              autoComplete="current-password"
               aria-required="true"
               {...errProps('account-current', errors.cur)}
               className={`${inputCls} pr-10`}
@@ -126,7 +128,9 @@ export default function Account() {
           <div className="relative">
             <input
               id="account-new"
+              name="new-password"
               type={showPw ? 'text' : 'password'}
+              autoComplete="new-password"
               aria-required="true"
               {...errProps('account-new', errors.pw)}
               className={`${inputCls} pr-10`}
@@ -155,7 +159,9 @@ export default function Account() {
           <div className="relative">
             <input
               id="account-confirm"
+              name="new-password-confirm"
               type={showPw2 ? 'text' : 'password'}
+              autoComplete="new-password"
               aria-required="true"
               {...errProps('account-confirm', pw2Error)}
               className={`${inputCls} pr-10`}
