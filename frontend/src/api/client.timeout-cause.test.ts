@@ -67,17 +67,13 @@ describe('MWG wave-A: GET timeout combining (AbortSignal.any)', () => {
     expect(combined.aborted).toBe(true);
   });
 
-  it('times out after 20s with a TimeoutError reason', () => {
-    vi.useFakeTimers();
-    try {
-      const signal = combineWithTimeout();
-      expect(signal.aborted).toBe(false);
-      vi.advanceTimersByTime(20_000);
-      expect(signal.aborted).toBe(true);
-      expect((signal.reason as DOMException)?.name).toBe('TimeoutError');
-    } finally {
-      vi.useRealTimers();
-    }
+  it('times out with a TimeoutError reason (short deadline, real timers)', async () => {
+    // AbortSignal.timeout() uses an internal timer that fake timers do not
+    // advance — exercise the timeout leg with a short real deadline instead.
+    const signal = combineWithTimeout(undefined, 30);
+    expect(signal.aborted).toBe(false);
+    await vi.waitFor(() => expect(signal.aborted).toBe(true), { timeout: 5000 });
+    expect((signal.reason as DOMException)?.name).toBe('TimeoutError');
   });
 
   it('GETs via apiFetchRaw carry a combined timeout signal', async () => {

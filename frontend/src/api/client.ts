@@ -259,9 +259,9 @@ async function enforceSessionFreshness(): Promise<void> {
  * missing caller signal still yields a plain 20s deadline. Exported for
  * unit tests; apiFetchRaw and the raw download path share it.
  */
-export function combineWithTimeout(callerSignal?: AbortSignal | null): AbortSignal {
+export function combineWithTimeout(callerSignal?: AbortSignal | null, timeoutMs = 20_000): AbortSignal {
   return AbortSignal.any(
-    [callerSignal, AbortSignal.timeout(20_000)].filter((s): s is AbortSignal => s != null),
+    [callerSignal, AbortSignal.timeout(timeoutMs)].filter((s): s is AbortSignal => s != null),
   );
 }
 

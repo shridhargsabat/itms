@@ -657,7 +657,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
                       e.preventDefault();
                       // IME-safe: the Enter that confirms an IME conversion
                       // candidate must not select a user (MWG ime-safe-enter-submit).
-                      if (e.isComposing || e.keyCode === 229) return;
+                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                       selectAssignUser(assignMatches[Math.min(assignActive, assignMatches.length - 1)]);
                     } else if (e.key === 'Escape') {
                       // Don't let the modal's window-level Escape handler

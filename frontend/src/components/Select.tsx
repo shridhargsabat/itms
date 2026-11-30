@@ -165,7 +165,7 @@ export default function Select({
         if (
           e.key === 'Enter' &&
           (e.target as HTMLElement | null)?.tagName === 'INPUT' &&
-          (e.isComposing || e.keyCode === 229)
+          (e.nativeEvent.isComposing || e.keyCode === 229)
         ) {
           return;
         }
