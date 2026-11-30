@@ -643,7 +643,12 @@ function EventDetailModal({
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder="Add checklist item…"
-            onKeyDown={(e) => e.key === 'Enter' && newTitle.trim() && addTask.mutate()}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              // IME-safe: ignore Enter used to confirm IME composition (keyCode 229 covers Safari ordering quirk)
+              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+              if (newTitle.trim()) addTask.mutate();
+            }}
           />
           <Select
             value={newCat}

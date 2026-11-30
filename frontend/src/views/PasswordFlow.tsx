@@ -87,7 +87,9 @@ function ForgotForm({ onDone, done }: { onDone: () => void; done: boolean }) {
             Email <span aria-hidden="true">*</span>
             <input
               id="forgot-email"
+              name="email"
               type="email"
+              autoComplete="email"
               aria-required="true"
               {...errProps('forgot-email', error)}
               className={inputCls}
@@ -186,7 +188,9 @@ function ResetForm({ token, onDone, done }: { token: string; onDone: () => void;
             New password <span aria-hidden="true">*</span>
             <input
               id="reset-pw"
+              name="new-password"
               type="password"
+              autoComplete="new-password"
               aria-required="true"
               {...errProps('reset-pw', errors.pw)}
               className={inputCls}
@@ -203,7 +207,9 @@ function ResetForm({ token, onDone, done }: { token: string; onDone: () => void;
             Confirm new password <span aria-hidden="true">*</span>
             <input
               id="reset-pw2"
+              name="new-password-confirm"
               type="password"
+              autoComplete="new-password"
               aria-required="true"
               {...errProps('reset-pw2', errors.pw2)}
               className={inputCls}

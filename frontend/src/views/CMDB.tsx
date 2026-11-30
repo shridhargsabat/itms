@@ -45,7 +45,7 @@ export default function CMDB() {
     const nodes = topology.data?.nodes ?? [];
     if (!ciSort) return nodes;
     const dir = ciSort.dir === 'asc' ? 1 : -1;
-    return [...nodes].sort((a, b) => {
+    return nodes.toSorted((a, b) => {
       const av = String(a[ciSort.key as keyof TopologyNode] ?? '');
       const bv = String(b[ciSort.key as keyof TopologyNode] ?? '');
       return av.localeCompare(bv) * dir;
