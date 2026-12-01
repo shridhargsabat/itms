@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Button } from '@/components/Button';
@@ -17,79 +17,126 @@ const FOCUSABLE_SELECTOR =
 
 /**
  * Centered dialog on sm+; bottom sheet <sm (grab handle, 92dvh, scrollable body).
+ * NATIVE <dialog> + showModal(): top-layer rendering, focus containment and
+ * Escape→`cancel` come from the browser (MWG dialog, Baseline 2022).
  * PORTALED to document.body: the route wrapper's (filled) entrance animation
  * creates a stacking context that would cap this z-[60] below the z-50 bottom
  * nav (real bug: submit buttons behind the nav on mobile).
+ *
+ * Deliberate deviations from the MWG dialog guide (all behavior-preserving):
+ * - `cancel` is preventDefaulted and routed to onClose: callers mount Modal
+ *   conditionally (`{open && <Modal>}`), so React owns the unmount — a native
+ *   close would desync the tree (mounted but closed). Focus is therefore also
+ *   restored manually (the browser only auto-restores on native close).
+ * - Initial focus targets the first focusable control (unchanged UX) instead
+ *   of per-view `autofocus` attributes (primitive-level migration only).
+ * - A capture-phase Escape listener remains, but it no longer closes: it only
+ *   stopPropagation so lower div-based layers (Tickets/ServiceQueue drawers,
+ *   AssetSpecModal) never see the key (FE-02 topmost-wins), and it arms the
+ *   listbox suppression for the `cancel` that follows (an open Select/Canned
+ *   menu owns Escape; the modal must stay open when the menu takes it).
+ * - Light-dismiss stays on the owned scrim div (universal, incl. Safari)
+ *   instead of `closedby="any"` (not in the Baseline 2024 target).
  */
 export default function Modal({ title, onClose, children, zIndex = 60 }: ModalProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  // FE-02: capture-phase + stopPropagation — with a drawer underneath, this
-  // topmost Escape wins and the lower layer never sees the key (Escape used
-  // to close both). The listbox guard stays: an open Select/Canned menu owns
-  // keyboard handling.
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  // onClose identity changes per parent render — mirror in a ref so the
+  // mount-once effects below always call the latest without resubscribing
+  // (resubscribing would reorder the capture listener behind Select menus).
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  // Armed by the capture keydown when a menu owns Escape; consumed by `cancel`.
+  const suppressCancelRef = useRef(false);
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (document.querySelector('[role="listbox"]')) return;
-      e.preventDefault();
-      e.stopPropagation();
-      onClose();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [onClose]);
-  // Focus trap + restore. The listbox guard mirrors the Escape handler: while
-  // a Select menu is open it owns keyboard handling, so the trap stands down.
-  // Capture-phase (FE-02): the topmost layer routes Tab first, and lower
-  // layers (drawer) stand down while [data-modal] is present — nested
-  // drawer+modal traps used to deadlock Tab between them.
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    if (!document.querySelector('[role="listbox"]')) {
-      const first = container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-      (first ?? container.querySelector<HTMLElement>('[role="dialog"]'))?.focus();
+    if (!dialog.open) {
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        // jsdom (tests) does not implement showModal — reflect the open state
+        // so `open` assertions and Testing Library queries still hold.
+        dialog.setAttribute('open', '');
+      }
     }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab') return;
-      if (document.querySelector('[role="listbox"]')) return;
-      const scope = containerRef.current;
-      if (!scope) return;
-      const items = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-      if (items.length === 0) {
+    if (!document.querySelector('[role="listbox"]')) {
+      const first = dialog.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+      (first ?? dialog).focus();
+    }
+    const onCancel = (e: Event) => {
+      if (suppressCancelRef.current || document.querySelector('[role="listbox"]')) {
+        suppressCancelRef.current = false;
         e.preventDefault();
         return;
       }
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && (active === first || !scope.contains(active))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (active === last || !scope.contains(active))) {
-        e.preventDefault();
-        first.focus();
-      }
+      e.preventDefault();
+      onCloseRef.current();
     };
-    window.addEventListener('keydown', onKey, true);
+    // Safety net: an external native close() still syncs React (unmount).
+    // `close` events are task-queued, so a stale one from an earlier close()
+    // (e.g. the StrictMode dev remount's cleanup) can land after a later
+    // showModal() — only sync when the dialog is actually closed now.
+    const onNativeClose = () => {
+      if (dialog.open) return;
+      onCloseRef.current();
+    };
+    dialog.addEventListener('cancel', onCancel);
+    dialog.addEventListener('close', onNativeClose);
     return () => {
-      window.removeEventListener('keydown', onKey, true);
+      dialog.removeEventListener('cancel', onCancel);
+      dialog.removeEventListener('close', onNativeClose);
+      if (dialog.open) {
+        if (typeof dialog.close === 'function') dialog.close();
+        else dialog.removeAttribute('open');
+      }
       previouslyFocused?.focus();
     };
   }, []);
+
+  // FE-02: capture-phase + stopPropagation — with a drawer underneath, this
+  // topmost Escape wins and the lower layer never sees the key. Closing
+  // itself is owned by native `cancel` now; this listener only routes.
+  // The suppression verdict is recomputed on EVERY Escape keypress: a menu
+  // that preventDefaults the keydown kills the `cancel` outright, which
+  // would otherwise leave a stale `true` behind to swallow the next
+  // legitimate close (real bug caught in wave-C integration smoke).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      suppressCancelRef.current = document.querySelector('[role="listbox"]') !== null;
+      if (suppressCancelRef.current) return;
+      e.stopPropagation();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+
+  // Native-backdrop clicks (dialog padding-box outside the panel) close, same
+  // as the scrim. Guarded on target so panel clicks never dismiss.
+  const onBackdropClick = (e: ReactMouseEvent<HTMLDialogElement>) => {
+    if (e.target === dialogRef.current) onClose();
+  };
+
   return createPortal(
     // data-modal lets lower layers (drawer trap/Escape) stand down while a
     // Modal is open (FE-02). Inline zIndex carries the prop (default 60, the
     // unchanged classic); the class stays as the no-prop fallback.
-    <div ref={containerRef} data-modal="true" style={{ zIndex }} className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4">
+    // UA resets (m-0/p-0/border-0/bg-transparent/h-full/w-full/max-*) + the
+    // `open:`-scoped display keep the box pixel-identical to the old div
+    // without ever overriding the closed state (MWG dialog styling rule).
+    <dialog
+      ref={dialogRef}
+      data-modal="true"
+      style={{ zIndex }}
+      aria-labelledby="modal-title"
+      onClick={onBackdropClick}
+      className="modal-dialog fixed inset-0 z-[60] m-0 h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 open:flex sm:items-center sm:p-4"
+    >
       <div className="absolute inset-0 bg-black/70 backdrop-blur-md" onClick={onClose} />
       <LiquidGlassSurface
         variant="chrome"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="modal-title"
-        tabIndex={-1}
         className="animate-sheet-up modal-panel relative flex max-h-[92dvh] w-full flex-col rounded-t-[26px] liquid-glass-panel sm:max-w-lg sm:rounded-[26px]"
       >
         <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-elevated2 sm:hidden" />
@@ -109,7 +156,7 @@ export default function Modal({ title, onClose, children, zIndex = 60 }: ModalPr
           {children}
         </div>
       </LiquidGlassSurface>
-    </div>,
+    </dialog>,
     document.body,
   );
 }

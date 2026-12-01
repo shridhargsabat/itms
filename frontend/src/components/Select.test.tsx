@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Select from './Select';
 
@@ -149,7 +149,7 @@ describe('Select keyboard model (FE-08, issue 152)', () => {
     return document.getElementById(id as string) as HTMLElement;
   }
 
-  it('moves focus into the portaled menu on open and exposes the selection via aria-activedescendant', () => {
+  it('moves focus into the menu on open and exposes the selection via aria-activedescendant', () => {
     const { menu } = openMenu();
     expect(document.activeElement).toBe(menu);
     expect(menu.getAttribute('tabindex')).toBe('-1');
@@ -249,6 +249,54 @@ describe('Select keyboard model (FE-08, issue 152)', () => {
     const { menu } = openMenu();
     fireEvent.mouseEnter(screen.getByRole('option', { name: 'LOW' }));
     expect(activeOption(menu)).toHaveTextContent('LOW');
+  });
+});
+
+describe('Select native popover (MWG wave C)', () => {
+  const options = [
+    { value: 'LOW', label: 'LOW' },
+    { value: 'MEDIUM', label: 'MEDIUM' },
+  ];
+
+  it('renders the menu as a shown native popover with measured-fixed placement', () => {
+    render(<Select ariaLabel="Priority" value="" onChange={vi.fn()} options={options} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Priority' }));
+    const menu = document.body.querySelector('[role="listbox"]') as HTMLElement;
+    expect(menu.getAttribute('popover')).toBe('auto');
+    expect(menu.hasAttribute('data-popover-open')).toBe(true);
+    expect(menu.style.position).toBe('fixed');
+    expect(menu.style.margin).toBe('0px');
+  });
+
+  it('native light-dismiss (toggle closed) unmounts the menu without selecting or stealing focus', () => {
+    const onChange = vi.fn();
+    render(<Select ariaLabel="Priority" value="" onChange={onChange} options={options} />);
+    const trigger = screen.getByRole('button', { name: 'Priority' });
+    fireEvent.click(trigger);
+    const menu = document.body.querySelector('[role="listbox"]') as HTMLElement;
+    expect(menu).not.toBeNull();
+    // Focus moved elsewhere (the user clicked outside) before the browser
+    // dismisses — the sync close must not yank focus back to the trigger.
+    menu.blur();
+    expect(document.activeElement).toBe(document.body);
+    act(() => { menu.hidePopover(); });
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.body);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('trigger toggle closes through the popover and the menu can reopen cleanly', () => {
+    render(<Select ariaLabel="Priority" value="" onChange={vi.fn()} options={options} />);
+    const trigger = screen.getByRole('button', { name: 'Priority' });
+    fireEvent.click(trigger);
+    expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+    fireEvent.click(trigger);
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+    fireEvent.click(trigger);
+    const menu = document.body.querySelector('[role="listbox"]') as HTMLElement;
+    expect(menu).not.toBeNull();
+    expect(menu.hasAttribute('data-popover-open')).toBe(true);
   });
 });
 

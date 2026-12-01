@@ -134,7 +134,9 @@ describe('FE-01 Convert confirm renders above the drawer (issue 145)', () => {
     expect(drawer.parentElement?.className ?? '').toMatch(/z-\[70\]/);
 
     // Default prop: the New Ticket modal keeps the classic z-60.
-    fireEvent.keyDown(modal, { key: 'Escape' });
+    // jsdom never translates Escape into `cancel` (the browser does), so fire
+    // the cancel the browser would fire on Escape (MWG wave-C dialog).
+    modal.dispatchEvent(new Event('cancel', { cancelable: true }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Convert to KB article' })).toBeNull());
     fireEvent.keyDown(screen.getByRole('dialog', { name: 'Ticket INC-1001' }), { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -145,28 +147,25 @@ describe('FE-01 Convert confirm renders above the drawer (issue 145)', () => {
 });
 
 describe('FE-02 nested drawer+modal keyboard routing (issue 146)', () => {
-  it('Tab stays inside the topmost modal; Escape closes only the modal, then the drawer', async () => {
+  it('native modal contains focus; Escape closes only the modal, then the drawer', async () => {
     renderTickets();
     await openDrawer();
 
     fireEvent.click(screen.getByRole('button', { name: 'Convert to KB article' }));
     const modal = await screen.findByRole('dialog', { name: 'Convert to KB article' });
+    // MWG wave-C dialog: the Modal is a native showModal dialog now — Tab
+    // containment is owned by the browser (jsdom cannot Tab-navigate), so
+    // assert the native modal state + initial focus instead of Tab wrapping.
+    expect(modal.tagName).toBe('DIALOG');
+    expect((modal as HTMLDialogElement).open).toBe(true);
+    expect(modal.contains(document.activeElement)).toBe(true);
     const layer = modal.closest('[data-modal]') as HTMLElement;
     const items = Array.from(layer.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
     expect(items.length).toBeGreaterThan(1);
-    const first = items[0];
-    const last = items[items.length - 1];
 
-    last.focus();
-    fireEvent.keyDown(last, { key: 'Tab' });
-    expect(document.activeElement).toBe(first);
-    expect(layer.contains(document.activeElement)).toBe(true);
-
-    first.focus();
-    fireEvent.keyDown(first, { key: 'Tab', shiftKey: true });
-    expect(document.activeElement).toBe(last);
-
-    fireEvent.keyDown(modal, { key: 'Escape' });
+    // jsdom never translates Escape into `cancel` (the browser does), so fire
+    // the cancel the browser would fire on Escape.
+    modal.dispatchEvent(new Event('cancel', { cancelable: true }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Convert to KB article' })).toBeNull());
     expect(screen.getByRole('dialog', { name: 'Ticket INC-1001' })).toBeInTheDocument();
 

@@ -496,7 +496,16 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
 
   return (
     <Modal onClose={onClose} title="New Service Request">
-      <div className="flex flex-col gap-4">
+      {/* M8: real form — Enter in any field submits, and the wave-B field
+          names serialize on submit. */}
+      <form
+        aria-label="New service request"
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
         <label htmlFor="req-catalog" className="flex flex-col gap-1" aria-required="true">
           <span className={labelCls}>
             Request type <span aria-hidden="true" className="text-red-400">*</span>
@@ -566,9 +575,9 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
 
         {create.isError && <p role="alert" className="text-xs text-red-400">Failed to submit. Please try again.</p>}
         <div className="sticky bottom-0 -mx-5 -mb-4 flex justify-end gap-2 border-t border-edge bg-surface px-5 py-3">
-          <Button onClick={onClose} variant="secondary">Cancel</Button>
+          <Button type="button" onClick={onClose} variant="secondary">Cancel</Button>
           <Button
-            onClick={submit}
+            type="submit"
             disabled={create.isPending}
             loading={create.isPending}
             variant="primary"
@@ -576,7 +585,7 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
             Submit Request
           </Button>
         </div>
-      </div>
+      </form>
     </Modal>
   );
 }

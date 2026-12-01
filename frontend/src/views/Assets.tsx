@@ -278,17 +278,19 @@ export default function Assets() {
       />
 
       <FilterBar>
-        <div className="relative min-w-[200px] basis-full flex-1 sm:max-w-xs sm:flex-none sm:basis-56">
+        {/* M9: search landmark — Enter submits (param update is live), no reload. */}
+        <form role="search" onSubmit={(e) => e.preventDefault()} className="relative min-w-[200px] basis-full flex-1 sm:max-w-xs sm:flex-none sm:basis-56">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input name="search"
             type="search"
             inputMode="search"
+            aria-label="Search assets"
             className={`${inputCls} pl-9`}
             placeholder="Search assets…"
             value={search}
             onChange={(e) => update('search', e.target.value)}
           />
-        </div>
+        </form>
         <Select
           className="w-auto min-w-[130px]"
           value={category}

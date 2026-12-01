@@ -95,7 +95,7 @@ beforeEach(() => {
 describe('Requests submit validation (FORM-02)', () => {
   it('empty submit with no request type shows an inline error, blocks createRequest, and focuses the type field', async () => {
     await openModal();
-    fireEvent.click(screen.getByRole('button', { name: /^submit request$/i }));
+    fireEvent.submit(screen.getByRole('form', { name: /new service request/i }));
 
     expect(await screen.findByText('Request type is required')).toHaveRole('alert');
     expect(api.createRequest).not.toHaveBeenCalled();
@@ -107,7 +107,7 @@ describe('Requests submit validation (FORM-02)', () => {
     await pickRequestType(/New Laptop Request/);
     // Subject defaults from the type name — clear it to exercise the path.
     fireEvent.change(screen.getByLabelText(/subject/i), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: /^submit request$/i }));
+    fireEvent.submit(screen.getByRole('form', { name: /new service request/i }));
 
     expect(await screen.findByText('Subject is required')).toBeInTheDocument();
     expect(screen.getByText('Employee name is required')).toBeInTheDocument();
@@ -125,7 +125,7 @@ describe('Requests submit validation (FORM-02)', () => {
     fireEvent.click(screen.getByLabelText(/department/i));
     fireEvent.click(await screen.findByRole('option', { name: 'Engineering' }));
 
-    fireEvent.click(screen.getByRole('button', { name: /^submit request$/i }));
+    fireEvent.submit(screen.getByRole('form', { name: /new service request/i }));
     await waitFor(() => expect(api.createRequest).toHaveBeenCalledTimes(1));
     expect(vi.mocked(api.createRequest).mock.calls[0][0]).toEqual(
       expect.objectContaining({

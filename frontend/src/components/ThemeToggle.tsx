@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Check,
   FileText,
@@ -21,6 +21,7 @@ import {
 } from '@/lib/theme';
 import { THEME_REGISTRY, type ThemeMeta as RegistryMeta } from '@/lib/theme-registry';
 import { Button } from '@/components/Button';
+import { hidePopoverEl, useNativePopover } from '@/lib/popover';
 import { cn } from '@/lib/utils';
 
 const MODE_ICONS: Record<ThemeMode, typeof Sun> = {
@@ -56,11 +57,23 @@ const GROUPS: Array<{ heading: 'New' | 'Classic'; modes: RegistryMeta[] }> = [
  * variant styles the trigger: icon-only surfaces (header, collapsed rail)
  * use the default 'secondary' glass pill; the wide sidebar footer passes
  * 'ghost' so the row matches its ghost siblings (collapse/sign-out/account).
+ *
+ * The menu is a native `popover` (`popover="auto"`): top-layer promotion,
+ * light-dismiss and Escape are browser-owned. Placement is measured-fixed
+ * from the trigger rect (a top-layer popover positions against the
+ * viewport, not its offset parent, so the old absolute classes can't hold);
+ * measured the same way as Select/NotificationsBell.
  */
+const MENU_WIDTH = 240; // w-60
+const MENU_GAP = 8; // mt-2 / mb-2
+
 export default function ThemeToggle({ className, showLabel, direction = 'down', variant = 'secondary' }: { className?: string; showLabel?: boolean; direction?: 'up' | 'down'; variant?: 'secondary' | 'ghost' }) {
   const [mode, setMode] = useState<ThemeMode>(getThemeMode());
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   // Mount-once: device follower + cross-surface sync subscription.
   useEffect(() => {
@@ -75,15 +88,33 @@ export default function ThemeToggle({ className, showLabel, direction = 'down', 
     applyTheme();
   }, [mode]);
 
-  // Click-outside closes the menu.
-  useEffect(() => {
+  // Measure + place synchronously after the menu commits (before paint),
+  // same pattern as Select's placement effect.
+  useLayoutEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [open ]);
+    const r = triggerRef.current?.getBoundingClientRect();
+    if (!r) return;
+    // Down: right-aligned to the trigger (old `right-0`); up: left-aligned
+    // (old `left-0`). Clamped 8px inside the viewport.
+    const left =
+      direction === 'down'
+        ? Math.max(8, Math.min(r.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8))
+        : Math.max(8, Math.min(r.left, window.innerWidth - MENU_WIDTH - 8));
+    setPos(
+      direction === 'down'
+        ? { top: r.bottom + MENU_GAP, left }
+        : { bottom: window.innerHeight - r.top + MENU_GAP, left },
+    );
+  }, [open, direction]);
+
+  // Native popover wiring: show on mount, sync state on light-dismiss /
+  // Escape via `toggle`, manual fallback where the API is unsupported.
+  useNativePopover(menuRef, { open, onNativeDismiss: () => setOpen(false), insideRefs: [rootRef, menuRef] });
+
+  const close = () => {
+    hidePopoverEl(menuRef.current);
+    setOpen(false);
+  };
 
   const info = THEME_REGISTRY[mode] ?? THEME_REGISTRY.system;
   const Icon = MODE_ICONS[mode] ?? Sun;
@@ -91,24 +122,34 @@ export default function ThemeToggle({ className, showLabel, direction = 'down', 
   const choose = (value: ThemeMode) => {
     setThemeMode(value);
     setMode(value);
-    setOpen(false);
+    close();
   };
 
   const closeOnEscape = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') setOpen(false);
+    if (e.key === 'Escape') close();
   };
 
   const labelText = `Theme: ${info.label}`;
 
+  // Measured-fixed popover style. The unused inset sides reset to auto to
+  // override the UA popover stylesheet (`inset: 0` pins all four sides; an
+  // over-constrained box ignores bottom/right, so a UA top:0/left:0 would
+  // defeat bottom/right anchors), and margin:0 overrides its auto-centering.
+  const menuStyle: React.CSSProperties =
+    direction === 'down'
+      ? { position: 'fixed', margin: 0, top: pos?.top ?? 0, left: pos?.left ?? 0, bottom: 'auto', right: 'auto' }
+      : { position: 'fixed', margin: 0, bottom: pos?.bottom ?? 0, left: pos?.left ?? 0, top: 'auto', right: 'auto' };
+
   return (
     <div ref={rootRef} className="relative">
       <Button
+        ref={triggerRef}
         type="button"
         aria-label={labelText}
         title={labelText}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => (open ? close() : setOpen(true))}
         onKeyDown={closeOnEscape}
         variant={variant}
         size="icon"
@@ -118,14 +159,15 @@ export default function ThemeToggle({ className, showLabel, direction = 'down', 
         {showLabel && <span className="truncate">{info.label}</span>}
       </Button>
       {open && (
+        // Measured-fixed popover (style carries the UA-stylesheet resets).
         <div
+          ref={menuRef}
           role="menu"
           aria-label="Theme"
+          popover="auto"
           onKeyDown={closeOnEscape}
-          className={cn(
-            'absolute z-50 max-h-96 w-60 overflow-auto rounded-xl border border-edge bg-surface p-1.5 shadow-xl',
-            direction === 'up' ? 'bottom-full left-0 mb-2' : 'right-0 top-full mt-2',
-          )}
+          style={menuStyle}
+          className="z-50 max-h-96 w-60 overflow-auto rounded-xl border border-edge bg-surface p-1.5 shadow-xl"
         >
           {GROUPS.map((g) => (
             <div key={g.heading}>
