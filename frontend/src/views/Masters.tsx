@@ -291,7 +291,7 @@ function UsersTab() {
   return (
     <div className="space-y-4">
       <FilterBar>
-        <input
+        <input name="search"
           type="search"
           inputMode="search"
           aria-label="Search users"
@@ -392,7 +392,7 @@ function UsersTab() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label className={labelCls} htmlFor="user-name">Full name<span aria-hidden="true" className="text-red-400"> *</span></label>
-                <input
+                <input name="full-name"
                   id="user-name"
                   className={inputCls}
                   aria-required="true"
@@ -407,7 +407,7 @@ function UsersTab() {
               </div>
               <div>
                 <label className={labelCls} htmlFor="user-email">Email<span aria-hidden="true" className="text-red-400"> *</span></label>
-                <input
+                <input name="email"
                   id="user-email"
                   className={inputCls}
                   type="email"
@@ -440,7 +440,7 @@ function UsersTab() {
                 {editing ? 'New password (leave blank to keep)' : 'Password'}
                 {!editing && <span aria-hidden="true" className="text-red-400"> *</span>}
               </label>
-              <input
+              <input name="new-password"
                 id="user-password"
                 className={inputCls}
                 type="password"
@@ -548,7 +548,7 @@ function LookupTab({ family, options, loading }: { family: MasterFamily; options
               return (
                 <tr key={o.id} className="animate-list-in">
                   <td className={TABLE_SPEC.td}>
-                    <input
+                    <input name="option-label"
                       className={cn(inputCls, 'h-9')}
                       value={d.label}
                       onChange={(e) => setDrafts((prev) => ({ ...prev, [o.id]: { ...d, label: e.target.value } }))}
@@ -556,7 +556,7 @@ function LookupTab({ family, options, loading }: { family: MasterFamily; options
                   </td>
                   <td className={cn(TABLE_SPEC.td, 'font-mono text-xs text-muted')}>{o.code}</td>
                   <td className={TABLE_SPEC.td}>
-                    <input
+                    <input name="option-sort-order"
                       className={cn(inputCls, 'h-9 w-16')}
                       type="number"
                       value={d.sort_order}
@@ -633,15 +633,15 @@ function LookupTab({ family, options, loading }: { family: MasterFamily; options
       <div className="flex flex-wrap items-end gap-2 rounded-xl border border-dashed border-edge p-3">
         <div>
           <label className={labelCls}>New label</label>
-          <input className={cn(inputCls, 'w-48')} placeholder={NEW_LABEL_PLACEHOLDERS[family]} value={newRow.label} onChange={(e) => setNewRow({ ...newRow, label: e.target.value })} />
+          <input name="new-label" className={cn(inputCls, 'w-48')} placeholder={NEW_LABEL_PLACEHOLDERS[family]} value={newRow.label} onChange={(e) => setNewRow({ ...newRow, label: e.target.value })} />
         </div>
         <div>
           <label className={labelCls}>Code</label>
-          <input className={cn(inputCls, 'w-40 font-mono')} value={newRow.code} onChange={(e) => setNewRow({ ...newRow, code: e.target.value })} placeholder="UPPER_SNAKE" />
+          <input name="new-code" className={cn(inputCls, 'w-40 font-mono')} value={newRow.code} onChange={(e) => setNewRow({ ...newRow, code: e.target.value })} placeholder="UPPER_SNAKE" />
         </div>
         <div>
           <label className={labelCls}>Order</label>
-          <input className={cn(inputCls, 'w-16')} type="number" value={newRow.sort_order} onChange={(e) => setNewRow({ ...newRow, sort_order: Number(e.target.value) })} />
+          <input name="new-sort-order" className={cn(inputCls, 'w-16')} type="number" value={newRow.sort_order} onChange={(e) => setNewRow({ ...newRow, sort_order: Number(e.target.value) })} />
         </div>
         <Button
           type="button"
@@ -697,7 +697,7 @@ function TemplatesTab() {
         <div className="mt-3 grid gap-3 md:grid-cols-4">
           <div className="md:col-span-2">
             <label className={labelCls}>Name *</label>
-            <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="New-hire setup" />
+            <input name="template-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="New-hire setup" />
           </div>
           <div>
             <label className={labelCls}>Type</label>
@@ -712,7 +712,7 @@ function TemplatesTab() {
         </div>
         <div className="mt-3">
           <label className={labelCls}>Prefill description</label>
-          <textarea className={cn(inputCls, 'min-h-20 resize-y')} value={desc} onChange={(e) => setDesc(e.target.value)}
+          <textarea name="template-description" className={cn(inputCls, 'min-h-20 resize-y')} value={desc} onChange={(e) => setDesc(e.target.value)}
             placeholder="Steps/details the requester should provide…" />
         </div>
         <div className="mt-3 flex gap-2">
@@ -904,7 +904,7 @@ function VendorsTab() {
           >
             <div>
               <label className={labelCls} htmlFor="vendor-name">Name<span aria-hidden="true" className="text-red-400"> *</span></label>
-              <input
+              <input name="vendor-name"
                 id="vendor-name"
                 aria-required="true"
                 value={form.name}
@@ -920,11 +920,11 @@ function VendorsTab() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelCls}>Contact name</label>
-                <input value={form.contact_name ?? ''} onChange={(e) => setForm({ ...form, contact_name: e.target.value })} className={inputCls} />
+                <input name="contact-name" value={form.contact_name ?? ''} onChange={(e) => setForm({ ...form, contact_name: e.target.value })} className={inputCls} />
               </div>
               <div>
                 <label className={labelCls} htmlFor="vendor-contact-email">Contact email</label>
-                <input
+                <input name="contact-email"
                   id="vendor-contact-email"
                   type="email"
                   value={form.contact_email ?? ''}
@@ -939,16 +939,16 @@ function VendorsTab() {
               </div>
               <div>
                 <label className={labelCls}>Contact phone</label>
-                <input value={form.contact_phone ?? ''} onChange={(e) => setForm({ ...form, contact_phone: e.target.value })} className={inputCls} />
+                <input name="contact-phone" value={form.contact_phone ?? ''} onChange={(e) => setForm({ ...form, contact_phone: e.target.value })} className={inputCls} />
               </div>
               <div>
                 <label className={labelCls}>Support link</label>
-                <input value={form.support_link ?? ''} onChange={(e) => setForm({ ...form, support_link: e.target.value })} className={inputCls} />
+                <input name="support-link" value={form.support_link ?? ''} onChange={(e) => setForm({ ...form, support_link: e.target.value })} className={inputCls} />
               </div>
             </div>
             <div>
               <label className={labelCls}>AMC / renewal date</label>
-              <input type="date" value={form.amc_expiry ?? ''} onChange={(e) => setForm({ ...form, amc_expiry: e.target.value })} className={inputCls} />
+              <input name="amc-expiry" type="date" value={form.amc_expiry ?? ''} onChange={(e) => setForm({ ...form, amc_expiry: e.target.value })} className={inputCls} />
             </div>
             {error && <p className="text-xs text-red-400">{error}</p>}
             <div className="flex justify-end gap-2 pt-1">
@@ -994,10 +994,10 @@ function VendorClaims({ vendorId }: { vendorId: string }) {
       </div>
       {adding && (
         <form className="mb-3 space-y-2 rounded-lg glass-dense p-3" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
-          <textarea required placeholder="Issue / fault (e.g. 'Power port dead — sent for RMA')" value={issue} onChange={(e) => setIssue(e.target.value)} className={cn(inputCls, 'min-h-[56px] resize-y')} rows={2} />
-          <input placeholder="Outcome (optional — e.g. 'Motherboard replaced')" value={outcome} onChange={(e) => setOutcome(e.target.value)} className={inputCls} />
+          <textarea name="issue" required placeholder="Issue / fault (e.g. 'Power port dead — sent for RMA')" value={issue} onChange={(e) => setIssue(e.target.value)} className={cn(inputCls, 'min-h-[56px] resize-y')} rows={2} />
+          <input name="outcome" placeholder="Outcome (optional — e.g. 'Motherboard replaced')" value={outcome} onChange={(e) => setOutcome(e.target.value)} className={inputCls} />
           <label className="flex items-center gap-2 text-xs text-secondary">
-            <input type="checkbox" checked={replacement} onChange={(e) => setReplacement(e.target.checked)} className="accent-accent" /> Replacement unit provided
+            <input name="replacement-unit" type="checkbox" checked={replacement} onChange={(e) => setReplacement(e.target.checked)} className="accent-accent" /> Replacement unit provided
           </label>
           <Button type="submit" loading={add.isPending} variant="primary" size="sm">{add.isPending ? 'Saving…' : 'Log claim'}</Button>
         </form>
@@ -1095,7 +1095,7 @@ function LocationsTab() {
   return (
     <div className="space-y-3">
       <FilterBar>
-        <input
+        <input name="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search site / building / floor / room…"
@@ -1165,7 +1165,7 @@ function LocationsTab() {
             {(['site', 'building', 'floor', 'room'] as const).map((k) => (
               <label key={k} className="block">
                 <span className={labelCls}>{k}</span>
-                <input
+                <input name={k}
                   value={form[k]}
                   onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))}
                   placeholder={`e.g. ${k === 'site' ? 'Main Plant' : k === 'building' ? 'Factory A' : k === 'floor' ? 'Floor 2' : 'Server Room'}`}

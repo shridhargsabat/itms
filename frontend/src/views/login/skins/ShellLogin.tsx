@@ -184,7 +184,7 @@ export default function ShellLogin() {
               >
                 Email
               </label>
-              <input
+              <input name="email"
                 id="shell-email"
                 type="email"
                 required
@@ -203,7 +203,7 @@ export default function ShellLogin() {
                 Password
               </label>
               <div className="relative">
-                <input
+                <input name="password"
                   id="shell-password"
                   type={showPassword ? 'text' : 'password'}
                   required

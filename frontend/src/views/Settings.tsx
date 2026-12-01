@@ -147,7 +147,7 @@ export default function Settings() {
             </div>
           </div>
           <label className="inline-flex cursor-pointer items-center">
-            <input
+            <input name="google-signin-enabled"
               type="checkbox"
               checked={enabled ?? cfg.enabled}
               onChange={(e) => setEnabled(e.target.checked)}
@@ -170,7 +170,7 @@ export default function Settings() {
         <div className="mt-5 space-y-4">
           <div>
             <label className={labelCls} htmlFor="oauth-client-id">OAuth Client ID</label>
-            <input
+            <input name="oauth-client-id"
               id="oauth-client-id"
               value={clientId ?? cfg.client_id}
               onChange={(e) => setClientId(e.target.value)}
@@ -181,7 +181,7 @@ export default function Settings() {
           <div>
             <label className={labelCls} htmlFor="oauth-client-secret">OAuth Client Secret</label>
             <div className="relative">
-              <input
+              <input name="oauth-client-secret"
                 id="oauth-client-secret"
                 value={clientSecret}
                 onChange={(e) => setClientSecret(e.target.value)}
@@ -206,7 +206,7 @@ export default function Settings() {
             <label className={labelCls} htmlFor="oauth-allowed-domains">
               Allowed domains <span className="normal-case text-muted">(comma-separated; empty = any existing account)</span>
             </label>
-            <input
+            <input name="oauth-allowed-domains"
               id="oauth-allowed-domains"
               value={domains ?? cfg.allowed_domains.join(', ')}
               onChange={(e) => setDomains(e.target.value)}
@@ -222,7 +222,7 @@ export default function Settings() {
           <div className="rounded-lg glass-dense p-3">
             <label className={labelCls} htmlFor="oauth-redirect-uri">Authorized redirect URI (Google Cloud → OAuth client → add this)</label>
             <div className="mt-1 flex items-center gap-2">
-              <input
+              <input name="oauth-redirect-uri"
                 id="oauth-redirect-uri"
                 value={redirectUri}
                 readOnly

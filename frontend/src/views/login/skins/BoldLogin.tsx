@@ -222,7 +222,7 @@ export default function BoldLogin() {
               >
                 Email
               </label>
-              <input
+              <input name="email"
                 id="bold-email"
                 type="email"
                 required
@@ -241,7 +241,7 @@ export default function BoldLogin() {
                 Password
               </label>
               <div className="relative">
-                <input
+                <input name="password"
                   id="bold-password"
                   type={showPassword ? 'text' : 'password'}
                   required

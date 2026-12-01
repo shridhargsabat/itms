@@ -57,7 +57,7 @@ export default function ClarityLogin() {
               <label htmlFor="clarity-email" className={labelCls}>
                 Email
               </label>
-              <input
+              <input name="email"
                 id="clarity-email"
                 type="email"
                 required
@@ -73,7 +73,7 @@ export default function ClarityLogin() {
                 Password
               </label>
               <div className="relative">
-                <input
+                <input name="password"
                   id="clarity-password"
                   type={showPassword ? 'text' : 'password'}
                   required
