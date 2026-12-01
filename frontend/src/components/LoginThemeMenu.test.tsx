@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -77,5 +77,25 @@ describe('login theme menu', () => {
     fireEvent.click(screen.getByRole('button', { name: /login theme/i }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Terminal/ }));
     expect(await screen.findByRole('button', { name: /signin\.sh/i })).toBeInTheDocument();
+  });
+  it('renders the menu as a native popover and syncs closed on native dismiss', () => {
+    render(<LoginThemeMenu />);
+    const trigger = screen.getByRole('button', { name: /login theme/i });
+    fireEvent.click(trigger);
+    const menu = screen.getByRole('menu') as HTMLElement;
+    expect(menu.getAttribute('popover')).toBe('auto');
+    expect(menu.hasAttribute('data-popover-open')).toBe(true);
+    expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    // Emulate browser light-dismiss/Escape: hidePopover() → `toggle` sync.
+    act(() => { menu.hidePopover(); });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+  it('Escape on the menu closes it', () => {
+    render(<LoginThemeMenu />);
+    fireEvent.click(screen.getByRole('button', { name: /login theme/i }));
+    const menu = screen.getByRole('menu');
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 });

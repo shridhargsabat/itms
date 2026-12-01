@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Bell, BellOff } from 'lucide-react';
 import { getNotifications, getUnreadCount, markAllNotificationsRead, markNotificationRead } from '@/api/client';
 import { cn, formatDate } from '@/lib/utils';
+import { hidePopoverEl, useNativePopover } from '@/lib/popover';
 import { Button } from '@/components/Button';
 
 const KIND_ICON: Record<string, string> = {
@@ -38,13 +38,17 @@ export default function NotificationsBell({ className }: { className?: string })
     enabled: open,
   });
 
-  // Place the dropdown as a FIXED, PORTALED panel measured from the bell's
-  // live rect. Anchoring it with `absolute right-0` inside the header clips
-  // it: on mobile the bell sits mid-header (Download/Theme/Logout are to its
-  // right), so a right-anchored 320px panel runs off the LEFT edge of the
-  // viewport ("Notifications" → "s", titles truncated at the left). Same trap
-  // on desktop with an expanded sidebar (bell at x≈180, panel needed −140).
-  // Portal to body also escapes the header's backdrop-blur containing block.
+  // Place the dropdown as a native popover (`popover="auto"`) with FIXED
+  // viewport coordinates measured from the bell's live rect. Anchoring it
+  // with `absolute right-0` inside the header clips it: on mobile the bell
+  // sits mid-header (Download/Theme/Logout are to its right), so a
+  // right-anchored 320px panel runs off the LEFT edge of the viewport
+  // ("Notifications" → "s", titles truncated at the left). Same trap on
+  // desktop with an expanded sidebar (bell at x≈180, panel needed −140).
+  // The popover's top layer also escapes the header's backdrop-blur
+  // containing block (previously done via a body portal) and owns
+  // light-dismiss + Escape natively. Measured `position: fixed` placement is
+  // kept because CSS anchor positioning is not baseline yet.
   const place = () => {
     const r = boxRef.current?.getBoundingClientRect();
     if (!r) return;
@@ -71,31 +75,26 @@ export default function NotificationsBell({ className }: { className?: string })
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(place);
     };
-    const onDown = (e: MouseEvent) => {
-      // Ignore mousedowns inside the trigger OR the portaled panel —
-      // otherwise the click that opens a notification never lands (the
-      // panel would unmount between mousedown and click).
-      const t = e.target as Node;
-      if (boxRef.current?.contains(t) || panelRef.current?.contains(t)) return;
-      setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
+    // Outside dismissal + Escape are native now (popover light-dismiss →
+    // `toggle` sync in useNativePopover below) — no listeners needed.
     // Follow the header while the page scrolls (sticky header / fixed
     // sidebar — belt and braces, same as Select).
     window.addEventListener('scroll', reposition, true);
     window.addEventListener('resize', reposition);
     return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', reposition, true);
       window.removeEventListener('resize', reposition);
       cancelAnimationFrame(raf);
     };
   }, [open]);
+
+  // Native popover wiring: show on mount, sync state on light-dismiss /
+  // Escape via `toggle`, manual fallback where the API is unsupported.
+  const close = () => {
+    hidePopoverEl(panelRef.current);
+    setOpen(false);
+  };
+  useNativePopover(panelRef, { open, onNativeDismiss: () => setOpen(false), insideRefs: [boxRef, panelRef] });
 
   // Refresh on window focus (user returns to the tab/PWA).
   useEffect(() => {
@@ -111,7 +110,7 @@ export default function NotificationsBell({ className }: { className?: string })
 
   const openItem = (n: { id: string; ref_type: string | null; ref_id: string | null }) => {
     markNotificationRead(n.id).then(() => qc.invalidateQueries({ queryKey: ['unread-count'] }));
-    setOpen(false);
+    close();
     if (n.ref_type === 'ticket') navigate(`/tickets?open=${n.ref_id}`);
     else if (n.ref_type === 'service_request') navigate(`/requests?open=${n.ref_id}`);
   };
@@ -135,11 +134,13 @@ export default function NotificationsBell({ className }: { className?: string })
         )}
       </Button>
 
-      {open &&
-        createPortal(
+      {open && (
+          // Measured-fixed popover (inline style carries the UA-stylesheet
+          // resets: unused inset sides auto + margin 0).
           <div
             ref={panelRef}
-            style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width }}
+            popover="auto"
+            style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width, margin: 0, bottom: 'auto', right: 'auto' }}
             className="animate-menu-in z-[70] overflow-hidden rounded-xl border border-edge bg-surface shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-edge px-3 py-2">
@@ -214,14 +215,13 @@ export default function NotificationsBell({ className }: { className?: string })
             </div>
             <Button
               type="button"
-              onClick={() => { setOpen(false); navigate('/notifications'); }}
+              onClick={() => { close(); navigate('/notifications'); }}
               variant="ghost"
               className="w-full border-t border-edge px-3 py-2 text-[11px] text-accent"
             >
               View all notifications
             </Button>
-          </div>,
-          document.body,
+          </div>
         )}
     </div>
   );

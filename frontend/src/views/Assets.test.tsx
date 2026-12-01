@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -140,5 +140,47 @@ describe('Assets assignment user combobox (task 12)', () => {
     fireEvent.focus(combo);
     expect(screen.queryByText(/no users match/i)).not.toBeInTheDocument();
     expect(await screen.findAllByRole('option')).toHaveLength(2);
+  });
+
+  it('renders the picker list as a measured-fixed native popover above the input', async () => {
+    renderAssets();
+    fireEvent.click(await screen.findByText('AST-10014')); // opens spec modal
+    const combo = await screen.findByRole('combobox', { name: /assign/i });
+    fireEvent.focus(combo);
+    const list = (await screen.findByRole('listbox', { name: 'Matching users' })) as HTMLElement;
+    expect(list.getAttribute('popover')).toBe('auto');
+    expect(list.hasAttribute('data-popover-open')).toBe(true);
+    expect(list.style.position).toBe('fixed');
+    expect(list.style.bottom).not.toBe('');
+    expect(combo).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('native light-dismiss closes the picker without selecting', async () => {
+    renderAssets();
+    fireEvent.click(await screen.findByText('AST-10014')); // opens spec modal
+    const combo = (await screen.findByRole('combobox', { name: /assign/i })) as HTMLInputElement;
+    fireEvent.change(combo, { target: { value: 'priya' } });
+    const list = (await screen.findByRole('listbox', { name: 'Matching users' })) as HTMLElement;
+    // Emulate the browser closing the popover (outside light-dismiss):
+    // hidePopover() fires `toggle`, which must sync React state.
+    act(() => { list.hidePopover(); });
+    expect(screen.queryByRole('listbox', { name: 'Matching users' })).not.toBeInTheDocument();
+    expect(combo).toHaveAttribute('aria-expanded', 'false');
+    // Nothing selected — the Assign button stays disabled.
+    expect(screen.getByRole('button', { name: /^assign$/i })).toBeDisabled();
+  });
+
+  it('Escape closes the picker without closing the spec modal', async () => {
+    renderAssets();
+    fireEvent.click(await screen.findByText('AST-10014')); // opens spec modal
+    const combo = await screen.findByRole('combobox', { name: /assign/i });
+    fireEvent.focus(combo);
+    expect(await screen.findByRole('listbox', { name: 'Matching users' })).toBeInTheDocument();
+    fireEvent.keyDown(combo, { key: 'Escape' });
+    expect(screen.queryByRole('listbox', { name: 'Matching users' })).not.toBeInTheDocument();
+    expect(combo).toHaveAttribute('aria-expanded', 'false');
+    // The spec modal itself stays open (its heading + the table row behind it).
+    expect(screen.getAllByText('Lenovo IdeaPad')).toHaveLength(2);
+    expect(screen.getByRole('combobox', { name: /assign/i })).toBeInTheDocument();
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import AnimatedBackground from '@/components/AnimatedBackground';
 import { LiquidGlassFilterBank } from '@/components/LiquidGlass';
@@ -22,6 +22,7 @@ import UpdateToast from '@/components/UpdateToast';
 import BottomNav from '@/components/BottomNav';
 import NotificationsBell from '@/components/NotificationsBell';
 import { clearSession, getCachedUser, logout } from '@/api/client';
+import { hidePopoverEl, useNativePopover } from '@/lib/popover';
 import { usePwaInstallable } from '@/lib/pwa';
 
 export default function Layout() {
@@ -33,8 +34,15 @@ export default function Layout() {
   const [hovering, setHovering] = useState(false);
   const [showIosTip, setShowIosTip] = useState(false);
   // Task 16 (UI-15): profile popover open state (user chip in the compact footer).
+  // Native `popover` (`popover="auto"`): top-layer promotion, light-dismiss
+  // and Escape are browser-owned; placement is measured-fixed from the chip
+  // rect (a top-layer popover positions against the viewport, not its offset
+  // parent, so the old absolute classes can't hold).
   const [profileOpen, setProfileOpen] = useState(false);
+  const [profilePos, setProfilePos] = useState<{ bottom: number; left: number } | null>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+  const profileTriggerRef = useRef<HTMLButtonElement>(null);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const navigate = useNavigate();
   const user = getCachedUser();
@@ -76,23 +84,40 @@ export default function Layout() {
     }
   };
 
-  // Task 16: click-outside closes the profile popover (same pattern as
-  // ThemeToggle); any navigation closes it too.
-  useEffect(() => {
+  // Task 16: measure + place the profile popover above the chip
+  // synchronously after commit (before paint), same pattern as Select.
+  useLayoutEffect(() => {
     if (!profileOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    const r = profileTriggerRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const width = 240; // w-60
+    setProfilePos({
+      bottom: window.innerHeight - r.top + 8,
+      left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)),
+    });
   }, [profileOpen]);
 
+  // Native popover wiring: show on mount, sync state on light-dismiss /
+  // Escape via `toggle`, manual fallback where the API is unsupported.
+  useNativePopover(profileMenuRef, {
+    open: profileOpen,
+    onNativeDismiss: () => setProfileOpen(false),
+    insideRefs: [profileRef, profileMenuRef],
+  });
+
+  const closeProfile = () => {
+    hidePopoverEl(profileMenuRef.current);
+    setProfileOpen(false);
+  };
+
   useEffect(() => {
+    // Any navigation closes the popover too.
+    hidePopoverEl(profileMenuRef.current);
     setProfileOpen(false);
   }, [location.pathname]);
 
   const closeProfileOnEscape = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') setProfileOpen(false);
+    if (e.key === 'Escape') closeProfile();
   };
 
   // No page-transition effects: navigations are instant. (A View Transitions
@@ -197,8 +222,9 @@ export default function Layout() {
         <div ref={profileRef} className="relative border-t border-edge">
           <div className="p-2">
             <Button
+              ref={profileTriggerRef}
               type="button"
-              onClick={() => setProfileOpen((o) => !o)}
+              onClick={() => (profileOpen ? closeProfile() : setProfileOpen(true))}
               onKeyDown={closeProfileOnEscape}
               aria-haspopup="menu"
               aria-expanded={profileOpen}
@@ -238,16 +264,23 @@ export default function Layout() {
             </Button>
           </div>
           {profileOpen && (
+            // Measured-fixed popover above the chip. Unused inset sides
+            // reset to auto + margin:0 to override the UA popover
+            // stylesheet (`inset: 0` pins all four sides, `margin: auto`
+            // centers; an over-constrained box ignores bottom/right).
             <div
+              ref={profileMenuRef}
               role="menu"
               aria-label="Profile"
+              popover="auto"
               onKeyDown={closeProfileOnEscape}
-              className="absolute bottom-full left-2 z-50 mb-2 w-60 max-w-[calc(100vw-2rem)] rounded-xl border border-edge bg-surface p-1.5 shadow-xl"
+              style={{ position: 'fixed', margin: 0, bottom: profilePos?.bottom ?? 0, left: profilePos?.left ?? 0, top: 'auto', right: 'auto' }}
+              className="z-50 w-60 max-w-[calc(100vw-2rem)] rounded-xl border border-edge bg-surface p-1.5 shadow-xl"
             >
               <Link
                 to="/account"
                 role="menuitem"
-                onClick={() => setProfileOpen(false)}
+                onClick={() => closeProfile()}
                 className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-secondary transition-colors hover:bg-elevated hover:text-primary"
                 title="Change password"
               >
@@ -259,7 +292,7 @@ export default function Layout() {
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    setProfileOpen(false);
+                    closeProfile();
                     promptInstall();
                   }}
                   variant="ghost"
@@ -275,7 +308,7 @@ export default function Layout() {
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  setProfileOpen(false);
+                  closeProfile();
                   toggleSidebar();
                 }}
                 variant="ghost"
@@ -295,7 +328,7 @@ export default function Layout() {
                 type="button"
                 role="menuitem"
                 onClick={() => {
-                  setProfileOpen(false);
+                  closeProfile();
                   void signOut();
                 }}
                 variant="ghost"

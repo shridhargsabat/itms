@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { getThemeMode, markLoginThemeChoice, onThemeChanged, setThemeModeLocal, type ThemeMode } from '@/lib/theme';
 import { THEME_REGISTRY, type ThemeMeta as RegistryMeta } from '@/lib/theme-registry';
+import { hidePopoverEl, useNativePopover } from '@/lib/popover';
 import { cn } from '@/lib/utils';
 
 const MODE_ICONS: Record<ThemeMode, typeof Sun> = {
@@ -42,24 +43,28 @@ const GROUPS: Array<{ heading: 'New' | 'Classic'; modes: RegistryMeta[] }> = [
  * but applies via setThemeModeLocal ONLY — never any network call
  * pre-auth. Styling is theme-agnostic (fixed dark chip) so it stays
  * readable on every skin, including the light ones.
+ *
+ * The menu is a native `popover` (`popover="auto"`): top-layer promotion,
+ * light-dismiss and Escape are browser-owned. It keeps its fixed corner
+ * placement (viewport-based, so the top layer doesn't disturb it).
  */
 export default function LoginThemeMenu() {
   const [mode, setMode] = useState<ThemeMode>(getThemeMode());
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   // Stay in sync if the theme changes from elsewhere.
   useEffect(() => onThemeChanged(() => setMode(getThemeMode())), []);
 
-  // Click-outside closes the menu.
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [open]);
+  // Native popover wiring: show on mount, sync state on light-dismiss /
+  // Escape via `toggle`, manual fallback where the API is unsupported.
+  useNativePopover(menuRef, { open, onNativeDismiss: () => setOpen(false), insideRefs: [rootRef, menuRef] });
+
+  const close = () => {
+    hidePopoverEl(menuRef.current);
+    setOpen(false);
+  };
 
   const info = THEME_REGISTRY[mode] ?? THEME_REGISTRY.paper;
 
@@ -69,11 +74,11 @@ export default function LoginThemeMenu() {
     // consumes this once and pushes the choice up instead of hydrating over it).
     markLoginThemeChoice();
     setMode(value);
-    setOpen(false);
+    close();
   };
 
   const closeOnEscape = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') setOpen(false);
+    if (e.key === 'Escape') close();
   };
 
   const labelText = `Login theme: ${info.label}`;
@@ -86,7 +91,7 @@ export default function LoginThemeMenu() {
         title={labelText}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => (open ? close() : setOpen(true))}
         onKeyDown={closeOnEscape}
         className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-100 shadow-lg"
       >
@@ -94,10 +99,17 @@ export default function LoginThemeMenu() {
         <span className="max-w-36 truncate">{info.label}</span>
       </button>
       {open && (
+        // Native popover with the same fixed corner placement. The unused
+        // inset sides reset to auto + margin:0 to override the UA popover
+        // stylesheet (`inset: 0` pins all four sides and `margin: auto`
+        // centers; an over-constrained box ignores bottom/right).
         <div
+          ref={menuRef}
           role="menu"
           aria-label="Login theme"
+          popover="auto"
           onKeyDown={closeOnEscape}
+          style={{ margin: 0, top: 'auto', left: 'auto' }}
           className="fixed bottom-16 right-4 z-50 max-h-80 w-52 overflow-auto rounded-xl border border-zinc-700 bg-zinc-900 p-1 pb-2 shadow-xl"
         >
           {GROUPS.map((g) => (

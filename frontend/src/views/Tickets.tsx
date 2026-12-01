@@ -53,6 +53,7 @@ import { PriorityBadge, StatusBadge } from '@/components/TicketBadge';
 import SlaChip, { SlaBar } from '@/components/SlaChip';
 import { Button } from '@/components/Button';
 import { cn, formatDate, inputCls, labelCls } from '@/lib/utils';
+import { hidePopoverEl, useNativePopover } from '@/lib/popover';
 import { useServerPagination } from '@/lib/usePagination';
 
 // Fallback when GET /sla/policy is unreachable (TFE-28) — mirrors the server policy today.
@@ -1918,23 +1919,28 @@ function CannedPicker({ onPick }: { onPick: (text: string) => void }) {
     setActiveIdx(0);
     menuRef.current?.focus();
   }, [open]);
+  const closeMenu = () => {
+    hidePopoverEl(menuRef.current);
+    setOpen(false);
+  };
+  // Native popover wiring: show on mount, sync state on light-dismiss via
+  // `toggle`, manual fallback where the API is unsupported. (Escape is
+  // handled by the capture listener below so the drawer's own Escape
+  // handler stays shut — same layering as Select.)
+  useNativePopover(menuRef, { open, onNativeDismiss: () => setOpen(false), insideRefs: [wrapRef, menuRef] });
   // FE-08: arrows/Home/End move the active option, Enter/Space picks it —
   // focus stays on the menu with aria-activedescendant (the Select.tsx
-  // pattern). TFE-21 dismiss rules stay: outside-mousedown / Escape (capture
-  // + stopPropagation so the drawer's own Escape handler stays shut),
-  // scroll/resize close since the fixed menu must not float detached.
+  // pattern). Outside dismissal is native (popover light-dismiss → `toggle`
+  // sync above); Escape stays a capture listener with stopPropagation so
+  // the drawer's own Escape handler stays shut; scroll/resize close since
+  // the fixed menu must not float detached.
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (wrapRef.current?.contains(t) || menuRef.current?.contains(t)) return;
-      setOpen(false);
-    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        setOpen(false);
+        closeMenu();
         focusTrigger();
         return;
       }
@@ -1962,18 +1968,16 @@ function CannedPicker({ onPick }: { onPick: (text: string) => void }) {
         const c = items[activeIdx] ?? items[0];
         if (c) {
           onPickRef.current(c.body);
-          setOpen(false);
+          closeMenu();
           focusTrigger();
         }
       }
     };
-    const onScroll = () => setOpen(false);
-    document.addEventListener('mousedown', onDown);
+    const onScroll = () => closeMenu();
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onScroll);
     return () => {
-      document.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onScroll);
@@ -1982,6 +1986,7 @@ function CannedPicker({ onPick }: { onPick: (text: string) => void }) {
   // TFE-21: measure + place synchronously after commit (Select pattern) so the
   // fixed menu lands exactly above the trigger before paint. role="listbox"
   // lets it share the drawer/Modal Escape + focus-trap guards with Select.
+  // Native `popover`: top-layer promotion replaces the old body portal.
   useLayoutEffect(() => {
     if (!open) return;
     const el = wrapRef.current;
@@ -2011,16 +2016,20 @@ function CannedPicker({ onPick }: { onPick: (text: string) => void }) {
       >
         Canned response
       </Button>
-      {open &&
-        createPortal(
+      {open && (
+          // Measured-fixed native popover. Unused inset sides reset to auto
+          // + margin:0 to override the UA popover stylesheet (`inset: 0`
+          // pins all four sides, `margin: auto` centers; an over-constrained
+          // box ignores bottom/right).
           <div
             ref={menuRef}
             role="listbox"
             aria-label="Canned responses"
             id="canned-menu"
+            popover="auto"
             tabIndex={-1}
             aria-activedescendant={activeId}
-            style={{ position: 'fixed', left: pos?.left ?? 0, bottom: pos?.bottom ?? 0 }}
+            style={{ position: 'fixed', margin: 0, left: pos?.left ?? 0, bottom: pos?.bottom ?? 0, top: 'auto', right: 'auto' }}
             className="z-[70] max-h-56 w-80 max-w-[calc(100dvw-2.5rem)] overflow-y-auto rounded-xl glass-chrome p-1 shadow-xl"
           >
             {items.map((c, i) => (
@@ -2031,7 +2040,7 @@ function CannedPicker({ onPick }: { onPick: (text: string) => void }) {
                 id={`canned-opt-${c.id}`}
                 aria-selected={i === activeIdx}
                 onMouseEnter={() => setActiveIdx(i)}
-                onClick={() => { onPick(c.body); setOpen(false); }}
+                onClick={() => { onPick(c.body); closeMenu(); }}
                 title={c.body}
                 className={cn(
                   'block w-full rounded-lg px-2.5 py-2 text-left hover:bg-elevated',
@@ -2044,8 +2053,7 @@ function CannedPicker({ onPick }: { onPick: (text: string) => void }) {
                 <span className={cn('block whitespace-pre-wrap break-words text-xs text-muted', i !== activeIdx && 'line-clamp-2')}>{c.body}</span>
               </button>
             ))}
-          </div>,
-          document.body,
+          </div>
         )}
     </div>
   );

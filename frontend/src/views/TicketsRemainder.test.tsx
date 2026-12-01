@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -115,16 +115,19 @@ describe('TFE-21 CannedPicker portal (issue 83)', () => {
     { id: 'c2', title: 'Follow-up', body: 'Checking in on this ticket', created_by: null, created_at: '2026-11-20T00:00:00Z' },
   ];
 
-  it('portals the menu to document.body with fixed positioning and the 100dvw width clamp; picking inserts the body', async () => {
+  it('renders the menu as a native popover with fixed positioning and the 100dvw width clamp; picking inserts the body', async () => {
     vi.mocked(api.listCanned).mockResolvedValue(CANNED);
     renderTickets();
     const dialog = await openDrawer();
     fireEvent.click(await screen.findByRole('button', { name: 'Canned response' }));
 
-    const menu = await screen.findByRole('listbox', { name: 'Canned responses' });
-    expect(menu.parentElement).toBe(document.body);
-    expect(dialog.contains(menu)).toBe(false);
-    expect((menu as HTMLElement).style.position).toBe('fixed');
+    const menu = (await screen.findByRole('listbox', { name: 'Canned responses' })) as HTMLElement;
+    expect(menu.getAttribute('popover')).toBe('auto');
+    expect(menu.hasAttribute('data-popover-open')).toBe(true);
+    // No portal anymore: the menu renders in place and reaches the top
+    // layer natively, so it stays inside the drawer DOM subtree.
+    expect(dialog.contains(menu)).toBe(true);
+    expect(menu.style.position).toBe('fixed');
     expect(menu.className).toContain('max-w-[calc(100dvw-2.5rem)]');
 
     fireEvent.click(screen.getByRole('option', { name: /Greeting/ }));
@@ -132,14 +135,15 @@ describe('TFE-21 CannedPicker portal (issue 83)', () => {
     expect(screen.queryByRole('listbox', { name: 'Canned responses' })).toBeNull();
   });
 
-  it('dismisses on outside-mousedown and Escape without closing the drawer', async () => {
+  it('dismisses on native light-dismiss and Escape without closing the drawer', async () => {
     vi.mocked(api.listCanned).mockResolvedValue(CANNED);
     renderTickets();
     await openDrawer();
     fireEvent.click(await screen.findByRole('button', { name: 'Canned response' }));
-    expect(await screen.findByRole('listbox', { name: 'Canned responses' })).toBeInTheDocument();
+    const dismissed = (await screen.findByRole('listbox', { name: 'Canned responses' })) as HTMLElement;
 
-    fireEvent.mouseDown(document.body);
+    // Emulate the browser's native light-dismiss: hidePopover() → `toggle` sync.
+    act(() => { dismissed.hidePopover(); });
     expect(screen.queryByRole('listbox', { name: 'Canned responses' })).toBeNull();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
 
