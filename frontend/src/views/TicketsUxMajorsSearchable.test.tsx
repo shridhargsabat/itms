@@ -112,3 +112,34 @@ describe('UX-04 assignee picker is searchable (issue 178)', () => {
     for (const p of assignee) expect(p['searchable']).toBe(true);
   });
 });
+
+describe('Tickets M9 search landmark (submit-to-search)', () => {
+  function renderTickets() {
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={['/tickets']}>
+          <Tickets />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('wraps the search box in a search landmark', async () => {
+    renderTickets();
+    const box = await screen.findByRole('searchbox', { name: /search tickets/i });
+    const landmark = screen.getByRole('search');
+    expect(landmark.tagName).toBe('FORM');
+    expect(landmark).toContainElement(box);
+  });
+
+  it('Enter submits and commits the search immediately (no 300ms debounce wait)', async () => {
+    renderTickets();
+    const box = await screen.findByRole('searchbox', { name: /search tickets/i });
+    fireEvent.change(box, { target: { value: 'flicker' } });
+    fireEvent.submit(screen.getByRole('search'));
+    // Committed searches persist + surface in Recent: — synchronously, without
+    // waiting out the debounce timer.
+    expect(JSON.parse(localStorage.getItem('itms-ticket-recent-searches') ?? '[]')).toContain('flicker');
+    expect(await screen.findByText('Recent:')).toBeInTheDocument();
+  });
+});

@@ -97,15 +97,19 @@ export default function KnowledgeBase() {
             {t === 'ALL' ? 'All types' : formatEnum(t)}
           </button>
         ))}
-        <div className="relative ml-auto">
+        {/* M9: search landmark — Enter submits (filter is live), no reload. */}
+        <form role="search" onSubmit={(e) => e.preventDefault()} className="relative ml-auto">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input name="search"
+            type="search"
+            inputMode="search"
+            aria-label="Search articles"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search articles…"
             className={cn(inputCls, 'w-56 pl-8')}
           />
-        </div>
+        </form>
       </FilterBar>
 
       {tab === 'canned' && (

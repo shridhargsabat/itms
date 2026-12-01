@@ -105,3 +105,16 @@ describe('KnowledgeBase FORM-11/FORM-12C form labels', () => {
     );
   });
 });
+
+describe('KnowledgeBase M9 search landmark', () => {
+  it('wraps the articles search box in a search landmark; submit keeps the live filter', async () => {
+    renderKb();
+    const box = (await screen.findByRole('searchbox', { name: /search articles/i })) as HTMLInputElement;
+    const landmark = screen.getByRole('search');
+    expect(landmark.tagName).toBe('FORM');
+    expect(landmark).toContainElement(box);
+    fireEvent.change(box, { target: { value: 'vpn' } });
+    fireEvent.submit(landmark);
+    expect(box.value).toBe('vpn');
+  });
+});

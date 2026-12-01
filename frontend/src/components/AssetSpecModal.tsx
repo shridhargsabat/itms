@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, FileText, History, IndianRupee, MapPin, Pencil, Plus, User, Wrench, X } from 'lucide-react';
@@ -9,6 +9,7 @@ import { AssetStatusBadge } from '@/components/TicketBadge';
 import Select from '@/components/Select';
 import { Button } from '@/components/Button';
 import { cn, formatDateOnly, inputCls, labelCls, pretty } from '@/lib/utils';
+import { hidePopoverEl, useNativePopover } from '@/lib/popover';
 
 interface AssetSpecModalProps {
   asset: Asset | null;
@@ -40,6 +41,10 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
   const [assignUserId, setAssignUserId] = useState('');
   const [assignOpen, setAssignOpen] = useState(false);
   const [assignActive, setAssignActive] = useState(0);
+  // Assignee picker placement (measured-fixed native popover — see below).
+  const [assignPos, setAssignPos] = useState<{ bottom: number; left: number; width: number } | null>(null);
+  const assignInputRef = useRef<HTMLInputElement>(null);
+  const assignListRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<UpdateAssetInput>({});
   const [specRows, setSpecRows] = useState<Array<[string, string]>>([]);
@@ -118,6 +123,30 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
     return () => window.removeEventListener('keydown', onKey);
   }, [asset, onClose]);
 
+  // Assignee picker: native `popover` (`popover="auto"`) — top-layer
+  // promotion, light-dismiss and Escape are browser-owned. It opens UPWARD
+  // (the picker lives in the sheet footer at the viewport bottom), placed
+  // measured-fixed from the input rect: a top-layer popover positions
+  // against the viewport, not its offset parent, so the old absolute
+  // classes can't hold. Blur-to-close and the picker's own Escape guard
+  // (stopPropagation so the modal stays open) are unchanged.
+  useLayoutEffect(() => {
+    if (!assignOpen) return;
+    const r = assignInputRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const width = Math.min(r.width, window.innerWidth - 16);
+    setAssignPos({
+      bottom: window.innerHeight - r.top + 4,
+      left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)),
+      width,
+    });
+  }, [assignOpen]);
+  useNativePopover(assignListRef, {
+    open: assignOpen,
+    onNativeDismiss: () => setAssignOpen(false),
+    insideRefs: [assignInputRef, assignListRef],
+  });
+
   if (!asset) return null;
 
   const specEntries = Object.entries(asset.specs ?? {});
@@ -133,6 +162,10 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
   const selectAssignUser = (u: UserRecord) => {
     setAssignUserId(u.id);
     setAssignQuery(`${u.name} (${u.email})`);
+    closeAssign();
+  };
+  const closeAssign = () => {
+    hidePopoverEl(assignListRef.current);
     setAssignOpen(false);
   };
   const events: LifecycleEvent[] = lifecycle.data ?? [];
@@ -624,6 +657,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
             >
               <div className="relative min-w-[200px] flex-1 basis-full sm:basis-auto">
                 <input
+                  ref={assignInputRef}
                   id="asset-assign-user"
                   name="assign-user"
                   role="combobox"
@@ -653,7 +687,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
                     setAssignOpen(true);
                     setAssignActive(0);
                   }}
-                  onBlur={() => setAssignOpen(false)}
+                  onBlur={() => closeAssign()}
                   onKeyDown={(e) => {
                     if (e.key === 'ArrowDown' && assignMatches.length > 0) {
                       e.preventDefault();
@@ -673,18 +707,33 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
                       // Don't let the modal's window-level Escape handler
                       // close the whole dialog when just dismissing the list.
                       e.stopPropagation();
-                      setAssignOpen(false);
+                      closeAssign();
                     }
                   }}
                 />
                 {assignOpen && (
                   // Opens UPWARD: the picker lives in the sheet footer at the
                   // viewport bottom, so a downward menu would render off-screen.
+                  // Measured-fixed native popover. Unused inset sides reset to
+                  // auto + margin:0 to override the UA popover stylesheet
+                  // (`inset: 0` pins all four sides, `margin: auto` centers;
+                  // an over-constrained box ignores bottom/right).
                   <div
+                    ref={assignListRef}
                     id="asset-assign-listbox"
                     role="listbox"
                     aria-label="Matching users"
-                    className="absolute inset-x-0 bottom-full z-50 mb-1 max-h-56 overflow-auto rounded-lg border border-edge bg-surface p-1 shadow-xl"
+                    popover="auto"
+                    style={{
+                      position: 'fixed',
+                      margin: 0,
+                      bottom: assignPos?.bottom ?? 0,
+                      left: assignPos?.left ?? 0,
+                      width: assignPos?.width ?? 'auto',
+                      top: 'auto',
+                      right: 'auto',
+                    }}
+                    className="z-50 max-h-56 overflow-auto rounded-lg border border-edge bg-surface p-1 shadow-xl"
                   >
                     {users.isLoading ? (
                       <p className="px-3 py-2 text-sm text-muted">Loading users…</p>

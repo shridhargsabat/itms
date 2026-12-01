@@ -786,6 +786,21 @@
 .animate-slide-in-right {
   animation: slide-in-right 0.28s cubic-bezier(0.22, 0.68, 0.32, 1) both;
 }
+
+/* MWG wave-C dialog migration (mandatory per the dialog guide): without
+   these, scrolling over the backdrop or inside the modal chains to the page
+   behind it. The .modal-dialog backdrop stays transparent — the Modal
+   primitive keeps its own bg-black/70 scrim for pixel-identical visuals. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+dialog.modal-dialog::backdrop {
+  background: transparent;
+}
 .animate-aurora {
   animation: aurora 14s ease-in-out infinite;
 }

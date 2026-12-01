@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
-import { createPortal } from 'react-dom';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn, inputCls } from '@/lib/utils';
+import { hidePopoverEl, useNativePopover } from '@/lib/popover';
 
 export interface SelectOption {
   value: string;
@@ -37,11 +37,15 @@ interface SelectProps {
 }
 
 /**
- * App-native dropdown (no native <select>). The menu is rendered with
- * `position: fixed` so it escapes scroll containers (modal sheets, tables).
- * Closes on: outside click, Escape, scroll, resize.
+ * App-native dropdown (no native <select>). The menu is a native `popover`
+ * (`popover="auto"`), so the browser owns top-layer promotion (it escapes
+ * scroll containers, modal sheets and tables — no portal needed),
+ * light-dismiss, and Escape. React stays in sync through the popover's
+ * `toggle` event; measured `position: fixed` placement is kept because CSS
+ * anchor positioning is not baseline yet.
+ * Closes on: outside light-dismiss, Escape, Tab, selection.
  *
- * Keyboard model (FE-08): the portaled menu is OUT of the tab order
+ * Keyboard model (FE-08): the menu is OUT of the tab order
  * (options are tabIndex -1) but fully keyboard-operable — focus moves into
  * the menu on open, ArrowUp/Down/Home/End move the active option (exposed
  * via aria-activedescendant), Enter/Space selects, Tab closes and resumes
@@ -90,6 +94,9 @@ export default function Select({
   const safeActive = visible.length === 0 ? 0 : Math.min(Math.max(active, 0), visible.length - 1);
 
   const close = () => {
+    // Hide the native popover first (fires `toggle`, which re-enters this
+    // same close idempotently), then unmount the menu.
+    hidePopoverEl(menuRef.current);
     setOpen(false);
     setMenu(null);
     setQuery('');
@@ -236,14 +243,8 @@ export default function Select({
         placeMenu();
       });
     };
-    const onDown = (e: MouseEvent) => {
-      // Ignore mousedowns inside the trigger OR the portaled menu —
-      // otherwise the click that selects an option never lands (the menu
-      // unmounts between mousedown and click).
-      const t = e.target as Node;
-      if (ref.current?.contains(t) || menuRef.current?.contains(t)) return;
-      close();
-    };
+    // Outside dismissal is native now (popover light-dismiss → `toggle`
+    // sync in useNativePopover below) — no mousedown listener needed.
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -252,14 +253,12 @@ export default function Select({
         closeReturnFocus();
       }
     };
-    document.addEventListener('mousedown', onDown);
     window.addEventListener('keydown', onKey, true);
     // Follow the trigger while the page scrolls instead of closing
     // (mobile users scroll under an open dropdown all the time).
     window.addEventListener('scroll', reposition, true);
     window.addEventListener('resize', reposition);
     return () => {
-      document.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('scroll', reposition, true);
       window.removeEventListener('resize', reposition);
@@ -267,14 +266,19 @@ export default function Select({
     };
   }, [open]);
 
+  // Native popover wiring: show on mount, sync state on light-dismiss /
+  // Escape via `toggle` (plain close — a light-dismiss must never yank
+  // focus), manual fallback where the API is unsupported.
+  useNativePopover(menuRef, { open, onNativeDismiss: close, insideRefs: [ref, menuRef] });
+
   // Measure + place SYNCHRONOUSLY after the menu is committed to the DOM.
   // (A rAF here races React's commit — the menu ref can still be null when
   // it fires, the height silently falls back to the 224px guess, and a
   // flipped menu lands ~70px above its trigger: "the dropdown shows at the
   // field above". useLayoutEffect runs after the commit, before paint, so
   // the measurement is always real and the placement is exact.)
-  // FE-08: also move focus into the portaled menu (it lives at the end of
-  // <body>, outside the natural tab order) so arrows/Enter work immediately.
+  // FE-08: also move focus into the menu (a top-layer popover lives outside
+  // the natural tab order) so arrows/Enter work immediately.
   useLayoutEffect(() => {
     if (!open) return;
     if (menuRef.current) menuHeight.current = menuRef.current.offsetHeight;
@@ -322,13 +326,20 @@ export default function Select({
           )}
         />
       </button>
-      {open &&
-        createPortal(
+      {open && (
           <div
             ref={menuRef}
             id={listId}
+            popover="auto"
             style={{
               position: 'fixed',
+              // Override the UA popover stylesheet: `inset: 0` pins all four
+              // sides and `margin: auto` centers. The unused sides must reset
+              // to auto — an over-constrained box ignores bottom/right, so a
+              // UA top:0/left:0 would defeat bottom/right anchors.
+              margin: 0,
+              bottom: 'auto',
+              right: 'auto',
               // Provisional 0,0 while the layout effect measures + places
               // (before first paint — never visible).
               top: menu?.top ?? 0,
@@ -391,8 +402,7 @@ export default function Select({
               );
               }))
             }
-          </div>,
-          document.body,
+          </div>
         )}
     </div>
   );

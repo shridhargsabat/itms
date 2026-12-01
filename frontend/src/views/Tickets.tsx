@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -53,6 +53,7 @@ import { PriorityBadge, StatusBadge } from '@/components/TicketBadge';
 import SlaChip, { SlaBar } from '@/components/SlaChip';
 import { Button } from '@/components/Button';
 import { cn, formatDate, inputCls, labelCls } from '@/lib/utils';
+import { hidePopoverEl, useNativePopover } from '@/lib/popover';
 import { useServerPagination } from '@/lib/usePagination';
 
 // Fallback when GET /sla/policy is unreachable (TFE-28) — mirrors the server policy today.
@@ -224,17 +225,18 @@ export default function Tickets() {
   useEffect(() => {
     setSearchInput(search);
   }, [search]);
-  useEffect(() => {
-    if (searchInput === search) return;
-    const t = setTimeout(() => {
+  // M9: shared commit — the debounce effect AND Enter-submit both land here,
+  // so Enter searches immediately instead of waiting out the 300ms.
+  const commitSearch = useCallback(
+    (term: string) => {
       const next = new URLSearchParams(params);
-      if (searchInput) {
-        next.set('search', searchInput);
+      if (term) {
+        next.set('search', term);
         // UX-19 (#193): remember committed searches (dedupe, newest first).
-        const term = searchInput.trim();
-        if (term) {
+        const t = term.trim();
+        if (t) {
           setRecentSearches((prev) => {
-            const nextRecent = [term, ...prev.filter((r) => r !== term)].slice(0, MAX_RECENT_SEARCHES);
+            const nextRecent = [t, ...prev.filter((r) => r !== t)].slice(0, MAX_RECENT_SEARCHES);
             try {
               localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(nextRecent));
             } catch {
@@ -247,9 +249,14 @@ export default function Tickets() {
         next.delete('search');
       }
       setParams(next, { replace: true });
-    }, 300);
+    },
+    [params, setParams],
+  );
+  useEffect(() => {
+    if (searchInput === search) return;
+    const t = setTimeout(() => commitSearch(searchInput), 300);
     return () => clearTimeout(t);
-  }, [searchInput, search, params, setParams]);
+  }, [searchInput, search, commitSearch]);
 
   // TFE-09: two-way ?open= sync — opening writes the param (reload-safe,
   // Back-closes-the-drawer), closing clears it.
@@ -720,7 +727,8 @@ export default function Tickets() {
         {/* UX-18 (#192): the placeholder names the search scope (title + ticket
             number + description). */}
         <div className="min-w-0 flex-1 basis-full sm:basis-56">
-        <div className="relative"><Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" /><input name="search" value={searchInput} type="search" inputMode="search" onChange={(e) => setSearchInput(e.target.value)} placeholder="Search by title, ticket #, or description" aria-label="Search tickets" className={cn(inputCls, 'pl-9')} /></div>
+        {/* M9: search landmark — Enter commits immediately (no 300ms wait), no reload. */}
+        <form role="search" onSubmit={(e) => { e.preventDefault(); commitSearch(searchInput); }} className="relative"><Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" /><input name="search" value={searchInput} type="search" inputMode="search" onChange={(e) => setSearchInput(e.target.value)} placeholder="Search by title, ticket #, or description" aria-label="Search tickets" className={cn(inputCls, 'pl-9')} /></form>
         {/* UX-19 (#193): recent searches — clickable chips + clear, persisted in
             localStorage. Lives inside the search cell so the mobile grid's
             4-cell pin (Mobile #4) is untouched. */}
@@ -1918,23 +1926,28 @@ function CannedPicker({ onPick }: { onPick: (text: string) => void }) {
     setActiveIdx(0);
     menuRef.current?.focus();
   }, [open]);
+  const closeMenu = () => {
+    hidePopoverEl(menuRef.current);
+    setOpen(false);
+  };
+  // Native popover wiring: show on mount, sync state on light-dismiss via
+  // `toggle`, manual fallback where the API is unsupported. (Escape is
+  // handled by the capture listener below so the drawer's own Escape
+  // handler stays shut — same layering as Select.)
+  useNativePopover(menuRef, { open, onNativeDismiss: () => setOpen(false), insideRefs: [wrapRef, menuRef] });
   // FE-08: arrows/Home/End move the active option, Enter/Space picks it —
   // focus stays on the menu with aria-activedescendant (the Select.tsx
-  // pattern). TFE-21 dismiss rules stay: outside-mousedown / Escape (capture
-  // + stopPropagation so the drawer's own Escape handler stays shut),
-  // scroll/resize close since the fixed menu must not float detached.
+  // pattern). Outside dismissal is native (popover light-dismiss → `toggle`
+  // sync above); Escape stays a capture listener with stopPropagation so
+  // the drawer's own Escape handler stays shut; scroll/resize close since
+  // the fixed menu must not float detached.
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (wrapRef.current?.contains(t) || menuRef.current?.contains(t)) return;
-      setOpen(false);
-    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        setOpen(false);
+        closeMenu();
         focusTrigger();
         return;
       }
@@ -1962,18 +1975,16 @@ function CannedPicker({ onPick }: { onPick: (text: string) => void }) {
         const c = items[activeIdx] ?? items[0];
         if (c) {
           onPickRef.current(c.body);
-          setOpen(false);
+          closeMenu();
           focusTrigger();
         }
       }
     };
-    const onScroll = () => setOpen(false);
-    document.addEventListener('mousedown', onDown);
+    const onScroll = () => closeMenu();
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onScroll);
     return () => {
-      document.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onScroll);
@@ -1982,6 +1993,7 @@ function CannedPicker({ onPick }: { onPick: (text: string) => void }) {
   // TFE-21: measure + place synchronously after commit (Select pattern) so the
   // fixed menu lands exactly above the trigger before paint. role="listbox"
   // lets it share the drawer/Modal Escape + focus-trap guards with Select.
+  // Native `popover`: top-layer promotion replaces the old body portal.
   useLayoutEffect(() => {
     if (!open) return;
     const el = wrapRef.current;
@@ -2011,16 +2023,20 @@ function CannedPicker({ onPick }: { onPick: (text: string) => void }) {
       >
         Canned response
       </Button>
-      {open &&
-        createPortal(
+      {open && (
+          // Measured-fixed native popover. Unused inset sides reset to auto
+          // + margin:0 to override the UA popover stylesheet (`inset: 0`
+          // pins all four sides, `margin: auto` centers; an over-constrained
+          // box ignores bottom/right).
           <div
             ref={menuRef}
             role="listbox"
             aria-label="Canned responses"
             id="canned-menu"
+            popover="auto"
             tabIndex={-1}
             aria-activedescendant={activeId}
-            style={{ position: 'fixed', left: pos?.left ?? 0, bottom: pos?.bottom ?? 0 }}
+            style={{ position: 'fixed', margin: 0, left: pos?.left ?? 0, bottom: pos?.bottom ?? 0, top: 'auto', right: 'auto' }}
             className="z-[70] max-h-56 w-80 max-w-[calc(100dvw-2.5rem)] overflow-y-auto rounded-xl glass-chrome p-1 shadow-xl"
           >
             {items.map((c, i) => (
@@ -2031,7 +2047,7 @@ function CannedPicker({ onPick }: { onPick: (text: string) => void }) {
                 id={`canned-opt-${c.id}`}
                 aria-selected={i === activeIdx}
                 onMouseEnter={() => setActiveIdx(i)}
-                onClick={() => { onPick(c.body); setOpen(false); }}
+                onClick={() => { onPick(c.body); closeMenu(); }}
                 title={c.body}
                 className={cn(
                   'block w-full rounded-lg px-2.5 py-2 text-left hover:bg-elevated',
@@ -2044,8 +2060,7 @@ function CannedPicker({ onPick }: { onPick: (text: string) => void }) {
                 <span className={cn('block whitespace-pre-wrap break-words text-xs text-muted', i !== activeIdx && 'line-clamp-2')}>{c.body}</span>
               </button>
             ))}
-          </div>,
-          document.body,
+          </div>
         )}
     </div>
   );

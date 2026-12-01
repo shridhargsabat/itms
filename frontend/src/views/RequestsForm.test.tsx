@@ -139,13 +139,46 @@ describe('Requests FORM-05 subject defaulting', () => {
     fireEvent.click(screen.getByLabelText(/department/i));
     fireEvent.click(await screen.findByRole('option', { name: 'Engineering' }));
 
-    fireEvent.click(screen.getByRole('button', { name: /^submit request$/i }));
+    // M8: submit the form (jsdom has no implicit submission on button click).
+    fireEvent.submit(screen.getByRole('form', { name: /new service request/i }));
     await waitFor(() => expect(api.createRequest).toHaveBeenCalledTimes(1));
     expect(vi.mocked(api.createRequest).mock.calls[0][0]).toEqual(
       expect.objectContaining({
         catalog_item_id: 'c-laptop',
         subject: 'New Laptop Request',
         priority: 'MEDIUM',
+        details: expect.objectContaining({ employee_name: 'Priya', department: 'ENG' }),
+      }),
+    );
+  });
+});
+
+describe('Requests M8 real form (Barlow)', () => {
+  it('exposes the modal content as a named form with a submit button', async () => {
+    await openModal();
+    const form = screen.getByRole('form', { name: /new service request/i });
+    expect(form.tagName).toBe('FORM');
+    expect(screen.getByRole('button', { name: /^submit request$/i })).toHaveAttribute('type', 'submit');
+    expect(screen.getByRole('button', { name: /^cancel$/i })).toHaveAttribute('type', 'button');
+  });
+
+  it('Enter in a field submits and serializes the named fields', async () => {
+    vi.mocked(api.createRequest).mockResolvedValue({} as ServiceRequest);
+    await openModal();
+    await pickRequestType(/New Laptop Request/);
+
+    fireEvent.change(screen.getByLabelText(/employee name/i), { target: { value: 'Priya' } });
+    fireEvent.click(screen.getByLabelText(/department/i));
+    fireEvent.click(await screen.findByRole('option', { name: 'Engineering' }));
+
+    // Proxy for Enter-in-field: a submit event dispatched from inside the
+    // field bubbles to the form (jsdom has no implicit submission).
+    fireEvent.submit(subjectInput());
+    await waitFor(() => expect(api.createRequest).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.createRequest).mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        catalog_item_id: 'c-laptop',
+        subject: 'New Laptop Request',
         details: expect.objectContaining({ employee_name: 'Priya', department: 'ENG' }),
       }),
     );

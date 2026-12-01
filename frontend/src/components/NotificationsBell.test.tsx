@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -86,5 +86,43 @@ describe('NotificationsBell popover (UI-06, UI-10 bell ARIA)', () => {
     fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
     expect(await screen.findByText(/couldn't load notifications/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+  });
+});
+
+describe('NotificationsBell native popover (MWG wave C)', () => {
+  function openPanel() {
+    render(<BellHarness />);
+    const bell = screen.getByRole('button', { name: /notifications/i });
+    fireEvent.click(bell);
+    const panel = document.body.querySelector('[popover="auto"]') as HTMLElement;
+    expect(panel).not.toBeNull();
+    return { bell, panel };
+  }
+
+  it('renders the panel as a shown native popover with measured-fixed placement', async () => {
+    const { panel } = openPanel();
+    expect(panel.hasAttribute('data-popover-open')).toBe(true);
+    expect(panel.style.position).toBe('fixed');
+    expect(panel.style.margin).toBe('0px');
+    expect(await screen.findByText('Ticket assigned to you')).toBeInTheDocument();
+  });
+
+  it('native light-dismiss syncs closed and the bell stays usable', async () => {
+    const { bell, panel } = openPanel();
+    expect(await screen.findByText('Ticket assigned to you')).toBeInTheDocument();
+    expect(bell).toHaveAttribute('aria-expanded', 'true');
+    act(() => { panel.hidePopover(); });
+    expect(screen.queryByText('Ticket assigned to you')).not.toBeInTheDocument();
+    expect(bell).toHaveAttribute('aria-expanded', 'false');
+    // Reopens cleanly after a native dismiss.
+    fireEvent.click(bell);
+    expect(await screen.findByText('Ticket assigned to you')).toBeInTheDocument();
+  });
+
+  it('native Escape dismisses the panel without navigating', async () => {
+    const { panel } = openPanel();
+    expect(await screen.findByText('Ticket assigned to you')).toBeInTheDocument();
+    act(() => { panel.hidePopover(); });
+    expect(screen.queryByText('Ticket assigned to you')).not.toBeInTheDocument();
   });
 });

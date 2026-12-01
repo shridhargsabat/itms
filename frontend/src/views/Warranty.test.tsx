@@ -77,3 +77,18 @@ describe('Warranty view (task 9)', () => {
     expect(bars.length).toBeGreaterThan(0);
   });
 });
+
+describe('Warranty M9 search landmark', () => {
+  it('wraps the search box in a search landmark; submit keeps the live filter', async () => {
+    renderWarranty();
+    const box = await screen.findByRole('searchbox', { name: /search warranty alerts/i });
+    const landmark = screen.getByRole('search');
+    expect(landmark.tagName).toBe('FORM');
+    expect(landmark).toContainElement(box);
+    fireEvent.change(box, { target: { value: 'Cisco' } });
+    fireEvent.submit(landmark);
+    expect((box as HTMLInputElement).value).toBe('Cisco');
+    expect(screen.getByText(/AST-05033/)).toBeInTheDocument();
+    expect(screen.queryByText(/Dell Latitude/)).not.toBeInTheDocument();
+  });
+});
