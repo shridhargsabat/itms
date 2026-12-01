@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { MemoryRouter, useSearchParams } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -285,23 +285,42 @@ describe('UX-18 search-scope hint (issue 192)', () => {
 
 describe('UX-19 recent searches (issue 193)', () => {
   it('committed searches appear as clickable chips and persist in localStorage', async () => {
-    renderTickets();
-    await screen.findByText('Laptop screen flickering');
-    const input = screen.getByRole('searchbox', { name: 'Search tickets' });
+    // #300: the 300ms debounce used to be awaited with real-timer findBy/
+    // waitFor budgets — under full-suite CI load the event loop can stall
+    // long enough to blow them. Fake timers make the debounce instant and
+    // deterministic; no real waiting remains in this test.
+    vi.useFakeTimers();
+    try {
+      renderTickets();
+      const loaded = screen.findByText('Laptop screen flickering');
+      await vi.advanceTimersByTimeAsync(5000);
+      await loaded;
+      const input = screen.getByRole('searchbox', { name: 'Search tickets' });
+      // Flush a debounce window inside act() so the timer callback's
+      // setState + router navigation settle before the sync assertions.
+      const commitSearch = async (term: string) => {
+        fireEvent.change(input, { target: { value: term } });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(350);
+        });
+      };
 
-    fireEvent.change(input, { target: { value: 'printer' } });
-    const chip = await screen.findByRole('button', { name: 'printer' });
-    expect(JSON.parse(localStorage.getItem('itms-ticket-recent-searches') ?? '[]')).toEqual(['printer']);
-    // The chip (local state) can paint before the URL navigation flushes —
-    // wait for the commit or the next keystroke races the sync effect.
-    await waitFor(() => expect(screen.getByTestId('location-search').textContent).toContain('search=printer'));
+      await commitSearch('printer');
+      const chip = screen.getByRole('button', { name: 'printer' });
+      expect(JSON.parse(localStorage.getItem('itms-ticket-recent-searches') ?? '[]')).toEqual(['printer']);
+      // The chip (local state) can paint before the URL navigation flushes —
+      // the act() above covers both, so this is a plain sync read now.
+      expect(screen.getByTestId('location-search').textContent).toContain('search=printer');
 
-    fireEvent.change(input, { target: { value: 'vpn' } });
-    await screen.findByRole('button', { name: 'vpn' });
-    await waitFor(() => expect(screen.getByTestId('location-search').textContent).toContain('search=vpn'));
+      await commitSearch('vpn');
+      screen.getByRole('button', { name: 'vpn' });
+      expect(screen.getByTestId('location-search').textContent).toContain('search=vpn');
 
-    fireEvent.click(chip);
-    expect(screen.getByRole('searchbox', { name: 'Search tickets' })).toHaveValue('printer');
+      fireEvent.click(chip);
+      expect(screen.getByRole('searchbox', { name: 'Search tickets' })).toHaveValue('printer');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('recent searches survive a remount and are clearable', async () => {
