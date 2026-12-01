@@ -83,3 +83,19 @@ describe('Task 15 CMDB search and relationships (UI-14)', () => {
     expect(within(screen.getByTestId('ci-detail')).getByText('app-api-01')).toBeInTheDocument();
   });
 });
+
+describe('CMDB M9 search landmark', () => {
+  it('wraps the CI search box in a search landmark; submit keeps the live filter', async () => {
+    setup();
+    const box = await screen.findByRole('searchbox', { name: /search configuration items/i });
+    const landmark = screen.getByRole('search');
+    expect(landmark.tagName).toBe('FORM');
+    expect(landmark).toContainElement(box);
+    fireEvent.change(box, { target: { value: 'postgres' } });
+    fireEvent.submit(landmark);
+    expect((box as HTMLInputElement).value).toBe('postgres');
+    await waitFor(() => {
+      expect(screen.queryByText(/nginx-web/)).not.toBeInTheDocument();
+    });
+  });
+});

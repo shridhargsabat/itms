@@ -190,7 +190,8 @@ export default function WarrantyView() {
       ) : (
         <>
           <FilterBar>
-            <div className="relative min-w-0 flex-1 basis-full sm:basis-56">
+            {/* M9: search landmark — Enter submits (filter is live), no reload. */}
+            <form role="search" onSubmit={(e) => e.preventDefault()} className="relative min-w-0 flex-1 basis-full sm:basis-56">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
               <input name="search"
                 type="search"
@@ -201,7 +202,7 @@ export default function WarrantyView() {
                 onChange={(e) => setSearch(e.target.value)}
                 className={cn(inputCls, 'pl-9')}
               />
-            </div>
+            </form>
             <div role="tablist" aria-label="Warranty views" className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
               {TABS.map((t) => (
                 <button

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -224,17 +224,18 @@ export default function Tickets() {
   useEffect(() => {
     setSearchInput(search);
   }, [search]);
-  useEffect(() => {
-    if (searchInput === search) return;
-    const t = setTimeout(() => {
+  // M9: shared commit — the debounce effect AND Enter-submit both land here,
+  // so Enter searches immediately instead of waiting out the 300ms.
+  const commitSearch = useCallback(
+    (term: string) => {
       const next = new URLSearchParams(params);
-      if (searchInput) {
-        next.set('search', searchInput);
+      if (term) {
+        next.set('search', term);
         // UX-19 (#193): remember committed searches (dedupe, newest first).
-        const term = searchInput.trim();
-        if (term) {
+        const t = term.trim();
+        if (t) {
           setRecentSearches((prev) => {
-            const nextRecent = [term, ...prev.filter((r) => r !== term)].slice(0, MAX_RECENT_SEARCHES);
+            const nextRecent = [t, ...prev.filter((r) => r !== t)].slice(0, MAX_RECENT_SEARCHES);
             try {
               localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(nextRecent));
             } catch {
@@ -247,9 +248,14 @@ export default function Tickets() {
         next.delete('search');
       }
       setParams(next, { replace: true });
-    }, 300);
+    },
+    [params, setParams],
+  );
+  useEffect(() => {
+    if (searchInput === search) return;
+    const t = setTimeout(() => commitSearch(searchInput), 300);
     return () => clearTimeout(t);
-  }, [searchInput, search, params, setParams]);
+  }, [searchInput, search, commitSearch]);
 
   // TFE-09: two-way ?open= sync — opening writes the param (reload-safe,
   // Back-closes-the-drawer), closing clears it.
@@ -720,7 +726,8 @@ export default function Tickets() {
         {/* UX-18 (#192): the placeholder names the search scope (title + ticket
             number + description). */}
         <div className="min-w-0 flex-1 basis-full sm:basis-56">
-        <div className="relative"><Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" /><input name="search" value={searchInput} type="search" inputMode="search" onChange={(e) => setSearchInput(e.target.value)} placeholder="Search by title, ticket #, or description" aria-label="Search tickets" className={cn(inputCls, 'pl-9')} /></div>
+        {/* M9: search landmark — Enter commits immediately (no 300ms wait), no reload. */}
+        <form role="search" onSubmit={(e) => { e.preventDefault(); commitSearch(searchInput); }} className="relative"><Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" /><input name="search" value={searchInput} type="search" inputMode="search" onChange={(e) => setSearchInput(e.target.value)} placeholder="Search by title, ticket #, or description" aria-label="Search tickets" className={cn(inputCls, 'pl-9')} /></form>
         {/* UX-19 (#193): recent searches — clickable chips + clear, persisted in
             localStorage. Lives inside the search cell so the mobile grid's
             4-cell pin (Mobile #4) is untouched. */}

@@ -119,7 +119,8 @@ export default function CMDB() {
               Configuration Items
             </h2>
           </div>
-          <div className="relative mb-2 px-1">
+          {/* M9: search landmark — Enter submits (filter is live), no reload. */}
+          <form role="search" onSubmit={(e) => e.preventDefault()} className="relative mb-2 px-1">
             <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
             <input name="search"
               type="search"
@@ -133,7 +134,7 @@ export default function CMDB() {
               }}
               className={`${inputCls} pl-9`}
             />
-          </div>
+          </form>
           {topology.isLoading && (
             <div className="space-y-3 p-2">
               {Array.from({ length: 6 }).map((_, i) => (

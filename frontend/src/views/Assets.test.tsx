@@ -142,3 +142,17 @@ describe('Assets assignment user combobox (task 12)', () => {
     expect(await screen.findAllByRole('option')).toHaveLength(2);
   });
 });
+
+describe('Assets M9 search landmark', () => {
+  it('wraps the search box in a search landmark; submit keeps the param-driven filter', async () => {
+    renderAssets();
+    await screen.findByText('AST-10014');
+    const box = screen.getByRole('searchbox', { name: /search assets/i }) as HTMLInputElement;
+    const landmark = screen.getByRole('search');
+    expect(landmark.tagName).toBe('FORM');
+    expect(landmark).toContainElement(box);
+    fireEvent.change(box, { target: { value: 'IdeaPad' } });
+    fireEvent.submit(landmark);
+    expect(box.value).toBe('IdeaPad');
+  });
+});

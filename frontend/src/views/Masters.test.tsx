@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +27,7 @@ vi.mock('@/api/client', async (importOriginal) => {
     ...mod,
     getMasters: vi.fn(),
     listUsers: vi.fn(),
+    listLocations: vi.fn(),
   };
 });
 
@@ -43,6 +44,7 @@ beforeEach(() => {
     ticket_status: [],
   });
   vi.mocked(api.listUsers).mockResolvedValue({ items: [], total: 0 });
+  vi.mocked(api.listLocations).mockResolvedValue([]);
 });
 
 function renderMasters() {
@@ -60,5 +62,30 @@ describe('Masters tabs (task 17)', () => {
     renderMasters();
     expect(await screen.findByRole('tab', { selected: true })).toHaveTextContent('Users');
     expect(screen.queryByText(/statuse\.\.\./i)).not.toBeInTheDocument();
+  });
+});
+
+describe('Masters M9 search landmarks', () => {
+  it('wraps the users search box in a search landmark; submit keeps the filter', async () => {
+    renderMasters();
+    const box = (await screen.findByRole('searchbox', { name: /search users/i })) as HTMLInputElement;
+    const landmark = screen.getByRole('search');
+    expect(landmark.tagName).toBe('FORM');
+    expect(landmark).toContainElement(box);
+    fireEvent.change(box, { target: { value: 'priya' } });
+    fireEvent.submit(landmark);
+    expect(box.value).toBe('priya');
+  });
+
+  it('wraps the locations search box in a search landmark; submit keeps the filter', async () => {
+    renderMasters();
+    fireEvent.click(screen.getByRole('tab', { name: /locations/i }));
+    const box = (await screen.findByRole('searchbox', { name: /search locations/i })) as HTMLInputElement;
+    const landmark = screen.getByRole('search');
+    expect(landmark.tagName).toBe('FORM');
+    expect(landmark).toContainElement(box);
+    fireEvent.change(box, { target: { value: 'hq' } });
+    fireEvent.submit(landmark);
+    expect(box.value).toBe('hq');
   });
 });

@@ -230,15 +230,26 @@ export default function Labels() {
       />
 
       <FilterBar>
-        <div className="relative min-w-[200px] flex-1">
+        {/* M9: search landmark — Enter flushes the debounce immediately. */}
+        <form
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setDebouncedSearch(search.trim());
+          }}
+          className="relative min-w-[200px] flex-1"
+        >
           <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input name="search"
+            type="search"
+            inputMode="search"
+            aria-label="Search assets for labels"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search tag / name / serial…"
             className={cn(inputCls, 'pl-9')}
           />
-        </div>
+        </form>
         <Select className="w-full sm:w-auto" value={category} onChange={setCategory} options={[{ value: 'ALL', label: 'All categories' }, ...getCategories(allRows).map((c) => ({ value: c, label: formatEnum(c) }))]} />
         <Select className="w-full sm:w-auto" value={status} onChange={setStatus} options={STATUS_OPTIONS.map((s) => ({ value: s, label: s === 'ALL' ? 'All statuses' : formatEnum(s) }))} />
       </FilterBar>

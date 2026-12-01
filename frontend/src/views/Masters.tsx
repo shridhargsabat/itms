@@ -291,15 +291,18 @@ function UsersTab() {
   return (
     <div className="space-y-4">
       <FilterBar>
-        <input name="search"
-          type="search"
-          inputMode="search"
-          aria-label="Search users"
-          className={cn(inputCls, 'w-full sm:w-56')}
-          placeholder="Search name or email…"
-          value={search}
-          onChange={(e) => updateParam('search', e.target.value)}
-        />
+        {/* M9: search landmark (contents = zero layout change; filter is live). */}
+        <form role="search" onSubmit={(e) => e.preventDefault()} className="contents">
+          <input name="search"
+            type="search"
+            inputMode="search"
+            aria-label="Search users"
+            className={cn(inputCls, 'w-full sm:w-56')}
+            placeholder="Search name or email…"
+            value={search}
+            onChange={(e) => updateParam('search', e.target.value)}
+          />
+        </form>
         <Select
           className="w-full sm:w-auto sm:min-w-[130px]"
           value={role}
@@ -1095,12 +1098,18 @@ function LocationsTab() {
   return (
     <div className="space-y-3">
       <FilterBar>
-        <input name="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search site / building / floor / room…"
-          className={cn(inputCls, 'min-w-0 flex-1')}
-        />
+        {/* M9: search landmark (contents = zero layout change; query is live). */}
+        <form role="search" onSubmit={(e) => e.preventDefault()} className="contents">
+          <input name="search"
+            type="search"
+            inputMode="search"
+            aria-label="Search locations"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search site / building / floor / room…"
+            className={cn(inputCls, 'min-w-0 flex-1')}
+          />
+        </form>
         <Button
           onClick={() => { setEditing(null); setForm(EMPTY_LOCATION); setError(''); setOpen(true); }}
           variant="primary"
