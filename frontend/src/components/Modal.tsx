@@ -75,7 +75,11 @@ export default function Modal({ title, onClose, children, zIndex = 60 }: ModalPr
       onCloseRef.current();
     };
     // Safety net: an external native close() still syncs React (unmount).
+    // `close` events are task-queued, so a stale one from an earlier close()
+    // (e.g. the StrictMode dev remount's cleanup) can land after a later
+    // showModal() — only sync when the dialog is actually closed now.
     const onNativeClose = () => {
+      if (dialog.open) return;
       onCloseRef.current();
     };
     dialog.addEventListener('cancel', onCancel);
@@ -94,13 +98,15 @@ export default function Modal({ title, onClose, children, zIndex = 60 }: ModalPr
   // FE-02: capture-phase + stopPropagation — with a drawer underneath, this
   // topmost Escape wins and the lower layer never sees the key. Closing
   // itself is owned by native `cancel` now; this listener only routes.
+  // The suppression verdict is recomputed on EVERY Escape keypress: a menu
+  // that preventDefaults the keydown kills the `cancel` outright, which
+  // would otherwise leave a stale `true` behind to swallow the next
+  // legitimate close (real bug caught in wave-C integration smoke).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (document.querySelector('[role="listbox"]')) {
-        suppressCancelRef.current = true;
-        return;
-      }
+      suppressCancelRef.current = document.querySelector('[role="listbox"]') !== null;
+      if (suppressCancelRef.current) return;
       e.stopPropagation();
     };
     window.addEventListener('keydown', onKey, true);

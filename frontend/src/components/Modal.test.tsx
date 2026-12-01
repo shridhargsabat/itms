@@ -132,6 +132,62 @@ describe('Modal native dialog semantics (MWG wave-C dialog migration)', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('does not let a menu-owned Escape swallow the NEXT Escape', () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <div role="listbox">
+          <div role="option" aria-selected="true">
+            x
+          </div>
+        </div>
+        <Modal title="M" onClose={onClose}>
+          <button>inner</button>
+        </Modal>
+      </>,
+    );
+    const dialog = screen.getByRole('dialog') as HTMLDialogElement;
+    // Escape #1: the menu owns the keydown (suppression arms), the menu
+    // preventDefaults so NO cancel fires, then the menu unmounts.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    // Simulate the menu unmounting (direct detach breaks RTL cleanup, so
+    // strip the role instead — the presence check keys off it).
+    screen.getByRole('listbox').removeAttribute('role');
+    // Escape #2: no menu — the verdict must recompute to false so the
+    // cancel closes. A stale `true` would swallow this close (wave-C bug).
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireCancel(dialog);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a stale task-queued close event while still open', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal title="M" onClose={onClose}>
+        <button>inner</button>
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog') as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    // `close` events are task-queued: one from an earlier generation (e.g.
+    // the StrictMode dev remount cleanup) can land after a re-showModal.
+    dialog.dispatchEvent(new Event('close'));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('still syncs React on a genuine native close', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal title="M" onClose={onClose}>
+        <button>inner</button>
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog') as HTMLDialogElement;
+    dialog.removeAttribute('open');
+    dialog.dispatchEvent(new Event('close'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps form submit working inside the dialog', () => {
     const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
     const onClose = vi.fn();
