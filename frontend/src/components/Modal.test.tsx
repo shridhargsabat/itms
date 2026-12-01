@@ -1,23 +1,61 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import Modal from './Modal';
 
 // RTL auto-cleanup needs globals (off in this repo), so clean up explicitly.
 afterEach(cleanup);
 
-describe('Modal dialog semantics and focus trap (task 11)', () => {
-  it('exposes dialog semantics and labelledby title', () => {
+/**
+ * jsdom does not implement showModal/close, top-layer focus containment, or
+ * the Escape→`cancel` translation — the Modal component reflects `open` for
+ * tests, and these tests dispatch the `cancel` event the browser would fire
+ * on Escape. Real focus containment is owned by the browser (showModal) and
+ * asserted structurally here (native <dialog>, open state).
+ */
+function fireCancel(dialog: HTMLElement) {
+  dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+}
+
+describe('Modal native dialog semantics (MWG wave-C dialog migration)', () => {
+  it('renders a native modal <dialog> labelled by its title', () => {
     render(
       <Modal title="Create asset" onClose={() => {}}>
         body
       </Modal>,
     );
     const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog.tagName).toBe('DIALOG');
+    expect(dialog).toHaveAttribute('open');
     expect(dialog).toHaveAccessibleName('Create asset');
+    expect(dialog).toHaveAttribute('aria-labelledby', 'modal-title');
+    // MWG dialog: native semantics must not be re-declared.
+    expect(dialog).not.toHaveAttribute('role');
+    expect(dialog).not.toHaveAttribute('aria-modal');
   });
 
-  it('traps focus inside and restores it on close', () => {
+  it('carries the data-modal layer marker with the classic z-60 default', () => {
+    render(
+      <Modal title="M" onClose={() => {}}>
+        body
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog') as HTMLElement;
+    expect(dialog).toHaveAttribute('data-modal', 'true');
+    expect(dialog.style.zIndex).toBe('60');
+  });
+
+  it('honours a custom zIndex for nested-over-drawer confirms (FE-01)', () => {
+    render(
+      <Modal title="Confirm" onClose={() => {}} zIndex={80}>
+        body
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog') as HTMLElement;
+    expect(dialog.closest('[data-modal]')).toBe(dialog);
+    expect((dialog.closest('[data-modal]') as HTMLElement).style.zIndex).toBe('80');
+  });
+
+  it('moves focus inside on mount and restores it on close', () => {
     // NOTE: trigger is focused BEFORE the modal mounts — focus restore
     // captures document.activeElement at mount time.
     render(<button>trigger</button>);
@@ -33,25 +71,28 @@ describe('Modal dialog semantics and focus trap (task 11)', () => {
     // initial focus moves inside the dialog on mount
     expect(dialog.contains(document.activeElement)).toBe(true);
 
-    const closeBtn = screen.getByRole('button', { name: 'Close' });
-    const inner = screen.getByRole('button', { name: 'inner' });
-
-    // Tab on the last element wraps to the first (stays inside)
-    inner.focus();
-    fireEvent.keyDown(inner, { key: 'Tab' });
-    expect(document.activeElement).toBe(closeBtn);
-    expect(dialog.contains(document.activeElement)).toBe(true);
-
-    // Shift+Tab on the first element wraps to the last
-    fireEvent.keyDown(closeBtn, { key: 'Tab', shiftKey: true });
-    expect(document.activeElement).toBe(inner);
-
     // unmount restores focus to the trigger
     modal.unmount();
     expect(document.activeElement).toBe(trigger);
   });
 
-  it('skips trap handling while a select listbox is open', () => {
+  it('closes on cancel (browser Escape) without a native close desync', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal title="M" onClose={onClose}>
+        <button>inner</button>
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog') as HTMLDialogElement;
+    fireCancel(dialog);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    // cancel is preventDefaulted: React owns the unmount (parent state), so
+    // the dialog must NOT close natively underneath the mounted tree.
+    expect(dialog.open).toBe(true);
+  });
+
+  it('ignores cancel while a select listbox owns Escape', () => {
+    const onClose = vi.fn();
     render(
       <>
         <div role="listbox">
@@ -59,15 +100,53 @@ describe('Modal dialog semantics and focus trap (task 11)', () => {
             x
           </div>
         </div>
-        <Modal title="M" onClose={() => {}}>
+        <Modal title="M" onClose={onClose}>
           <button>inner</button>
         </Modal>
       </>,
     );
-    const inner = screen.getByRole('button', { name: 'inner' });
-    inner.focus();
-    fireEvent.keyDown(inner, { key: 'Tab' });
-    // trap skipped: focus is left alone instead of wrapping to Close
-    expect(document.activeElement).toBe(inner);
+    const dialog = screen.getByRole('dialog') as HTMLDialogElement;
+    // Real sequence: menu takes the Escape keydown (capture arms
+    // suppression), closes, then the browser fires cancel — the modal stays.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireCancel(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dialog.open).toBe(true);
+  });
+
+  it('closes on overlay click but not on panel click', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal title="M" onClose={onClose}>
+        <button>inner</button>
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog');
+    // Panel clicks never dismiss…
+    fireEvent.click(screen.getByRole('button', { name: 'inner' }));
+    expect(onClose).not.toHaveBeenCalled();
+    // …but the scrim does.
+    const scrim = dialog.querySelector('.backdrop-blur-md') as HTMLElement;
+    expect(scrim).not.toBeNull();
+    fireEvent.click(scrim);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps form submit working inside the dialog', () => {
+    const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
+    const onClose = vi.fn();
+    render(
+      <Modal title="M" onClose={onClose}>
+        <form onSubmit={onSubmit}>
+          <input name="field" aria-label="Field" defaultValue="v" />
+          <button type="submit">Save</button>
+        </form>
+      </Modal>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    // Plain forms (no method="dialog") never close the modal on submit.
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });
