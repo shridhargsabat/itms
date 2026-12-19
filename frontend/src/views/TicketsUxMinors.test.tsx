@@ -828,3 +828,85 @@ describe('R4-CT-01 CLOSED ticket drawer is read-only (issue 319)', () => {
     expect(scope.getByRole('button', { name: 'Attach file' })).not.toBeDisabled();
   });
 });
+
+describe('R4 P3 frontend sweep (#323)', () => {
+  const TICKET_B: Ticket = {
+    ...PAGE1_TICKET,
+    id: 't-b',
+    ticket_number: 'INC-1002',
+    title: 'Second ticket title',
+  };
+
+  it('R4-FE-07: a failed advance on ticket A is not shown on ticket B', async () => {
+    vi.mocked(api.listTickets).mockResolvedValue({ items: [PAGE1_TICKET, TICKET_B], total: 2 });
+    vi.mocked(api.patchTicketStatus)
+      .mockRejectedValueOnce(new Error('advance boom'))
+      .mockResolvedValue({ ...TICKET_B, status: 'IN_PROGRESS' });
+    renderTickets('/tickets?open=t-page1');
+    const dialogA = await screen.findByRole('dialog', { name: /Ticket INC-1001/ });
+    fireEvent.click(within(dialogA).getByRole('button', { name: /advance to/i }));
+    expect(await within(dialogA).findByText('advance boom')).toBeInTheDocument();
+
+    // Switch to ticket B via its list row (writes ?open=t-b).
+    fireEvent.click(screen.getByText('Second ticket title'));
+    const dialogB = await screen.findByRole('dialog', { name: /Ticket INC-1002/ });
+    expect(within(dialogB).queryByText('advance boom')).not.toBeInTheDocument();
+    expect(dialogB.querySelector('#ticket-advance-error')).toBeNull();
+
+    // B's own advance still works and shows no stale error afterwards.
+    fireEvent.click(within(dialogB).getByRole('button', { name: /advance to/i }));
+    await waitFor(() => expect(api.patchTicketStatus).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.patchTicketStatus).mock.calls[1][0]).toBe('t-b');
+    expect(within(dialogB).queryByText('advance boom')).not.toBeInTheDocument();
+  });
+
+  it('R4-FE-08: RESOLVED drawer shows no Due line or live SLA bar', async () => {
+    const resolved: Ticket = {
+      ...PAGE1_TICKET,
+      status: 'RESOLVED',
+      sla_due_at: new Date(Date.now() + 48 * 3_600_000).toISOString(),
+    };
+    vi.mocked(api.listTickets).mockResolvedValue({ items: [resolved], total: 1 });
+    vi.mocked(api.getTicket).mockResolvedValue(resolved);
+    renderTickets();
+    const dialog = await openDrawer();
+    const scope = within(dialog);
+    expect(scope.getByText('SLA closed')).toBeInTheDocument();
+    expect(scope.getByText('SLA closed — no longer applies')).toBeInTheDocument();
+    expect(scope.queryByText(/^Due /)).not.toBeInTheDocument();
+    expect(scope.queryByText(/OVERDUE/)).not.toBeInTheDocument();
+    expect(dialog.querySelector('[class~="h-1.5"]')).toBeNull();
+  });
+
+  it('R4-FE-09: canned keyboard nav reveals the active option and keeps the menu open', async () => {
+    const many: CannedResponse[] = Array.from({ length: 12 }, (_, i) => ({
+      id: `c${i + 1}`,
+      title: `Option ${i + 1}`,
+      body: `body ${i + 1}`,
+      created_by: null,
+      created_at: '2026-01-01T00:00:00Z',
+    }));
+    vi.mocked(api.listCanned).mockResolvedValue(many);
+    renderTickets();
+    await openDrawer();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Canned response' }));
+    const menu = await screen.findByRole('listbox', { name: 'Canned responses' });
+
+    const second = document.getElementById('canned-opt-c2') as HTMLElement;
+    const last = document.getElementById('canned-opt-c12') as HTMLElement;
+    second.scrollIntoView = vi.fn();
+    last.scrollIntoView = vi.fn();
+
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    expect(second.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+    // Menu-internal scrolling (reveal) must not close the menu.
+    fireEvent.scroll(menu);
+    expect(screen.getByRole('listbox', { name: 'Canned responses' })).toBeInTheDocument();
+
+    fireEvent.keyDown(menu, { key: 'End' });
+    expect(last.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+    expect(screen.getByRole('listbox', { name: 'Canned responses' })).toBeInTheDocument();
+    expect(menu.getAttribute('aria-activedescendant')).toBe('canned-opt-c12');
+  });
+});

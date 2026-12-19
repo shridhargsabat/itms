@@ -30,13 +30,18 @@ const METRICS = {
   overdue_tickets: 3,
   asset_count: 42,
   open_tickets: 7,
-  high_priority_count: 2,
+  high_priority_count: 99,
   in_stock_count: 15,
   warranty_alerts_count: 4,
   onboarding_overdue: 1,
   open_requests: 6,
   license_alerts: 5,
-  tickets_by_priority: [],
+  // R4-CT-04 (#325): OPEN-scoped HIGH bucket (5) deliberately differs from the
+  // all-status high_priority_count (99) — the card must show the bucket.
+  tickets_by_priority: [
+    { key: 'HIGH', count: 5 },
+    { key: 'MEDIUM', count: 2 },
+  ],
   assets_by_status: [],
 };
 
@@ -105,7 +110,9 @@ describe('Dashboard Bento shell (task 7)', () => {
       'href',
       '/tickets?status=OPEN',
     );
-    expect(within(section).getByText('2 high priority')).toBeInTheDocument();
+    // R4-CT-04 (#325): OPEN-scoped HIGH bucket, not the all-status count (99).
+    expect(within(section).getByText('5 high priority')).toBeInTheDocument();
+    expect(within(section).queryByText('99 high priority')).toBeNull();
 
     expect(within(section).getByRole('link', { name: /sla escalated/i })).toHaveAttribute(
       'href',

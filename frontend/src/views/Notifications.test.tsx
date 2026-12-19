@@ -1,0 +1,65 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Notifications from './Notifications';
+import * as api from '@/api/client';
+import type { Notification } from '@/api/types';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+vi.mock('@/api/client', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/api/client')>();
+  return {
+    ...mod,
+    getNotifications: vi.fn(),
+    getUnreadCount: vi.fn(),
+    markNotificationRead: vi.fn(),
+    markAllNotificationsRead: vi.fn(),
+  };
+});
+
+const UNREAD: Notification = {
+  id: 'n1',
+  user_id: 'u1',
+  kind: 'TICKET_ASSIGNED',
+  title: 'Ticket assigned to you',
+  body: 'TKT-1001 VPN connection drops',
+  ref_type: 'ticket',
+  ref_id: 't1',
+  read_at: null,
+  created_at: '2026-01-15T00:00:00Z',
+};
+
+beforeEach(() => {
+  vi.mocked(api.getNotifications).mockResolvedValue({ items: [UNREAD], total: 1 });
+  vi.mocked(api.getUnreadCount).mockResolvedValue({ unread: 1 });
+  vi.mocked(api.markNotificationRead).mockResolvedValue(undefined);
+  vi.mocked(api.markAllNotificationsRead).mockResolvedValue(undefined);
+});
+
+describe('Notifications page mark-one-read (R4-CT-05, #325)', () => {
+  it('invalidates the notifications list alongside unread-count', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/notifications']}>
+          <Notifications />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByText('Ticket assigned to you'));
+    await waitFor(() =>
+      expect(vi.mocked(api.markNotificationRead).mock.calls[0]?.[0]).toBe('n1'),
+    );
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['notifications'] }),
+    );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['unread-count'] });
+  });
+});

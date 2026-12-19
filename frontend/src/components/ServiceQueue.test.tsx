@@ -126,6 +126,20 @@ describe('ServiceQueue (task 9)', () => {
     expect(within(queue).getByText('HIGH')).toBeInTheDocument();
   });
 
+  it('R4-FE-10 (#323): load failure shows Retry and clicking it refetches', async () => {
+    vi.mocked(listTickets)
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValue({ items: [T1], total: 1 });
+    renderQueue();
+    const queue = await screen.findByTestId('service-queue');
+    expect(await within(queue).findByText('Failed to load the service queue.')).toBeInTheDocument();
+    const retry = within(queue).getByRole('button', { name: /^retry$/i });
+    fireEvent.click(retry);
+    expect(await within(queue).findByText('TKT-1048')).toBeInTheDocument();
+    expect(vi.mocked(listTickets).mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(within(queue).queryByText('Failed to load the service queue.')).not.toBeInTheDocument();
+  });
+
   it('narrows rows client-side by title, ticket number, and asset tag', async () => {
     renderQueue();
     const queue = await screen.findByTestId('service-queue');

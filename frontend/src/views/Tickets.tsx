@@ -521,6 +521,14 @@ export default function Tickets() {
     },
   });
 
+  // R4-FE-07 (#323): advance/editTicket live in the parent — a failure on
+  // ticket A must not render on ticket B after the selection changes.
+  useEffect(() => {
+    advance.reset();
+    editTicket.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
+
   // TFE-13: export with pending state and a caught error (no unhandled rejection offline).
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -1143,12 +1151,14 @@ export default function Tickets() {
                 <SlaChip dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} />
               </div>
               <div className="mt-2">
-                <SlaBar dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} />
+                <SlaBar dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} />
               </div>
               <p className="mt-1.5 text-xs text-muted">
-                {selected.sla_due_at
-                  ? `Due ${new Date(selected.sla_due_at).toLocaleString()}${selected.sla_escalated_at ? ' · escalated' : ''}`
-                  : 'No active SLA'}
+                {(selected.status === 'RESOLVED' || selected.status === 'CLOSED') && selected.sla_due_at
+                  ? 'SLA closed — no longer applies'
+                  : selected.sla_due_at
+                    ? `Due ${new Date(selected.sla_due_at).toLocaleString()}${selected.sla_escalated_at ? ' · escalated' : ''}`
+                    : 'No active SLA'}
               </p>
             </div>
 
@@ -1975,22 +1985,34 @@ function CannedPicker({ onPick, disabled = false }: { onPick: (text: string) => 
       }
       const len = items.length;
       if (len === 0) return;
+      // R4-FE-09 (#323): reveal the newly active option inside the scrollable
+      // menu (Select.tsx pattern) — the menu's own scroll is ignored by
+      // onScroll below so revealing never closes the menu.
+      const reveal = (idx: number) => {
+        document.getElementById(`canned-opt-${items[idx]?.id}`)?.scrollIntoView?.({ block: 'nearest' });
+      };
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         e.stopPropagation();
-        setActiveIdx((i) => (i + 1) % len);
+        const next = (activeIdx + 1) % len;
+        setActiveIdx(next);
+        reveal(next);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         e.stopPropagation();
-        setActiveIdx((i) => (i - 1 + len) % len);
+        const next = (activeIdx - 1 + len) % len;
+        setActiveIdx(next);
+        reveal(next);
       } else if (e.key === 'Home') {
         e.preventDefault();
         e.stopPropagation();
         setActiveIdx(0);
+        reveal(0);
       } else if (e.key === 'End') {
         e.preventDefault();
         e.stopPropagation();
         setActiveIdx(len - 1);
+        reveal(len - 1);
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         e.stopPropagation();
@@ -2002,7 +2024,12 @@ function CannedPicker({ onPick, disabled = false }: { onPick: (text: string) => 
         }
       }
     };
-    const onScroll = () => closeMenu();
+    const onScroll = (e: Event) => {
+      // R4-FE-09 (#323): scrolling inside the menu itself (e.g. reveal's
+      // scrollIntoView) must not close it — only page scroll/resize detach it.
+      if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
+      closeMenu();
+    };
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onScroll);

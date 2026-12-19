@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,9 +42,9 @@ function qc() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
 }
 
-function BellHarness() {
+function BellHarness({ client }: { client?: QueryClient } = {}) {
   return (
-    <QueryClientProvider client={qc()}>
+    <QueryClientProvider client={client ?? qc()}>
       <MemoryRouter>
         <NotificationsBell />
       </MemoryRouter>
@@ -86,6 +86,19 @@ describe('NotificationsBell popover (UI-06, UI-10 bell ARIA)', () => {
     fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
     expect(await screen.findByText(/couldn't load notifications/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+  });
+
+  it('R4-CT-05 (#325): marking one read invalidates the notifications list too', async () => {
+    const client = qc();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    render(<BellHarness client={client} />);
+    fireEvent.click(screen.getByRole('button', { name: /notifications/i }));
+    const item = await screen.findByText('Ticket assigned to you');
+    fireEvent.click(item);
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['notifications'] }),
+    );
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['unread-count'] });
   });
 });
 

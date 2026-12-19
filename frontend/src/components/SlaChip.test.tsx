@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import SlaChip from './SlaChip';
+import SlaChip, { SlaBar } from './SlaChip';
 
 afterEach(cleanup);
 
@@ -72,6 +72,23 @@ describe('UX minors (issues 187/209/213)', () => {
     const chip = screen.getByText(/due soon/);
     expect(chip.className).toContain('text-red-700');
     expect(chip.textContent).toContain('SLA');
+  });
+
+  it('R4-FE-08 (#323): SlaBar renders no live countdown for RESOLVED/CLOSED', () => {
+    const { unmount, container } = render(
+      <SlaBar dueAt={hoursFromNow(-2)} policyHours={24} status="RESOLVED" />,
+    );
+    expect(container.querySelector('[class~="h-1.5"]')).toBeNull();
+    expect(container.textContent).not.toContain('OVERDUE');
+    unmount();
+
+    const closed = render(<SlaBar dueAt={hoursFromNow(5)} policyHours={24} status="CLOSED" />);
+    expect(closed.container.querySelector('[class~="h-1.5"]')).toBeNull();
+    closed.unmount();
+
+    // Open tickets unchanged: the live bar still renders (and ticks overdue red).
+    const open = render(<SlaBar dueAt={hoursFromNow(5)} policyHours={24} status="OPEN" />);
+    expect(open.container.querySelector('[class~="h-1.5"]')).not.toBeNull();
   });
 
   it('UX-39 (#213): overdue chips keep OVERDUE without "due soon"', () => {

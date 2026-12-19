@@ -45,7 +45,7 @@ type KpiLens = {
 
 const KPI_LENSES: KpiLens[] = [
   { label: 'Total Assets', to: '/assets', dot: '#007AFF', icon: Monitor, value: (m) => m.asset_count, sub: (m) => `${m.in_stock_count} in stock` },
-  { label: 'Open Tickets', to: '/tickets?status=OPEN', dot: '#AF52DE', icon: Ticket, value: (m) => m.open_tickets, sub: (m) => `${m.high_priority_count} high priority` },
+  { label: 'Open Tickets', to: '/tickets?status=OPEN', dot: '#AF52DE', icon: Ticket, value: (m) => m.open_tickets, sub: (m) => `${m.tickets_by_priority.find((b) => b.key === 'HIGH')?.count ?? 0} high priority` },
   { label: 'SLA Escalated', to: '/tickets?overdue=true', dot: '#FF3B30', icon: AlertTriangle, value: (m) => m.overdue_tickets, sub: () => 'Breach monitor' },
   { label: 'Warranty & License', to: '/warranty', dot: '#FF9500', icon: ShieldCheck, value: (m) => m.warranty_alerts_count + m.license_alerts, sub: () => 'Expiring ≤ 45d' },
 ];
