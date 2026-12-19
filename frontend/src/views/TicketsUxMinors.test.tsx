@@ -640,3 +640,191 @@ describe('UX-39 due-soon chip in the list (issue 213)', () => {
     expect(await screen.findByText(/due soon/)).toBeInTheDocument();
   });
 });
+
+// ── R4 P2 frontend wave (issues 309-314, 319, 321) ─────────────────────────
+
+describe('R4-FE-01 out-of-range page keeps the pager (issue 309)', () => {
+  it('?page=999 with total > 0 renders DataTable footer with Prev, not the full-page empty state', async () => {
+    vi.mocked(api.listTickets).mockResolvedValue({ items: [], total: 25 });
+    renderTickets('/tickets?page=999');
+
+    const prev = await screen.findByRole('button', { name: 'Previous page' });
+    expect(prev).not.toBeDisabled();
+    expect(screen.queryByText('No tickets found')).not.toBeInTheDocument();
+  });
+
+  it('a genuinely empty list (total 0) still renders the full-page empty state', async () => {
+    vi.mocked(api.listTickets).mockResolvedValue({ items: [], total: 0 });
+    renderTickets('/tickets?page=999');
+    expect(await screen.findByText('No tickets found')).toBeInTheDocument();
+  });
+});
+
+describe('R4-FE-02 drawer selects are keyboard-inert while pending (issue 310)', () => {
+  it('priority/assignee/asset triggers are natively disabled during editTicket', async () => {
+    const gate = deferred<Ticket>();
+    vi.mocked(api.updateTicket).mockReturnValue(gate.promise);
+    renderTickets();
+    const dialog = await openDrawer();
+    const scope = within(dialog);
+
+    fireEvent.click(scope.getByRole('button', { name: 'Ticket priority' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'HIGH' }));
+    await waitFor(() => expect(api.updateTicket).toHaveBeenCalledTimes(1));
+
+    expect(scope.getByRole('button', { name: 'Ticket priority' })).toBeDisabled();
+    expect(scope.getByRole('button', { name: 'Ticket assignee' })).toBeDisabled();
+    expect(scope.getByRole('button', { name: 'Ticket linked asset' })).toBeDisabled();
+    fireEvent.keyDown(scope.getByRole('button', { name: 'Ticket priority' }), { key: 'ArrowDown' });
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+    expect(api.updateTicket).toHaveBeenCalledTimes(1);
+
+    gate.resolve({ ...PAGE1_TICKET, priority: 'HIGH' });
+    await waitFor(() =>
+      expect(scope.getByRole('button', { name: 'Ticket priority' })).not.toBeDisabled(),
+    );
+  });
+});
+
+describe('R4-FE-04 thread state does not leak across tickets (issue 312)', () => {
+  const TICKET_B: Ticket = {
+    ...PAGE1_TICKET,
+    id: 't-b',
+    ticket_number: 'INC-1002',
+    title: 'Printer on floor 3 broken',
+  };
+
+  function OpenParamNav({ to }: { to: string }) {
+    const [, setParams] = useSearchParams();
+    return (
+      <button type="button" onClick={() => setParams({ open: to })}>
+        go-{to}
+      </button>
+    );
+  }
+
+  it('draft and upload error on A are gone on B via ?open=, posting goes to B only', async () => {
+    vi.mocked(api.listTickets).mockResolvedValue({ items: [PAGE1_TICKET, TICKET_B], total: 2 });
+    vi.mocked(api.getTicket).mockImplementation((id: string) =>
+      Promise.resolve(id === 't-b' ? TICKET_B : PAGE1_TICKET),
+    );
+    vi.mocked(api.createTicketComment).mockResolvedValue({ ...COMMENT_C1, id: 'c-new', body: 'hello B' });
+    // Rendered directly (not via renderTickets) so a probe can rewrite ?open=
+    // while the drawer stays mounted — the notification deep-link repro.
+    render(
+      <QueryClientProvider client={makeQc()}>
+        <MemoryRouter initialEntries={['/tickets?open=t-page1']}>
+          <Tickets />
+          <OpenParamNav to="t-b" />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const dialogA = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
+    const composerA = within(dialogA).getByRole('textbox', { name: 'Add a comment' });
+    fireEvent.change(composerA, { target: { value: 'draft for A' } });
+    const fileInput = dialogA.querySelector('input[type="file"]') as HTMLInputElement;
+    fireEvent.change(fileInput, {
+      target: { files: [new File([new ArrayBuffer(11 * 1024 * 1024)], 'big.zip')] },
+    });
+    expect(await within(dialogA).findByText('File exceeds the 10 MB limit.')).toBeInTheDocument();
+
+    // Switch ticket A -> B via ?open= WITHOUT closing the drawer (thread
+    // stays mounted — only the key/reset clears its per-ticket state).
+    fireEvent.click(screen.getByRole('button', { name: 'go-t-b' }));
+    const dialogB = await screen.findByRole('dialog', { name: 'Ticket INC-1002' });
+
+    const composerB = within(dialogB).getByRole('textbox', { name: 'Add a comment' });
+    expect(composerB).toHaveValue('');
+    expect(within(dialogB).queryByText('File exceeds the 10 MB limit.')).not.toBeInTheDocument();
+
+    fireEvent.change(composerB, { target: { value: 'hello B' } });
+    fireEvent.click(within(dialogB).getByRole('button', { name: 'Post comment' }));
+    await waitFor(() => expect(api.createTicketComment).toHaveBeenCalled());
+    const calls = vi.mocked(api.createTicketComment).mock.calls;
+    expect(calls[calls.length - 1][0]).toBe('t-b');
+    expect(calls[calls.length - 1][1]).toEqual({ body: 'hello B' });
+    expect(calls.every((c) => c[0] === 't-b')).toBe(true);
+  });
+});
+
+describe('R4-FE-05 convert confirm cannot be dismissed while pending (issue 313)', () => {
+  it('Cancel/X/scrim are inert during convert and no navigation fires from a dismissal', async () => {
+    const gate = deferred<{ id: string }>();
+    vi.mocked(api.convertTicketToArticle).mockReturnValue(
+      gate.promise as unknown as ReturnType<typeof api.convertTicketToArticle>,
+    );
+    vi.mocked(api.listTickets).mockResolvedValue({
+      items: [{ ...PAGE1_TICKET, status: 'RESOLVED' }],
+      total: 1,
+    });
+    vi.mocked(api.getTicket).mockResolvedValue({ ...PAGE1_TICKET, status: 'RESOLVED' });
+    renderTickets();
+    const dialog = await openDrawer();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Convert to KB article' }));
+
+    const modal = await screen.findByRole('dialog', { name: 'Convert to KB article' });
+    const mscope = within(modal);
+    fireEvent.click(mscope.getByRole('button', { name: 'Convert' }));
+    await waitFor(() => expect(api.convertTicketToArticle).toHaveBeenCalledTimes(1));
+
+    expect(mscope.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(mscope.getByRole('button', { name: 'Close' })).toBeDisabled();
+    const scrim = modal.querySelector('.backdrop-blur-md') as HTMLElement;
+    fireEvent.click(scrim);
+    expect(screen.getByRole('dialog', { name: 'Convert to KB article' })).toBeInTheDocument();
+
+    gate.resolve({ id: 'kb-1' });
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Convert to KB article' })).not.toBeInTheDocument(),
+    );
+    expect(api.convertTicketToArticle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('R4-CT-01 CLOSED ticket drawer is read-only (issue 319)', () => {
+  const CLOSED_TICKET: Ticket = { ...PAGE1_TICKET, status: 'CLOSED' };
+
+  it('hides/disables edit, selects, composer, attach and deletes; shows the exact hint', async () => {
+    vi.mocked(api.listTickets).mockResolvedValue({ items: [CLOSED_TICKET], total: 1 });
+    vi.mocked(api.getTicket).mockResolvedValue(CLOSED_TICKET);
+    vi.mocked(api.getTicketTimeline).mockResolvedValue({
+      comments: [COMMENT_C1],
+      changes: [],
+      attachments: [ATTACH_A1],
+    });
+    vi.mocked(api.listCanned).mockResolvedValue([
+      { id: 'c1', title: 'Ack', body: 'acknowledged', created_by: null, created_at: '2026-01-01T00:00:00Z' },
+    ]);
+    renderTickets();
+    const dialog = await openDrawer();
+    const scope = within(dialog);
+
+    expect(scope.getByText('Ticket is closed. Reopen it to edit or comment.')).toBeInTheDocument();
+    expect(scope.queryByRole('button', { name: 'Edit title, type & description' })).not.toBeInTheDocument();
+    expect(scope.getByRole('button', { name: 'Ticket priority' })).toBeDisabled();
+    expect(scope.getByRole('button', { name: 'Ticket assignee' })).toBeDisabled();
+    expect(scope.getByRole('button', { name: 'Ticket linked asset' })).toBeDisabled();
+    expect(scope.getByRole('textbox', { name: 'Add a comment' })).toBeDisabled();
+    expect(scope.getByRole('button', { name: 'Post comment' })).toBeDisabled();
+    expect(scope.getByRole('button', { name: 'Attach file' })).toBeDisabled();
+    expect(await scope.findByRole('button', { name: 'Canned response' })).toBeDisabled();
+    expect(scope.queryByRole('button', { name: 'Delete comment' })).not.toBeInTheDocument();
+    expect(scope.queryByRole('button', { name: 'Delete attachment' })).not.toBeInTheDocument();
+    // Reopen (status action) and Convert stay available.
+    expect(scope.getByRole('button', { name: /OPEN/ })).toBeInTheDocument();
+    expect(scope.getByRole('button', { name: 'Convert to KB article' })).toBeInTheDocument();
+  });
+
+  it('OPEN tickets still show the enabled controls and no hint', async () => {
+    renderTickets();
+    const dialog = await openDrawer();
+    const scope = within(dialog);
+
+    expect(scope.queryByText('Ticket is closed. Reopen it to edit or comment.')).not.toBeInTheDocument();
+    expect(scope.getByRole('button', { name: 'Edit title, type & description' })).toBeInTheDocument();
+    expect(scope.getByRole('button', { name: 'Ticket priority' })).not.toBeDisabled();
+    expect(scope.getByRole('textbox', { name: 'Add a comment' })).not.toBeDisabled();
+    expect(scope.getByRole('button', { name: 'Attach file' })).not.toBeDisabled();
+  });
+});

@@ -206,3 +206,47 @@ describe('Modal native dialog semantics (MWG wave-C dialog migration)', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });
+
+describe('Modal preventClose (R4-FE-05, issue 313)', () => {
+  it('ignores scrim, X, backdrop and Escape/cancel while preventClose is set', () => {
+    const onClose = vi.fn();
+    render(
+      <Modal title="M" onClose={onClose} preventClose>
+        <button>inner</button>
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog') as HTMLDialogElement;
+    const closeBtn = screen.getByRole('button', { name: 'Close' });
+    expect(closeBtn).toBeDisabled();
+
+    fireEvent.click(closeBtn);
+    const scrim = dialog.querySelector('.backdrop-blur-md') as HTMLElement;
+    fireEvent.click(scrim);
+    fireEvent.click(dialog); // backdrop path (target === dialog)
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireCancel(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dialog.open).toBe(true);
+  });
+
+  it('re-enables dismissal once preventClose clears (pending settled)', () => {
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <Modal title="M" onClose={onClose} preventClose>
+        <button>inner</button>
+      </Modal>,
+    );
+    const dialog = screen.getByRole('dialog') as HTMLDialogElement;
+    fireCancel(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+
+    rerender(
+      <Modal title="M" onClose={onClose}>
+        <button>inner</button>
+      </Modal>,
+    );
+    expect(screen.getByRole('button', { name: 'Close' })).not.toBeDisabled();
+    fireCancel(dialog);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

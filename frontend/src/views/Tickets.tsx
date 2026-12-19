@@ -184,6 +184,9 @@ export default function Tickets() {
   const openParam = params.get('open');
   const [selectedId, setSelectedId] = useState<string | null>(() => params.get('open'));
   const [newOpen, setNewOpen] = useState(false);
+  // R4-FE-05 (#313): NewTicketForm reports its pending state so the hosting
+  // Modal can block dismissal (scrim/X/Escape) mid-create.
+  const [newTicketPending, setNewTicketPending] = useState(false);
   const { page, pageSize, setPage, setPageSize, reset, offset } = useServerPagination(20);
   // UX-09 (#183): ?page= read once on mount (the sibling owns usePagination,
   // so the URL sync lives here, not in the hook).
@@ -303,6 +306,9 @@ export default function Tickets() {
     retry: false,
   });
   const selected = rowMatch ?? singleTicket.data ?? null;
+  // R4-CT-01 (#319): a CLOSED ticket rejects edits/comments/attachments with
+  // 422 server-side — the drawer hides/disables those controls (hint shown).
+  const isClosed = selected?.status === 'CLOSED';
   // TFE-08: deep link to a missing/inaccessible ticket — surfaced as a notice, not a silent no-op.
   const badOpen = Boolean(selectedId && !rowMatch && singleTicket.isError);
   // FE-07: deep link resolving — a pending drawer skeleton (below) instead of nothing.
@@ -882,7 +888,10 @@ export default function Tickets() {
               Retry
             </Button>
           </div>
-        ) : !isLoading && rows.length === 0 ? (
+        ) : !isLoading && rows.length === 0 && (data?.total ?? 0) === 0 ? (
+          // R4-FE-01 (#309): a stale/out-of-range page (rows empty, total > 0)
+          // must NOT land here — it falls through to <DataTable>, whose
+          // paginated-empty footer still offers Prev to navigate back.
           <EmptyState
             icon={TicketIcon}
             title="No tickets found"
@@ -1147,14 +1156,14 @@ export default function Tickets() {
               {selected.description || 'No description provided.'}
             </p>
 
-            {isStaff && !editingDetails && (
+            {isStaff && !isClosed && !editingDetails && (
               <div className="mt-2">
                 <Button type="button" variant="ghost" size="sm" onClick={openDetailsEditor} className="px-2 text-xs">
                   Edit title, type & description
                 </Button>
               </div>
             )}
-            {isStaff && editingDetails && (
+            {isStaff && !isClosed && editingDetails && (
               <div className="mt-3 space-y-3 rounded-lg glass-card liquid-glass-subcard p-3">
                 <div>
                   <label className={labelCls} htmlFor="ticket-edit-title">Title</label>
@@ -1179,16 +1188,16 @@ export default function Tickets() {
                 <div>
                   <label className={labelCls}>Type</label>
                   {/* FE-05: freeze the editor while the save is in flight — a
-                      success closes the editor and would wipe in-flight edits. */}
-                  <div className={cn(saveDetails.isPending && 'pointer-events-none opacity-60')} aria-disabled={saveDetails.isPending}>
-                    <Select
+                      success closes the editor and would wipe in-flight edits.
+                      R4-FE-02 (#310): native disabled, not pointer-events-only. */}
+                  <Select
                       ariaLabel="Ticket type"
+                      disabled={saveDetails.isPending}
                       className="w-full"
                       value={detailsDraft.ticket_type}
                       onChange={(v) => setDetailsDraft((d) => ({ ...d, ticket_type: v }))}
                       options={TICKET_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }))}
-                    />
-                  </div>
+                  />
                 </div>
                 <div>
                   <label className={labelCls} htmlFor="ticket-edit-description">Description</label>
@@ -1267,16 +1276,25 @@ export default function Tickets() {
               </p>
             </div>
 
-            <TicketThread ticketId={selected.id} isAdmin={getCachedUser()?.role === 'ADMIN'} />
+            {/* R4-FE-04 (#312): keyed by ticket id so draft/confirm/upload
+                state never leaks across ?open= switches. R4-CT-01 (#319):
+                readOnly blocks the composer on CLOSED tickets. */}
+            <TicketThread key={selected.id} ticketId={selected.id} isAdmin={getCachedUser()?.role === 'ADMIN'} readOnly={isClosed} />
+            {/* R4-CT-01 (#319): exact closed-ticket hint; Reopen stays available below. */}
+            {isClosed && (
+              <p className="mt-3 text-xs text-muted">Ticket is closed. Reopen it to edit or comment.</p>
+            )}
 
             {isStaff ? (
               <>
                 <div className="mt-5 grid grid-cols-1 gap-3 border-t border-edge pt-4 sm:grid-cols-2">
                   <div>
                     <label className={labelCls}>Priority</label>
-                    <div className={cn(editTicket.isPending && 'pointer-events-none opacity-60')} aria-disabled={editTicket.isPending}>
-                      <Select
+                    {/* R4-FE-02 (#310): native disabled (keyboard-inert) while
+                        pending; R4-CT-01 (#319): also disabled when CLOSED. */}
+                    <Select
                         ariaLabel="Ticket priority"
+                        disabled={editTicket.isPending || isClosed}
                         className="w-full"
                         value={selected.priority}
                         // FE-12: TFE-20-style guard — re-selecting the current
@@ -1286,15 +1304,14 @@ export default function Tickets() {
                           editTicket.mutate({ priority: v as Priority });
                         }}
                         options={PRIORITIES.map((p) => ({ value: p, label: p }))}
-                      />
-                    </div>
+                    />
                   </div>
                   <div>
                     <label className={labelCls}>Assignee</label>
-                    <div className={cn(editTicket.isPending && 'pointer-events-none opacity-60')} aria-disabled={editTicket.isPending}>
-                      <Select
+                    <Select
                         {...ASSIGNEE_SEARCHABLE}
                         ariaLabel="Ticket assignee"
+                        disabled={editTicket.isPending || isClosed}
                         className="w-full"
                         value={selected.assignee_id ?? ''}
                         // FE-12: TFE-20-style guard — re-selecting the current
@@ -1316,8 +1333,7 @@ export default function Tickets() {
                             label: `${u.name} (${u.department})`,
                           })),
                         ]}
-                      />
-                    </div>
+                    />
                     {users.data && users.data.total > users.data.items.length && (
                       <p className="mt-1 text-xs text-muted">
                         Showing first 200 of {users.data.total} users
@@ -1328,9 +1344,9 @@ export default function Tickets() {
                       pattern as NewTicketForm, PATCHes asset_id. */}
                   <div className="sm:col-span-2">
                     <label className={labelCls}>Linked asset</label>
-                    <div className={cn(editTicket.isPending && 'pointer-events-none opacity-60')} aria-disabled={editTicket.isPending}>
-                      <Select
+                    <Select
                         ariaLabel="Ticket linked asset"
+                        disabled={editTicket.isPending || isClosed}
                         className="w-full"
                         value={selected.asset_id ?? ''}
                         // FE-12-style guard — re-selecting the current asset
@@ -1340,8 +1356,7 @@ export default function Tickets() {
                           editTicket.mutate({ asset_id: v || null });
                         }}
                         options={assetPickerOptions}
-                      />
-                    </div>
+                    />
                     {assets.data && assets.data.total > assets.data.items.length && (
                       <p className="mt-1 text-xs text-muted">
                         Showing first {assets.data.items.length} of {assets.data.total} assets
@@ -1423,10 +1438,11 @@ export default function Tickets() {
           )}
 
       {newOpen && (
-        <Modal title="New Ticket" onClose={() => setNewOpen(false)}>
+        <Modal title="New Ticket" onClose={() => setNewOpen(false)} preventClose={newTicketPending}>
           <NewTicketForm
             onDone={() => setNewOpen(false)}
             onNewTicket={handleNewTicket}
+            onPendingChange={setNewTicketPending}
           />
         </Modal>
       )}
@@ -1462,8 +1478,9 @@ const CHANGE_LABEL: Record<string, string> = {
   SLA_ESCALATE: 'escalated SLA breach',
 };
 
-// CT-07: explicit thread window — matches the backend default (100). Any
-// section hitting it is truncated, and the thread says so (below).
+// CT-07 / R4-CT-03 (#321): explicit thread window — the backend returns up to
+// `limit` NEWEST rows per section (oldest→newest within the window) and the
+// thread says so when a section hits the cap (below).
 const TIMELINE_LIMIT = 100;
 
 // CT-08: TICKET_EDIT diffs are per-field { from, to } pairs (title,
@@ -1487,7 +1504,7 @@ function editDiffs(details: Record<string, unknown>): string[] {
   return out;
 }
 
-function TicketThread({ ticketId, isAdmin }: { ticketId: string; isAdmin: boolean }) {
+function TicketThread({ ticketId, isAdmin, readOnly = false }: { ticketId: string; isAdmin: boolean; readOnly?: boolean }) {
   const qc = useQueryClient();
   const me = getCachedUser();
   const [draft, setDraft] = useState('');
@@ -1550,8 +1567,9 @@ function TicketThread({ ticketId, isAdmin }: { ticketId: string; isAdmin: boolea
   const changes = tl.data?.changes ?? [];
   const attachments = tl.data?.attachments ?? [];
 
-  // CT-07: any section at the window edge means older rows were cut — say so
-  // instead of silently showing a partial thread.
+  // CT-07 / R4-CT-03 (#321): any section at the window edge means the newest
+  // window is full — earlier rows were cut server-side, so say so instead of
+  // silently showing a partial thread.
   const timelineTruncated =
     comments.length >= TIMELINE_LIMIT ||
     changes.length >= TIMELINE_LIMIT ||
@@ -1590,8 +1608,9 @@ function TicketThread({ ticketId, isAdmin }: { ticketId: string; isAdmin: boolea
     <div className="mt-5 border-t border-edge pt-4">
       <p className="mb-3 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted">
         <MessageSquare className="h-3.5 w-3.5" /> Activity & Comments
-        {/* UX-34 (#208): the count is labelled; UX-13a (#187): 12px floor. */}
-        <span className="ml-auto text-xs font-medium normal-case tracking-normal text-muted">{comments.length} comments</span>
+        {/* UX-34 (#208): the count is labelled; UX-13a (#187): 12px floor.
+            R4-CT-03 (#321): at the cap the true count is unknown — show "N+". */}
+        <span className="ml-auto text-xs font-medium normal-case tracking-normal text-muted">{comments.length >= TIMELINE_LIMIT ? `${comments.length}+ comments` : `${comments.length} comments`}</span>
       </p>
 
       {deleteErr && <FieldError id="ticket-delete-error" error={deleteErr} />}
@@ -1655,7 +1674,7 @@ function TicketThread({ ticketId, isAdmin }: { ticketId: string; isAdmin: boolea
               </span>
               </div>
               <span className="shrink-0 text-xs text-muted">{fmtBytes(a.size_bytes)}</span>
-              {(isAdmin || me?.id === a.uploader_id) &&
+              {(isAdmin || me?.id === a.uploader_id) && !readOnly &&
                 (confirmAttDel === a.id ? (
                   // UX-27 (#201): shared snippet; FE-13 freeze preserved via
                   // pending (double-click fires one DELETE).
@@ -1696,7 +1715,7 @@ function TicketThread({ ticketId, isAdmin }: { ticketId: string; isAdmin: boolea
                 <div className="flex items-center gap-2 text-xs text-muted">
                   <span className="font-medium text-secondary">{c.author_name ?? 'Unknown'}</span>
                   <span className="font-mono">{formatDate(c.created_at)}</span>
-                  {(isAdmin || me?.id === c.author_id) &&
+                  {(isAdmin || me?.id === c.author_id) && !readOnly &&
                     (confirmDel === c.id ? (
                       // UX-27 (#201): shared snippet; FE-13 freeze via pending.
                       <DeleteConfirm
@@ -1743,19 +1762,19 @@ function TicketThread({ ticketId, isAdmin }: { ticketId: string; isAdmin: boolea
           );
         })}
       </div>
-      {/* CT-07: the thread window is 100 per section — when a section hits it,
-          older rows were cut server-side, so say so instead of implying completeness. */}
+      {/* CT-07 / R4-CT-03 (#321): the thread window is the newest 100 per
+          section — when a section hits it, earlier rows were cut server-side. */}
       {timelineTruncated && (
         <p className="mb-3 text-xs text-muted">
-          {`Showing first ${TIMELINE_LIMIT} entries — older activity is hidden.`}
+          {`Showing latest ${TIMELINE_LIMIT} entries — earlier activity is hidden.`}
         </p>
       )}
         </>
       )}
 
-      {/* new comment */}
+      {/* new comment — R4-CT-01 (#319): disabled on CLOSED (readOnly). */}
       <div className="flex min-w-0 flex-col gap-2">
-        <CannedPicker onPick={(t) => setDraft((d) => (d ? d + '\n\n' + t : t))} />
+        <CannedPicker disabled={readOnly} onPick={(t) => setDraft((d) => (d ? d + '\n\n' + t : t))} />
         <textarea name="comment"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -1763,7 +1782,7 @@ function TicketThread({ ticketId, isAdmin }: { ticketId: string; isAdmin: boolea
           aria-label="Add a comment"
           rows={2}
           maxLength={4000}
-          disabled={post.isPending}
+          disabled={post.isPending || readOnly}
           className={cn(inputCls, 'min-h-[60px] resize-y text-xs')}
         />
         {/* UX-37 (#211): visible count against the 4000 cap. */}
@@ -1780,7 +1799,7 @@ function TicketThread({ ticketId, isAdmin }: { ticketId: string; isAdmin: boolea
           <Button
             type="button"
             onClick={() => fileRef.current?.click()}
-            disabled={upload.isPending}
+            disabled={upload.isPending || readOnly}
             variant="secondary"
             size="sm"
             className="border-edge px-2.5 py-1.5 text-xs"
@@ -1796,6 +1815,7 @@ function TicketThread({ ticketId, isAdmin }: { ticketId: string; isAdmin: boolea
             className="hidden"
             accept={ATTACHMENT_ACCEPT}
             onChange={(e) => {
+              if (readOnly) return;
               const f = e.target.files?.[0];
               if (f) {
                 if (f.size > MAX_ATTACHMENT_BYTES) {
@@ -1813,7 +1833,7 @@ function TicketThread({ ticketId, isAdmin }: { ticketId: string; isAdmin: boolea
             // FE-14: the gate checks draft.trim() — post the trimmed text, not
             // the padded original (leading/trailing blank lines in the thread).
             onClick={() => draft.trim() && post.mutate(draft.trim())}
-            disabled={!draft.trim() || post.isPending}
+            disabled={!draft.trim() || post.isPending || readOnly}
             loading={post.isPending}
             variant="primary"
             size="sm"
@@ -1849,7 +1869,9 @@ function ConvertButton({ ticket }: { ticket: Ticket }) {
     },
   });
   // FE-09: closing resets the mutation — a stale failure must not greet the next open.
+  // R4-FE-05 (#313): dismissal is blocked while the convert is pending.
   const closeConfirm = () => {
+    if (convert.isPending) return;
     convert.reset();
     setConfirming(false);
   };
@@ -1870,7 +1892,7 @@ function ConvertButton({ ticket }: { ticket: Ticket }) {
       </Button>
       {confirming && (
         // FE-01: nested over the z-70 drawer — render above it.
-        <Modal title="Convert to KB article" onClose={closeConfirm} zIndex={80}>
+        <Modal title="Convert to KB article" onClose={closeConfirm} zIndex={80} preventClose={convert.isPending}>
           <p className="text-sm text-secondary">
             Capture <span className="font-mono text-accent">{ticket.ticket_number}</span> as a
             knowledge-base article? You&apos;ll be taken to the new article.
@@ -1886,7 +1908,7 @@ function ConvertButton({ ticket }: { ticket: Ticket }) {
             />
           )}
           <div className="mt-4 flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={closeConfirm}>
+            <Button type="button" variant="secondary" disabled={convert.isPending} onClick={closeConfirm}>
               Cancel
             </Button>
             <Button
@@ -1905,7 +1927,7 @@ function ConvertButton({ ticket }: { ticket: Ticket }) {
   );
 }
 
-function CannedPicker({ onPick }: { onPick: (text: string) => void }) {
+function CannedPicker({ onPick, disabled = false }: { onPick: (text: string) => void; disabled?: boolean }) {
   const user = getCachedUser();
   const [open, setOpen] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
@@ -2012,6 +2034,7 @@ function CannedPicker({ onPick }: { onPick: (text: string) => void }) {
     <div className="relative" ref={wrapRef}>
       <Button
         type="button"
+        disabled={disabled}
         onClick={() => setOpen((v) => !v)}
         variant="secondary"
         size="sm"

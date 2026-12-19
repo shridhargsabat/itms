@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -340,5 +340,41 @@ describe('NewTicketForm UX minors (issues 187/188/214-216)', () => {
     for (const name of ['Cancel', 'Create Ticket']) {
       expect((await screen.findByRole('button', { name })).className).toContain('min-h-[44px]');
     }
+  });
+});
+
+describe('NewTicketForm pending dismissal (R4-FE-05, issue 313)', () => {
+  it('disables Cancel while create is pending and reports pending to the parent', async () => {
+    setUser('ADMIN');
+    vi.mocked(listUsers).mockResolvedValue({ items: [], total: 0 });
+    let resolveCreate!: (v: unknown) => void;
+    vi.mocked(createTicket).mockReturnValue(
+      new Promise((res) => { resolveCreate = res as (v: unknown) => void; }) as unknown as ReturnType<typeof createTicket>,
+    );
+    const onDone = vi.fn();
+    const onNewTicket = vi.fn();
+    const onPendingChange = vi.fn();
+    render(
+      <QueryClientProvider client={queryClient()}>
+        <MemoryRouter initialEntries={['/']}>
+          <NewTicketForm onDone={onDone} onNewTicket={onNewTicket} onPendingChange={onPendingChange} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.change(await screen.findByPlaceholderText("What's the issue?"), { target: { value: 'Broken VPN' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Ticket' }));
+
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(onPendingChange).toHaveBeenCalledWith(true);
+    // A Cancel attempt mid-flight must not dismiss (onDone stays uncalled)
+    // and fires no navigation hook.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onDone).not.toHaveBeenCalled();
+    expect(onNewTicket).not.toHaveBeenCalled();
+
+    resolveCreate({ id: 't-new' });
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+    expect(onNewTicket).toHaveBeenCalledWith('t-new');
   });
 });

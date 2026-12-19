@@ -10,6 +10,10 @@ interface ModalProps {
   children: ReactNode;
   /** Stacking order (FE-01) — defaults to the classic 60; confirms nested over the z-70 drawer pass 80. */
   zIndex?: number;
+  /** R4-FE-05 (#313): while true every dismissal path (scrim, X, Escape/cancel,
+   *  backdrop) is inert — a pending create/convert cannot be "cancelled" into
+   *  a success navigation afterwards. */
+  preventClose?: boolean;
 }
 
 const FOCUSABLE_SELECTOR =
@@ -38,13 +42,15 @@ const FOCUSABLE_SELECTOR =
  * - Light-dismiss stays on the owned scrim div (universal, incl. Safari)
  *   instead of `closedby="any"` (not in the Baseline 2024 target).
  */
-export default function Modal({ title, onClose, children, zIndex = 60 }: ModalProps) {
+export default function Modal({ title, onClose, children, zIndex = 60, preventClose = false }: ModalProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   // onClose identity changes per parent render — mirror in a ref so the
   // mount-once effects below always call the latest without resubscribing
   // (resubscribing would reorder the capture listener behind Select menus).
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const preventCloseRef = useRef(preventClose);
+  preventCloseRef.current = preventClose;
   // Armed by the capture keydown when a menu owns Escape; consumed by `cancel`.
   const suppressCancelRef = useRef(false);
 
@@ -66,6 +72,11 @@ export default function Modal({ title, onClose, children, zIndex = 60 }: ModalPr
       (first ?? dialog).focus();
     }
     const onCancel = (e: Event) => {
+      // R4-FE-05 (#313): Escape is inert while a pending action owns the modal.
+      if (preventCloseRef.current) {
+        e.preventDefault();
+        return;
+      }
       if (suppressCancelRef.current || document.querySelector('[role="listbox"]')) {
         suppressCancelRef.current = false;
         e.preventDefault();
@@ -79,7 +90,7 @@ export default function Modal({ title, onClose, children, zIndex = 60 }: ModalPr
     // (e.g. the StrictMode dev remount's cleanup) can land after a later
     // showModal() — only sync when the dialog is actually closed now.
     const onNativeClose = () => {
-      if (dialog.open) return;
+      if (dialog.open || preventCloseRef.current) return;
       onCloseRef.current();
     };
     dialog.addEventListener('cancel', onCancel);
@@ -116,6 +127,7 @@ export default function Modal({ title, onClose, children, zIndex = 60 }: ModalPr
   // Native-backdrop clicks (dialog padding-box outside the panel) close, same
   // as the scrim. Guarded on target so panel clicks never dismiss.
   const onBackdropClick = (e: ReactMouseEvent<HTMLDialogElement>) => {
+    if (preventClose) return;
     if (e.target === dialogRef.current) onClose();
   };
 
@@ -134,7 +146,7 @@ export default function Modal({ title, onClose, children, zIndex = 60 }: ModalPr
       onClick={onBackdropClick}
       className="modal-dialog fixed inset-0 z-[60] m-0 h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 open:flex sm:items-center sm:p-4"
     >
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-md" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-md" onClick={preventClose ? undefined : onClose} />
       <LiquidGlassSurface
         variant="chrome"
         className="animate-sheet-up modal-panel relative flex max-h-[92dvh] w-full flex-col rounded-t-[26px] liquid-glass-panel sm:max-w-lg sm:rounded-[26px]"
@@ -145,6 +157,7 @@ export default function Modal({ title, onClose, children, zIndex = 60 }: ModalPr
           <Button
             type="button"
             onClick={onClose}
+            disabled={preventClose}
             aria-label="Close"
             variant="ghost"
             size="icon"

@@ -34,6 +34,9 @@ interface SelectProps {
    *  'filter-options'; the Select trigger itself is a button, so this names
    *  only the transient option-filter box, never the field value. */
   name?: string;
+  /** R4-FE-02 (#310): native disabled on the trigger — click/Enter/Space and
+   *  arrow-open are inert and the control leaves the tab order. */
+  disabled?: boolean;
 }
 
 /**
@@ -70,6 +73,7 @@ export default function Select({
   'aria-label': ariaLabelAttr,
   searchable = false,
   name = 'filter-options',
+  disabled = false,
 }: SelectProps) {
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<{ top: number; left: number; width: number; maxWidth: number } | null>(null);
@@ -116,6 +120,7 @@ export default function Select({
   };
 
   const openMenu = (initialActive?: number) => {
+    if (disabled) return;
     setQuery('');
     setActive(initialActive ?? (selectedIndex >= 0 ? selectedIndex : 0));
     setOpen(true);
@@ -201,7 +206,7 @@ export default function Select({
   };
 
   const onTriggerKeyDown = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
-    if (open) return;
+    if (disabled || open) return;
     // (Enter/Space on the trigger natively fire click → toggle → open.)
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
@@ -290,6 +295,7 @@ export default function Select({
   }, [open]);
 
   const toggle = () => {
+    if (disabled) return;
     if (open) {
       close();
       return;
@@ -302,19 +308,25 @@ export default function Select({
 
   const selected = options.find((o) => o.value === value);
 
+  // R4-FE-02 (#310): becoming disabled while open closes the menu.
+  useEffect(() => {
+    if (disabled && open) close();
+  }, [disabled, open]);
+
   return (
     <div ref={ref} className={cn('relative', className)}>
       <button
         ref={triggerRef}
         type="button"
         id={id}
+        disabled={disabled}
         onClick={toggle}
         onKeyDown={onTriggerKeyDown}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-label={ariaLabelAttr ?? ariaLabel}
-        className={cn(inputCls, 'flex items-center justify-between gap-2 py-2.5 text-left', triggerClassName)}
+        className={cn(inputCls, 'flex items-center justify-between gap-2 py-2.5 text-left disabled:cursor-not-allowed disabled:opacity-60', triggerClassName)}
       >
         <span className={cn('truncate', selected ? 'text-primary' : 'text-muted')}>
           {selected?.label ?? placeholder}

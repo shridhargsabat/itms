@@ -324,7 +324,11 @@ export default function ServiceQueue() {
                       className="w-full"
                       value={displayStatus}
                       ariaLabel="Update Status"
+                      disabled={updateStatus.isPending}
                       onChange={(v) => {
+                        // R4-FE-03 (#311): freeze while a PATCH is in flight —
+                        // displayStatus still holds the old status until success.
+                        if (updateStatus.isPending) return;
                         // TFE-20: selecting the current status is a no-op (no pointless PATCH).
                         if (v === displayStatus) return;
                         setConfirmed(null);
