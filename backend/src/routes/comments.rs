@@ -1634,11 +1634,11 @@ mod r4_p3_tests {
         for uid in [inactive_assignee, inactive_commenter] {
             let n = count(&pool,
                 "SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2", uid, tid).await;
-            assert_eq!(0, n, "inactive user {uid} must get no notification");
+            assert_eq!(0, n, "inactive user must get no notification");
             let m = count(&pool,
                 "SELECT COUNT(*) FROM pending_emails WHERE ref_id = $1 AND to_email IN (SELECT email FROM users WHERE id = $2)",
                 tid, uid).await;
-            assert_eq!(0, m, "inactive user {uid} must get no pending email");
+            assert_eq!(0, m, "inactive user must get no pending email");
         }
 
         // Active requester still notified (in-app + email).
