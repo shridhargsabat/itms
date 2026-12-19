@@ -167,11 +167,7 @@ pub async fn update_template(
         return Err(AppError::new(StatusCode::UNPROCESSABLE_ENTITY, "name is required"));
     }
     let new_name = body.name.as_deref().map(|n| n.trim().to_string());
-    let new_type = body
-        .ticket_type
-        .as_deref()
-        .map(|t| super::tickets::validate_ticket_type(Some(t)))
-        .transpose()?;
+    let new_type = super::tickets::validate_ticket_type_update(body.ticket_type.as_deref())?;
     let new_priority = body.priority.as_deref().map(super::tickets::validate_priority).transpose()?;
     let new_desc = body.description.as_deref().map(|d| d.trim().to_string());
     let mut tx = state.pool.begin().await?;
@@ -566,5 +562,54 @@ mod r2_p2_regression_tests {
             .await
             .unwrap();
         assert_eq!(stored, name_b);
+    }
+}
+
+/// R4-BE-06: blank `ticket_type` on template update must be 422, never a
+/// silent reset to INCIDENT. These tests need no live DB — validation
+/// rejects before any pool access, so a lazy pool to a dead port suffices.
+#[cfg(test)]
+mod r4_be_06_tests {
+    use super::*;
+    use sqlx::postgres::PgPoolOptions;
+
+    fn lazy_state() -> AppState {
+        let pool = PgPoolOptions::new()
+            .connect_lazy("postgres://user:pass@127.0.0.1:1/db")
+            .expect("lazy pool URL must parse");
+        AppState { pool, login_attempts: Default::default(), opencode_api_key: None }
+    }
+
+    async fn update_error(ticket_type: &str) -> AppError {
+        update_template(
+            State(lazy_state()),
+            Extension(Uuid::new_v4()),
+            Extension("ADMIN".to_string()),
+            Path(Uuid::new_v4()),
+            Json(UpdateTemplateRequest {
+                name: None,
+                ticket_type: Some(ticket_type.to_string()),
+                priority: None,
+                description: None,
+                active: None,
+            }),
+        )
+        .await
+        .unwrap_err()
+    }
+
+    #[tokio::test]
+    async fn update_rejects_blank_ticket_type_422() {
+        for blank in ["", "   "] {
+            let err = update_error(blank).await;
+            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY, "for {blank:?}");
+            assert_eq!(err.message, "ticket_type must not be empty", "for {blank:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn update_rejects_bogus_ticket_type_422() {
+        let err = update_error("bogus").await;
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
     }
 }
