@@ -1688,9 +1688,9 @@ mod r4_p3_tests {
         // Inactive assignee + inactive prior commenter: no in-app row, no email.
         for uid in [inactive_assignee, inactive_commenter] {
             assert_eq!(0, notification_count(&pool, uid, ticket_id).await,
-                "inactive user {uid} must get no notification from email reply");
+                "inactive user must get no notification from email reply");
             assert_eq!(0, pending_email_count(&pool, uid, ticket_id).await,
-                "inactive user {uid} must get no pending email from email reply");
+                "inactive user must get no pending email from email reply");
         }
 
         // Active participant recipient still gets exactly one of each.
