@@ -698,13 +698,16 @@ async fn intake_email(
         tx.commit().await?;
 
         // notify participants — portal parity (TBE-32): requester + assignee
-        // + prior commenters, skip the sender.
+        // + prior commenters, skip the sender. R4-BE-05 delta: inactive
+        // participants are excluded (parity with comments.rs) — notify()
+        // would otherwise insert an in-app row + pending email for them.
         let participants: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT DISTINCT user_id FROM (
+            "SELECT DISTINCT p.user_id FROM (
                 SELECT requester_id AS user_id FROM tickets WHERE id = $1
                 UNION SELECT assignee_id FROM tickets WHERE id = $1 AND assignee_id IS NOT NULL
                 UNION SELECT author_id FROM ticket_comments WHERE ticket_id = $1
-             ) p WHERE user_id IS NOT NULL AND user_id <> $2",
+             ) p JOIN users u ON u.id = p.user_id
+             WHERE p.user_id IS NOT NULL AND p.user_id <> $2 AND u.active = TRUE",
         )
         .bind(ticket_id)
         .bind(sender)
@@ -1614,5 +1617,90 @@ mod r4_p3_tests {
         assert_eq!(out.0["kind"], "reply", "uncited thread reply routes to the thread ticket: {out:?}");
         assert_eq!(out.0["ticket_id"], json!(ticket_id));
         assert_eq!(1, comment_count(&pool, ticket_id).await, "reply comment appended to the thread ticket");
+    }
+
+    async fn create_participant(pool: &sqlx::PgPool, tag: &str, role: &str) -> (Uuid, String) {
+        let email = format!("r4be05-{tag}-{}@example.com", Uuid::new_v4().simple());
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('R4 BE05', $1, $2, 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(&email).bind(role).fetch_one(pool).await.unwrap();
+        (id, email)
+    }
+
+    async fn notification_count(pool: &sqlx::PgPool, user_id: Uuid, ticket_id: Uuid) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2")
+            .bind(user_id).bind(ticket_id).fetch_one(pool).await.unwrap()
+    }
+
+    async fn pending_email_count(pool: &sqlx::PgPool, user_id: Uuid, ticket_id: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pending_emails \
+             WHERE ref_id = $1 AND to_email IN (SELECT email FROM users WHERE id = $2)",
+        )
+        .bind(ticket_id).bind(user_id).fetch_one(pool).await.unwrap()
+    }
+
+    // R4-BE-05 delta (review t_847578b3): the email-reply fan-out must skip
+    // inactive participants just like the portal comments path — notify()
+    // itself does not filter on users.active.
+    #[tokio::test]
+    async fn email_reply_skips_inactive_assignee_and_prior_commenter() {
+        let Some(pool) = test_pool().await else { return };
+        let (requester, requester_email) = create_participant(&pool, "requester", "EMPLOYEE").await;
+        let (active_commenter, _) = create_participant(&pool, "active", "EMPLOYEE").await;
+        let (inactive_assignee, _) = create_participant(&pool, "assignee", "AGENT").await;
+        let (inactive_commenter, _) = create_participant(&pool, "inactive", "EMPLOYEE").await;
+
+        let number = format!("INC-8{:08}", rand::random::<u32>() % 100_000_000);
+        let ticket_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, assignee_id, status) \
+             VALUES ($1, 'r4 be05 intake', 'd', $2, $3, 'OPEN') RETURNING id",
+        )
+        .bind(&number).bind(requester).bind(inactive_assignee)
+        .fetch_one(&pool).await.unwrap();
+
+        // Both soon-to-be-inactive users become participants while active.
+        for (author, seed) in [(inactive_commenter, "seed from soon-inactive"), (active_commenter, "seed from active")] {
+            sqlx::query("INSERT INTO ticket_comments (ticket_id, author_id, body) VALUES ($1, $2, $3)")
+                .bind(ticket_id).bind(author).bind(seed)
+                .execute(&pool).await.unwrap();
+        }
+        for uid in [inactive_assignee, inactive_commenter] {
+            sqlx::query("UPDATE users SET active = FALSE WHERE id = $1")
+                .bind(uid).execute(&pool).await.unwrap();
+        }
+        assert_eq!(2, comment_count(&pool, ticket_id).await);
+
+        // The (still active) requester replies by email citing the ticket.
+        let tk = format!("r4be05-k-{}", Uuid::new_v4().simple());
+        let out = intake_email(
+            State(test_state(pool.clone())),
+            test_headers(),
+            Json(input(&requester_email, &format!("Re: [{number}] any update?"), &tk)),
+        ).await.unwrap();
+
+        assert_eq!(out.0["kind"], "reply", "email reply appended to the cited ticket: {out:?}");
+        assert_eq!(out.0["ticket_id"], json!(ticket_id));
+        assert_eq!(3, comment_count(&pool, ticket_id).await, "reply comment appended despite inactive participants");
+
+        // Inactive assignee + inactive prior commenter: no in-app row, no email.
+        for uid in [inactive_assignee, inactive_commenter] {
+            assert_eq!(0, notification_count(&pool, uid, ticket_id).await,
+                "inactive user {uid} must get no notification from email reply");
+            assert_eq!(0, pending_email_count(&pool, uid, ticket_id).await,
+                "inactive user {uid} must get no pending email from email reply");
+        }
+
+        // Active participant recipient still gets exactly one of each.
+        assert_eq!(1, notification_count(&pool, active_commenter, ticket_id).await,
+            "active commenter gets exactly one notification");
+        assert_eq!(1, pending_email_count(&pool, active_commenter, ticket_id).await,
+            "active commenter gets exactly one pending email");
+
+        // Sender exclusion unchanged.
+        assert_eq!(0, notification_count(&pool, requester, ticket_id).await);
+        assert_eq!(0, pending_email_count(&pool, requester, ticket_id).await);
     }
 }
