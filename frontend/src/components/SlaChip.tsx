@@ -77,12 +77,23 @@ export default function SlaChip({
   );
 }
 
-export function SlaBar({ dueAt, policyHours }: { dueAt: string | null; policyHours?: number }) {
+export function SlaBar({
+  dueAt,
+  policyHours,
+  status,
+}: {
+  dueAt: string | null;
+  policyHours?: number;
+  status?: TicketStatus | string;
+}) {
   const [, tick] = useState(0);
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 60_000);
     return () => clearInterval(t);
   }, []);
+  // R4-FE-08 (#323): a resolved/closed ticket's SLA no longer ticks — no live
+  // countdown bar beside the "SLA closed" chip (mirrors SlaChip's closed state).
+  if (status && CLOSED_STATUSES.has(status)) return null;
   if (!dueAt) return null;
   const due = new Date(dueAt).getTime();
   const left = due - Date.now();

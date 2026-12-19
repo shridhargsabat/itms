@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, FileText, Plus, Search, Trash2, Zap } from 'lucide-react';
 import {
-  createCanned, createKbArticle, deleteCanned, deleteKbArticle,
+  createCanned, createKbArticle, deleteCanned, deleteKbArticle, getKbArticle,
   listCanned, listKbArticles, updateKbArticle,
 } from '@/api/client';
 import { getCachedUser } from '@/api/client';
@@ -37,7 +37,7 @@ export default function KnowledgeBase() {
   const [editing, setEditing] = useState<KbArticle | null>(null);
   const [creating, setCreating] = useState(false);
   const [showCannedForm, setShowCannedForm] = useState(false);
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const openId = params.get('open');
 
   const { page, pageSize, setPage, setPageSize, reset, offset } = useServerPagination(20);
@@ -51,16 +51,95 @@ export default function KnowledgeBase() {
   useEffect(() => {
     reset();
   }, [typeFilter, search]);
+  // R4-CT-06 (#325): ?open= deep link to an article off the current page —
+  // fetch it directly (mirrors /tickets?open=) instead of silently no-oping.
+  // Gated on the list having settled so an on-page target never triggers it.
+  const openOnPage = Boolean(openId && articles.data?.items.some((a) => a.id === openId));
+  const openArticleQuery = useQuery({
+    queryKey: ['kb-article', openId],
+    queryFn: () => getKbArticle(openId!),
+    enabled: Boolean(openId && articles.data && !openOnPage),
+    retry: false,
+  });
+  const openArticle = !openOnPage ? openArticleQuery.data : undefined;
   const canned = useQuery({ queryKey: ['kb-canned'], queryFn: () => listCanned() });
 
   const delArticle = useMutation({
     mutationFn: (id: string) => deleteKbArticle(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['kb-articles'] }); },
+    onSuccess: (_data, id) => {
+      qc.invalidateQueries({ queryKey: ['kb-articles'] });
+      // R4-CT-06 delta (#325): clear ?open= when the deleted article is the
+      // open one and purge its fetched entry once the observer has moved
+      // off it (removing it while still keyed would refetch into an error)
+      // — no stale card, no error residue. Other ids purge immediately.
+      qc.cancelQueries({ queryKey: ['kb-article', id] });
+      if (id === openId) {
+        setPendingPurge(id);
+        const next = new URLSearchParams(params);
+        next.delete('open');
+        setParams(next, { replace: true });
+      } else {
+        qc.removeQueries({ queryKey: ['kb-article', id] });
+      }
+    },
   });
+  // Purge deferred until ?open= no longer keys the deleted article.
+  const [pendingPurge, setPendingPurge] = useState<string | null>(null);
+  useEffect(() => {
+    if (pendingPurge && openId !== pendingPurge) {
+      qc.removeQueries({ queryKey: ['kb-article', pendingPurge] });
+      setPendingPurge(null);
+    }
+  }, [openId, pendingPurge, qc]);
   const delCanned = useMutation({
     mutationFn: (id: string) => deleteCanned(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['kb-canned'] }); },
   });
+
+  // R4-CT-06 (#325): one card chrome for list rows and the fetched deep-link
+  // target so the highlighted article looks identical wherever it renders.
+  const articleCard = (a: KbArticle) => (
+    <div key={a.id} className={cn(
+      'rounded-xl border border-edge bg-surface p-4',
+      a.id === openId && 'border-accent ring-1 ring-accent/30',
+    )}>
+      <div className="flex items-start gap-3">
+        <FileText className="mt-0.5 h-4 w-4 shrink-0 text-secondary" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-elevated px-2 py-0.5 text-[10px] font-medium text-secondary">
+              {formatEnum(a.ticket_type)}
+            </span>
+            {a.source_ticket_id && (
+              <Link
+                to={`/tickets?open=${a.source_ticket_id}`}
+                className="text-[10px] text-accent hover:underline"
+              >
+                from ticket
+              </Link>
+            )}
+            <h3 className="text-sm font-semibold text-primary">{a.title}</h3>
+          </div>
+          <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-xs text-muted">{a.body}</p>
+          <p className="mt-2 text-[10px] text-muted">
+            {a.updated_by_name ?? '—'} · {formatDate(a.updated_at)}
+          </p>
+        </div>
+        {isStaff && (
+          <Button type="button" onClick={() => setEditing(a)}
+            variant="secondary" size="sm" className="border-edge px-2 py-1 text-[11px] text-accent">
+            Edit
+          </Button>
+        )}
+        {isAdmin && (
+          <Button type="button" onClick={() => delArticle.mutate(a.id)}
+            variant="ghost" size="sm" className="border border-edge px-2 py-1 text-red-400 hover:bg-red-500/10">
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">
@@ -144,7 +223,15 @@ export default function KnowledgeBase() {
         {tab === 'articles' ? (
           <div className="space-y-2">
             {articles.isLoading && <p className="text-sm text-muted">Loading…</p>}
-            {!articles.isLoading && (articles.data?.items.length ?? 0) === 0 && (
+            {/* R4-CT-06 (#325): off-page deep-link target, fetched above. */}
+            {openArticle && articleCard(openArticle)}
+            {!openArticle && openId && !openOnPage && openArticleQuery.isPending && articles.data && (
+              <p className="text-sm text-muted">Loading linked article…</p>
+            )}
+            {!openArticle && openId && !openOnPage && openArticleQuery.isError && (
+              <p className="text-sm text-muted">Linked article could not be loaded.</p>
+            )}
+            {!articles.isLoading && !openArticle && (articles.data?.items.length ?? 0) === 0 && (
               <EmptyState
                 icon={BookOpen}
                 title="No articles yet"
@@ -167,48 +254,7 @@ export default function KnowledgeBase() {
                 }
               />
             )}
-            {articles.data?.items.map((a) => (
-              <div key={a.id} className={cn(
-                'rounded-xl border border-edge bg-surface p-4',
-                a.id === openId && 'border-accent ring-1 ring-accent/30',
-              )}>
-                <div className="flex items-start gap-3">
-                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-secondary" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-elevated px-2 py-0.5 text-[10px] font-medium text-secondary">
-                        {formatEnum(a.ticket_type)}
-                      </span>
-                      {a.source_ticket_id && (
-                        <Link
-                          to={`/tickets?open=${a.source_ticket_id}`}
-                          className="text-[10px] text-accent hover:underline"
-                        >
-                          from ticket
-                        </Link>
-                      )}
-                      <h3 className="text-sm font-semibold text-primary">{a.title}</h3>
-                    </div>
-                    <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-xs text-muted">{a.body}</p>
-                    <p className="mt-2 text-[10px] text-muted">
-                      {a.updated_by_name ?? '—'} · {formatDate(a.updated_at)}
-                    </p>
-                  </div>
-                  {isStaff && (
-                    <Button type="button" onClick={() => setEditing(a)}
-                      variant="secondary" size="sm" className="border-edge px-2 py-1 text-[11px] text-accent">
-                      Edit
-                    </Button>
-                  )}
-                  {isAdmin && (
-                    <Button type="button" onClick={() => delArticle.mutate(a.id)}
-                      variant="ghost" size="sm" className="border border-edge px-2 py-1 text-red-400 hover:bg-red-500/10">
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  )}
-                </div>
-              </div>
-            ))}
+            {articles.data?.items.map(articleCard)}
             {!articles.isLoading && (articles.data?.total ?? 0) > 0 && (
               <PaginationFooter
                 variant="static"
@@ -290,6 +336,9 @@ function ArticleForm({ article, onClose }: { article: KbArticle | null; onClose:
         : createKbArticle({ title, body, ticket_type: type }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['kb-articles'] });
+      // R4-CT-06 delta (#325): refresh the fetched off-page deep-link card
+      // so it shows the saved title/body instead of the stale copy.
+      if (article) qc.invalidateQueries({ queryKey: ['kb-article', article.id] });
       onClose();
     },
   });

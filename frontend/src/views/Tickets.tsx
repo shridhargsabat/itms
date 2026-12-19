@@ -183,6 +183,12 @@ export default function Tickets() {
   }, [viewParam]);
   const openParam = params.get('open');
   const [selectedId, setSelectedId] = useState<string | null>(() => params.get('open'));
+  // R4-FE-07 delta (#323): live selection for async completions — a late
+  // advance success for ticket A must not reselect A after switching to B.
+  const selectedIdRef = useRef(selectedId);
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
   const [newOpen, setNewOpen] = useState(false);
   // R4-FE-05 (#313): NewTicketForm reports its pending state so the hosting
   // Modal can block dismissal (scrim/X/Escape) mid-create.
@@ -264,6 +270,7 @@ export default function Tickets() {
   // TFE-09: two-way ?open= sync — opening writes the param (reload-safe,
   // Back-closes-the-drawer), closing clears it.
   const selectTicket = (id: string | null) => {
+    selectedIdRef.current = id;
     setSelectedId(id);
     const next = new URLSearchParams(params);
     if (id) {
@@ -428,13 +435,16 @@ export default function Tickets() {
 
   const advance = useMutation({
     mutationFn: ({ id, st }: { id: string; st: TicketStatus }) => patchTicketStatus(id, st),
-    onSuccess: (t) => {
+    onSuccess: (t, variables) => {
       qc.invalidateQueries({ queryKey: ['tickets'] });
       qc.invalidateQueries({ queryKey: ['ticket', t.id] });
       qc.invalidateQueries({ queryKey: ['ticket-timeline', t.id] });
       qc.invalidateQueries({ queryKey: ['metrics'] });
       qc.invalidateQueries({ queryKey: ['service-queue'] });
-      selectTicket(t.id);
+      // R4-FE-07 delta (#323): only bounce the drawer back to t when the
+      // user is still on that ticket — a late A success must not replace
+      // an already-selected B.
+      if (selectedIdRef.current === variables.id) selectTicket(t.id);
     },
   });
 
@@ -520,6 +530,15 @@ export default function Tickets() {
       setEditingDetails(false);
     },
   });
+
+  // R4-FE-07 (#323): advance/editTicket/saveDetails live in the parent — a
+  // failure on ticket A must not render on ticket B after selection changes.
+  useEffect(() => {
+    advance.reset();
+    editTicket.reset();
+    saveDetails.reset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
 
   // TFE-13: export with pending state and a caught error (no unhandled rejection offline).
   const [exporting, setExporting] = useState(false);
@@ -1143,12 +1162,14 @@ export default function Tickets() {
                 <SlaChip dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} />
               </div>
               <div className="mt-2">
-                <SlaBar dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} />
+                <SlaBar dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} />
               </div>
               <p className="mt-1.5 text-xs text-muted">
-                {selected.sla_due_at
-                  ? `Due ${new Date(selected.sla_due_at).toLocaleString()}${selected.sla_escalated_at ? ' · escalated' : ''}`
-                  : 'No active SLA'}
+                {(selected.status === 'RESOLVED' || selected.status === 'CLOSED') && selected.sla_due_at
+                  ? 'SLA closed — no longer applies'
+                  : selected.sla_due_at
+                    ? `Due ${new Date(selected.sla_due_at).toLocaleString()}${selected.sla_escalated_at ? ' · escalated' : ''}`
+                    : 'No active SLA'}
               </p>
             </div>
 
@@ -1975,22 +1996,34 @@ function CannedPicker({ onPick, disabled = false }: { onPick: (text: string) => 
       }
       const len = items.length;
       if (len === 0) return;
+      // R4-FE-09 (#323): reveal the newly active option inside the scrollable
+      // menu (Select.tsx pattern) — the menu's own scroll is ignored by
+      // onScroll below so revealing never closes the menu.
+      const reveal = (idx: number) => {
+        document.getElementById(`canned-opt-${items[idx]?.id}`)?.scrollIntoView?.({ block: 'nearest' });
+      };
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         e.stopPropagation();
-        setActiveIdx((i) => (i + 1) % len);
+        const next = (activeIdx + 1) % len;
+        setActiveIdx(next);
+        reveal(next);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         e.stopPropagation();
-        setActiveIdx((i) => (i - 1 + len) % len);
+        const next = (activeIdx - 1 + len) % len;
+        setActiveIdx(next);
+        reveal(next);
       } else if (e.key === 'Home') {
         e.preventDefault();
         e.stopPropagation();
         setActiveIdx(0);
+        reveal(0);
       } else if (e.key === 'End') {
         e.preventDefault();
         e.stopPropagation();
         setActiveIdx(len - 1);
+        reveal(len - 1);
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
         e.stopPropagation();
@@ -2002,7 +2035,12 @@ function CannedPicker({ onPick, disabled = false }: { onPick: (text: string) => 
         }
       }
     };
-    const onScroll = () => closeMenu();
+    const onScroll = (e: Event) => {
+      // R4-FE-09 (#323): scrolling inside the menu itself (e.g. reveal's
+      // scrollIntoView) must not close it — only page scroll/resize detach it.
+      if (e.target instanceof Node && menuRef.current?.contains(e.target)) return;
+      closeMenu();
+    };
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onScroll);

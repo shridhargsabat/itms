@@ -576,7 +576,11 @@ async fn intake_email(
                 .await?;
         }
     }
-    if target_ticket.is_none() && target_request.is_none() {
+    // R4-LG-02 (#326): the thread-key fallback runs ONLY when there was no
+    // explicit citation. A cited [INC-xxxx]/[REQ-xxxx] that misses must not
+    // silently land on the thread's (different) ticket — it takes the
+    // no-target path below and becomes a new ticket.
+    if cited.is_none() && target_ticket.is_none() && target_request.is_none() {
         if let Some(tk) = &body.thread_key {
             target_ticket = sqlx::query_scalar(
                 "SELECT ticket_id FROM email_ingest \
@@ -694,13 +698,16 @@ async fn intake_email(
         tx.commit().await?;
 
         // notify participants — portal parity (TBE-32): requester + assignee
-        // + prior commenters, skip the sender.
+        // + prior commenters, skip the sender. R4-BE-05 delta: inactive
+        // participants are excluded (parity with comments.rs) — notify()
+        // would otherwise insert an in-app row + pending email for them.
         let participants: Vec<Uuid> = sqlx::query_scalar(
-            "SELECT DISTINCT user_id FROM (
+            "SELECT DISTINCT p.user_id FROM (
                 SELECT requester_id AS user_id FROM tickets WHERE id = $1
                 UNION SELECT assignee_id FROM tickets WHERE id = $1 AND assignee_id IS NOT NULL
                 UNION SELECT author_id FROM ticket_comments WHERE ticket_id = $1
-             ) p WHERE user_id IS NOT NULL AND user_id <> $2",
+             ) p JOIN users u ON u.id = p.user_id
+             WHERE p.user_id IS NOT NULL AND p.user_id <> $2 AND u.active = TRUE",
         )
         .bind(ticket_id)
         .bind(sender)
@@ -1482,5 +1489,218 @@ mod r2_regression_tests {
         assert!(out.0.get("quarantined_from").is_some(), "quarantine marker: {out:?}");
         assert_eq!(0, count_scalar(&pool, "SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", ticket_id).await,
             "no comment appended to the concurrently closed ticket");
+    }
+}
+
+/// R4 P3 tests: R4-LG-02 (#326) — an explicit citation that misses must not
+/// fall back to the thread_key ticket. Same TEST_DATABASE_URL-with-skip
+/// pattern and env values as r2_regression_tests.
+#[cfg(test)]
+mod r4_p3_tests {
+    use super::*;
+    use sqlx::postgres::PgPoolOptions;
+
+    const TEST_TOKEN: &str = "r2-intake-test-token";
+    const TEST_ALLOWLIST: &str = "@example.com";
+    const DEFAULT_TEST_DB_URL: &str = "postgres://itms_test:***@127.0.0.1:55434/itms_test";
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| DEFAULT_TEST_DB_URL.to_string());
+        match PgPoolOptions::new().max_connections(5).connect(&url).await {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations").run(&pool).await.expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r4_p3_tests(intake): skipping — no test DB at {url} ({e})");
+                None
+            }
+        }
+    }
+
+    fn test_state(pool: sqlx::PgPool) -> AppState {
+        std::env::set_var("INTAKE_TOKEN", TEST_TOKEN);
+        std::env::set_var("INTAKE_SENDER_ALLOWLIST", TEST_ALLOWLIST);
+        AppState { pool, login_attempts: Default::default(), opencode_api_key: None }
+    }
+
+    fn test_headers() -> HeaderMap {
+        let mut h = HeaderMap::new();
+        h.insert("x-intake-token", TEST_TOKEN.parse().unwrap());
+        h
+    }
+
+    /// Seed a ticket owned by a fresh sender plus an ingest row carrying
+    /// thread_key `tk` -> that ticket. Returns the ticket id; the sender
+    /// email is read back from the ingest row.
+    async fn seed_thread_ticket(pool: &sqlx::PgPool, tk: &str) -> Uuid {
+        let email = format!("r4lg02-{}@example.com", Uuid::new_v4().simple());
+        let sender: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('R4 LG02', $1, 'EMPLOYEE', 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(&email).fetch_one(pool).await.unwrap();
+        let number = format!("INC-7{:08}", rand::random::<u32>() % 100_000_000);
+        let ticket_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, status) \
+             VALUES ($1, 'r4 lg02 seed', 'd', $2, 'OPEN') RETURNING id",
+        )
+        .bind(&number).bind(sender).fetch_one(pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO email_ingest (message_id, thread_key, ticket_id, from_email, from_name, subject, kind, body) \
+             VALUES ($1, $2, $3, $4, 'R4 LG02', 'seed subject', 'TICKET', 'seed body')",
+        )
+        .bind(format!("r4lg02-seed-{}", Uuid::new_v4().simple()))
+        .bind(tk).bind(ticket_id).bind(&email)
+        .execute(pool).await.unwrap();
+        ticket_id
+    }
+
+    async fn thread_ticket_email(pool: &sqlx::PgPool, tk: &str) -> String {
+        sqlx::query_scalar::<_, String>(
+            "SELECT from_email FROM email_ingest WHERE thread_key = $1 ORDER BY received_at DESC LIMIT 1",
+        )
+        .bind(tk).fetch_one(pool).await.unwrap()
+    }
+
+    fn input(from_email: &str, subject: &str, tk: &str) -> EmailIntakeInput {
+        EmailIntakeInput {
+            message_id: format!("r4lg02-{}", Uuid::new_v4().simple()),
+            thread_key: Some(tk.to_string()),
+            from_email: from_email.to_string(),
+            from_name: Some("R4 LG02".to_string()),
+            subject: subject.to_string(),
+            body: "r4 lg02 reply body".to_string(),
+        }
+    }
+
+    async fn comment_count(pool: &sqlx::PgPool, ticket_id: Uuid) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1")
+            .bind(ticket_id).fetch_one(pool).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn missing_citation_does_not_fall_back_to_thread_ticket() {
+        let Some(pool) = test_pool().await else { return };
+        let tk = format!("r4lg02-k-{}", Uuid::new_v4().simple());
+        let ticket_id = seed_thread_ticket(&pool, &tk).await;
+        let email = thread_ticket_email(&pool, &tk).await;
+        assert_eq!(0, comment_count(&pool, ticket_id).await);
+
+        // Explicit citation of a non-existent number + the thread key of a
+        // DIFFERENT ticket: must take the no-target (new ticket) path.
+        let missing = format!("INC-9{:08}", rand::random::<u32>() % 100_000_000);
+        let out = intake_email(
+            State(test_state(pool.clone())),
+            test_headers(),
+            Json(input(&email, &format!("Re: [{missing}] where is my ticket"), &tk)),
+        ).await.unwrap();
+
+        assert_eq!(out.0["kind"], "ticket", "missing citation becomes a new ticket, not a reply: {out:?}");
+        assert_ne!(out.0["ticket_id"], json!(ticket_id), "must not target the thread ticket");
+        assert_eq!(0, comment_count(&pool, ticket_id).await, "no comment appended to the thread ticket");
+    }
+
+    #[tokio::test]
+    async fn no_citation_thread_key_still_routes_to_thread_ticket() {
+        let Some(pool) = test_pool().await else { return };
+        let tk = format!("r4lg02-k2-{}", Uuid::new_v4().simple());
+        let ticket_id = seed_thread_ticket(&pool, &tk).await;
+        let email = thread_ticket_email(&pool, &tk).await;
+
+        let out = intake_email(
+            State(test_state(pool.clone())),
+            test_headers(),
+            Json(input(&email, "Re: seed subject", &tk)),
+        ).await.unwrap();
+
+        assert_eq!(out.0["kind"], "reply", "uncited thread reply routes to the thread ticket: {out:?}");
+        assert_eq!(out.0["ticket_id"], json!(ticket_id));
+        assert_eq!(1, comment_count(&pool, ticket_id).await, "reply comment appended to the thread ticket");
+    }
+
+    async fn create_participant(pool: &sqlx::PgPool, tag: &str, role: &str) -> (Uuid, String) {
+        let email = format!("r4be05-{tag}-{}@example.com", Uuid::new_v4().simple());
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('R4 BE05', $1, $2, 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(&email).bind(role).fetch_one(pool).await.unwrap();
+        (id, email)
+    }
+
+    async fn notification_count(pool: &sqlx::PgPool, user_id: Uuid, ticket_id: Uuid) -> i64 {
+        sqlx::query_scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2")
+            .bind(user_id).bind(ticket_id).fetch_one(pool).await.unwrap()
+    }
+
+    async fn pending_email_count(pool: &sqlx::PgPool, user_id: Uuid, ticket_id: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM pending_emails \
+             WHERE ref_id = $1 AND to_email IN (SELECT email FROM users WHERE id = $2)",
+        )
+        .bind(ticket_id).bind(user_id).fetch_one(pool).await.unwrap()
+    }
+
+    // R4-BE-05 delta (review t_847578b3): the email-reply fan-out must skip
+    // inactive participants just like the portal comments path — notify()
+    // itself does not filter on users.active.
+    #[tokio::test]
+    async fn email_reply_skips_inactive_assignee_and_prior_commenter() {
+        let Some(pool) = test_pool().await else { return };
+        let (requester, requester_email) = create_participant(&pool, "requester", "EMPLOYEE").await;
+        let (active_commenter, _) = create_participant(&pool, "active", "EMPLOYEE").await;
+        let (inactive_assignee, _) = create_participant(&pool, "assignee", "AGENT").await;
+        let (inactive_commenter, _) = create_participant(&pool, "inactive", "EMPLOYEE").await;
+
+        let number = format!("INC-8{:08}", rand::random::<u32>() % 100_000_000);
+        let ticket_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, assignee_id, status) \
+             VALUES ($1, 'r4 be05 intake', 'd', $2, $3, 'OPEN') RETURNING id",
+        )
+        .bind(&number).bind(requester).bind(inactive_assignee)
+        .fetch_one(&pool).await.unwrap();
+
+        // Both soon-to-be-inactive users become participants while active.
+        for (author, seed) in [(inactive_commenter, "seed from soon-inactive"), (active_commenter, "seed from active")] {
+            sqlx::query("INSERT INTO ticket_comments (ticket_id, author_id, body) VALUES ($1, $2, $3)")
+                .bind(ticket_id).bind(author).bind(seed)
+                .execute(&pool).await.unwrap();
+        }
+        for uid in [inactive_assignee, inactive_commenter] {
+            sqlx::query("UPDATE users SET active = FALSE WHERE id = $1")
+                .bind(uid).execute(&pool).await.unwrap();
+        }
+        assert_eq!(2, comment_count(&pool, ticket_id).await);
+
+        // The (still active) requester replies by email citing the ticket.
+        let tk = format!("r4be05-k-{}", Uuid::new_v4().simple());
+        let out = intake_email(
+            State(test_state(pool.clone())),
+            test_headers(),
+            Json(input(&requester_email, &format!("Re: [{number}] any update?"), &tk)),
+        ).await.unwrap();
+
+        assert_eq!(out.0["kind"], "reply", "email reply appended to the cited ticket: {out:?}");
+        assert_eq!(out.0["ticket_id"], json!(ticket_id));
+        assert_eq!(3, comment_count(&pool, ticket_id).await, "reply comment appended despite inactive participants");
+
+        // Inactive assignee + inactive prior commenter: no in-app row, no email.
+        for uid in [inactive_assignee, inactive_commenter] {
+            assert_eq!(0, notification_count(&pool, uid, ticket_id).await,
+                "inactive user must get no notification from email reply");
+            assert_eq!(0, pending_email_count(&pool, uid, ticket_id).await,
+                "inactive user must get no pending email from email reply");
+        }
+
+        // Active participant recipient still gets exactly one of each.
+        assert_eq!(1, notification_count(&pool, active_commenter, ticket_id).await,
+            "active commenter gets exactly one notification");
+        assert_eq!(1, pending_email_count(&pool, active_commenter, ticket_id).await,
+            "active commenter gets exactly one pending email");
+
+        // Sender exclusion unchanged.
+        assert_eq!(0, notification_count(&pool, requester, ticket_id).await);
+        assert_eq!(0, pending_email_count(&pool, requester, ticket_id).await);
     }
 }

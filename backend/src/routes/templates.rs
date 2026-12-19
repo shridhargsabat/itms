@@ -6,7 +6,6 @@ use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 use serde::{Deserialize, Serialize};
-use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::db::AppState;
@@ -167,16 +166,15 @@ pub async fn update_template(
         return Err(AppError::new(StatusCode::UNPROCESSABLE_ENTITY, "name is required"));
     }
     let new_name = body.name.as_deref().map(|n| n.trim().to_string());
-    let new_type = body
-        .ticket_type
-        .as_deref()
-        .map(|t| super::tickets::validate_ticket_type(Some(t)))
-        .transpose()?;
+    let new_type = super::tickets::validate_ticket_type_update(body.ticket_type.as_deref())?;
     let new_priority = body.priority.as_deref().map(super::tickets::validate_priority).transpose()?;
     let new_desc = body.description.as_deref().map(|d| d.trim().to_string());
     let mut tx = state.pool.begin().await?;
+    // R4-BE-07 (#324): SELECT ... FOR UPDATE serializes against a concurrent
+    // DELETE — the delete blocks on the row lock until this tx commits, and
+    // if the row is already gone we 404 here instead of auditing a phantom.
     let current: Option<(String, String, String, String, bool)> = sqlx::query_as(
-        "SELECT name, ticket_type, priority, description, active FROM ticket_templates WHERE id = $1",
+        "SELECT name, ticket_type, priority, description, active FROM ticket_templates WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
     .fetch_optional(&mut *tx)
@@ -184,7 +182,7 @@ pub async fn update_template(
     let Some((name, tt, prio, desc, act)) = current else {
         return Err(AppError::new(StatusCode::NOT_FOUND, "template not found"));
     };
-    sqlx::query(
+    let res = sqlx::query(
         "UPDATE ticket_templates SET name = $2, ticket_type = $3, priority = $4, \
          description = $5, active = $6, updated_by = $7, updated_at = NOW() WHERE id = $1",
     )
@@ -198,6 +196,11 @@ pub async fn update_template(
     .execute(&mut *tx)
     .await
     .map_err(map_template_write_error)?;
+    // R4-BE-07 (#324): a delete that committed between read and update left
+    // nothing to update — 404 without a TEMPLATE_UPDATED audit row.
+    if res.rows_affected() == 0 {
+        return Err(AppError::new(StatusCode::NOT_FOUND, "template not found"));
+    }
     sqlx::query(
         "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
          VALUES ($1, 'TEMPLATE_UPDATED', 'ticket_template', $2, '{}')",
@@ -206,8 +209,11 @@ pub async fn update_template(
     .bind(id)
     .execute(&mut *tx)
     .await?;
+    // Fetch inside the tx (still holding the row lock) so a delete racing
+    // the post-commit fetch cannot turn this into a 500 RowNotFound.
+    let updated = fetch_one(&mut *tx, id).await?;
     tx.commit().await?;
-    Ok(Json(fetch_one(&state.pool, id).await?))
+    Ok(Json(updated))
 }
 
 // DELETE /templates/{id} (admin only)
@@ -241,7 +247,10 @@ pub async fn delete_template(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn fetch_one(pool: &PgPool, id: Uuid) -> Result<TicketTemplate, AppError> {
+async fn fetch_one<'e, E>(executor: E, id: Uuid) -> Result<TicketTemplate, AppError>
+where
+    E: sqlx::Executor<'e, Database = sqlx::Postgres>,
+{
     Ok(sqlx::query_as::<_, TicketTemplate>(
         "SELECT t.id, t.name, \
                 CASE WHEN t.ticket_type = 'REQUEST' THEN 'SERVICE_REQUEST' ELSE t.ticket_type END AS ticket_type, \
@@ -253,7 +262,7 @@ async fn fetch_one(pool: &PgPool, id: Uuid) -> Result<TicketTemplate, AppError> 
          WHERE t.id = $1",
     )
     .bind(id)
-    .fetch_one(pool)
+    .fetch_one(executor)
     .await?)
 }
 
@@ -566,5 +575,231 @@ mod r2_p2_regression_tests {
             .await
             .unwrap();
         assert_eq!(stored, name_b);
+    }
+}
+
+/// R4-BE-06: blank `ticket_type` on template update must be 422, never a
+/// silent reset to INCIDENT. These tests need no live DB — validation
+/// rejects before any pool access, so a lazy pool to a dead port suffices.
+#[cfg(test)]
+mod r4_be_06_tests {
+    use super::*;
+    use sqlx::postgres::PgPoolOptions;
+
+    fn lazy_state() -> AppState {
+        let pool = PgPoolOptions::new()
+            .connect_lazy("postgres://user:pass@127.0.0.1:1/db")
+            .expect("lazy pool URL must parse");
+        AppState { pool, login_attempts: Default::default(), opencode_api_key: None }
+    }
+
+    async fn update_error(ticket_type: &str) -> AppError {
+        update_template(
+            State(lazy_state()),
+            Extension(Uuid::new_v4()),
+            Extension("ADMIN".to_string()),
+            Path(Uuid::new_v4()),
+            Json(UpdateTemplateRequest {
+                name: None,
+                ticket_type: Some(ticket_type.to_string()),
+                priority: None,
+                description: None,
+                active: None,
+            }),
+        )
+        .await
+        .unwrap_err()
+    }
+
+    #[tokio::test]
+    async fn update_rejects_blank_ticket_type_422() {
+        for blank in ["", "   "] {
+            let err = update_error(blank).await;
+            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY, "for {blank:?}");
+            assert_eq!(err.message, "ticket_type must not be empty", "for {blank:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn update_rejects_bogus_ticket_type_422() {
+        let err = update_error("bogus").await;
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+}
+
+/// R4 P3 tests: R4-BE-07 (#324) template update racing a delete, plus the
+/// DB-backed R4-BE-06 (#324) blank-ticket_type confirmation. Same
+/// TEST_DATABASE_URL-with-skip pattern.
+#[cfg(test)]
+mod r4_p3_tests {
+    use super::*;
+    use sqlx::postgres::PgPoolOptions;
+
+    const DEFAULT_TEST_DB_URL: &str = "postgres://itms_test:***@127.0.0.1:55434/itms_test";
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| DEFAULT_TEST_DB_URL.to_string());
+        match PgPoolOptions::new().max_connections(5).connect(&url).await {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations").run(&pool).await.expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r4_p3_tests(templates): skipping — no test DB at {url} ({e})");
+                None
+            }
+        }
+    }
+
+    fn test_state(pool: sqlx::PgPool) -> AppState {
+        AppState { pool, login_attempts: Default::default(), opencode_api_key: None }
+    }
+
+    async fn create_staff(pool: &sqlx::PgPool) -> Uuid {
+        let email = format!("r4p3-t-{}@example.com", Uuid::new_v4().simple());
+        sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('R4P3 Templates', $1, 'AGENT', 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(&email).fetch_one(pool).await.unwrap()
+    }
+
+    fn unique_name(tag: &str) -> String {
+        format!("r4p3-{tag}-{}", Uuid::new_v4().simple())
+    }
+
+    async fn make_template(pool: &sqlx::PgPool, staff: Uuid, name: &str) -> Uuid {
+        let (_, Json(t)) = create_template(
+            State(test_state(pool.clone())),
+            Extension(staff),
+            Extension("AGENT".to_string()),
+            Json(CreateTemplateRequest {
+                name: name.to_string(),
+                ticket_type: Some("SERVICE_REQUEST".to_string()),
+                priority: None,
+                description: None,
+            }),
+        ).await.unwrap();
+        t.id
+    }
+
+    fn update_req() -> Json<UpdateTemplateRequest> {
+        Json(UpdateTemplateRequest {
+            name: Some(unique_name("upd")),
+            ticket_type: None,
+            priority: None,
+            description: None,
+            active: None,
+        })
+    }
+
+    async fn updated_audit_count(pool: &sqlx::PgPool, id: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE action = 'TEMPLATE_UPDATED' AND target_id = $1",
+        )
+        .bind(id).fetch_one(pool).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn normal_update_still_200_with_audit() {
+        let Some(pool) = test_pool().await else { return };
+        let staff = create_staff(&pool).await;
+        let id = make_template(&pool, staff, &unique_name("normal")).await;
+        assert_eq!(0, updated_audit_count(&pool, id).await);
+
+        let Json(t) = update_template(
+            State(test_state(pool.clone())),
+            Extension(staff),
+            Extension("AGENT".to_string()),
+            Path(id),
+            update_req(),
+        ).await.unwrap();
+        assert_eq!(t.id, id);
+        assert_eq!(1, updated_audit_count(&pool, id).await, "normal update writes TEMPLATE_UPDATED");
+    }
+
+    #[tokio::test]
+    async fn delete_racing_update_returns_404_without_phantom_audit() {
+        let Some(pool) = test_pool().await else { return };
+        let staff = create_staff(&pool).await;
+        let id = make_template(&pool, staff, &unique_name("race")).await;
+
+        // Hold the template row lock, then spawn the update: it must block
+        // on SELECT ... FOR UPDATE (old code read unlocked, then updated 0
+        // rows, audited anyway, and 500'd on the post-commit fetch).
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query_scalar::<_, String>(
+            "SELECT name FROM ticket_templates WHERE id = $1 FOR UPDATE",
+        )
+        .bind(id).fetch_one(&mut *tx).await.unwrap();
+
+        let pool2 = pool.clone();
+        let handle = tokio::spawn(async move {
+            update_template(
+                State(test_state(pool2)),
+                Extension(staff),
+                Extension("AGENT".to_string()),
+                Path(id),
+                update_req(),
+            ).await
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        assert!(!handle.is_finished(), "update must block on the template row lock");
+
+        // Delete commits while the update is waiting.
+        sqlx::query("DELETE FROM ticket_templates WHERE id = $1")
+            .bind(id).execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+
+        let err = handle.await.unwrap().unwrap_err();
+        assert_eq!(err.status, StatusCode::NOT_FOUND, "racing delete must be 404, not 500: {}", err.message);
+        assert_eq!(0, updated_audit_count(&pool, id).await, "no phantom TEMPLATE_UPDATED audit");
+    }
+
+    #[tokio::test]
+    async fn update_missing_template_returns_404_without_audit() {
+        let Some(pool) = test_pool().await else { return };
+        let staff = create_staff(&pool).await;
+        let id = Uuid::new_v4();
+        let err = update_template(
+            State(test_state(pool.clone())),
+            Extension(staff),
+            Extension("AGENT".to_string()),
+            Path(id),
+            update_req(),
+        ).await.unwrap_err();
+        assert_eq!(err.status, StatusCode::NOT_FOUND);
+        assert_eq!(0, updated_audit_count(&pool, id).await);
+    }
+
+    #[tokio::test]
+    async fn blank_ticket_type_put_422_and_row_unchanged_db() {
+        let Some(pool) = test_pool().await else { return };
+        let staff = create_staff(&pool).await;
+        let name = unique_name("blanktype");
+        let id = make_template(&pool, staff, &name).await;
+
+        let err = update_template(
+            State(test_state(pool.clone())),
+            Extension(staff),
+            Extension("AGENT".to_string()),
+            Path(id),
+            Json(UpdateTemplateRequest {
+                name: None,
+                ticket_type: Some(String::new()),
+                priority: None,
+                description: None,
+                active: None,
+            }),
+        ).await.unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "ticket_type must not be empty");
+
+        let stored: (String, String) = sqlx::query_as(
+            "SELECT name, ticket_type FROM ticket_templates WHERE id = $1",
+        )
+        .bind(id).fetch_one(&pool).await.unwrap();
+        assert_eq!((name.as_str(), "SERVICE_REQUEST"), (stored.0.as_str(), stored.1.as_str()));
+        assert_eq!(0, updated_audit_count(&pool, id).await);
     }
 }

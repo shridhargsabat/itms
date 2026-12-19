@@ -146,7 +146,10 @@ struct VelocityParams {
 /// GET /api/v1/dashboard/velocity?range=7d|30d
 ///
 /// Ticket flow over time: incidents opened, service requests opened, and
-/// tickets resolved (TICKET_STATUS audit transitions into RESOLVED/CLOSED).
+/// tickets resolved. R4-LG-03 (#326): a RESOLVED→CLOSED lifecycle counts
+/// ONCE (at resolution) — a CLOSED transition only counts when it closed
+/// directly from a non-RESOLVED status (e.g. OPEN→CLOSED), never as a
+/// second point for an already-resolved ticket.
 /// `7d` (default) returns 7 daily rows (today-6..today); `30d` returns 4
 /// weekly rows (7-day buckets ending today, oldest first). Auth is inherited
 /// from the dashboard router's middleware, same as /metrics.
@@ -178,7 +181,8 @@ async fn velocity(
                 LEFT JOIN (
                     SELECT created_at::date AS d, COUNT(*) AS cnt FROM audit_logs
                     WHERE action = 'TICKET_STATUS' AND target_type = 'ticket'
-                      AND diff->>'to' IN ('RESOLVED', 'CLOSED')
+                      AND (diff->>'to' = 'RESOLVED'
+                           OR (diff->>'to' = 'CLOSED' AND diff->>'from' IS DISTINCT FROM 'RESOLVED'))
                       AND created_at::date >= CURRENT_DATE - 6
                     GROUP BY 1
                 ) s ON s.d = (CURRENT_DATE - 6 + g.n)
@@ -212,7 +216,8 @@ async fn velocity(
                     SELECT ((created_at::date - (CURRENT_DATE - 27)) / 7) AS w, COUNT(*) AS cnt
                     FROM audit_logs
                     WHERE action = 'TICKET_STATUS' AND target_type = 'ticket'
-                      AND diff->>'to' IN ('RESOLVED', 'CLOSED')
+                      AND (diff->>'to' = 'RESOLVED'
+                           OR (diff->>'to' = 'CLOSED' AND diff->>'from' IS DISTINCT FROM 'RESOLVED'))
                       AND created_at::date >= CURRENT_DATE - 27
                     GROUP BY 1
                 ) s ON s.w = g.w
@@ -329,5 +334,71 @@ mod tests {
         assert!(staff_metrics.open_tickets >= emp_metrics.open_tickets + 3,
             "staff sees global incl. other's 3 (staff={} emp={})", staff_metrics.open_tickets, emp_metrics.open_tickets);
         assert!(staff_metrics.overdue_tickets >= emp_metrics.overdue_tickets + 3);
+    }
+
+    async fn velocity_resolved(pool: sqlx::PgPool, range: &str) -> Vec<i64> {
+        let out = velocity(
+            State(test_state(pool)),
+            Query(VelocityParams { range: Some(range.to_string()) }),
+        ).await.unwrap().0;
+        out.points.iter().map(|p| p.resolved).collect()
+    }
+
+    /// R4-LG-03 (#326): IN_PROGRESS→RESOLVED on day-6 plus RESOLVED→CLOSED on
+    /// day-5 is ONE resolution, while a direct OPEN→CLOSED on day-5 still
+    /// counts. Deltas are taken per-bucket because the scratch DB is shared
+    /// and persists across runs.
+    #[tokio::test]
+    async fn r4_velocity_resolved_then_closed_counts_once() {
+        let Some(pool) = test_pool().await else { return };
+        let req = create_user(&pool, "EMPLOYEE").await;
+        let uniq = Uuid::new_v4().simple().to_string();
+
+        let before7 = velocity_resolved(pool.clone(), "7d").await;
+        let before30 = velocity_resolved(pool.clone(), "30d").await;
+
+        // Ticket A: resolved day-6, closed day-5 (one lifecycle).
+        let a: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, status) \
+             VALUES ($1, 'r4 lg03 a', 'd', $2, 'CLOSED') RETURNING id",
+        )
+        .bind(format!("INC-LG3A{uniq}")).bind(req).fetch_one(&pool).await.unwrap();
+        // Ticket B: direct OPEN→CLOSED on day-5.
+        let b: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, status) \
+             VALUES ($1, 'r4 lg03 b', 'd', $2, 'CLOSED') RETURNING id",
+        )
+        .bind(format!("INC-LG3B{uniq}")).bind(req).fetch_one(&pool).await.unwrap();
+
+        for (tid, from, to, days_ago) in [
+            (a, "IN_PROGRESS", "RESOLVED", 6),
+            (a, "RESOLVED", "CLOSED", 5),
+            (b, "OPEN", "CLOSED", 5),
+        ] {
+            sqlx::query(
+                "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff, created_at) \
+                 VALUES ($1, 'TICKET_STATUS', 'ticket', $2, $3, CURRENT_DATE - $4)",
+            )
+            .bind(req).bind(tid)
+            .bind(serde_json::json!({"from": from, "to": to}))
+            .bind(days_ago)
+            .execute(&pool).await.unwrap();
+        }
+
+        let after7 = velocity_resolved(pool.clone(), "7d").await;
+        assert_eq!(7, after7.len());
+        let d0 = after7[0] - before7[0];
+        let d1 = after7[1] - before7[1];
+        assert_eq!(1, d0, "day-6: the RESOLVED transition counts once");
+        assert_eq!(1, d1, "day-5: RESOLVED→CLOSED adds nothing, direct OPEN→CLOSED counts once");
+        let total_after: i64 = after7.iter().sum();
+        let total_before: i64 = before7.iter().sum();
+        assert_eq!(2, total_after - total_before, "two lifecycles = two resolved points in 7d");
+
+        let after30 = velocity_resolved(pool.clone(), "30d").await;
+        assert_eq!(4, after30.len());
+        let w_after: i64 = after30.iter().sum();
+        let w_before: i64 = before30.iter().sum();
+        assert_eq!(2, w_after - w_before, "two lifecycles = two resolved points in 30d");
     }
 }
