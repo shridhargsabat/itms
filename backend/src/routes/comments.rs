@@ -349,12 +349,16 @@ async fn create_comment(
 
     // P1-2: notify requester + assignee + prior commenters + mentioned users
     // (skip the author). TBE-12: mentions were previously never notified.
+    // R4-BE-05 (#324): inactive participants are excluded — notify() would
+    // otherwise insert an in-app row + pending email for a deactivated user.
+    // (Mentions above are already active-validated with a 422.)
     let mut recipients: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT DISTINCT user_id FROM (
+        "SELECT DISTINCT p.user_id FROM (
             SELECT requester_id AS user_id FROM tickets WHERE id = $1
             UNION SELECT assignee_id FROM tickets WHERE id = $1 AND assignee_id IS NOT NULL
             UNION SELECT author_id FROM ticket_comments WHERE ticket_id = $1
-         ) p WHERE user_id IS NOT NULL AND user_id <> $2",
+         ) p JOIN users u ON u.id = p.user_id
+         WHERE p.user_id IS NOT NULL AND p.user_id <> $2 AND u.active = TRUE",
     )
     .bind(ticket_id)
     .bind(actor_id)
@@ -1554,5 +1558,101 @@ mod r4_p2_tests {
             Query(ThreadListParams { limit: None, offset: None }),
         ).await.unwrap_err();
         assert_eq!(err.status, StatusCode::NOT_FOUND);
+    }
+}
+
+/// R4 P3 tests: R4-BE-05 (#324) — comment fan-out must not notify/email
+/// inactive participants. Same TEST_DATABASE_URL-with-skip pattern.
+#[cfg(test)]
+mod r4_p3_tests {
+    use super::*;
+    use sqlx::postgres::PgPoolOptions;
+
+    const DEFAULT_TEST_DB_URL: &str = "postgres://itms_test:***@127.0.0.1:55434/itms_test";
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| DEFAULT_TEST_DB_URL.to_string());
+        match PgPoolOptions::new().max_connections(5).connect(&url).await {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations").run(&pool).await.expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r4_p3_tests(comments): skipping — no test DB at {url} ({e})");
+                None
+            }
+        }
+    }
+
+    fn test_state(pool: sqlx::PgPool) -> AppState {
+        AppState { pool, login_attempts: Default::default(), opencode_api_key: None }
+    }
+
+    async fn create_user(pool: &sqlx::PgPool, role: &str, active: bool) -> Uuid {
+        let email = format!("r4p3-c-{}@example.com", Uuid::new_v4().simple());
+        sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('R4P3 Comments', $1, $2, 'IT', 'test-hash', $3) RETURNING id",
+        )
+        .bind(&email).bind(role).bind(active).fetch_one(pool).await.unwrap()
+    }
+
+    async fn count(pool: &sqlx::PgPool, sql: &str, a: Uuid, b: Uuid) -> i64 {
+        sqlx::query_scalar(sql).bind(a).bind(b).fetch_one(pool).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn r4_inactive_assignee_and_prior_commenter_get_no_notification_or_email() {
+        let Some(pool) = test_pool().await else { return };
+        let author = create_user(&pool, "AGENT", true).await;
+        let requester = create_user(&pool, "EMPLOYEE", true).await;
+        let inactive_assignee = create_user(&pool, "AGENT", false).await;
+        let inactive_commenter = create_user(&pool, "EMPLOYEE", false).await;
+
+        let number = format!("INC-R4P{:09}", rand::random::<u32>() % 1_000_000_000);
+        let tid: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, assignee_id, status) \
+             VALUES ($1, 'r4 be05', 'd', $2, $3, 'OPEN') RETURNING id",
+        )
+        .bind(&number).bind(requester).bind(inactive_assignee)
+        .fetch_one(&pool).await.unwrap();
+
+        // Inactive user is a prior commenter on the ticket.
+        sqlx::query("INSERT INTO ticket_comments (ticket_id, author_id, body) VALUES ($1, $2, 'seed from inactive')")
+            .bind(tid).bind(inactive_commenter).execute(&pool).await.unwrap();
+
+        let (code, _) = create_comment(
+            State(test_state(pool.clone())),
+            Extension(author),
+            Extension("AGENT".to_string()),
+            UuidPath(tid),
+            Json(CreateCommentRequest { body: "r4 be05 trigger comment".to_string(), mentions: vec![] }),
+        ).await.unwrap();
+        assert_eq!(code, StatusCode::CREATED);
+
+        // Inactive assignee + inactive prior commenter: no in-app row, no email.
+        for uid in [inactive_assignee, inactive_commenter] {
+            let n = count(&pool,
+                "SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2", uid, tid).await;
+            assert_eq!(0, n, "inactive user {uid} must get no notification");
+            let m = count(&pool,
+                "SELECT COUNT(*) FROM pending_emails WHERE ref_id = $1 AND to_email IN (SELECT email FROM users WHERE id = $2)",
+                tid, uid).await;
+            assert_eq!(0, m, "inactive user {uid} must get no pending email");
+        }
+
+        // Active requester still notified (in-app + email).
+        let n = count(&pool,
+            "SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2", requester, tid).await;
+        assert_eq!(1, n, "active requester gets exactly one notification");
+        let m = count(&pool,
+            "SELECT COUNT(*) FROM pending_emails WHERE ref_id = $1 AND to_email IN (SELECT email FROM users WHERE id = $2)",
+            tid, requester).await;
+        assert_eq!(1, m, "active requester gets exactly one pending email");
+
+        // Author never notifies themselves.
+        let n = count(&pool,
+            "SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2", author, tid).await;
+        assert_eq!(0, n);
     }
 }
