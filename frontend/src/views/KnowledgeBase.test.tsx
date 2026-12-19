@@ -1,0 +1,153 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, useSearchParams } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import KnowledgeBase from './KnowledgeBase';
+import * as api from '@/api/client';
+import type { KbArticle } from '@/api/types';
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+if (!window.ResizeObserver) {
+  window.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+}
+window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
+vi.mock('@/api/client', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/api/client')>();
+  return {
+    ...mod,
+    listKbArticles: vi.fn(),
+    getKbArticle: vi.fn(),
+    listCanned: vi.fn(),
+    createKbArticle: vi.fn(),
+    updateKbArticle: vi.fn(),
+    createCanned: vi.fn(),
+    deleteKbArticle: vi.fn(),
+    deleteCanned: vi.fn(),
+  };
+});
+
+function article(over: Partial<KbArticle> & Pick<KbArticle, 'id' | 'title'>): KbArticle {
+  return {
+    body: 'Solution body',
+    ticket_type: 'INCIDENT',
+    source_ticket_id: null,
+    created_by: null,
+    created_by_name: null,
+    updated_by: null,
+    updated_by_name: 'IT Admin',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-02T00:00:00Z',
+    ...over,
+  };
+}
+
+const ON_PAGE = article({ id: 'kb-1', title: 'VPN reset steps' });
+const OFF_PAGE = article({ id: 'kb-99', title: 'Legacy printer fix', body: 'Unstick the tray…' });
+
+function LocationProbe() {
+  const [params] = useSearchParams();
+  return <span data-testid="location-search">{params.toString()}</span>;
+}
+
+function renderKb(entry: string) {
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[entry]}>
+        <LocationProbe />
+        <KnowledgeBase />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  localStorage.setItem(
+    'itms_user',
+    JSON.stringify({ id: 'u-admin', email: 'admin@itms.local', name: 'IT Admin', role: 'ADMIN', department: 'IT' }),
+  );
+  vi.mocked(api.listKbArticles).mockResolvedValue({ items: [ON_PAGE], total: 25 });
+  vi.mocked(api.listCanned).mockResolvedValue([]);
+  vi.mocked(api.getKbArticle).mockResolvedValue(OFF_PAGE);
+});
+
+describe('KnowledgeBase ?open= deep link (R4-CT-06, #325)', () => {
+  it('fetches and highlights an off-page target article', async () => {
+    renderKb('/kb?open=kb-99');
+    const title = await screen.findByText('Legacy printer fix');
+    expect(api.getKbArticle).toHaveBeenCalledWith('kb-99');
+    // Highlighted card: same chrome as a list row plus the accent ring.
+    const card = title.closest('div.rounded-xl') as HTMLElement;
+    expect(card.className).toContain('ring-1');
+    expect(card.className).toContain('border-accent');
+    // The on-page list still renders alongside it.
+    expect(screen.getByText('VPN reset steps')).toBeInTheDocument();
+  });
+
+  it('does not fetch when the target is already on the page (single card)', async () => {
+    renderKb('/kb?open=kb-1');
+    const title = await screen.findByText('VPN reset steps');
+    await waitFor(() => expect(screen.getAllByText('VPN reset steps')).toHaveLength(1));
+    expect(api.getKbArticle).not.toHaveBeenCalled();
+    const card = title.closest('div.rounded-xl') as HTMLElement;
+    expect(card.className).toContain('ring-1');
+  });
+
+  it('shows a graceful note when the linked article cannot be loaded', async () => {
+    vi.mocked(api.getKbArticle).mockRejectedValue(new Error('not found'));
+    renderKb('/kb?open=kb-missing');
+    expect(await screen.findByText('Linked article could not be loaded.')).toBeInTheDocument();
+    expect(screen.getByText('VPN reset steps')).toBeInTheDocument();
+  });
+
+  it('shows the saved title in the highlighted card after editing the off-page article', async () => {
+    const updated = article({ id: 'kb-99', title: 'Legacy printer fix updated', body: 'Unstick and reseat…' });
+    vi.mocked(api.getKbArticle)
+      .mockResolvedValueOnce(OFF_PAGE)
+      .mockResolvedValue(updated);
+    vi.mocked(api.updateKbArticle).mockResolvedValue(updated);
+    renderKb('/kb?open=kb-99');
+    const title = await screen.findByText('Legacy printer fix');
+    const card = title.closest('div.rounded-xl') as HTMLElement;
+    fireEvent.click(within(card).getByRole('button', { name: 'Edit' }));
+
+    const titleInput = document.getElementById('kb-article-title') as HTMLInputElement;
+    expect(titleInput).not.toBeNull();
+    fireEvent.change(titleInput, { target: { value: 'Legacy printer fix updated' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => expect(api.updateKbArticle).toHaveBeenCalled());
+    expect(vi.mocked(api.updateKbArticle).mock.calls[0][0]).toBe('kb-99');
+    // The off-page card refetches / updates instead of staying stale.
+    expect(await screen.findByText('Legacy printer fix updated')).toBeInTheDocument();
+    expect(screen.queryByText('Legacy printer fix')).not.toBeInTheDocument();
+    expect(vi.mocked(api.getKbArticle).mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('removes the highlighted card and clears ?open= after deleting the off-page article', async () => {
+    vi.mocked(api.deleteKbArticle).mockResolvedValue(undefined);
+    renderKb('/kb?open=kb-99');
+    const title = await screen.findByText('Legacy printer fix');
+    const card = title.closest('div.rounded-xl') as HTMLElement;
+    // Card buttons: Edit (text) + the icon-only delete button.
+    const buttons = within(card).getAllByRole('button');
+    fireEvent.click(buttons[buttons.length - 1]);
+
+    await waitFor(() => expect(api.deleteKbArticle).toHaveBeenCalledWith('kb-99'));
+    await waitFor(() => expect(screen.queryByText('Legacy printer fix')).not.toBeInTheDocument());
+    expect(screen.queryByText('Linked article could not be loaded.')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('location-search')).not.toHaveTextContent('open'));
+    // No refetch into an error for the just-deleted article.
+    expect(vi.mocked(api.getKbArticle).mock.calls.length).toBe(1);
+    expect(screen.getByText('VPN reset steps')).toBeInTheDocument();
+  });
+});

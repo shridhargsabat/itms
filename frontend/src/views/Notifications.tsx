@@ -38,7 +38,11 @@ export default function Notifications() {
   });
   const markOne = useMutation({
     mutationFn: markNotificationRead,
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['unread-count'] }),
+    onSuccess: () => {
+      // R4-CT-05 (#325): prefix invalidation covers ['notifications', page, pageSize].
+      qc.invalidateQueries({ queryKey: ['notifications'] });
+      qc.invalidateQueries({ queryKey: ['unread-count'] });
+    },
   });
 
   const open = (n: { id: string; ref_type: string | null; ref_id: string | null }) => {

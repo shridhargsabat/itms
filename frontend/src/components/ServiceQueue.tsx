@@ -10,6 +10,7 @@ import { PriorityBadge, StatusBadge } from '@/components/TicketBadge';
 import SlaChip from '@/components/SlaChip';
 import Select from '@/components/Select';
 import EmptyState from '@/components/EmptyState';
+import { Button } from '@/components/Button';
 
 // TFE-28: fallback only — live values come from GET /sla/policy (slaHours below).
 const FALLBACK_SLA_HOURS: Record<string, number> = { URGENT: 4, HIGH: 8, MEDIUM: 24, LOW: 72 };
@@ -49,7 +50,7 @@ export default function ServiceQueue() {
   const selectedIdRef = useRef<string | null>(null);
   selectedIdRef.current = selectedId;
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['service-queue'],
     // TFE-02: server-side live-status filter (C2) — no more newest-25 window.
     queryFn: () => listTickets({ status: QUEUE_STATUS, limit: 50 }),
@@ -209,9 +210,21 @@ export default function ServiceQueue() {
             ))}
           </div>
         ) : isError ? (
-          <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-400">
-            Failed to load the service queue.
-          </p>
+          <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3">
+            <p className="text-sm text-red-700 dark:text-red-400">
+              Failed to load the service queue.
+            </p>
+            {/* R4-FE-10 (#323): immediate retry instead of waiting for the 60s poll. */}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => void refetch()}
+              className="mt-2"
+            >
+              Retry
+            </Button>
+          </div>
         ) : rows.length === 0 ? (
           <EmptyState
             icon={Ticket}
@@ -312,7 +325,7 @@ export default function ServiceQueue() {
                 <div className="flex flex-wrap gap-2">
                   <StatusBadge status={displayStatus} />
                   <PriorityBadge priority={selected.priority} />
-                  <SlaChip dueAt={selected.sla_due_at} policyHours={slaHours[selected.priority]} />
+                  <SlaChip dueAt={selected.sla_due_at} policyHours={slaHours[selected.priority]} status={displayStatus} />
                 </div>
                 {/* CT-01 (#155): staff-only mutation — EMPLOYEE keeps the
                     read-only StatusBadge above and never sees this Select. */}

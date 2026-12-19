@@ -109,7 +109,11 @@ export default function NotificationsBell({ className }: { className?: string })
   const count = visible ? (unread.data?.unread ?? 0) : 0;
 
   const openItem = (n: { id: string; ref_type: string | null; ref_id: string | null }) => {
-    markNotificationRead(n.id).then(() => qc.invalidateQueries({ queryKey: ['unread-count'] }));
+    markNotificationRead(n.id).then(() => {
+      // R4-CT-05 (#325): also invalidate the notifications list, not just the badge.
+      qc.invalidateQueries({ queryKey: ['notifications'] });
+      qc.invalidateQueries({ queryKey: ['unread-count'] });
+    });
     close();
     if (n.ref_type === 'ticket') navigate(`/tickets?open=${n.ref_id}`);
     else if (n.ref_type === 'service_request') navigate(`/requests?open=${n.ref_id}`);
