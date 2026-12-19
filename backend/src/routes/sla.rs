@@ -200,6 +200,30 @@ async fn escalate(
     Ok(Json(json!({ "escalated": escalated })))
 }
 
+/// R4-LG-01 (#322): pure SLA window anchor. A reopen starts a fresh window
+/// at `now`; otherwise the persisted anchor wins, falling back to
+/// `created_at` for rows written before migration 0028 (or direct inserts
+/// that never carried an anchor).
+pub fn sla_window_anchor(
+    reopened: bool,
+    now: chrono::DateTime<Utc>,
+    stored: Option<chrono::DateTime<Utc>>,
+    created_at: chrono::DateTime<Utc>,
+) -> chrono::DateTime<Utc> {
+    if reopened {
+        now
+    } else {
+        stored.unwrap_or(created_at)
+    }
+}
+
+/// R4-LG-01 (#322): pure due computation — anchor + policy hours for the
+/// priority (24h defense-in-depth fallback, TBE-31, unreachable for
+/// validated priorities).
+pub fn sla_due_for(anchor: chrono::DateTime<Utc>, priority: &str) -> chrono::DateTime<Utc> {
+    anchor + Duration::hours(sla_hours(priority).unwrap_or(24))
+}
+
 /// Recompute sla_due_at for a ticket (create / priority change / reopen).
 /// Returns () — the due time is stored on the row; None (NULL) when the
 /// ticket is closed (SLA stops).
@@ -209,38 +233,51 @@ async fn escalate(
 /// overdue. Whenever the recomputed due lands in the future, a stale
 /// sla_escalated_at is cleared so a re-breach can notify again (the sweep
 /// only picks up rows with sla_escalated_at IS NULL).
-pub async fn set_sla_due<'e, E>(
-    executor: E,
+///
+/// R4-LG-01 (#322): the window anchor is persisted in `sla_started_at`
+/// (migration 0028) — set at create, reset on reopen, and PRESERVED across
+/// later OPEN→IN_PROGRESS advances and priority changes, so due is always
+/// anchor + current policy hours and never snaps back to created_at after
+/// a reopen. Callers hold the ticket row FOR UPDATE (status/priority
+/// PATCHes), so the read-then-write of the anchor is race-free; creates
+/// operate on a just-inserted row.
+pub async fn set_sla_due(
+    conn: &mut sqlx::PgConnection,
     ticket_id: uuid::Uuid,
     priority: &str,
     status: &str,
     created_at: chrono::DateTime<Utc>,
     reopened: bool,
-) -> Result<(), sqlx::Error>
-where
-    E: sqlx::Executor<'e, Database = sqlx::Postgres>,
-{
+) -> Result<(), sqlx::Error> {
     match status {
         "OPEN" | "IN_PROGRESS" => {
-            let base = if reopened { Utc::now() } else { created_at };
-            // TBE-31: the 24h fallback is unreachable in practice — creates
-            // validate priority (TBE-01) and migration 0026 CHECKs it — but
-            // stays as defense-in-depth for pre-constraint rows.
-            let due = base + Duration::hours(sla_hours(priority).unwrap_or(24));
+            let stored_row: Option<Option<chrono::DateTime<Utc>>> =
+                sqlx::query_scalar::<_, Option<chrono::DateTime<Utc>>>(
+                    "SELECT sla_started_at FROM tickets WHERE id = $1",
+                )
+                .bind(ticket_id)
+                .fetch_optional(&mut *conn)
+                .await?;
+            let stored = stored_row.flatten();
+            let anchor = sla_window_anchor(reopened, Utc::now(), stored, created_at);
+            let due = sla_due_for(anchor, priority);
             sqlx::query(
-                "UPDATE tickets SET sla_due_at = $2, \
+                "UPDATE tickets SET sla_started_at = $3, sla_due_at = $2, \
                  sla_escalated_at = CASE WHEN $2 > NOW() THEN NULL ELSE sla_escalated_at END \
                  WHERE id = $1",
             )
             .bind(ticket_id)
             .bind(due)
-            .execute(executor)
+            .bind(anchor)
+            .execute(&mut *conn)
             .await?;
         }
         _ => {
+            // SLA stops; the anchor is left in place (a reopen overwrites it,
+            // and a priority change while RESOLVED must not resurrect a due).
             sqlx::query("UPDATE tickets SET sla_due_at = NULL WHERE id = $1")
                 .bind(ticket_id)
-                .execute(executor)
+                .execute(&mut *conn)
                 .await?;
         }
     }
@@ -270,6 +307,35 @@ mod tests {
         assert_eq!(sla_hours("MEDIUM"), Some(24));
         assert_eq!(sla_hours("LOW"), Some(72));
         assert_eq!(sla_hours("CRITICAL"), None);
+    }
+
+    #[test]
+    fn r4_anchor_preserved_after_reopen_and_priority_change() {
+        // R4-LG-01 (#322) pure logic: create anchors at created_at; a reopen
+        // re-anchors at now; later recomputes keep that anchor (never snap
+        // back to created_at), applying only the new priority's hours.
+        let created = Utc::now() - Duration::days(10);
+        let reopen_now = Utc::now();
+        let at_create = sla_window_anchor(false, reopen_now, None, created);
+        assert_eq!(at_create, created);
+        assert_eq!(sla_due_for(at_create, "MEDIUM"), created + Duration::hours(24));
+
+        let anchor = sla_window_anchor(true, reopen_now, Some(created), created);
+        assert_eq!(anchor, reopen_now);
+        // OPEN -> IN_PROGRESS same priority: anchor unchanged -> due unchanged.
+        assert_eq!(
+            sla_due_for(sla_window_anchor(false, Utc::now(), Some(anchor), created), "MEDIUM"),
+            reopen_now + Duration::hours(24)
+        );
+        // Priority change while open: same anchor + new hours, NOT created+new.
+        assert_eq!(
+            sla_due_for(sla_window_anchor(false, Utc::now(), Some(anchor), created), "HIGH"),
+            reopen_now + Duration::hours(8)
+        );
+        assert_ne!(
+            sla_due_for(anchor, "HIGH"),
+            created + Duration::hours(8)
+        );
     }
 }
 
@@ -546,5 +612,64 @@ mod r2_p2_regression_tests {
             .execute(&pool)
             .await
             .unwrap();
+    }
+
+    // ── R4-LG-01 (#322): reopen anchor survives advance + priority change ──
+
+    #[tokio::test]
+    async fn r4_reopen_anchor_survives_status_advance_and_priority_change() {
+        let Some(pool) = test_pool().await else { return };
+        let uniq = uuid::Uuid::new_v4().simple().to_string();
+        let req = create_user(&pool, &format!("r4-{uniq}"), "EMPLOYEE", true).await;
+        let number = format!("INC-R4{uniq}");
+        // Old MEDIUM ticket created 10 days ago; sla_started_at starts at created_at.
+        let (tid, created): (uuid::Uuid, chrono::DateTime<chrono::Utc>) = sqlx::query_as(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, priority, status, created_at, sla_started_at) \
+             VALUES ($1, 'r4 sla', 'd', $2, 'MEDIUM', 'OPEN', NOW() - INTERVAL '10 days', NOW() - INTERVAL '10 days') RETURNING id, created_at",
+        )
+        .bind(&number)
+        .bind(req)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        let mut conn = pool.acquire().await.unwrap();
+        // create-path recompute: due = created + 24h
+        set_sla_due(&mut conn, tid, "MEDIUM", "OPEN", created, false).await.unwrap();
+        let due0: Option<chrono::DateTime<chrono::Utc>> =
+            sqlx::query_scalar("SELECT sla_due_at FROM tickets WHERE id = $1").bind(tid).fetch_one(&pool).await.unwrap();
+        assert_eq!(due0.unwrap(), created + Duration::hours(24));
+
+        // Simulate an escalation stamp, then resolve (due cleared), then reopen.
+        sqlx::query("UPDATE tickets SET sla_escalated_at = NOW() - INTERVAL '1 hour' WHERE id = $1")
+            .bind(tid).execute(&pool).await.unwrap();
+        set_sla_due(&mut conn, tid, "MEDIUM", "RESOLVED", created, false).await.unwrap();
+        let due_resolved: Option<chrono::DateTime<chrono::Utc>> =
+            sqlx::query_scalar("SELECT sla_due_at FROM tickets WHERE id = $1").bind(tid).fetch_one(&pool).await.unwrap();
+        assert!(due_resolved.is_none(), "resolve still clears SLA due");
+
+        let before_reopen = Utc::now();
+        set_sla_due(&mut conn, tid, "MEDIUM", "OPEN", created, true).await.unwrap();
+        let (anchor, due_reopen, esc): (Option<chrono::DateTime<Utc>>, Option<chrono::DateTime<Utc>>, Option<chrono::DateTime<Utc>>) =
+            sqlx::query_as("SELECT sla_started_at, sla_due_at, sla_escalated_at FROM tickets WHERE id = $1")
+                .bind(tid).fetch_one(&pool).await.unwrap();
+        let anchor = anchor.expect("reopen persists anchor");
+        assert!(anchor >= before_reopen - Duration::seconds(5) && anchor <= Utc::now() + Duration::seconds(5));
+        assert_eq!(due_reopen.unwrap(), anchor + Duration::hours(24));
+        assert!(due_reopen.unwrap() > Utc::now(), "reopened due is in the future");
+        assert!(esc.is_none(), "future due clears stale escalation");
+
+        // OPEN -> IN_PROGRESS same priority: due unchanged (no created_at reset).
+        set_sla_due(&mut conn, tid, "MEDIUM", "IN_PROGRESS", created, false).await.unwrap();
+        let due_adv: Option<chrono::DateTime<Utc>> =
+            sqlx::query_scalar("SELECT sla_due_at FROM tickets WHERE id = $1").bind(tid).fetch_one(&pool).await.unwrap();
+        assert_eq!(due_adv, due_reopen, "status advance must not reset due to created_at + hours");
+
+        // Priority change while IN_PROGRESS: same anchor + new hours.
+        set_sla_due(&mut conn, tid, "HIGH", "IN_PROGRESS", created, false).await.unwrap();
+        let due_prio: Option<chrono::DateTime<Utc>> =
+            sqlx::query_scalar("SELECT sla_due_at FROM tickets WHERE id = $1").bind(tid).fetch_one(&pool).await.unwrap();
+        assert_eq!(due_prio.unwrap(), anchor + Duration::hours(8));
+        assert_ne!(due_prio.unwrap(), created + Duration::hours(8));
     }
 }
