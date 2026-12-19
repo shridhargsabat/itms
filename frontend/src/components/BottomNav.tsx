@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { primaryNav, restGroups } from '@/lib/nav';
 import { getCachedUser } from '@/api/client';
@@ -22,6 +22,15 @@ export default function BottomNav() {
   const sheetRef = useRef<HTMLDivElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
 
+  // R4 review (#314): every non-navigation dismissal (Escape, scrim) must
+  // return focus to the More trigger — the focused sheet link unmounts on
+  // close, otherwise focus falls to <body>. Link clicks just setMore(false)
+  // (navigation owns focus) and stay out of this helper.
+  const closeMore = useCallback(() => {
+    setMore(false);
+    moreBtnRef.current?.focus();
+  }, []);
+
   // Close the sheet on navigation.
   useEffect(() => {
     setMore(false);
@@ -41,8 +50,7 @@ export default function BottomNav() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        setMore(false);
-        moreBtnRef.current?.focus();
+        closeMore();
         return;
       }
       if (e.key !== 'Tab') return;
@@ -64,7 +72,7 @@ export default function BottomNav() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [more]);
+  }, [more, closeMore]);
 
   // UX-45 (#219): the floating capsule overlays document-scrolled content on
   // mobile — bottom scroll-padding (matching Layout's pb-24 end clearance)
@@ -94,7 +102,7 @@ export default function BottomNav() {
         <div className="lg:hidden fixed inset-0 z-[55]">
           <div
             className="animate-fade-in absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setMore(false)}
+            onClick={closeMore}
           />
           {/* intentional literal shadow (no shadow-color token exists; task-14 sweep) */}
           <div

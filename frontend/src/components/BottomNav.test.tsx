@@ -82,7 +82,7 @@ describe('BottomNav More sheet dialog (R4-FE-06, issue 314)', () => {
     expect(document.activeElement).toBe(more);
   });
 
-  it('still closes on scrim click', () => {
+  it('still closes on scrim click and returns focus to the More trigger', () => {
     const more = renderNav();
     fireEvent.click(more);
     const dialog = screen.getByRole('dialog', { name: 'All sections' });
@@ -90,5 +90,8 @@ describe('BottomNav More sheet dialog (R4-FE-06, issue 314)', () => {
     expect(scrim).not.toBeNull();
     fireEvent.click(scrim);
     expect(screen.queryByRole('dialog', { name: 'All sections' })).not.toBeInTheDocument();
+    // R4 review (#314): the focused sheet link unmounted on close — focus
+    // must land back on More, not fall to <body>.
+    expect(document.activeElement).toBe(more);
   });
 });
