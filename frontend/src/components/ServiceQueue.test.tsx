@@ -542,3 +542,23 @@ describe('ServiceQueue pending status race (R4-FE-03, issue 311)', () => {
     expect(patchTicketStatus).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('ServiceQueue drawer SLA status (R4-FE-08 folded gap, issue 323)', () => {
+  it('closing from the drawer swaps the countdown for the SLA-closed chip', async () => {
+    renderQueue();
+    const queue = await screen.findByTestId('service-queue');
+    await within(queue).findByText('TKT-1048');
+    fireEvent.click(within(queue).getByText('TKT-1048'));
+    const drawer = await screen.findByTestId('service-queue-drawer');
+    expect(within(drawer).queryByText('SLA closed')).not.toBeInTheDocument();
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Update Status' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'CLOSED' }));
+
+    expect(await within(drawer).findByText('Status updated to CLOSED')).toBeInTheDocument();
+    expect(patchTicketStatus).toHaveBeenCalledWith('t1', 'CLOSED');
+    expect(within(drawer).getByText('SLA closed')).toBeInTheDocument();
+    expect(within(drawer).queryByText(/^SLA \d/)).not.toBeInTheDocument();
+    expect(within(drawer).queryByText(/OVERDUE/)).not.toBeInTheDocument();
+  });
+});

@@ -909,4 +909,49 @@ describe('R4 P3 frontend sweep (#323)', () => {
     expect(screen.getByRole('listbox', { name: 'Canned responses' })).toBeInTheDocument();
     expect(menu.getAttribute('aria-activedescendant')).toBe('canned-opt-c12');
   });
+
+  it('R4-FE-07 delta: a failed details save on ticket A is not shown on ticket B', async () => {
+    vi.mocked(api.listTickets).mockResolvedValue({ items: [PAGE1_TICKET, TICKET_B], total: 2 });
+    vi.mocked(api.updateTicket).mockRejectedValueOnce(new Error('details boom'));
+    renderTickets('/tickets?open=t-page1');
+    const dialogA = await screen.findByRole('dialog', { name: /Ticket INC-1001/ });
+    fireEvent.click(within(dialogA).getByRole('button', { name: 'Edit title, type & description' }));
+    fireEvent.click(within(dialogA).getByRole('button', { name: 'Save changes' }));
+    expect(await within(dialogA).findByText('details boom')).toBeInTheDocument();
+    expect(dialogA.querySelector('#ticket-details-error')).not.toBeNull();
+
+    // Switch to ticket B and open its details editor — A's error must be gone.
+    fireEvent.click(screen.getByText('Second ticket title'));
+    const dialogB = await screen.findByRole('dialog', { name: /Ticket INC-1002/ });
+    fireEvent.click(within(dialogB).getByRole('button', { name: 'Edit title, type & description' }));
+    expect(within(dialogB).queryByText('details boom')).not.toBeInTheDocument();
+    expect(dialogB.querySelector('#ticket-details-error')).toBeNull();
+  });
+
+  it('R4-FE-07 delta: a late advance success for A does not reselect A after switching to B', async () => {
+    vi.mocked(api.listTickets).mockResolvedValue({ items: [PAGE1_TICKET, TICKET_B], total: 2 });
+    const gate = deferred<Ticket>();
+    vi.mocked(api.patchTicketStatus).mockReturnValueOnce(gate.promise);
+    renderTickets('/tickets?open=t-page1');
+    const dialogA = await screen.findByRole('dialog', { name: /Ticket INC-1001/ });
+    fireEvent.click(within(dialogA).getByRole('button', { name: /advance to/i }));
+    await waitFor(() => expect(api.patchTicketStatus).toHaveBeenCalledTimes(1));
+
+    // Switch to B via its list row (writes ?open=t-b) while A's PATCH flies.
+    fireEvent.click(screen.getByText('Second ticket title'));
+    const dialogB = await screen.findByRole('dialog', { name: /Ticket INC-1002/ });
+    expect(screen.getByTestId('location-search')).toHaveTextContent('open=t-b');
+    const listCallsBeforeResolve = vi.mocked(api.listTickets).mock.calls.length;
+
+    await act(async () => {
+      gate.resolve({ ...PAGE1_TICKET, status: 'IN_PROGRESS' });
+    });
+
+    // Selection stays on B (no jump back to A) while caches were invalidated.
+    await waitFor(() => expect(vi.mocked(api.listTickets).mock.calls.length).toBeGreaterThan(listCallsBeforeResolve));
+    expect(screen.queryByRole('dialog', { name: /Ticket INC-1001/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: /Ticket INC-1002/ })).toBeInTheDocument();
+    expect(within(dialogB).getByText('Second ticket title')).toBeInTheDocument();
+    expect(screen.getByTestId('location-search')).toHaveTextContent('open=t-b');
+  });
 });

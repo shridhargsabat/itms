@@ -183,6 +183,12 @@ export default function Tickets() {
   }, [viewParam]);
   const openParam = params.get('open');
   const [selectedId, setSelectedId] = useState<string | null>(() => params.get('open'));
+  // R4-FE-07 delta (#323): live selection for async completions — a late
+  // advance success for ticket A must not reselect A after switching to B.
+  const selectedIdRef = useRef(selectedId);
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
   const [newOpen, setNewOpen] = useState(false);
   // R4-FE-05 (#313): NewTicketForm reports its pending state so the hosting
   // Modal can block dismissal (scrim/X/Escape) mid-create.
@@ -264,6 +270,7 @@ export default function Tickets() {
   // TFE-09: two-way ?open= sync — opening writes the param (reload-safe,
   // Back-closes-the-drawer), closing clears it.
   const selectTicket = (id: string | null) => {
+    selectedIdRef.current = id;
     setSelectedId(id);
     const next = new URLSearchParams(params);
     if (id) {
@@ -428,13 +435,16 @@ export default function Tickets() {
 
   const advance = useMutation({
     mutationFn: ({ id, st }: { id: string; st: TicketStatus }) => patchTicketStatus(id, st),
-    onSuccess: (t) => {
+    onSuccess: (t, variables) => {
       qc.invalidateQueries({ queryKey: ['tickets'] });
       qc.invalidateQueries({ queryKey: ['ticket', t.id] });
       qc.invalidateQueries({ queryKey: ['ticket-timeline', t.id] });
       qc.invalidateQueries({ queryKey: ['metrics'] });
       qc.invalidateQueries({ queryKey: ['service-queue'] });
-      selectTicket(t.id);
+      // R4-FE-07 delta (#323): only bounce the drawer back to t when the
+      // user is still on that ticket — a late A success must not replace
+      // an already-selected B.
+      if (selectedIdRef.current === variables.id) selectTicket(t.id);
     },
   });
 
@@ -521,11 +531,12 @@ export default function Tickets() {
     },
   });
 
-  // R4-FE-07 (#323): advance/editTicket live in the parent — a failure on
-  // ticket A must not render on ticket B after the selection changes.
+  // R4-FE-07 (#323): advance/editTicket/saveDetails live in the parent — a
+  // failure on ticket A must not render on ticket B after selection changes.
   useEffect(() => {
     advance.reset();
     editTicket.reset();
+    saveDetails.reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
 

@@ -325,7 +325,7 @@ export default function ServiceQueue() {
                 <div className="flex flex-wrap gap-2">
                   <StatusBadge status={displayStatus} />
                   <PriorityBadge priority={selected.priority} />
-                  <SlaChip dueAt={selected.sla_due_at} policyHours={slaHours[selected.priority]} />
+                  <SlaChip dueAt={selected.sla_due_at} policyHours={slaHours[selected.priority]} status={displayStatus} />
                 </div>
                 {/* CT-01 (#155): staff-only mutation — EMPLOYEE keeps the
                     read-only StatusBadge above and never sees this Select. */}

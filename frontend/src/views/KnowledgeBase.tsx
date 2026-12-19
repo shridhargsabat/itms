@@ -37,7 +37,7 @@ export default function KnowledgeBase() {
   const [editing, setEditing] = useState<KbArticle | null>(null);
   const [creating, setCreating] = useState(false);
   const [showCannedForm, setShowCannedForm] = useState(false);
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const openId = params.get('open');
 
   const { page, pageSize, setPage, setPageSize, reset, offset } = useServerPagination(20);
@@ -66,8 +66,31 @@ export default function KnowledgeBase() {
 
   const delArticle = useMutation({
     mutationFn: (id: string) => deleteKbArticle(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['kb-articles'] }); },
+    onSuccess: (_data, id) => {
+      qc.invalidateQueries({ queryKey: ['kb-articles'] });
+      // R4-CT-06 delta (#325): clear ?open= when the deleted article is the
+      // open one and purge its fetched entry once the observer has moved
+      // off it (removing it while still keyed would refetch into an error)
+      // — no stale card, no error residue. Other ids purge immediately.
+      qc.cancelQueries({ queryKey: ['kb-article', id] });
+      if (id === openId) {
+        setPendingPurge(id);
+        const next = new URLSearchParams(params);
+        next.delete('open');
+        setParams(next, { replace: true });
+      } else {
+        qc.removeQueries({ queryKey: ['kb-article', id] });
+      }
+    },
   });
+  // Purge deferred until ?open= no longer keys the deleted article.
+  const [pendingPurge, setPendingPurge] = useState<string | null>(null);
+  useEffect(() => {
+    if (pendingPurge && openId !== pendingPurge) {
+      qc.removeQueries({ queryKey: ['kb-article', pendingPurge] });
+      setPendingPurge(null);
+    }
+  }, [openId, pendingPurge, qc]);
   const delCanned = useMutation({
     mutationFn: (id: string) => deleteCanned(id),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['kb-canned'] }); },
@@ -313,6 +336,9 @@ function ArticleForm({ article, onClose }: { article: KbArticle | null; onClose:
         : createKbArticle({ title, body, ticket_type: type }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['kb-articles'] });
+      // R4-CT-06 delta (#325): refresh the fetched off-page deep-link card
+      // so it shows the saved title/body instead of the stale copy.
+      if (article) qc.invalidateQueries({ queryKey: ['kb-article', article.id] });
       onClose();
     },
   });
