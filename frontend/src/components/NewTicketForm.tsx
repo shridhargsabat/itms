@@ -23,10 +23,13 @@ const DESCRIPTION_MAX = 4000;
 export default function NewTicketForm({
   onDone,
   onNewTicket,
+  onPendingChange,
 }: {
   onDone: () => void;
   /** TFE-14/C4: called with the created ticket id on success (parent toast/nav hook). */
   onNewTicket?: (id: string) => void;
+  /** R4-FE-05 (#313): parent Modal uses this to block dismissal while pending. */
+  onPendingChange?: (pending: boolean) => void;
 }) {
   const qc = useQueryClient();
   const [form, setForm] = useState<CreateTicketInput>({
@@ -62,6 +65,13 @@ export default function NewTicketForm({
       onDone();
     },
   });
+  // R4-FE-05 (#313): mirror pending to the parent so its Modal can block
+  // scrim/X/Escape dismissal while the create is in flight.
+  const onPendingChangeRef = useRef(onPendingChange);
+  onPendingChangeRef.current = onPendingChange;
+  useEffect(() => {
+    onPendingChangeRef.current?.(mutation.isPending);
+  }, [mutation.isPending]);
   const set = <K extends keyof CreateTicketInput>(k: K, v: CreateTicketInput[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
@@ -253,6 +263,7 @@ export default function NewTicketForm({
         <Button
           type="button"
           onClick={onDone}
+          disabled={mutation.isPending}
           variant="secondary"
           className="min-h-[44px]"
         >

@@ -644,8 +644,11 @@ async fn intake_email(
         // Atomic: sender user + comment + ingest row + audit, or nothing.
         let mut tx = pool.begin().await?;
         let sender = resolve_or_create_sender(&mut tx, &from_email, body.from_name.as_deref()).await?;
+        // R4-BE-03 (#317): lock the ticket row FOR UPDATE before reading
+        // status so a concurrent close serializes first — a reply then sees
+        // CLOSED and quarantines (parity with comments::lock_ticket_for_mutation).
         let ticket_status: Option<String> =
-            sqlx::query_scalar("SELECT status FROM tickets WHERE id = $1")
+            sqlx::query_scalar("SELECT status FROM tickets WHERE id = $1 FOR UPDATE")
                 .bind(ticket_id)
                 .fetch_optional(&mut *tx)
                 .await?;
@@ -1441,5 +1444,43 @@ mod r2_regression_tests {
         let out2 = intake_email(State(test_state(pool.clone())), test_headers(), Json(second)).await.unwrap();
         assert_eq!(out2.0["kind"], "ticket");
         assert_ne!(out1.0["ticket_id"], out2.0["ticket_id"]);
+    }
+
+    // ── R4-BE-03 (#317): concurrent close quarantines instead of appending ──
+
+    #[tokio::test]
+    async fn r4_concurrent_close_quarantines_reply() {
+        let Some(pool) = test_pool().await else { return };
+        let email = unique_email("r4close");
+        let sender = create_user(&pool, &email, true).await;
+        let number = format!("INC-4{:09}", rand::random::<u32>() % 1_000_000_000);
+        let ticket_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, status) \
+             VALUES ($1, 't', 'd', $2, 'OPEN') RETURNING id",
+        )
+        .bind(&number).bind(sender).fetch_one(&pool).await.unwrap();
+
+        // Hold the ticket row lock and close (uncommitted) — intake must block
+        // on FOR UPDATE, then see CLOSED and quarantine after we commit.
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::query_scalar::<_, String>("SELECT status FROM tickets WHERE id = $1 FOR UPDATE")
+            .bind(ticket_id).fetch_one(&mut *tx).await.unwrap();
+        sqlx::query("UPDATE tickets SET status = 'CLOSED' WHERE id = $1")
+            .bind(ticket_id).execute(&mut *tx).await.unwrap();
+
+        let input = intake_input(&email, &format!("[{number}] late reply"), "reply during close race");
+        let pool2 = pool.clone();
+        let handle = tokio::spawn(async move {
+            intake_email(State(test_state(pool2)), test_headers(), Json(input)).await
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        assert!(!handle.is_finished(), "intake must block on the ticket row lock");
+        tx.commit().await.unwrap();
+
+        let out = handle.await.unwrap().unwrap();
+        assert_eq!(out.0["kind"], "ticket", "closed-ticket reply quarantines as a new ticket");
+        assert!(out.0.get("quarantined_from").is_some(), "quarantine marker: {out:?}");
+        assert_eq!(0, count_scalar(&pool, "SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", ticket_id).await,
+            "no comment appended to the concurrently closed ticket");
     }
 }

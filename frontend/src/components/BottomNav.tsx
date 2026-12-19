@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { primaryNav, restGroups } from '@/lib/nav';
 import { getCachedUser } from '@/api/client';
@@ -19,11 +19,60 @@ export default function BottomNav() {
   const { pathname } = useLocation();
   const user = getCachedUser();
   const [more, setMore] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const moreBtnRef = useRef<HTMLButtonElement>(null);
+
+  // R4 review (#314): every non-navigation dismissal (Escape, scrim) must
+  // return focus to the More trigger — the focused sheet link unmounts on
+  // close, otherwise focus falls to <body>. Link clicks just setMore(false)
+  // (navigation owns focus) and stay out of this helper.
+  const closeMore = useCallback(() => {
+    setMore(false);
+    moreBtnRef.current?.focus();
+  }, []);
 
   // Close the sheet on navigation.
   useEffect(() => {
     setMore(false);
   }, [pathname]);
+
+  // R4-FE-06 (#314): dialog semantics + focus management for the More sheet —
+  // focus moves in on open, Tab is trapped, Escape closes and returns focus
+  // to the More trigger (mirrors the Modal/ServiceQueue trap pattern).
+  useEffect(() => {
+    if (!more) return;
+    const sheet = sheetRef.current;
+    if (!sheet) return;
+    const FOCUSABLE =
+      'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const focusables = () => Array.from(sheet.querySelectorAll<HTMLElement>(FOCUSABLE));
+    (focusables()[0] ?? sheet).focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeMore();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const items = focusables();
+      if (items.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !sheet.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !sheet.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [more, closeMore]);
 
   // UX-45 (#219): the floating capsule overlays document-scrolled content on
   // mobile — bottom scroll-padding (matching Layout's pb-24 end clearance)
@@ -53,10 +102,17 @@ export default function BottomNav() {
         <div className="lg:hidden fixed inset-0 z-[55]">
           <div
             className="animate-fade-in absolute inset-0 bg-black/60 backdrop-blur-sm"
-            onClick={() => setMore(false)}
+            onClick={closeMore}
           />
           {/* intentional literal shadow (no shadow-color token exists; task-14 sweep) */}
-          <div className="animate-sheet-up absolute inset-x-4 bottom-4 max-h-[80vh] overflow-y-auto rounded-[26px] glass-chrome pb-[env(safe-area-inset-bottom)] shadow-[0_-18px_44px_rgba(0,0,0,0.35)]">
+          <div
+            ref={sheetRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="All sections"
+            tabIndex={-1}
+            className="animate-sheet-up absolute inset-x-4 bottom-4 max-h-[80vh] overflow-y-auto rounded-[26px] glass-chrome pb-[env(safe-area-inset-bottom)] shadow-[0_-18px_44px_rgba(0,0,0,0.35)] outline-none"
+          >
             <div className="flex justify-center pb-1 pt-3">
               <span className="h-1 w-10 rounded-full bg-edge" />
             </div>
@@ -126,6 +182,7 @@ export default function BottomNav() {
           ))}
           {groups.length > 0 && (
             <Button
+              ref={moreBtnRef}
               type="button"
               onClick={() => setMore((v) => !v)}
               aria-label="More sections"

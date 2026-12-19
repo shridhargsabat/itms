@@ -451,3 +451,40 @@ describe('Select searchable filter (UX-04, issue 178)', () => {
     expect((filterInput() as HTMLInputElement).value).toBe('');
   });
 });
+
+describe('Select disabled (R4-FE-02, issue 310)', () => {
+  const options = [
+    { value: 'LOW', label: 'LOW' },
+    { value: 'MEDIUM', label: 'MEDIUM' },
+  ];
+
+  it('renders a natively disabled trigger that does not open on click', () => {
+    render(<Select ariaLabel="Ticket priority" value="MEDIUM" onChange={vi.fn()} options={options} disabled />);
+    const trigger = screen.getByRole('button', { name: 'Ticket priority' });
+    expect(trigger).toBeDisabled();
+    fireEvent.click(trigger);
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+    expect(screen.queryByRole('option')).not.toBeInTheDocument();
+  });
+
+  it('ignores ArrowDown/Enter/Space keyboard opening while disabled', () => {
+    const onChange = vi.fn();
+    render(<Select ariaLabel="Ticket priority" value="MEDIUM" onChange={onChange} options={options} disabled />);
+    const trigger = screen.getByRole('button', { name: 'Ticket priority' });
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    fireEvent.keyDown(trigger, { key: ' ' });
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('closes an open menu when it becomes disabled', () => {
+    const { rerender } = render(
+      <Select ariaLabel="Ticket priority" value="MEDIUM" onChange={vi.fn()} options={options} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Ticket priority' }));
+    expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+    rerender(<Select ariaLabel="Ticket priority" value="MEDIUM" onChange={vi.fn()} options={options} disabled />);
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+  });
+});

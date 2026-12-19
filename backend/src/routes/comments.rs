@@ -694,11 +694,16 @@ async fn ticket_timeline(
     // TBE-13: every section bounded + id-tiebroken (bulk/cron inserts can
     // share a created_at, making created_at-only order nondeterministic).
     let (limit, offset) = parse_thread_page(&params)?;
+    // R4-CT-03 (#321): window the NEWEST `limit` rows per section (offset
+    // pages backwards from newest), then re-order oldest→newest for rendering.
+    // The old ASC LIMIT returned the oldest rows and hid the newest activity.
     let comments: Vec<TicketComment> = sqlx::query_as::<_, TicketComment>(
-        "SELECT c.id, c.ticket_id, c.author_id, c.body, c.mentions, c.created_at, \
+        "SELECT id, ticket_id, author_id, body, mentions, created_at, author_name, author_role \
+         FROM (SELECT c.id, c.ticket_id, c.author_id, c.body, c.mentions, c.created_at, \
                 u.name AS author_name, u.role AS author_role \
          FROM ticket_comments c JOIN users u ON u.id = c.author_id \
-         WHERE c.ticket_id = $1 ORDER BY c.created_at ASC, c.id ASC LIMIT $2 OFFSET $3",
+         WHERE c.ticket_id = $1 ORDER BY c.created_at DESC, c.id DESC LIMIT $2 OFFSET $3) newest \
+         ORDER BY created_at ASC, id ASC",
     )
     .bind(ticket_id)
     .bind(limit)
@@ -707,11 +712,13 @@ async fn ticket_timeline(
     .await?;
     // who-changed-what: audit entries for this ticket (TICKET_* actions)
     let changes: Vec<serde_json::Value> = sqlx::query_as::<_, (Uuid, Option<String>, String, chrono::DateTime<chrono::Utc>, serde_json::Value)>(
-        "SELECT al.id, u.name, al.action, al.created_at, COALESCE(al.diff, '{}'::jsonb) \
+        "SELECT id, name, action, created_at, diff \
+         FROM (SELECT al.id, u.name, al.action, al.created_at, COALESCE(al.diff, '{}'::jsonb) AS diff \
          FROM audit_logs al LEFT JOIN users u ON u.id = al.actor_id \
          WHERE al.target_type = 'ticket' AND al.target_id = $1 \
            AND (al.action LIKE 'TICKET_%' OR al.action = 'SLA_ESCALATE') \
-         ORDER BY al.created_at ASC, al.id ASC LIMIT $2 OFFSET $3",
+         ORDER BY al.created_at DESC, al.id DESC LIMIT $2 OFFSET $3) newest \
+         ORDER BY created_at ASC, id ASC",
     )
     .bind(ticket_id)
     .bind(limit)
@@ -735,10 +742,12 @@ async fn ticket_timeline(
         "comments": comments,
         "changes": changes,
         "attachments": sqlx::query_as::<_, TicketAttachment>(
-            "SELECT a.id, a.ticket_id, a.uploader_id, a.file_name, a.content_type, a.size_bytes, a.storage_key, a.created_at, \
+            "SELECT id, ticket_id, uploader_id, file_name, content_type, size_bytes, storage_key, created_at, uploader_name \
+             FROM (SELECT a.id, a.ticket_id, a.uploader_id, a.file_name, a.content_type, a.size_bytes, a.storage_key, a.created_at, \
                     u.name AS uploader_name \
              FROM ticket_attachments a JOIN users u ON u.id = a.uploader_id \
-             WHERE a.ticket_id = $1 ORDER BY a.created_at ASC, a.id ASC LIMIT $2 OFFSET $3",
+             WHERE a.ticket_id = $1 ORDER BY a.created_at DESC, a.id DESC LIMIT $2 OFFSET $3) newest \
+             ORDER BY created_at ASC, id ASC",
         )
         .bind(ticket_id)
         .bind(limit)
@@ -1433,5 +1442,117 @@ mod r2_p3_regression_tests {
         .unwrap_err();
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert!(err.message.contains("do not exist"), "message: {}", err.message);
+    }
+}
+
+/// R4 P2 tests: R4-CT-03 (#321) timeline windows the NEWEST rows, and
+/// R4-BE-01 (#315) mentioned users can read the timeline. Same
+/// TEST_DATABASE_URL-with-skip pattern.
+#[cfg(test)]
+mod r4_p2_tests {
+    use super::*;
+    use sqlx::postgres::PgPoolOptions;
+
+    const DEFAULT_TEST_DB_URL: &str = "postgres://itms_test:testpw_r4@127.0.0.1:55434/itms_test";
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| DEFAULT_TEST_DB_URL.to_string());
+        match PgPoolOptions::new().max_connections(5).connect(&url).await {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations").run(&pool).await.expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r4_p2_tests(comments): skipping — no test DB at {url} ({e})");
+                None
+            }
+        }
+    }
+
+    fn test_state(pool: sqlx::PgPool) -> AppState {
+        AppState { pool, login_attempts: Default::default(), opencode_api_key: None }
+    }
+
+    async fn create_user(pool: &sqlx::PgPool, role: &str) -> Uuid {
+        let email = format!("r4-c-{}@example.com", Uuid::new_v4().simple());
+        sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('R4 Comments', $1, $2, 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(&email).bind(role).fetch_one(pool).await.unwrap()
+    }
+
+    async fn make_ticket(pool: &sqlx::PgPool, requester: Uuid) -> Uuid {
+        let number = format!("INC-R4T{:09}", rand::random::<u32>() % 1_000_000_000);
+        sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id) VALUES ($1, 'r4 timeline', 'd', $2) RETURNING id",
+        )
+        .bind(&number).bind(requester).fetch_one(pool).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn r4_timeline_returns_newest_window_ascending() {
+        let Some(pool) = test_pool().await else { return };
+        let staff = create_user(&pool, "AGENT").await;
+        let requester = create_user(&pool, "EMPLOYEE").await;
+        let tid = make_ticket(&pool, requester).await;
+        // 105 comments with strictly increasing created_at (1 minute apart).
+        let mut ids = Vec::new();
+        for i in 0..105 {
+            let id: Uuid = sqlx::query_scalar(
+                "INSERT INTO ticket_comments (ticket_id, author_id, body, created_at) \
+                 VALUES ($1, $2, $3, NOW() + $4::int * INTERVAL '1 minute') RETURNING id",
+            )
+            .bind(tid).bind(staff).bind(format!("c{i}")).bind(i)
+            .fetch_one(&pool).await.unwrap();
+            ids.push(id);
+        }
+        let out = ticket_timeline(
+            State(test_state(pool.clone())),
+            Extension(staff),
+            Extension("AGENT".to_string()),
+            UuidPath(tid),
+            Query(ThreadListParams { limit: Some("10".to_string()), offset: None }),
+        ).await.unwrap().0;
+        let comments = out["comments"].as_array().unwrap();
+        assert_eq!(10, comments.len());
+        let got: Vec<String> = comments.iter().map(|c| c["id"].as_str().unwrap().to_string()).collect();
+        let expected: Vec<String> = ids[95..].iter().map(|i| i.to_string()).collect();
+        assert_eq!(expected, got, "newest 10 (95..104) in ascending order, oldest excluded");
+        // ascending created_at in output
+        let ats: Vec<&str> = comments.iter().map(|c| c["created_at"].as_str().unwrap()).collect();
+        let mut sorted = ats.clone();
+        sorted.sort();
+        assert_eq!(ats, sorted);
+    }
+
+    #[tokio::test]
+    async fn r4_mentioned_user_can_read_timeline_outsider_404() {
+        let Some(pool) = test_pool().await else { return };
+        let staff = create_user(&pool, "AGENT").await;
+        let requester = create_user(&pool, "EMPLOYEE").await;
+        let mentioned = create_user(&pool, "EMPLOYEE").await;
+        let outsider = create_user(&pool, "EMPLOYEE").await;
+        let tid = make_ticket(&pool, requester).await;
+        sqlx::query("INSERT INTO ticket_comments (ticket_id, author_id, body, mentions) VALUES ($1, $2, 'hi there', $3)")
+            .bind(tid).bind(staff).bind(json!([mentioned.to_string()]))
+            .execute(&pool).await.unwrap();
+
+        let ok = ticket_timeline(
+            State(test_state(pool.clone())),
+            Extension(mentioned),
+            Extension("EMPLOYEE".to_string()),
+            UuidPath(tid),
+            Query(ThreadListParams { limit: None, offset: None }),
+        ).await;
+        assert!(ok.is_ok(), "mentioned non-participant can read timeline");
+        let err = ticket_timeline(
+            State(test_state(pool.clone())),
+            Extension(outsider),
+            Extension("EMPLOYEE".to_string()),
+            UuidPath(tid),
+            Query(ThreadListParams { limit: None, offset: None }),
+        ).await.unwrap_err();
+        assert_eq!(err.status, StatusCode::NOT_FOUND);
     }
 }

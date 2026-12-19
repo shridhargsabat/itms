@@ -1,8 +1,10 @@
-use axum::extract::{Query, State};
+use axum::extract::{Extension, Query, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Deserialize;
+use sqlx::{PgPool, Postgres, QueryBuilder};
+use uuid::Uuid;
 
 use crate::db::AppState;
 use crate::models::{
@@ -17,11 +19,33 @@ pub fn router() -> Router<AppState> {
         .route("/velocity", get(velocity))
 }
 
+/// R4-CT-02 (#320): one scoped ticket count. `extra` is a hardcoded internal
+/// WHERE fragment (never user input); the actor is bound via the shared
+/// visibility predicate (requester/assignee/commenter/mentioned — #315).
+async fn scoped_ticket_count(
+    pool: &PgPool,
+    scope: Option<Uuid>,
+    extra: &str,
+) -> Result<i64, AppError> {
+    let mut qb = QueryBuilder::<Postgres>::new("SELECT COUNT(*) FROM tickets t WHERE ");
+    qb.push(extra);
+    if let Some(actor) = scope {
+        qb.push(" AND ");
+        super::tickets::push_ticket_visibility_scope(&mut qb, "t", actor);
+    }
+    Ok(qb.build_query_scalar().fetch_one(pool).await?)
+}
+
 /// GET /api/v1/dashboard/metrics
 async fn metrics(
     State(state): State<AppState>,
+    Extension(actor_id): Extension<Uuid>,
+    Extension(role): Extension<String>,
 ) -> Result<Json<DashboardMetrics>, AppError> {
-    let scalars = sqlx::query_as::<_, DashboardMetricsScalars>(
+    // R4-CT-02 (#320): ticket counters use the same visibility scope as the
+    // drill-down list for non-staff; staff see global counts.
+    let scope: Option<Uuid> = if super::auth::is_staff_role(&role) { None } else { Some(actor_id) };
+    let mut scalars = sqlx::query_as::<_, DashboardMetricsScalars>(
         r#"
         SELECT
             (SELECT COUNT(*) FROM assets)                                                        AS asset_count,
@@ -50,20 +74,42 @@ async fn metrics(
     )
     .fetch_one(&state.pool)
     .await?;
+    // R4-CT-02 (#320): for non-staff, recompute every ticket metric over
+    // visible rows only (the scalars query above is global). Asset/license/
+    // onboarding/request metrics are intentionally left global.
+    if scope.is_some() {
+        scalars.open_tickets = scoped_ticket_count(&state.pool, scope, "t.status = 'OPEN'").await?;
+        scalars.high_priority_count =
+            scoped_ticket_count(&state.pool, scope, "t.priority = 'HIGH'").await?;
+        scalars.overdue_tickets = scoped_ticket_count(
+            &state.pool,
+            scope,
+            "t.sla_due_at IS NOT NULL AND t.sla_due_at < NOW() AND t.status IN ('OPEN', 'IN_PROGRESS')",
+        )
+        .await?;
+    }
 
     // Open tickets grouped by priority — sums to open_tickets (same status
     // filter), so the hero bar always matches its drill-down links.
-    let tickets_by_priority: Vec<MetricBucket> = sqlx::query_as::<_, (String, i64)>(
-        "SELECT priority AS key, COUNT(*)::int8 AS count FROM tickets
-         WHERE status = 'OPEN'
-         GROUP BY priority
-         ORDER BY CASE priority WHEN 'URGENT' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'MEDIUM' THEN 2 ELSE 3 END",
-    )
-    .fetch_all(&state.pool)
-    .await?
-    .into_iter()
-    .map(|(key, count)| MetricBucket { key, count })
-    .collect();
+    let tickets_by_priority: Vec<MetricBucket> = {
+        let mut qb = QueryBuilder::<Postgres>::new(
+            "SELECT t.priority AS key, COUNT(*)::int8 AS count FROM tickets t WHERE t.status = 'OPEN'",
+        );
+        if let Some(actor) = scope {
+            qb.push(" AND ");
+            super::tickets::push_ticket_visibility_scope(&mut qb, "t", actor);
+        }
+        qb.push(
+            " GROUP BY t.priority \
+             ORDER BY CASE t.priority WHEN 'URGENT' THEN 0 WHEN 'HIGH' THEN 1 WHEN 'MEDIUM' THEN 2 ELSE 3 END",
+        );
+        qb.build_query_as::<(String, i64)>()
+            .fetch_all(&state.pool)
+            .await?
+            .into_iter()
+            .map(|(key, count)| MetricBucket { key, count })
+            .collect()
+    };
 
     // Assets grouped by status — IN_STOCK bucket equals in_stock_count.
     let assets_by_status: Vec<MetricBucket> = sqlx::query_as::<_, (String, i64)>(
@@ -198,4 +244,90 @@ async fn velocity(
         range: range.to_string(),
         points,
     }))
+}
+
+/// R4-CT-02 (#320) DB-backed test: EMPLOYEE ticket metrics count only visible
+/// tickets; staff see global. TEST_DATABASE_URL-with-skip pattern.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::extract::Extension as AxExtension;
+    use sqlx::postgres::PgPoolOptions;
+
+    const DEFAULT_TEST_DB_URL: &str = "postgres://itms_test:testpw_r4@127.0.0.1:55434/itms_test";
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| DEFAULT_TEST_DB_URL.to_string());
+        match PgPoolOptions::new().max_connections(5).connect(&url).await {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations").run(&pool).await.expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r4 dashboard tests: skipping — no test DB at {url} ({e})");
+                None
+            }
+        }
+    }
+
+    fn test_state(pool: sqlx::PgPool) -> AppState {
+        AppState { pool, login_attempts: Default::default(), opencode_api_key: None }
+    }
+
+    async fn create_user(pool: &sqlx::PgPool, role: &str) -> Uuid {
+        let email = format!("r4-ct02-{}@example.com", Uuid::new_v4().simple());
+        sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('R4 CT02', $1, $2, 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(&email).bind(role).fetch_one(pool).await.unwrap()
+    }
+
+    async fn make_ticket(
+        pool: &sqlx::PgPool, number: &str, requester: Uuid, priority: &str,
+        sla_expr: &str,
+    ) {
+        let sql = format!(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, status, priority, sla_due_at) \
+             VALUES ($1, 'r4 ct02', 'd', $2, 'OPEN', $3, {sla_expr})"
+        );
+        sqlx::query(&sql).bind(number).bind(requester).bind(priority).execute(pool).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn r4_dashboard_metrics_scoped_for_employee() {
+        let Some(pool) = test_pool().await else { return };
+        let emp = create_user(&pool, "EMPLOYEE").await;
+        let other = create_user(&pool, "EMPLOYEE").await;
+        let staff = create_user(&pool, "AGENT").await;
+        let uniq = Uuid::new_v4().simple().to_string();
+        // emp: 2 OPEN (1 HIGH overdue, 1 LOW future due)
+        make_ticket(&pool, &format!("INC-R4E{uniq}0"), emp, "HIGH", "NOW() - INTERVAL '1 hour'").await;
+        make_ticket(&pool, &format!("INC-R4E{uniq}1"), emp, "LOW", "NOW() + INTERVAL '2 days'").await;
+        // other: 3 OPEN HIGH overdue — must not leak into emp metrics
+        for i in 0..3 {
+            make_ticket(&pool, &format!("INC-R4O{uniq}{i}"), other, "HIGH", "NOW() - INTERVAL '1 hour'").await;
+        }
+
+        let emp_metrics = metrics(
+            State(test_state(pool.clone())),
+            AxExtension(emp),
+            AxExtension("EMPLOYEE".to_string()),
+        ).await.unwrap().0;
+        assert_eq!(2, emp_metrics.open_tickets, "emp open = own visible only");
+        assert_eq!(1, emp_metrics.high_priority_count);
+        assert_eq!(1, emp_metrics.overdue_tickets);
+        let bucket_sum: i64 = emp_metrics.tickets_by_priority.iter().map(|b| b.count).sum();
+        assert_eq!(2, bucket_sum, "priority buckets scoped too");
+        assert_eq!(emp_metrics.open_tickets, bucket_sum);
+
+        let staff_metrics = metrics(
+            State(test_state(pool.clone())),
+            AxExtension(staff),
+            AxExtension("AGENT".to_string()),
+        ).await.unwrap().0;
+        assert!(staff_metrics.open_tickets >= emp_metrics.open_tickets + 3,
+            "staff sees global incl. other's 3 (staff={} emp={})", staff_metrics.open_tickets, emp_metrics.open_tickets);
+        assert!(staff_metrics.overdue_tickets >= emp_metrics.overdue_tickets + 3);
+    }
 }

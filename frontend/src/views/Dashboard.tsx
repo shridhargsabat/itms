@@ -160,6 +160,9 @@ function CountUp({ value }: { value: number }) {
 
 export default function Dashboard() {
   const [newOpen, setNewOpen] = useState(false);
+  // R4-FE-05 (#313): mirror Tickets.tsx — NewTicketForm reports its pending
+  // state so the hosting Modal blocks dismissal (scrim/X/Escape) mid-create.
+  const [newTicketPending, setNewTicketPending] = useState(false);
   const [paused, setPaused] = useState(false);
 
   const metrics = useQuery({ queryKey: ['metrics'], queryFn: getDashboardMetrics });
@@ -360,8 +363,8 @@ export default function Dashboard() {
       </div>
 
       {newOpen && (
-        <Modal title="New Ticket" onClose={() => setNewOpen(false)}>
-          <NewTicketForm onDone={() => setNewOpen(false)} />
+        <Modal title="New Ticket" onClose={() => setNewOpen(false)} preventClose={newTicketPending}>
+          <NewTicketForm onDone={() => setNewOpen(false)} onPendingChange={setNewTicketPending} />
         </Modal>
       )}
     </div>
