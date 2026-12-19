@@ -387,27 +387,46 @@ fn push_filter_clauses(
         qb.push(" OR t.description ILIKE ").push_bind(pat.clone()).push(" ESCAPE '\\'");
         qb.push(")");
     }
-    // TBE-06: non-staff see only tickets they filed, are assigned to, or
-    // have commented on. Staff see everything.
+    // TBE-06 + R4-BE-01 (#315): non-staff see only tickets they filed, are
+    // assigned to, have commented on, or were mentioned in. Staff see all.
     if let Some(actor) = scope_actor {
         and(&mut *qb, &mut any);
-        qb.push("(t.requester_id = ")
-            .push_bind(actor)
-            .push(" OR t.assignee_id = ")
-            .push_bind(actor)
-            .push(" OR EXISTS (SELECT 1 FROM ticket_comments c WHERE c.ticket_id = t.id AND c.author_id = ")
-            .push_bind(actor)
-            .push("))");
+        push_ticket_visibility_scope(qb, "t", actor);
     }
     if !any {
         qb.push("1 = 1");
     }
 }
 
-/// TBE-06: single-ticket visibility for non-staff (requester, assignee, or
-/// prior commenter). Returns 404 — never 403 — so outsiders can't probe for
-/// ticket existence. Staff always pass. Shared by get + comments + timeline +
-/// attachment download.
+/// R4-BE-01 (#315) + R4-BE-02 (#316) + R4-CT-02 (#320): the shared non-staff
+/// ticket-visibility predicate — requester, assignee, any prior commenter,
+/// or any user mentioned in a comment on the ticket (mentioned users receive
+/// the ticket title + full comment body, so they must be able to open it).
+/// Pushes `(alias.requester_id = $n OR alias.assignee_id = $n OR EXISTS (...))`
+/// with the actor UUID bound 3× and the actor UUID string bound once for the
+/// JSONB `?` containment check against `ticket_comments.mentions` (a JSON
+/// array of UUID strings). `alias` is a hardcoded internal literal at every
+/// call site ("t"), never user input; the actor is always a bound parameter.
+/// Callers compose it with AND/WHERE as needed — this pushes no leading AND.
+pub fn push_ticket_visibility_scope(qb: &mut QueryBuilder<'_, Postgres>, alias: &str, actor: Uuid) {
+    qb.push(format!("({alias}.requester_id = "))
+        .push_bind(actor)
+        .push(format!(" OR {alias}.assignee_id = "))
+        .push_bind(actor)
+        .push(format!(
+            " OR EXISTS (SELECT 1 FROM ticket_comments c WHERE c.ticket_id = {alias}.id \
+             AND (c.author_id = "
+        ))
+        .push_bind(actor)
+        .push(" OR c.mentions ? ")
+        .push_bind(actor.to_string())
+        .push(")))");
+}
+
+/// TBE-06: single-ticket visibility for non-staff (requester, assignee,
+/// prior commenter, or mentioned user — R4-BE-01 #315). Returns 404 — never
+/// 403 — so outsiders can't probe for ticket existence. Staff always pass.
+/// Shared by get + comments + timeline + attachment download.
 pub async fn ensure_ticket_visible(
     pool: &PgPool,
     ticket_id: Uuid,
@@ -420,10 +439,12 @@ pub async fn ensure_ticket_visible(
     let visible: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM tickets t WHERE t.id = $1 \
          AND (t.requester_id = $2 OR t.assignee_id = $2 \
-              OR EXISTS (SELECT 1 FROM ticket_comments c WHERE c.ticket_id = t.id AND c.author_id = $2)))",
+              OR EXISTS (SELECT 1 FROM ticket_comments c WHERE c.ticket_id = t.id \
+                         AND (c.author_id = $2 OR c.mentions ? $3))))",
     )
     .bind(ticket_id)
     .bind(actor_id)
+    .bind(actor_id.to_string())
     .fetch_one(pool)
     .await?;
     if visible {
@@ -1809,5 +1830,142 @@ mod ux12_regression_tests {
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert!(err.message.contains("invalid sort"), "message: {}", err.message);
         assert!(err.message.contains("sla_due_at"), "message: {}", err.message);
+    }
+}
+
+/// R4 P2 regression tests (R4-BE-01 #315): a mentioned non-participant can
+/// view the ticket they were mentioned in; an unrelated employee still 404s.
+/// Same TEST_DATABASE_URL-with-skip pattern as the modules above.
+#[cfg(test)]
+mod r4_p2_regression_tests {
+    use super::*;
+    use axum::response::IntoResponse as _;
+    use sqlx::postgres::PgPoolOptions;
+
+    const DEFAULT_TEST_DB_URL: &str = "postgres://itms_test:testpw_r4@127.0.0.1:55434/itms_test";
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| DEFAULT_TEST_DB_URL.to_string());
+        match PgPoolOptions::new().max_connections(5).connect(&url).await {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r4_p2_regression_tests(tickets): skipping — no test DB at {url} ({e})");
+                None
+            }
+        }
+    }
+
+    fn test_state(pool: sqlx::PgPool) -> AppState {
+        AppState { pool, login_attempts: Default::default(), opencode_api_key: None }
+    }
+
+    async fn create_user(pool: &sqlx::PgPool, role: &str) -> Uuid {
+        let email = format!("r4-be01-{}@example.com", Uuid::new_v4().simple());
+        sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('R4 BE01', $1, $2, 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(&email)
+        .bind(role)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn mentioned_non_participant_can_view_unrelated_still_404() {
+        let Some(pool) = test_pool().await else { return };
+        let staff = create_user(&pool, "AGENT").await;
+        let requester = create_user(&pool, "EMPLOYEE").await;
+        let mentioned = create_user(&pool, "EMPLOYEE").await;
+        let outsider = create_user(&pool, "EMPLOYEE").await;
+        let number = format!("INC-R4M{:09}", rand::random::<u32>() % 1_000_000_000);
+        let tid: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id) \
+             VALUES ($1, 'r4 mentioned ticket', 'd', $2) RETURNING id",
+        )
+        .bind(&number)
+        .bind(requester)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        // Staff comment mentioning `mentioned` (mentions = JSON array of UUID strings).
+        sqlx::query(
+            "INSERT INTO ticket_comments (ticket_id, author_id, body, mentions) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(tid)
+        .bind(staff)
+        .bind("you were mentioned here")
+        .bind(json!([mentioned.to_string()]))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // ensure_ticket_visible: mentioned passes, outsider 404s.
+        ensure_ticket_visible(&pool, tid, mentioned, "EMPLOYEE").await.unwrap();
+        let err = ensure_ticket_visible(&pool, tid, outsider, "EMPLOYEE").await.unwrap_err();
+        assert_eq!(err.status, StatusCode::NOT_FOUND);
+
+        // GET single ticket handler: mentioned 200-equivalent (Ok), outsider 404.
+        let got = get_ticket(
+            State(test_state(pool.clone())),
+            Extension(mentioned),
+            Extension("EMPLOYEE".to_string()),
+            UuidPath(tid),
+        )
+        .await
+        .unwrap();
+        assert_eq!(got.0.id, tid);
+        let err = get_ticket(
+            State(test_state(pool.clone())),
+            Extension(outsider),
+            Extension("EMPLOYEE".to_string()),
+            UuidPath(tid),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::NOT_FOUND);
+
+        // List scoping stays consistent: mentioned sees it, outsider does not.
+        let params = TicketListParams {
+            status: None, priority: None, overdue: None, ticket_type: None,
+            limit: Some("500".to_string()), offset: None, sort: None, order: None,
+            search: Some(number.clone()),
+        };
+        let resp = list_tickets(
+            State(test_state(pool.clone())),
+            Extension(mentioned),
+            Extension("EMPLOYEE".to_string()),
+            Query(params),
+        )
+        .await
+        .unwrap();
+        let body = axum::body::to_bytes(resp.into_response().into_body(), 16 * 1024 * 1024).await.unwrap();
+        let rows: Vec<Ticket> = serde_json::from_slice(&body).unwrap();
+        assert!(rows.iter().any(|t| t.id == tid), "mentioned user list includes ticket");
+
+        let params2 = TicketListParams {
+            status: None, priority: None, overdue: None, ticket_type: None,
+            limit: Some("500".to_string()), offset: None, sort: None, order: None,
+            search: Some(number.clone()),
+        };
+        let resp = list_tickets(
+            State(test_state(pool.clone())),
+            Extension(outsider),
+            Extension("EMPLOYEE".to_string()),
+            Query(params2),
+        )
+        .await
+        .unwrap();
+        let body = axum::body::to_bytes(resp.into_response().into_body(), 16 * 1024 * 1024).await.unwrap();
+        let rows: Vec<Ticket> = serde_json::from_slice(&body).unwrap();
+        assert!(!rows.iter().any(|t| t.id == tid), "outsider list excludes ticket");
     }
 }

@@ -365,11 +365,20 @@ pub async fn convert_to_article(
     Json(body): Json<ConvertRequest>,
 ) -> Result<(StatusCode, Json<KbArticle>), AppError> {
     require_staff(&role)?;
+    // R4-BE-04 (#318): one tx + per-ticket advisory xact lock makes
+    // check-then-insert atomic — a concurrent convert for the same ticket
+    // blocks here, then sees the committed article and returns it instead of
+    // inserting a duplicate (kb_articles.source_ticket_id has no UNIQUE).
+    let mut tx = state.pool.begin().await?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))")
+        .bind(ticket_id)
+        .execute(&mut *tx)
+        .await?;
     let ticket: Option<(String, String, String, String)> = sqlx::query_as(
         "SELECT ticket_type, status, title, description FROM tickets WHERE id = $1",
     )
     .bind(ticket_id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *tx)
     .await?;
     let Some((tt, status, ttitle, tdesc)) = ticket else {
         return Err(AppError::new(StatusCode::NOT_FOUND, "ticket not found"));
@@ -386,7 +395,7 @@ pub async fn convert_to_article(
         "SELECT id FROM kb_articles WHERE source_ticket_id = $1 ORDER BY updated_at DESC LIMIT 1",
     )
     .bind(ticket_id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *tx)
     .await?;
     if let Some(existing_id) = existing {
         let custom_title = body.title.clone().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
@@ -396,7 +405,7 @@ pub async fn convert_to_article(
                 "SELECT title, body FROM kb_articles WHERE id = $1",
             )
             .bind(existing_id)
-            .fetch_optional(&state.pool)
+            .fetch_optional(&mut *tx)
             .await?;
             if let Some((cur_title, cur_body)) = current {
                 sqlx::query(
@@ -407,7 +416,7 @@ pub async fn convert_to_article(
                 .bind(custom_title.unwrap_or(cur_title))
                 .bind(custom_body.unwrap_or(cur_body))
                 .bind(uid)
-                .execute(&state.pool)
+                .execute(&mut *tx)
                 .await?;
             }
         }
@@ -419,8 +428,9 @@ pub async fn convert_to_article(
         .bind(uid)
         .bind(ticket_id)
         .bind(serde_json::json!({"article_id": existing_id, "reconvert": true}))
-        .execute(&state.pool)
+        .execute(&mut *tx)
         .await?;
+        tx.commit().await?;
         return Ok((
             StatusCode::OK,
             Json(
@@ -450,7 +460,7 @@ pub async fn convert_to_article(
     .bind(&body_text)
     .bind(ticket_id)
     .bind(uid)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await?;
     sqlx::query(
         "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
@@ -459,7 +469,7 @@ pub async fn convert_to_article(
     .bind(uid)
     .bind(id)
     .bind(serde_json::json!({"ticket_id": ticket_id, "title": title}))
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
     // TBE-08: ticket-side row so the conversion shows in the timeline
     // (previously only the kb_article-side row existed — invisible there).
@@ -470,8 +480,9 @@ pub async fn convert_to_article(
     .bind(uid)
     .bind(ticket_id)
     .bind(serde_json::json!({"article_id": id, "title": title}))
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok((
         StatusCode::CREATED,
         Json(
@@ -521,3 +532,80 @@ pub fn router() -> Router<AppState> {
 }
 
 use axum::Router;
+
+/// R4-BE-04 (#318) DB-backed test: two concurrent converts yield exactly one
+/// article and the same id. TEST_DATABASE_URL-with-skip pattern.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::extract::Extension as AxExtension;
+    use sqlx::postgres::PgPoolOptions;
+
+    const DEFAULT_TEST_DB_URL: &str = "postgres://itms_test:testpw_r4@127.0.0.1:55434/itms_test";
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| DEFAULT_TEST_DB_URL.to_string());
+        match PgPoolOptions::new().max_connections(5).connect(&url).await {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations").run(&pool).await.expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r4 kb tests: skipping — no test DB at {url} ({e})");
+                None
+            }
+        }
+    }
+
+    fn test_state(pool: sqlx::PgPool) -> AppState {
+        AppState { pool, login_attempts: Default::default(), opencode_api_key: None }
+    }
+
+    async fn create_user(pool: &sqlx::PgPool, role: &str) -> Uuid {
+        let email = format!("r4-be04-{}@example.com", Uuid::new_v4().simple());
+        sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('R4 BE04', $1, $2, 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(&email).bind(role).fetch_one(pool).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn r4_concurrent_convert_creates_one_article() {
+        let Some(pool) = test_pool().await else { return };
+        let staff = create_user(&pool, "AGENT").await;
+        let requester = create_user(&pool, "EMPLOYEE").await;
+        let number = format!("INC-R4K{:09}", rand::random::<u32>() % 1_000_000_000);
+        let tid: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, status) \
+             VALUES ($1, 'r4 kb ticket', 'fixed it', $2, 'RESOLVED') RETURNING id",
+        )
+        .bind(&number).bind(requester).fetch_one(&pool).await.unwrap();
+
+        let state1 = test_state(pool.clone());
+        let state2 = test_state(pool.clone());
+        let convert = move |st: AppState| async move {
+            convert_to_article(
+                State(st),
+                AxExtension(staff),
+                AxExtension("AGENT".to_string()),
+                UuidPath(tid),
+                Json(ConvertRequest { title: None, body: None }),
+            ).await
+        };
+        let h1 = tokio::spawn(convert(state1));
+        let h2 = tokio::spawn(convert(state2));
+        let (r1, r2) = tokio::join!(h1, h2);
+        let (c1, a1) = r1.unwrap().unwrap();
+        let (c2, a2) = r2.unwrap().unwrap();
+        assert_eq!(a1.id, a2.id, "both concurrent callers get the same article id");
+        assert!(
+            matches!(c1, StatusCode::CREATED | StatusCode::OK) && matches!(c2, StatusCode::CREATED | StatusCode::OK),
+            "statuses {c1} {c2}"
+        );
+        assert!(c1 == StatusCode::CREATED || c2 == StatusCode::CREATED, "exactly one creates");
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM kb_articles WHERE source_ticket_id = $1")
+            .bind(tid).fetch_one(&pool).await.unwrap();
+        assert_eq!(1, n, "exactly one kb row per source_ticket_id");
+    }
+}
