@@ -327,7 +327,7 @@ describe('CT-07 timeline passes an explicit limit and reports truncation (issue 
     expect(vi.mocked(api.getTicketTimeline).mock.calls[0][1]).toEqual({ limit: 100 });
   });
 
-  it('shows a "first 100" notice when a section hits the window', async () => {
+  it('shows a "latest 100" notice when a section hits the window (R4-CT-03, issue 321)', async () => {
     const comments = Array.from({ length: 100 }, (_, i) =>
       comment({ id: `c-${i}`, body: `comment ${i}`, created_at: `2026-11-23T12:${String(i % 60).padStart(2, '0')}:00Z` }),
     );
@@ -335,14 +335,17 @@ describe('CT-07 timeline passes an explicit limit and reports truncation (issue 
     renderTickets();
     await openDrawer();
 
-    expect(await screen.findByText(/Showing first 100/)).toBeInTheDocument();
+    expect(await screen.findByText('Showing latest 100 entries — earlier activity is hidden.')).toBeInTheDocument();
+    // At the cap the true count is unknown — the header shows "100+".
+    expect(screen.getByText('100+ comments')).toBeInTheDocument();
+    expect(screen.queryByText('100 comments')).not.toBeInTheDocument();
   });
 
   it('shows no truncation notice for a small thread', async () => {
     renderTickets();
     await openDrawer();
     await screen.findByText('No activity yet.');
-    expect(screen.queryByText(/Showing first 100/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Showing latest 100/)).not.toBeInTheDocument();
   });
 });
 

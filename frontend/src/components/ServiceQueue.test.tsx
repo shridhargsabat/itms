@@ -500,3 +500,31 @@ describe('ServiceQueue UX minors (issues 187-189/217/218)', () => {
     expect(iconClass).toContain('w-4');
   });
 });
+
+describe('ServiceQueue pending status race (R4-FE-03, issue 311)', () => {
+  it('a second selection while the first PATCH is unresolved fires no second patch', async () => {
+    const gate = deferred<Ticket>();
+    vi.mocked(patchTicketStatus).mockReturnValueOnce(gate.promise);
+    renderQueue();
+    const queue = await screen.findByTestId('service-queue');
+    await within(queue).findByText('TKT-1048');
+    fireEvent.click(within(queue).getByText('TKT-1048'));
+    const drawer = await screen.findByTestId('service-queue-drawer');
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Update Status' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'IN PROGRESS' }));
+    await waitFor(() => expect(patchTicketStatus).toHaveBeenCalledTimes(1));
+
+    // While pending the status select is frozen (native disabled).
+    const trigger = within(drawer).getByRole('button', { name: 'Update Status' });
+    expect(trigger).toBeDisabled();
+    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'ArrowDown' });
+    expect(screen.queryByRole('option', { name: 'CLOSED' })).not.toBeInTheDocument();
+    expect(patchTicketStatus).toHaveBeenCalledTimes(1);
+
+    gate.resolve({ ...T1, status: 'IN_PROGRESS' });
+    await within(drawer).findByText('Status updated to IN_PROGRESS');
+    expect(patchTicketStatus).toHaveBeenCalledTimes(1);
+  });
+});
