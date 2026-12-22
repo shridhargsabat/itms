@@ -30,7 +30,6 @@ fn require_admin(role: &str) -> Result<(), AppError> {
 }
 
 #[derive(Serialize, FromRow)]
-#[serde(rename_all = "camelCase")]
 pub struct Vendor {
     id: Uuid,
     name: String,
@@ -44,7 +43,6 @@ pub struct Vendor {
 }
 
 #[derive(Serialize, FromRow)]
-#[serde(rename_all = "camelCase")]
 pub struct Claim {
     id: Uuid,
     vendor_id: Uuid,
@@ -310,5 +308,103 @@ pub async fn delete_claim(
     sqlx::query("INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) VALUES ($1, 'CLAIM_DELETED', 'vendor_claim', $2, '{}')")
         .bind(_actor).bind(id).execute(&state.pool).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+// GL-CT-01 (#331): Vendor/Claim must serialize snake_case — the frontend
+// types (api/types.ts Vendor/VendorClaim) and all readers use snake_case.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ts() -> chrono::DateTime<Utc> {
+        "2026-01-01T00:00:00Z".parse().unwrap()
+    }
+
+    #[test]
+    fn vendor_serializes_snake_case() {
+        let v = Vendor {
+            id: Uuid::from_u128(1),
+            name: "Acme".to_string(),
+            contact_name: Some("Jo".to_string()),
+            contact_email: Some("jo@example.com".to_string()),
+            contact_phone: Some("123".to_string()),
+            support_link: Some("https://example.com".to_string()),
+            amc_expiry: Some(NaiveDate::from_ymd_opt(2026, 12, 31).unwrap()),
+            created_at: ts(),
+            updated_at: ts(),
+        };
+        let val = serde_json::to_value(&v).unwrap();
+        for key in [
+            "id",
+            "name",
+            "contact_name",
+            "contact_email",
+            "contact_phone",
+            "support_link",
+            "amc_expiry",
+            "created_at",
+            "updated_at",
+        ] {
+            assert!(val.get(key).is_some(), "missing snake_case key {key}");
+        }
+        for key in [
+            "contactName",
+            "contactEmail",
+            "contactPhone",
+            "supportLink",
+            "amcExpiry",
+            "createdAt",
+            "updatedAt",
+        ] {
+            assert!(val.get(key).is_none(), "unexpected camelCase key {key}");
+        }
+    }
+
+    #[test]
+    fn claim_serializes_snake_case() {
+        let c = Claim {
+            id: Uuid::from_u128(2),
+            vendor_id: Uuid::from_u128(1),
+            asset_id: Some(Uuid::from_u128(3)),
+            ticket_id: Some(Uuid::from_u128(4)),
+            issue: "broken".to_string(),
+            outcome: None,
+            replacement: false,
+            created_at: ts(),
+            asset_tag: Some("AST-1".to_string()),
+            asset_name: Some("Laptop".to_string()),
+            ticket_number: Some("INC-1".to_string()),
+            vendor_name: Some("Acme".to_string()),
+        };
+        let val = serde_json::to_value(&c).unwrap();
+        for key in [
+            "id",
+            "vendor_id",
+            "asset_id",
+            "ticket_id",
+            "issue",
+            "outcome",
+            "replacement",
+            "created_at",
+            "asset_tag",
+            "asset_name",
+            "ticket_number",
+            "vendor_name",
+        ] {
+            assert!(val.get(key).is_some(), "missing snake_case key {key}");
+        }
+        for key in [
+            "vendorId",
+            "assetId",
+            "ticketId",
+            "createdAt",
+            "assetTag",
+            "assetName",
+            "ticketNumber",
+            "vendorName",
+        ] {
+            assert!(val.get(key).is_none(), "unexpected camelCase key {key}");
+        }
+    }
 }
 
