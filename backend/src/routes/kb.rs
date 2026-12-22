@@ -72,6 +72,19 @@ fn normalize_type(raw: Option<&str>) -> String {
     upper
 }
 
+/// GL-TKT-BE-05 (#345): KB list search condition — LIKE wildcards escaped
+/// via the tickets helper, quotes doubled for the SQL literal, ESCAPE '\'
+/// on each predicate.
+fn search_filter(term: &str) -> String {
+    let esc = super::tickets::escape_like(term).replace('\'', "''");
+    format!("(a.title ILIKE '%{esc}%' ESCAPE '\\' OR a.body ILIKE '%{esc}%' ESCAPE '\\')")
+}
+
+/// GL-TKT-BE-05 (#345): one suggest token — wildcard-escaped, quote-doubled.
+fn suggest_token(token: &str) -> String {
+    super::tickets::escape_like(token).replace('\'', "''")
+}
+
 // ---------------------------------------------------------------------------
 // GET /kb/articles?ticket_type=&search=&limit=&offset=
 #[derive(Deserialize)]
@@ -97,10 +110,7 @@ pub async fn list_articles(
         }
     }
     if let Some(term) = q.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        let esc = term.replace('\'', "''");
-        conds.push(format!(
-            "(a.title ILIKE '%{esc}%' OR a.body ILIKE '%{esc}%')"
-        ));
+        conds.push(search_filter(term));
     }
     let where_sql = if conds.is_empty() {
         String::new()
@@ -504,17 +514,16 @@ pub async fn suggest(
     let Some(term) = term else {
         return Ok(Json(vec![]));
     };
-    let esc = term.replace('\'', "''");
-    let tokens: Vec<String> = esc.split_whitespace().map(|t| t.to_string()).collect();
+    let tokens: Vec<String> = term.split_whitespace().map(suggest_token).collect();
     // tokenized AND match: every word must appear in title OR body (lite search)
     let cond: String = tokens
         .iter()
-        .map(|t| format!("(a.title ILIKE '%{t}%' OR a.body ILIKE '%{t}%')"))
+        .map(|t| format!("(a.title ILIKE '%{t}%' ESCAPE '\\' OR a.body ILIKE '%{t}%' ESCAPE '\\')"))
         .collect::<Vec<_>>()
         .join(" AND ");
     let rows = sqlx::query_as::<_, KbArticle>(&format!(
         "{ARTICLE_SELECT} WHERE {cond} \
-         ORDER BY (a.title ILIKE '%{}%') DESC, a.updated_at DESC LIMIT 3",
+         ORDER BY (a.title ILIKE '%{}%' ESCAPE '\\') DESC, a.updated_at DESC LIMIT 3",
         tokens[0]
     ))
     .fetch_all(&state.pool)
@@ -540,6 +549,25 @@ mod tests {
     use super::*;
     use axum::extract::Extension as AxExtension;
     use sqlx::postgres::PgPoolOptions;
+
+    /// GL-TKT-BE-05 (#345): search condition escapes wildcards, doubles
+    /// quotes, and carries ESCAPE '\' on both predicates.
+    #[test]
+    fn search_filter_escapes_wildcards_and_quotes() {
+        assert_eq!(
+            search_filter("printer"),
+            "(a.title ILIKE '%printer%' ESCAPE '\\' OR a.body ILIKE '%printer%' ESCAPE '\\')"
+        );
+        assert_eq!(
+            search_filter("100%_x\\y"),
+            "(a.title ILIKE '%100\\%\\_x\\\\y%' ESCAPE '\\' OR a.body ILIKE '%100\\%\\_x\\\\y%' ESCAPE '\\')"
+        );
+        assert_eq!(
+            search_filter("o'clock %"),
+            "(a.title ILIKE '%o''clock \\%%' ESCAPE '\\' OR a.body ILIKE '%o''clock \\%%' ESCAPE '\\')"
+        );
+        assert_eq!(suggest_token("a_b%"), "a\\_b\\%");
+    }
 
     const DEFAULT_TEST_DB_URL: &str = "postgres://itms_test:testpw_r4@127.0.0.1:55434/itms_test";
 

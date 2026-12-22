@@ -23,6 +23,23 @@ use crate::{
 };
 use super::AppError;
 
+/// GL-INV-BE-07 (#346): money must be finite and non-negative.
+fn invalid_money(v: f64) -> bool {
+    !v.is_finite() || v < 0.0
+}
+
+fn validate_money(field: &str, v: Option<f64>) -> Result<(), AppError> {
+    if let Some(v) = v {
+        if invalid_money(v) {
+            return Err(AppError::new(
+                StatusCode::BAD_REQUEST,
+                format!("{field} must be >= 0"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_licenses).post(create_license))
@@ -216,6 +233,10 @@ async fn create_license(
     if body.seats_total < 0 {
         return Err(AppError::new(StatusCode::BAD_REQUEST, "seats_total must be >= 0"));
     }
+    // GL-INV-BE-07 (#346): negative money on create → 400.
+    validate_money("cost_per_seat", body.cost_per_seat)?;
+    validate_money("cost_total", body.cost_total)?;
+    validate_money("renewal_cost", body.renewal_cost)?;
     let currency = if body.currency.trim().is_empty() {
         "INR".to_string()
     } else {
@@ -283,6 +304,11 @@ async fn update_license(
             ));
         }
     }
+
+    // GL-INV-BE-07 (#346): negative money on update → 400 (null = clear, ok).
+    validate_money("cost_per_seat", body.cost_per_seat.flatten())?;
+    validate_money("cost_total", body.cost_total.flatten())?;
+    validate_money("renewal_cost", body.renewal_cost.flatten())?;
 
     let lic = sqlx::query_as::<_, License>(
         "UPDATE licenses SET \
@@ -372,11 +398,19 @@ async fn assign_seat(
 ) -> Result<(StatusCode, Json<LicenseAllocation>), AppError> {
     let pool = &state.pool;
     let lic =
-        sqlx::query_as::<_, (String, i32)>("SELECT name, seats_total FROM licenses WHERE id = $1")
+        sqlx::query_as::<_, (String, i32, bool)>("SELECT name, seats_total, active FROM licenses WHERE id = $1")
             .bind(id)
             .fetch_optional(pool)
             .await?
             .ok_or_else(|| AppError::not_found("license not found"))?;
+
+    // GL-INV-BE-05 (#346): seats cannot be assigned to an inactive license.
+    if !lic.2 {
+        return Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "license is inactive",
+        ));
+    }
 
     let user_ok =
         sqlx::query_as::<_, (String,)>("SELECT name FROM users WHERE id = $1 AND active = TRUE")
@@ -490,6 +524,19 @@ pub async fn license_alert_count(pool: &sqlx::PgPool) -> Result<i64, sqlx::Error
 mod r3_p1_regression_tests {
     use super::*;
     use axum::response::IntoResponse;
+
+    /// GL-INV-BE-07 (#346): negative/non-finite money rejected; None/zero ok.
+    #[test]
+    fn validate_money_rejects_negative_and_non_finite() {
+        assert!(validate_money("cost_total", Some(-1.0)).is_err());
+        assert!(validate_money("cost_per_seat", Some(f64::NAN)).is_err());
+        assert!(validate_money("renewal_cost", Some(f64::INFINITY)).is_err());
+        assert!(validate_money("cost_total", Some(0.0)).is_ok());
+        assert!(validate_money("cost_total", None).is_ok());
+        let err = validate_money("cost_total", Some(-5.0)).unwrap_err();
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
+        assert!(err.message.contains("cost_total must be >= 0"));
+    }
 
     const DEFAULT_TEST_DB_URL: &str = "postgres://itms:itms@localhost:5432/itms_test";
 

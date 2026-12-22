@@ -51,6 +51,9 @@ const ALLOWED_SORTS: &[&str] = &[
 ];
 /// Title mirrors VARCHAR(255) (TBE-10: overlong → 422, never 500).
 pub const MAX_TITLE_CHARS: usize = 255;
+/// GL-CT-06 (#346): description cap mirrors the frontend 4000-char limit
+/// (NewTicketForm/Tickets) — overlong → 422 server-side, never 500.
+pub const MAX_DESCRIPTION_CHARS: usize = 4000;
 /// TBE-16: bounded default page; `limit=all` opts back into unlimited.
 pub const DEFAULT_LIST_LIMIT: i64 = 100;
 pub const MAX_LIST_LIMIT: i64 = 500;
@@ -205,6 +208,78 @@ pub fn validate_ticket_type_update(raw: Option<&str>) -> Result<Option<String>, 
             "ticket_type must not be empty",
         )),
         Some(t) => Ok(Some(validate_ticket_type(Some(t))?)),
+    }
+}
+
+/// GL-CT-05 (#346): masters-aware membership — a value passes when it is in
+/// the canonical (DB-CHECK-mirroring) set OR an active masters code for the
+/// family. Masters ticket_* codes are themselves constrained to the
+/// canonical sets at create time (masters.rs), so the union can never admit
+/// a value the 0026 CHECKs would reject; the canonical side keeps values
+/// the masters table does not seed (PROBLEM/ACCESS/OTHER) valid.
+fn in_canonical_or_masters(value: &str, canonical: &[&str], masters: &[String]) -> bool {
+    canonical.contains(&value) || masters.iter().any(|c| c == value)
+}
+
+async fn active_masters_codes(pool: &PgPool, family: &str) -> Result<Vec<String>, AppError> {
+    let codes: Vec<String> = sqlx::query_scalar(
+        "SELECT code FROM lookup_options WHERE family = $1 AND active = TRUE",
+    )
+    .bind(family)
+    .fetch_all(pool)
+    .await?;
+    Ok(codes)
+}
+
+/// Masters-aware priority validation (GL-CT-05): reads the `ticket_priority`
+/// lookup instead of trusting the hardcoded list alone.
+pub async fn validate_priority_db(pool: &PgPool, raw: &str) -> Result<String, AppError> {
+    let upper = raw.trim().to_uppercase();
+    let masters = active_masters_codes(pool, "ticket_priority").await?;
+    if in_canonical_or_masters(&upper, ALLOWED_PRIORITIES, &masters) {
+        Ok(upper)
+    } else {
+        Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!(
+                "invalid priority: {} (expected one of: {})",
+                raw.trim(),
+                ALLOWED_PRIORITIES.join(", ")
+            ),
+        ))
+    }
+}
+
+/// Masters-aware ticket-type validation (GL-CT-05): reads the `ticket_type`
+/// lookup (legacy REQUEST normalization preserved).
+pub async fn validate_ticket_type_db(pool: &PgPool, raw: Option<&str>) -> Result<String, AppError> {
+    let normalized = normalize_ticket_type(raw);
+    let masters = active_masters_codes(pool, "ticket_type").await?;
+    if in_canonical_or_masters(&normalized, ALLOWED_TICKET_TYPES, &masters) {
+        Ok(normalized)
+    } else {
+        Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!(
+                "invalid ticket_type: {normalized} (expected one of: {})",
+                ALLOWED_TICKET_TYPES.join(", ")
+            ),
+        ))
+    }
+}
+
+/// Masters-aware ticket-type validation for PATCH (blank stays 422).
+pub async fn validate_ticket_type_update_db(
+    pool: &PgPool,
+    raw: Option<&str>,
+) -> Result<Option<String>, AppError> {
+    match raw {
+        None => Ok(None),
+        Some(t) if t.trim().is_empty() => Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "ticket_type must not be empty",
+        )),
+        Some(t) => Ok(Some(validate_ticket_type_db(pool, Some(t)).await?)),
     }
 }
 
@@ -594,11 +669,17 @@ async fn create_ticket(
         ));
     }
     let description = body.description.trim().to_string();
+    if description.chars().count() > MAX_DESCRIPTION_CHARS {
+        return Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("description exceeds {MAX_DESCRIPTION_CHARS} characters"),
+        ));
+    }
     let priority = match body.priority.as_deref() {
         None => "MEDIUM".to_string(),
-        Some(p) => validate_priority(p)?,
+        Some(p) => validate_priority_db(&state.pool, p).await?,
     };
-    let ticket_type = validate_ticket_type(body.ticket_type.as_deref())?;
+    let ticket_type = validate_ticket_type_db(&state.pool, body.ticket_type.as_deref()).await?;
 
     let requester_id = resolve_requester_id(&role, body.requester_id, actor_id);
     check_requester(&state.pool, requester_id).await?;
@@ -841,10 +922,22 @@ async fn update_ticket(
         }
     };
     let new_description = body.description.as_deref().map(|d| d.trim().to_string());
+    // GL-CT-06 (#346): same 4000-char cap as create (422, not 500).
+    if let Some(d) = &new_description {
+        if d.chars().count() > MAX_DESCRIPTION_CHARS {
+            return Err(AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("description exceeds {MAX_DESCRIPTION_CHARS} characters"),
+            ));
+        }
+    }
     // R2-BE-11 (#144): blank ticket_type is 422 on update (like title);
     // absent stays unchanged.
-    let new_ticket_type = validate_ticket_type_update(body.ticket_type.as_deref())?;
-    let new_priority_opt = body.priority.as_deref().map(validate_priority).transpose()?;
+    let new_ticket_type = validate_ticket_type_update_db(&state.pool, body.ticket_type.as_deref()).await?;
+    let new_priority_opt = match body.priority.as_deref() {
+        None => None,
+        Some(p) => Some(validate_priority_db(&state.pool, p).await?),
+    };
 
     let mut tx = state.pool.begin().await?;
     let current: Option<(
@@ -1421,6 +1514,38 @@ mod tests {
         assert_eq!(escape_like("%"), "\\%");
         let long = "a".repeat(500);
         assert_eq!(escape_like(&long).len(), 200);
+    }
+
+    /// GL-CT-05 (#346): masters-aware membership — canonical values pass
+    /// without masters rows; an active masters code also passes; unknown
+    /// values fail either way.
+    #[test]
+    fn canonical_or_masters_membership() {
+        assert!(in_canonical_or_masters("HIGH", ALLOWED_PRIORITIES, &[]));
+        assert!(in_canonical_or_masters(
+            "PROBLEM",
+            ALLOWED_TICKET_TYPES,
+            &["INCIDENT".to_string()]
+        ));
+        assert!(in_canonical_or_masters(
+            "CUSTOM",
+            ALLOWED_PRIORITIES,
+            &["CUSTOM".to_string()]
+        ));
+        assert!(!in_canonical_or_masters("NOPE", ALLOWED_PRIORITIES, &[]));
+        assert!(!in_canonical_or_masters(
+            "NOPE",
+            ALLOWED_PRIORITIES,
+            &["HIGH".to_string()]
+        ));
+    }
+
+    /// GL-CT-06 (#346): the 4000-char cap constant mirrors the frontend cap.
+    #[test]
+    fn description_cap_is_4000_chars() {
+        assert_eq!(MAX_DESCRIPTION_CHARS, 4000);
+        assert!(!"x".repeat(MAX_DESCRIPTION_CHARS).chars().count() > MAX_DESCRIPTION_CHARS);
+        assert!("x".repeat(MAX_DESCRIPTION_CHARS + 1).chars().count() > MAX_DESCRIPTION_CHARS);
     }
 
     #[test]

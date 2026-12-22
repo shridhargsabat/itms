@@ -29,6 +29,12 @@ fn require_admin(role: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+/// GL-CT-03 (#345): location search pattern — LIKE wildcards escaped via
+/// the tickets helper; the caller adds `ESCAPE '\'` to the predicate.
+fn search_pattern(search: &str) -> String {
+    format!("%{}%", super::tickets::escape_like(&search.to_lowercase()))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct LocationListParams {
     pub search: Option<String>,
@@ -46,9 +52,10 @@ pub async fn list_locations(
          FROM locations l",
     );
     if let Some(search) = params.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        let pat = format!("%{}%", search.to_lowercase());
+        let pat = search_pattern(search);
         qb.push(" WHERE LOWER(l.site || ' / ' || l.building || ' / ' || l.floor || ' / ' || l.room) LIKE ")
-            .push_bind(pat);
+            .push_bind(pat)
+            .push(" ESCAPE '\\'");
     }
     qb.push(" ORDER BY l.site, l.building, l.floor, l.room");
     let rows = qb.build_query_as::<LocationWithCount>().fetch_all(&state.pool).await?;
@@ -236,6 +243,14 @@ pub async fn delete_location(
 mod location_audit_tests {
     use super::*;
     use crate::db::AppState;
+
+    /// GL-CT-03 (#345): pattern lowercases (LIKE over LOWER(...)) and
+    /// escapes wildcards.
+    #[test]
+    fn search_pattern_escapes_and_lowercases() {
+        assert_eq!(search_pattern("HQ"), "%hq%");
+        assert_eq!(search_pattern("100%_x"), "%100\\%\\_x%");
+    }
 
     async fn test_pool() -> Option<sqlx::PgPool> {
         match std::env::var("TEST_DATABASE_URL") {

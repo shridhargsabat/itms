@@ -241,7 +241,10 @@ pub async fn list_claims(
 #[derive(Deserialize)]
 pub struct ClaimInput {
     vendor_id: Uuid,
+    /// GL-CT-04 (#346): "" from a cleared select = None, like ticket payloads.
+    #[serde(default, deserialize_with = "crate::models::empty_string_as_none_uuid")]
     asset_id: Option<Uuid>,
+    #[serde(default, deserialize_with = "crate::models::empty_string_as_none_uuid")]
     ticket_id: Option<Uuid>,
     issue: String,
     outcome: Option<String>,
@@ -318,6 +321,30 @@ mod tests {
 
     fn ts() -> chrono::DateTime<Utc> {
         "2026-01-01T00:00:00Z".parse().unwrap()
+    }
+
+    /// GL-CT-04 (#346): claim asset/ticket selects emit "" when cleared —
+    /// that must parse as None, not a 422 UUID error.
+    #[test]
+    fn claim_input_tolerates_empty_string_uuids() {
+        let input: ClaimInput = serde_json::from_value(serde_json::json!({
+            "vendor_id": Uuid::from_u128(1).to_string(),
+            "asset_id": "",
+            "ticket_id": "  ",
+            "issue": "screen flickers"
+        }))
+        .expect("empty-string claim UUIDs must parse as None");
+        assert_eq!(input.asset_id, None);
+        assert_eq!(input.ticket_id, None);
+
+        let id = Uuid::from_u128(9);
+        let with_asset: ClaimInput = serde_json::from_value(serde_json::json!({
+            "vendor_id": Uuid::from_u128(1).to_string(),
+            "asset_id": id.to_string(),
+            "issue": "screen flickers"
+        }))
+        .unwrap();
+        assert_eq!(with_asset.asset_id, Some(id));
     }
 
     #[test]

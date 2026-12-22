@@ -67,6 +67,18 @@ async fn list_masters(State(state): State<AppState>) -> Result<Json<Map<String, 
     Ok(Json(out))
 }
 
+/// GL-CT-05 (#346): canonical code set per ticket_* family (mirrors the
+/// 0026 DB CHECKs via the tickets allowlists); None = family is freely
+/// masters-editable (asset_category, department).
+pub fn canonical_codes(family: &str) -> Option<&'static [&'static str]> {
+    match family {
+        "ticket_priority" => Some(crate::routes::tickets::ALLOWED_PRIORITIES),
+        "ticket_type" => Some(crate::routes::tickets::ALLOWED_TICKET_TYPES),
+        "ticket_status" => Some(crate::routes::tickets::ALLOWED_STATUSES),
+        _ => None,
+    }
+}
+
 async fn create_option(
     State(state): State<AppState>,
     Extension(actor_id): Extension<Uuid>,
@@ -85,6 +97,22 @@ async fn create_option(
         ));
     }
     let code = body.code.trim().to_uppercase();
+    // GL-CT-05 (#346): ticket_* families mirror DB CHECK allowlists — a
+    // masters code outside the canonical set would be offered by the UI
+    // but rejected (422/500) by ticket validation + the 0026 CHECKs, so
+    // stop the drift here. asset_category/department stay masters-editable.
+    let canonical = canonical_codes(&body.family);
+    if let Some(allowed) = canonical {
+        if !allowed.contains(&code.as_str()) {
+            return Err(AppError::new(
+                axum::http::StatusCode::BAD_REQUEST,
+                format!(
+                    "code must be one of: {} for this family",
+                    allowed.join(", ")
+                ),
+            ));
+        }
+    }
     let sort_order = body.sort_order.unwrap_or(0);
 
     let row = sqlx::query_as::<_, LookupOption>(
@@ -132,6 +160,17 @@ async fn update_option(
     .fetch_optional(&state.pool)
     .await?
     .ok_or_else(|| AppError::not_found("option not found"))?;
+
+    // GL-INV-BE-06 (#346): label is required text — blanking it via PATCH
+    // would leave an unlabelled option everywhere the masters are read.
+    if let Some(label) = body.label.as_deref() {
+        if label.trim().is_empty() {
+            return Err(AppError::new(
+                axum::http::StatusCode::BAD_REQUEST,
+                "label must not be empty",
+            ));
+        }
+    }
 
     let row = sqlx::query_as::<_, LookupOption>(
         "UPDATE lookup_options SET
@@ -187,4 +226,23 @@ async fn delete_option(
     )
     .await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::routes::tickets::{ALLOWED_PRIORITIES, ALLOWED_STATUSES, ALLOWED_TICKET_TYPES};
+
+    /// GL-CT-05 (#346): ticket_* families are constrained to the canonical
+    /// allowlists; asset_category/department stay freely editable.
+    #[test]
+    fn canonical_codes_constrain_only_ticket_families() {
+        assert_eq!(canonical_codes("ticket_priority"), Some(ALLOWED_PRIORITIES));
+        assert_eq!(canonical_codes("ticket_type"), Some(ALLOWED_TICKET_TYPES));
+        assert_eq!(canonical_codes("ticket_status"), Some(ALLOWED_STATUSES));
+        assert_eq!(canonical_codes("asset_category"), None);
+        assert_eq!(canonical_codes("department"), None);
+        assert!(canonical_codes("ticket_priority").unwrap().contains(&"HIGH"));
+        assert!(!canonical_codes("ticket_priority").unwrap().contains(&"CRITICAL"));
+    }
 }

@@ -31,6 +31,17 @@ pub const ASSET_SELECT: &str = "SELECT a.id, a.asset_tag, a.name, a.category, a.
      LEFT JOIN vendors v ON v.id = a.vendor_id \
      LEFT JOIN locations l ON l.id = a.location_id";
 
+/// GL-INV-BE-04 (#345): shared search pattern — LIKE wildcards escaped via
+/// the tickets helper; callers add `ESCAPE '\'` to every ILIKE predicate.
+fn search_pattern(search: &str) -> String {
+    format!("%{}%", super::tickets::escape_like(search))
+}
+
+/// GL-INV-BE-07 (#346): money must be finite and non-negative.
+fn invalid_money(v: f64) -> bool {
+    !v.is_finite() || v < 0.0
+}
+
 /// RETURNING clause mirroring ASSET_SELECT's columns (assigned_user_name is
 /// always NULL on a freshly inserted/updated row here).
 const ASSET_RETURNING: &str = "RETURNING id, asset_tag, name, category, serial_number, status, \
@@ -161,20 +172,26 @@ async fn list_assets(
             qb.push(" AND ");
             cqb.push(" AND ");
         }
-        let pattern = format!("%{search}%");
+        let pattern = search_pattern(search);
         qb.push("(a.name ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(" OR a.asset_tag ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(" OR a.serial_number ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(")");
         cqb.push("(a.name ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(" OR a.asset_tag ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(" OR a.serial_number ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(")");
         any = true;
     }
@@ -234,6 +251,28 @@ async fn create_asset(
     Extension(actor_id): Extension<Uuid>,
     Json(body): Json<CreateAssetRequest>,
 ) -> Result<(StatusCode, Json<Asset>), AppError> {
+    // GL-INV-BE-07 (#346): negative/non-finite unit_cost → 422, not persisted.
+    if let Some(cost) = body.unit_cost {
+        if invalid_money(cost) {
+            return Err(AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "unit_cost must be >= 0",
+            ));
+        }
+    }
+    // GL-CT-05 (#346): category reads from the masters lookup when the
+    // family is seeded (parity with update/import); empty family = fallback.
+    let categories: Vec<String> = sqlx::query_scalar(
+        "SELECT code FROM lookup_options WHERE family = 'asset_category' AND active = TRUE",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    if !categories.is_empty() && !categories.iter().any(|c| c == body.category.trim()) {
+        return Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("invalid category '{}'", body.category.trim()),
+        ));
+    }
     let asset = insert_asset_with_tag_retry(&state.pool, &body, Some(actor_id)).await?;
 
     sqlx::query(
@@ -425,6 +464,31 @@ async fn update_asset(
     let Some(current) = current else {
         return Err(AppError::not_found("asset not found"));
     };
+
+    // GL-INV-BE-06 (#346): required text fields must not be blanked via PATCH.
+    for (field, value) in [
+        ("name", body.name.as_deref()),
+        ("category", body.category.as_deref()),
+        ("serial_number", body.serial_number.as_deref()),
+    ] {
+        if let Some(v) = value {
+            if v.trim().is_empty() {
+                return Err(AppError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!("{field} must not be empty"),
+                ));
+            }
+        }
+    }
+    // GL-INV-BE-07 (#346): negative/non-finite unit_cost → 422 (null = clear, ok).
+    if let Some(Some(cost)) = body.unit_cost {
+        if invalid_money(cost) {
+            return Err(AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "unit_cost must be >= 0",
+            ));
+        }
+    }
 
     if let Some(cat) = body.category.as_deref() {
         let valid: bool = sqlx::query_scalar(
@@ -1091,13 +1155,16 @@ async fn export_assets(
     let mut any = false;
     if let Some(search) = params.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         any = true;
-        let pattern = format!("%{search}%");
+        let pattern = search_pattern(search);
         qb.push("(a.name ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(" OR a.asset_tag ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(" OR a.serial_number ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(")");
     }
     if let Some(category) = params.category.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
@@ -1498,6 +1565,24 @@ mod asset_tag_tests {
     /// Serializes DB tests that allocate auto `AST-` tags against the
     /// #246 test's exact-tag assertions on the shared scratch DB.
     static ASSET_TAG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    /// GL-INV-BE-04 (#345): search pattern escapes LIKE wildcards.
+    #[test]
+    fn search_pattern_escapes_wildcards() {
+        assert_eq!(search_pattern("printer"), "%printer%");
+        assert_eq!(search_pattern("100%_x\\y"), "%100\\%\\_x\\\\y%");
+        assert_eq!(search_pattern("%"), "%\\%%");
+    }
+
+    /// GL-INV-BE-07 (#346): negative/non-finite money is invalid; zero is not.
+    #[test]
+    fn invalid_money_rejects_negative_and_non_finite() {
+        assert!(invalid_money(-0.01));
+        assert!(invalid_money(f64::NAN));
+        assert!(invalid_money(f64::INFINITY));
+        assert!(!invalid_money(0.0));
+        assert!(!invalid_money(42.5));
+    }
 
     // ── Pure derivation (#246) ────────────────────────────────────────────
 
