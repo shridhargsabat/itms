@@ -153,79 +153,114 @@ struct VelocityParams {
 /// `7d` (default) returns 7 daily rows (today-6..today); `30d` returns 4
 /// weekly rows (7-day buckets ending today, oldest first). Auth is inherited
 /// from the dashboard router's middleware, same as /metrics.
+/// GL-TKT-BE-03 (#347): counts follow the same ticket visibility scope as
+/// /metrics (requester/assignee/commenter/mentioned for non-staff; staff see
+/// global) — incidents/requests via the tickets rows, resolved via an
+/// audit_logs→tickets join so the scope predicate applies there too.
 async fn velocity(
     State(state): State<AppState>,
+    Extension(actor_id): Extension<Uuid>,
+    Extension(role): Extension<String>,
     Query(params): Query<VelocityParams>,
 ) -> Result<Json<VelocityResponse>, AppError> {
     let range = params.range.as_deref().unwrap_or("7d");
+    let scope: Option<Uuid> = if super::auth::is_staff_role(&role) { None } else { Some(actor_id) };
     // Tuple decode + map, same style as the metrics breakdowns above.
     let rows: Vec<(String, i64, i64, i64)> = match range {
         "7d" => {
-            sqlx::query_as(
-                r#"
-                SELECT to_char(CURRENT_DATE - 6 + g.n, 'Dy') AS day,
-                       COALESCE(i.cnt, 0)::int8 AS incidents,
-                       COALESCE(r.cnt, 0)::int8 AS requests,
-                       COALESCE(s.cnt, 0)::int8 AS resolved
-                FROM generate_series(0, 6) AS g(n)
-                LEFT JOIN (
-                    SELECT created_at::date AS d, COUNT(*) AS cnt FROM tickets
-                    WHERE ticket_type = 'INCIDENT' AND created_at::date >= CURRENT_DATE - 6
-                    GROUP BY 1
-                ) i ON i.d = (CURRENT_DATE - 6 + g.n)
-                LEFT JOIN (
-                    SELECT created_at::date AS d, COUNT(*) AS cnt FROM tickets
-                    WHERE ticket_type IN ('SERVICE_REQUEST', 'REQUEST') AND created_at::date >= CURRENT_DATE - 6
-                    GROUP BY 1
-                ) r ON r.d = (CURRENT_DATE - 6 + g.n)
-                LEFT JOIN (
-                    SELECT created_at::date AS d, COUNT(*) AS cnt FROM audit_logs
-                    WHERE action = 'TICKET_STATUS' AND target_type = 'ticket'
-                      AND (diff->>'to' = 'RESOLVED'
-                           OR (diff->>'to' = 'CLOSED' AND diff->>'from' IS DISTINCT FROM 'RESOLVED'))
-                      AND created_at::date >= CURRENT_DATE - 6
-                    GROUP BY 1
-                ) s ON s.d = (CURRENT_DATE - 6 + g.n)
-                ORDER BY g.n
-                "#,
-            )
-            .fetch_all(&state.pool)
-            .await?
+            let mut qb = QueryBuilder::<Postgres>::new(
+                "SELECT to_char(CURRENT_DATE - 6 + g.n, 'Dy') AS day, \
+                        COALESCE(i.cnt, 0)::int8 AS incidents, \
+                        COALESCE(r.cnt, 0)::int8 AS requests, \
+                        COALESCE(s.cnt, 0)::int8 AS resolved \
+                 FROM generate_series(0, 6) AS g(n) \
+                 LEFT JOIN ( \
+                     SELECT t.created_at::date AS d, COUNT(*) AS cnt FROM tickets t \
+                     WHERE t.ticket_type = 'INCIDENT' AND t.created_at::date >= CURRENT_DATE - 6",
+            );
+            if let Some(actor) = scope {
+                qb.push(" AND ");
+                super::tickets::push_ticket_visibility_scope(&mut qb, "t", actor);
+            }
+            qb.push(
+                " GROUP BY 1 \
+                ) i ON i.d = (CURRENT_DATE - 6 + g.n) \
+                LEFT JOIN ( \
+                    SELECT t.created_at::date AS d, COUNT(*) AS cnt FROM tickets t \
+                    WHERE t.ticket_type IN ('SERVICE_REQUEST', 'REQUEST') AND t.created_at::date >= CURRENT_DATE - 6",
+            );
+            if let Some(actor) = scope {
+                qb.push(" AND ");
+                super::tickets::push_ticket_visibility_scope(&mut qb, "t", actor);
+            }
+            qb.push(
+                " GROUP BY 1 \
+                ) r ON r.d = (CURRENT_DATE - 6 + g.n) \
+                LEFT JOIN ( \
+                    SELECT a.created_at::date AS d, COUNT(*) AS cnt FROM audit_logs a \
+                    JOIN tickets t ON t.id = a.target_id \
+                    WHERE a.action = 'TICKET_STATUS' AND a.target_type = 'ticket' \
+                      AND (a.diff->>'to' = 'RESOLVED' \
+                           OR (a.diff->>'to' = 'CLOSED' AND a.diff->>'from' IS DISTINCT FROM 'RESOLVED')) \
+                      AND a.created_at::date >= CURRENT_DATE - 6",
+            );
+            if let Some(actor) = scope {
+                qb.push(" AND ");
+                super::tickets::push_ticket_visibility_scope(&mut qb, "t", actor);
+            }
+            qb.push(" GROUP BY 1) s ON s.d = (CURRENT_DATE - 6 + g.n) ORDER BY g.n");
+            qb.build_query_as::<(String, i64, i64, i64)>()
+                .fetch_all(&state.pool)
+                .await?
         }
         "30d" => {
-            sqlx::query_as(
-                r#"
-                SELECT 'Wk ' || (g.w + 1) AS day,
-                       COALESCE(i.cnt, 0)::int8 AS incidents,
-                       COALESCE(r.cnt, 0)::int8 AS requests,
-                       COALESCE(s.cnt, 0)::int8 AS resolved
-                FROM generate_series(0, 3) AS g(w)
-                LEFT JOIN (
-                    SELECT ((created_at::date - (CURRENT_DATE - 27)) / 7) AS w, COUNT(*) AS cnt
-                    FROM tickets
-                    WHERE ticket_type = 'INCIDENT' AND created_at::date >= CURRENT_DATE - 27
-                    GROUP BY 1
-                ) i ON i.w = g.w
-                LEFT JOIN (
-                    SELECT ((created_at::date - (CURRENT_DATE - 27)) / 7) AS w, COUNT(*) AS cnt
-                    FROM tickets
-                    WHERE ticket_type IN ('SERVICE_REQUEST', 'REQUEST') AND created_at::date >= CURRENT_DATE - 27
-                    GROUP BY 1
-                ) r ON r.w = g.w
-                LEFT JOIN (
-                    SELECT ((created_at::date - (CURRENT_DATE - 27)) / 7) AS w, COUNT(*) AS cnt
-                    FROM audit_logs
-                    WHERE action = 'TICKET_STATUS' AND target_type = 'ticket'
-                      AND (diff->>'to' = 'RESOLVED'
-                           OR (diff->>'to' = 'CLOSED' AND diff->>'from' IS DISTINCT FROM 'RESOLVED'))
-                      AND created_at::date >= CURRENT_DATE - 27
-                    GROUP BY 1
-                ) s ON s.w = g.w
-                ORDER BY g.w
-                "#,
-            )
-            .fetch_all(&state.pool)
-            .await?
+            let mut qb = QueryBuilder::<Postgres>::new(
+                "SELECT 'Wk ' || (g.w + 1) AS day, \
+                        COALESCE(i.cnt, 0)::int8 AS incidents, \
+                        COALESCE(r.cnt, 0)::int8 AS requests, \
+                        COALESCE(s.cnt, 0)::int8 AS resolved \
+                 FROM generate_series(0, 3) AS g(w) \
+                 LEFT JOIN ( \
+                     SELECT ((t.created_at::date - (CURRENT_DATE - 27)) / 7) AS w, COUNT(*) AS cnt \
+                     FROM tickets t \
+                     WHERE t.ticket_type = 'INCIDENT' AND t.created_at::date >= CURRENT_DATE - 27",
+            );
+            if let Some(actor) = scope {
+                qb.push(" AND ");
+                super::tickets::push_ticket_visibility_scope(&mut qb, "t", actor);
+            }
+            qb.push(
+                " GROUP BY 1 \
+                ) i ON i.w = g.w \
+                LEFT JOIN ( \
+                    SELECT ((t.created_at::date - (CURRENT_DATE - 27)) / 7) AS w, COUNT(*) AS cnt \
+                    FROM tickets t \
+                    WHERE t.ticket_type IN ('SERVICE_REQUEST', 'REQUEST') AND t.created_at::date >= CURRENT_DATE - 27",
+            );
+            if let Some(actor) = scope {
+                qb.push(" AND ");
+                super::tickets::push_ticket_visibility_scope(&mut qb, "t", actor);
+            }
+            qb.push(
+                " GROUP BY 1 \
+                ) r ON r.w = g.w \
+                LEFT JOIN ( \
+                    SELECT ((a.created_at::date - (CURRENT_DATE - 27)) / 7) AS w, COUNT(*) AS cnt \
+                    FROM audit_logs a \
+                    JOIN tickets t ON t.id = a.target_id \
+                    WHERE a.action = 'TICKET_STATUS' AND a.target_type = 'ticket' \
+                      AND (a.diff->>'to' = 'RESOLVED' \
+                           OR (a.diff->>'to' = 'CLOSED' AND a.diff->>'from' IS DISTINCT FROM 'RESOLVED')) \
+                      AND a.created_at::date >= CURRENT_DATE - 27",
+            );
+            if let Some(actor) = scope {
+                qb.push(" AND ");
+                super::tickets::push_ticket_visibility_scope(&mut qb, "t", actor);
+            }
+            qb.push(" GROUP BY 1) s ON s.w = g.w ORDER BY g.w");
+            qb.build_query_as::<(String, i64, i64, i64)>()
+                .fetch_all(&state.pool)
+                .await?
         }
         _ => {
             return Err(AppError::new(
@@ -336,12 +371,25 @@ mod tests {
         assert!(staff_metrics.overdue_tickets >= emp_metrics.overdue_tickets + 3);
     }
 
-    async fn velocity_resolved(pool: sqlx::PgPool, range: &str) -> Vec<i64> {
+    async fn velocity_resolved(pool: sqlx::PgPool, actor: Uuid, range: &str) -> Vec<i64> {
+        velocity_sums(pool, actor, "EMPLOYEE", range).await.2
+    }
+
+    /// (incidents, requests, resolved) point-vecs for one actor/role.
+    async fn velocity_sums(
+        pool: sqlx::PgPool, actor: Uuid, role: &str, range: &str,
+    ) -> (Vec<i64>, Vec<i64>, Vec<i64>) {
         let out = velocity(
             State(test_state(pool)),
+            AxExtension(actor),
+            AxExtension(role.to_string()),
             Query(VelocityParams { range: Some(range.to_string()) }),
         ).await.unwrap().0;
-        out.points.iter().map(|p| p.resolved).collect()
+        (
+            out.points.iter().map(|p| p.incidents).collect(),
+            out.points.iter().map(|p| p.requests).collect(),
+            out.points.iter().map(|p| p.resolved).collect(),
+        )
     }
 
     /// R4-LG-03 (#326): IN_PROGRESS→RESOLVED on day-6 plus RESOLVED→CLOSED on
@@ -354,8 +402,8 @@ mod tests {
         let req = create_user(&pool, "EMPLOYEE").await;
         let uniq = Uuid::new_v4().simple().to_string();
 
-        let before7 = velocity_resolved(pool.clone(), "7d").await;
-        let before30 = velocity_resolved(pool.clone(), "30d").await;
+        let before7 = velocity_resolved(pool.clone(), req, "7d").await;
+        let before30 = velocity_resolved(pool.clone(), req, "30d").await;
 
         // Ticket A: resolved day-6, closed day-5 (one lifecycle).
         let a: Uuid = sqlx::query_scalar(
@@ -385,7 +433,7 @@ mod tests {
             .execute(&pool).await.unwrap();
         }
 
-        let after7 = velocity_resolved(pool.clone(), "7d").await;
+        let after7 = velocity_resolved(pool.clone(), req, "7d").await;
         assert_eq!(7, after7.len());
         let d0 = after7[0] - before7[0];
         let d1 = after7[1] - before7[1];
@@ -395,10 +443,63 @@ mod tests {
         let total_before: i64 = before7.iter().sum();
         assert_eq!(2, total_after - total_before, "two lifecycles = two resolved points in 7d");
 
-        let after30 = velocity_resolved(pool.clone(), "30d").await;
+        let after30 = velocity_resolved(pool.clone(), req, "30d").await;
         assert_eq!(4, after30.len());
         let w_after: i64 = after30.iter().sum();
         let w_before: i64 = before30.iter().sum();
         assert_eq!(2, w_after - w_before, "two lifecycles = two resolved points in 30d");
+    }
+
+    /// GL-TKT-BE-03 (#347): EMPLOYEE velocity counts only visible tickets
+    /// (incidents, requests, AND resolved via the joined scope); staff see the
+    /// global delta. Deltas per-bucket because the scratch DB is shared.
+    #[tokio::test]
+    async fn gl_tkt_be03_velocity_scoped_for_employee() {
+        let Some(pool) = test_pool().await else { return };
+        let emp = create_user(&pool, "EMPLOYEE").await;
+        let other = create_user(&pool, "EMPLOYEE").await;
+        let staff = create_user(&pool, "AGENT").await;
+        let uniq = Uuid::new_v4().simple().to_string();
+
+        let sum = |v: &[i64]| v.iter().sum::<i64>();
+        let (b_inc, b_req, b_res) = velocity_sums(pool.clone(), emp, "EMPLOYEE", "7d").await;
+        let (bs_inc, bs_req, bs_res) = velocity_sums(pool.clone(), staff, "AGENT", "7d").await;
+
+        // emp-visible today: 1 INCIDENT + 1 SERVICE_REQUEST + 1 resolved audit;
+        // other-only today: 1 INCIDENT + 1 resolved audit (must not count for emp).
+        let emp_tid: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, ticket_type, status) \
+             VALUES ($1, 'gl be03 emp inc', 'd', $2, 'INCIDENT', 'RESOLVED') RETURNING id",
+        )
+        .bind(format!("INC-BE03E{uniq}")).bind(emp).fetch_one(&pool).await.unwrap();
+        let other_tid: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, ticket_type, status) \
+             VALUES ($1, 'gl be03 other inc', 'd', $2, 'INCIDENT', 'RESOLVED') RETURNING id",
+        )
+        .bind(format!("INC-BE03O{uniq}")).bind(other).fetch_one(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, ticket_type, status) \
+             VALUES ($1, 'gl be03 emp req', 'd', $2, 'SERVICE_REQUEST', 'OPEN')",
+        )
+        .bind(format!("REQ-BE03E{uniq}")).bind(emp).execute(&pool).await.unwrap();
+        for (tid, actor) in [(emp_tid, emp), (other_tid, other)] {
+            sqlx::query(
+                "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
+                 VALUES ($1, 'TICKET_STATUS', 'ticket', $2, $3)",
+            )
+            .bind(actor).bind(tid)
+            .bind(serde_json::json!({"from": "IN_PROGRESS", "to": "RESOLVED"}))
+            .execute(&pool).await.unwrap();
+        }
+
+        let (a_inc, a_req, a_res) = velocity_sums(pool.clone(), emp, "EMPLOYEE", "7d").await;
+        assert_eq!(1, sum(&a_inc) - sum(&b_inc), "emp incidents: only own ticket");
+        assert_eq!(1, sum(&a_req) - sum(&b_req), "emp requests: only own ticket");
+        assert_eq!(1, sum(&a_res) - sum(&b_res), "emp resolved: only own ticket's audit row");
+
+        let (as_inc, as_req, as_res) = velocity_sums(pool.clone(), staff, "AGENT", "7d").await;
+        assert_eq!(2, sum(&as_inc) - sum(&bs_inc), "staff incidents: global incl. other's");
+        assert_eq!(1, sum(&as_req) - sum(&bs_req), "staff requests: global");
+        assert_eq!(2, sum(&as_res) - sum(&bs_res), "staff resolved: global incl. other's");
     }
 }

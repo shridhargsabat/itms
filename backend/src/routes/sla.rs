@@ -5,7 +5,7 @@
 // escalation sweep is a token-gated endpoint the cron hits every 5 min.
 
 use axum::{
-    extract::State,
+    extract::{ConnectInfo, State},
     http::HeaderMap,
     response::Json,
     routing::get,
@@ -13,6 +13,7 @@ use axum::{
 };
 use chrono::{Duration, Utc};
 use serde_json::json;
+use std::net::SocketAddr;
 
 use crate::db::AppState;
 use super::{notifications::notify, AppError};
@@ -72,8 +73,13 @@ pub fn format_overdue(minutes: i64) -> String {
 /// durable-consistent with their stamps.
 async fn escalate(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
 ) -> Result<Json<serde_json::Value>, AppError> {
+    // GL-TKT-BE-06 (#347): per-IP throttle before the token gate — the sweep
+    // runs every 5 min, so 60/min is far above cadence while bounding floods.
+    let ip = super::auth::client_ip(Some(peer), &headers);
+    super::intake::check_token_throttle(&state, &format!("sla-escalate:{ip}"))?;
     let pool = &state.pool;
     // wave-1a: same fail-closed + constant-time gate as /intake.
     let expected = std::env::var("INTAKE_TOKEN").unwrap_or_default();
@@ -337,6 +343,33 @@ mod tests {
             created + Duration::hours(8)
         );
     }
+
+    /// GL-TKT-BE-06 (#347) handler wiring (DB-free): a full per-IP bucket
+    /// 429s before the token gate or any DB work (lazy pool never touched).
+    #[tokio::test]
+    async fn escalate_handler_throttles_full_bucket_with_429() {
+        let pool = sqlx::PgPool::connect_lazy(
+            "postgres://itms_test:***@127.0.0.1:55434/itms_test",
+        )
+        .unwrap();
+        let attempts = std::sync::Arc::new(std::sync::Mutex::new(
+            std::collections::HashMap::from([(
+                "sla-escalate:127.0.0.1".to_string(),
+                vec![std::time::Instant::now(); super::super::intake::TOKEN_THROTTLE_MAX],
+            )]),
+        ));
+        let state = AppState { pool, login_attempts: attempts, opencode_api_key: None };
+        let mut headers = HeaderMap::new();
+        headers.insert("x-intake-token", "irrelevant".parse().unwrap());
+        let err = escalate(
+            State(state),
+            ConnectInfo("127.0.0.1:4242".parse().unwrap()),
+            headers,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, axum::http::StatusCode::TOO_MANY_REQUESTS);
+    }
 }
 
 /// R2 P2 regression tests (issues #137 R2-BE-04, #138 R2-BE-05): inactive
@@ -409,6 +442,10 @@ mod r2_p2_regression_tests {
         let mut h = HeaderMap::new();
         h.insert("x-intake-token", TEST_TOKEN.parse().unwrap());
         h
+    }
+
+    fn test_peer() -> SocketAddr {
+        "127.0.0.1:4242".parse().unwrap()
     }
 
     async fn create_user(pool: &sqlx::PgPool, tag: &str, role: &str, active: bool) -> uuid::Uuid {
@@ -489,7 +526,7 @@ mod r2_p2_regression_tests {
         )
         .await;
 
-        let out = escalate(State(test_state(pool.clone())), test_headers()).await.unwrap();
+        let out = escalate(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers()).await.unwrap();
         assert!(out.0["escalated"].as_u64().unwrap() >= 1);
 
         assert!(is_stamped(&pool, tid).await, "breached ticket must be stamped via staff fallback");
@@ -523,7 +560,7 @@ mod r2_p2_regression_tests {
         )
         .await;
 
-        let _ = escalate(State(test_state(pool.clone())), test_headers()).await.unwrap();
+        let _ = escalate(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers()).await.unwrap();
 
         assert!(is_stamped(&pool, tid).await, "breached ticket must be stamped");
         assert_eq!(1, notifications_for(&pool, assignee, tid).await, "active assignee notified directly");
@@ -559,7 +596,7 @@ mod r2_p2_regression_tests {
             create_breached_ticket(&pool, &num, "batch ticket", req, Some(assignee), &due_expr).await;
         }
 
-        let out = escalate(State(test_state(pool.clone())), test_headers()).await.unwrap();
+        let out = escalate(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers()).await.unwrap();
         assert_eq!(200, out.0["escalated"].as_u64().unwrap(), "one sweep must batch at most 200");
 
         let like = format!("BATCH-{uniq}-%");
