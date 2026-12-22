@@ -335,7 +335,7 @@ describe('CT-07 timeline passes an explicit limit and reports truncation (issue 
     renderTickets();
     await openDrawer();
 
-    expect(await screen.findByText('Showing latest 100 entries — earlier activity is hidden.')).toBeInTheDocument();
+    expect(await screen.findByText('Showing the latest 100 comments — earlier items are hidden.')).toBeInTheDocument();
     // At the cap the true count is unknown — the header shows "100+".
     expect(screen.getByText('100+ comments')).toBeInTheDocument();
     expect(screen.queryByText('100 comments')).not.toBeInTheDocument();
@@ -345,7 +345,27 @@ describe('CT-07 timeline passes an explicit limit and reports truncation (issue 
     renderTickets();
     await openDrawer();
     await screen.findByText('No activity yet.');
-    expect(screen.queryByText(/Showing latest 100/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Showing the latest 100/)).not.toBeInTheDocument();
+  });
+
+  it('names the attachments section when only attachments hit the window (GL-TKT-FE-06, #348)', async () => {
+    const attachments = Array.from({ length: 100 }, (_, i) => ({
+      id: `a-${i}`,
+      ticket_id: 't-page1',
+      file_name: `file-${i}.png`,
+      content_type: 'image/png',
+      size_bytes: 1024,
+      storage_key: `k-${i}`,
+      uploader_id: 'u1',
+      uploader_name: 'Priya Nair',
+      created_at: '2026-11-23T12:00:00Z',
+    }));
+    vi.mocked(api.getTicketTimeline).mockResolvedValue({ comments: [], changes: [], attachments });
+    renderTickets();
+    await openDrawer();
+
+    expect(await screen.findByText('Showing the latest 100 attachments — earlier items are hidden.')).toBeInTheDocument();
+    expect(screen.queryByText(/entries — earlier activity/)).not.toBeInTheDocument();
   });
 });
 

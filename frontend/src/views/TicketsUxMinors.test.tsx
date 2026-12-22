@@ -353,6 +353,21 @@ describe('UX-20 ?view= persistence (issue 194)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Table' }));
     await waitFor(() => expect(screen.getByTestId('location-search').textContent).not.toContain('view='));
   });
+
+  it('exposes aria-pressed on the Table/Kanban toggles (GL-TKT-FE-08, #348)', async () => {
+    renderTickets();
+    await screen.findByText('Laptop screen flickering');
+
+    const table = screen.getByRole('button', { name: 'Table' });
+    const kanban = screen.getByRole('button', { name: 'Kanban' });
+    expect(table).toHaveAttribute('aria-pressed', 'true');
+    expect(kanban).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(kanban);
+    await waitFor(() => expect(screen.getByTestId('location-search').textContent).toContain('view=kanban'));
+    expect(screen.getByRole('button', { name: 'Kanban' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'false');
+  });
 });
 
 describe('UX-21 Updated column (issue 195)', () => {

@@ -223,6 +223,18 @@ describe('ServiceQueue (task 9)', () => {
     expect(await screen.findByText('Queue is clear')).toBeInTheDocument();
   });
 
+  it('distinguishes filter-to-zero from an empty queue (GL-TKT-FE-05, #348)', async () => {
+    renderQueue();
+    const queue = await screen.findByTestId('service-queue');
+    await within(queue).findByText('TKT-1048');
+
+    fireEvent.change(within(queue).getByLabelText('Filter'), { target: { value: 'zzz-no-match' } });
+
+    expect(await within(queue).findByText('No matches for this filter')).toBeInTheDocument();
+    expect(within(queue).queryByText('Queue is clear')).not.toBeInTheDocument();
+    expect(within(queue).getByText(/queue itself is not empty/)).toBeInTheDocument();
+  });
+
   it('stale banner uses light-readable text with dark-mode fallback (#118)', async () => {
     const client = queryClient();
     render(
