@@ -14,7 +14,14 @@ import { hidePopoverEl, useNativePopover } from '@/lib/popover';
 interface AssetSpecModalProps {
   asset: Asset | null;
   onClose: () => void;
+  /** #337: called with the server-returned asset after save/assign so the
+   *  parent can sync its selected row — the drawer must never edit from a
+   *  stale row snapshot (a second save would revert the first one's edits). */
+  onAssetUpdated?: (asset: Asset) => void;
 }
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const STATUS_OPTIONS: { value: AssetStatus; label: string }[] = [
   { value: 'IN_STOCK', label: 'In Stock' },
@@ -35,7 +42,7 @@ function deprecBasis(asset: Asset): string {
   return `3-year straight-line from ${formatDateOnly(base)}`;
 }
 
-export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) {
+export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdated }: AssetSpecModalProps) {
   const qc = useQueryClient();
   const [assignQuery, setAssignQuery] = useState('');
   const [assignUserId, setAssignUserId] = useState('');
@@ -45,15 +52,35 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
   const [assignPos, setAssignPos] = useState<{ bottom: number; left: number; width: number } | null>(null);
   const assignInputRef = useRef<HTMLInputElement>(null);
   const assignListRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<UpdateAssetInput>({});
   const [specRows, setSpecRows] = useState<Array<[string, string]>>([]);
   // Admin-only mutations (backend gated since PR #96) — hide the controls for other roles.
   const isAdmin = getCachedUser()?.role === 'ADMIN';
 
+  // #337: the drawer edits from a live copy, synced from the prop when the
+  // parent hands us a different row, and replaced with the server-returned
+  // asset after every save/assign (also reported up via onAssetUpdated).
+  // Without this, openEdit rebuilds the form from the stale row snapshot
+  // captured at row-click time and a second save reverts the first.
+  const [liveAsset, setLiveAsset] = useState<Asset | null>(assetProp);
+  useEffect(() => {
+    setLiveAsset(assetProp);
+  }, [assetProp]);
+  const asset = liveAsset ?? assetProp;
+  const drawerOpen = asset !== null;
+  const syncUpdatedAsset = (updated: Asset) => {
+    if (updated && typeof updated.id === 'string') {
+      setLiveAsset(updated);
+      onAssetUpdated?.(updated);
+    }
+  };
+
   const assign = useMutation({
     mutationFn: ({ id, uid }: { id: string; uid: string | null }) => assignAsset(id, uid),
-    onSuccess: () => {
+    onSuccess: (updated) => {
+      syncUpdatedAsset(updated);
       qc.invalidateQueries({ queryKey: ['assets'] });
       qc.invalidateQueries({ queryKey: ['metrics'] });
       qc.invalidateQueries({ queryKey: ['alerts'] });
@@ -65,7 +92,8 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
 
   const save = useMutation({
     mutationFn: ({ id, input }: { id: string; input: UpdateAssetInput }) => updateAsset(id, input),
-    onSuccess: () => {
+    onSuccess: (updated) => {
+      syncUpdatedAsset(updated);
       qc.invalidateQueries({ queryKey: ['assets'] });
       qc.invalidateQueries({ queryKey: ['metrics'] });
       qc.invalidateQueries({ queryKey: ['alerts'] });
@@ -122,6 +150,48 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [asset, onClose]);
+
+  // #340: focus trap + restore (mirrors Modal.tsx / Tickets drawer). The
+  // panel claims aria-modal, so initial focus lands inside it, Tab is
+  // contained, and closing returns focus to the row that opened it. An open
+  // listbox (assignee picker) or a topmost Modal owns keyboard handling.
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const container = panelRef.current;
+    if (!container) return;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!document.querySelector('[role="listbox"]')) {
+      const first = container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+      (first ?? container).focus();
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab') return;
+      if (document.querySelector('[role="listbox"]')) return;
+      if (document.querySelector('[data-modal]')) return;
+      const scope = panelRef.current;
+      if (!scope) return;
+      const items = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+      if (items.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !scope.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !scope.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      previouslyFocused?.focus();
+    };
+  }, [drawerOpen]);
 
   // Assignee picker: native `popover` (`popover="auto"`) — top-layer
   // promotion, light-dismiss and Escape are browser-owned. It opens UPWARD
@@ -199,6 +269,8 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
     <div className="fixed inset-0 z-[70]">
       <div className="animate-fade-in absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Asset details"
@@ -259,7 +331,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className={labelCls}>Category</label>
                   <Select
@@ -290,7 +362,7 @@ export default function AssetSpecModal({ asset, onClose }: AssetSpecModalProps) 
                   Allowed: In Stock ↔ Assigned · → Maintenance · → Retired; Maintenance ↔ In Stock/Assigned; Retired → In Stock
                 </p>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className={labelCls}>Purchase Date</label>
                   <input
