@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import DataTable from './DataTable';
 
@@ -108,5 +108,31 @@ describe('UX minors (issues 188/196/198)', () => {
     );
     const caption = document.querySelector('caption')!;
     expect(caption.className).toContain('sr-only');
+  });
+});
+
+describe('GL-QA-02 (#348): 375px scroll affordance on the DataTable path', () => {
+  it('signals horizontal overflow with a visible pill inside the card', () => {
+    const { container } = render(
+      <DataTable
+        columns={[
+          { key: 'name', header: 'Name' },
+          { key: 'status', header: 'Status' },
+        ]}
+        rows={[{ id: '1', name: 'Ada', status: 'OPEN' }]}
+      />,
+    );
+    // jsdom metrics are 0 — fake a 375px viewport clipping a 640px table.
+    const scroller = container.querySelector('.overflow-x-auto') as HTMLElement;
+    expect(scroller).not.toBeNull();
+    Object.defineProperty(scroller, 'scrollWidth', { value: 640, configurable: true });
+    Object.defineProperty(scroller, 'clientWidth', { value: 343, configurable: true });
+    Object.defineProperty(scroller, 'scrollLeft', { value: 0, writable: true, configurable: true });
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    const pill = container.querySelector('[data-scroll-affordance="right"]');
+    expect(pill).not.toBeNull();
+    expect(pill!.querySelector('svg')).not.toBeNull();
   });
 });
