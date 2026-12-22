@@ -18,7 +18,7 @@ import {
 import {
   Link } from 'react-router-dom';
 import {
-  getAuditLog, getDashboardMetrics, getCachedUser, listOverdueTickets } from '@/api/client';
+  ApiError, getAuditLog, getDashboardMetrics, getCachedUser, listOverdueTickets } from '@/api/client';
 import type { DashboardMetrics } from '@/api/types';
 import Modal from '@/components/Modal';
 import NewTicketForm from '@/components/NewTicketForm';
@@ -93,7 +93,7 @@ function DayNightToggle() {
 function OverdueTickets() {
   const SLA_HOURS: Record<string, number> = { URGENT: 4, HIGH: 8, MEDIUM: 24, LOW: 72 };
   const isAdmin = getCachedUser()?.role === 'ADMIN';
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['overdue-tickets'],
     queryFn: () => listOverdueTickets(5),
     refetchInterval: 60_000,
@@ -101,6 +101,20 @@ function OverdueTickets() {
   });
   const navigate = useNavigate();
   if (!isAdmin) return null;
+  if (isError) {
+    return (
+      <section role="alert" className="rounded-2xl glass-card border-red-500/20 bg-red-500/5 p-4">
+        <h2 className="text-sm font-semibold text-primary">SLA Overdue</h2>
+        <p className="mt-1 text-xs text-muted">
+          Couldn&apos;t load overdue tickets
+          {error instanceof Error ? ` — ${error.message}` : '.'}
+        </p>
+        <Button type="button" variant="secondary" size="sm" onClick={() => refetch()} className="mt-3">
+          Retry
+        </Button>
+      </section>
+    );
+  }
   const rows = data?.items ?? [];
   if (isLoading || rows.length === 0) return null;
   return (
@@ -345,7 +359,28 @@ export default function Dashboard() {
               </div>
             </div>
           ))}
-          {!audit.isLoading && (audit.data?.items ?? []).length === 0 && (
+          {audit.isError &&
+            (audit.error instanceof ApiError && audit.error.status === 403 ? (
+              <div role="alert" className="px-5 py-4 text-center">
+                <p className="text-sm font-semibold text-primary">Recent activity isn&apos;t available to your role</p>
+                <p className="mt-1 text-xs text-muted">
+                  You don&apos;t have permission to view the audit log. Ask an administrator if you need access.
+                </p>
+              </div>
+            ) : (
+              <div role="alert" className="px-5 py-6 text-center">
+                <p className="text-sm font-semibold text-primary">Couldn&apos;t load recent activity</p>
+                <p className="mt-1 text-xs text-muted">
+                  {audit.error instanceof Error
+                    ? audit.error.message
+                    : 'Something went wrong while fetching recent activity.'}
+                </p>
+                <Button type="button" variant="secondary" size="sm" onClick={() => audit.refetch()} className="mt-3">
+                  Retry
+                </Button>
+              </div>
+            ))}
+          {!audit.isLoading && !audit.isError && (audit.data?.items ?? []).length === 0 && (
             <div className="px-5 py-4">
               <EmptyState
                 icon={Activity}

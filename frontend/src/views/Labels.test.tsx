@@ -94,3 +94,14 @@ describe('Labels M9 search landmark (submit-to-search)', () => {
     }
   });
 });
+
+describe('Labels list failure (#284)', () => {
+  it('renders an error panel with Retry instead of the empty state, and Retry recovers', async () => {
+    vi.mocked(api.listAssets).mockRejectedValueOnce(new Error('registry unavailable'));
+    renderLabels();
+    expect(await screen.findByText(/couldn't load assets/i)).toBeInTheDocument();
+    expect(screen.getByText(/registry unavailable/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText('AST-10014')).toBeInTheDocument();
+  });
+});

@@ -260,7 +260,17 @@ export default function Labels() {
         </p>
       )}
 
-      {!assets.isLoading && rows.length === 0 ? (
+      {assets.isError ? (
+        <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
+          <p className="text-sm font-semibold text-primary">Couldn&apos;t load assets</p>
+          <p className="mt-1 text-xs text-muted">
+            {assets.error instanceof Error ? assets.error.message : 'Something went wrong while fetching assets for labels.'}
+          </p>
+          <Button type="button" variant="secondary" size="sm" onClick={() => assets.refetch()} className="mt-4">
+            Retry
+          </Button>
+        </div>
+      ) : !assets.isLoading && rows.length === 0 ? (
         <EmptyState
           icon={QrCode}
           title="No assets match"
