@@ -1241,7 +1241,10 @@ export default function Tickets() {
                   />
                 )}
                 <div className="flex justify-end gap-2">
-                  <Button type="button" variant="secondary" size="sm" onClick={() => setEditingDetails(false)}>
+                  {/* GL-TKT-FE-01 (#342): freeze Cancel while the save is in
+                      flight — onSuccess closes the editor unconditionally, so
+                      cancelling then reopening would discard the new draft. */}
+                  <Button type="button" variant="secondary" size="sm" disabled={saveDetails.isPending} onClick={() => setEditingDetails(false)}>
                     Cancel
                   </Button>
                   <Button
@@ -1355,6 +1358,9 @@ export default function Tickets() {
                           })),
                         ]}
                     />
+                    {users.isError && (
+                      <PickerLoadError label="users" error={users.error} onRetry={() => users.refetch()} />
+                    )}
                     {users.data && users.data.total > users.data.items.length && (
                       <p className="mt-1 text-xs text-muted">
                         Showing first 200 of {users.data.total} users
@@ -1378,6 +1384,9 @@ export default function Tickets() {
                         }}
                         options={assetPickerOptions}
                     />
+                    {assets.isError && (
+                      <PickerLoadError label="assets" error={assets.error} onRetry={() => assets.refetch()} />
+                    )}
                     {assets.data && assets.data.total > assets.data.items.length && (
                       <p className="mt-1 text-xs text-muted">
                         Showing first {assets.data.items.length} of {assets.data.total} assets
@@ -1473,6 +1482,21 @@ export default function Tickets() {
 
 
 // ── P1-1 comments + activity + attachments ──────────────────────────────────
+
+/** GL-TKT-FE-03 (#344): inline picker fetch failure + Retry (list-error
+    block pattern at the ticket list, compacted under the picker). */
+function PickerLoadError({ label, error, onRetry }: { label: string; error: unknown; onRetry: () => void }) {
+  return (
+    <div role="alert" className="mt-1 flex flex-wrap items-center gap-2">
+      <p className="text-xs text-red-700 dark:text-red-400">
+        Couldn't load {label}. {error instanceof Error ? error.message : 'Something went wrong.'}
+      </p>
+      <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
+        Retry
+      </Button>
+    </div>
+  );
+}
 
 function fmtBytes(n: number) {
   if (n < 1024) return `${n} B`;
