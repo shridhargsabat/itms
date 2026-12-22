@@ -287,6 +287,52 @@ describe('GL-TKT-FE-01 details-editor Cancel freeze (issue 342)', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument());
     expect(vi.mocked(api.updateTicket)).toHaveBeenCalledTimes(1);
   });
+
+  it('blocks Escape, X and scrim dismissal while saveDetails is pending (#342 residual)', async () => {
+    let resolveUpdate!: (v: Ticket) => void;
+    vi.mocked(api.updateTicket).mockReturnValue(
+      new Promise<Ticket>((res) => { resolveUpdate = res; }),
+    );
+    renderTickets();
+    const dialog = await openDrawer();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit title, type & description' }));
+
+    const input = await screen.findByLabelText('Title');
+    fireEvent.change(input, { target: { value: 'Pending save title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled());
+
+    const assertDraftIntact = () => {
+      expect(screen.getByRole('dialog', { name: /Ticket INC-1001/ })).toBeInTheDocument();
+      expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Pending save title');
+    };
+
+    // Escape must not dismiss the drawer mid-save.
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    assertDraftIntact();
+
+    // X is disabled and its click is a no-op mid-save.
+    const close = screen.getByRole('button', { name: 'Close ticket INC-1001' });
+    expect(close).toBeDisabled();
+    fireEvent.click(close);
+    assertDraftIntact();
+
+    // Scrim click must not dismiss either.
+    const scrim = dialog.parentElement!.firstElementChild as HTMLElement;
+    fireEvent.click(scrim);
+    assertDraftIntact();
+
+    // The save landing closes only the editor — the drawer stays open.
+    resolveUpdate({ ...PAGE1_TICKET, title: 'Pending save title' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument());
+    expect(screen.getByRole('dialog', { name: /Ticket INC-1001/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close ticket INC-1001' })).toBeEnabled();
+
+    // A normal (non-pending) Escape still closes the drawer.
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Ticket INC-1001/ })).toBeNull());
+    expect(vi.mocked(api.updateTicket)).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('GL-TKT-FE-03 drawer picker fetch failures (issue 344)', () => {

@@ -333,6 +333,12 @@ export default function Tickets() {
   // UX-06 (#180): inline title error (FieldError + errProps + focus-first-invalid).
   const [titleError, setTitleError] = useState<string | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  // #342 residual: mirror saveDetails pending for the Escape listener below
+  // (declared before saveDetails, deps [selected] only) — Modal.tsx's
+  // preventCloseRef pattern. Dismissing mid-save would close the editor,
+  // reseed a stale draft on reopen, and the in-flight onSuccess would then
+  // silently discard it.
+  const saveDetailsPendingRef = useRef(false);
   useEffect(() => {
     setEditingDetails(false);
     setTitleError(null);
@@ -353,7 +359,7 @@ export default function Tickets() {
     const onKey = (e: KeyboardEvent) => {
       // FE-02: an open Modal is topmost — it owns Escape (and stopPropagates),
       // so the drawer must not close underneath it.
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="listbox"]') && !document.querySelector('[data-modal]')) selectTicket(null);
+      if (e.key === 'Escape' && !e.defaultPrevented && !saveDetailsPendingRef.current && !document.querySelector('[role="listbox"]') && !document.querySelector('[data-modal]')) selectTicket(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -530,6 +536,7 @@ export default function Tickets() {
       setEditingDetails(false);
     },
   });
+  saveDetailsPendingRef.current = saveDetails.isPending;
 
   // R4-FE-07 (#323): advance/editTicket/saveDetails live in the parent — a
   // failure on ticket A must not render on ticket B after selection changes.
@@ -1116,7 +1123,7 @@ export default function Tickets() {
             <div
               aria-hidden="true"
               className="animate-fade-in absolute inset-0 bg-black/60 backdrop-blur-sm"
-              onClick={() => selectTicket(null)}
+              onClick={saveDetails.isPending ? undefined : () => selectTicket(null)}
             />
             <div
               role="dialog"
@@ -1144,10 +1151,11 @@ export default function Tickets() {
                 </div>
                 <button
                   type="button"
-                  onClick={(e) => { e.stopPropagation(); selectTicket(null); }}
+                  disabled={saveDetails.isPending}
+                  onClick={(e) => { e.stopPropagation(); if (!saveDetails.isPending) selectTicket(null); }}
                   // UX-36 (#210): the close action names the ticket it closes.
                   aria-label={`Close ticket ${selected.ticket_number}`}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg p-2 text-secondary transition-colors hover:bg-elevated hover:text-primary"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg p-2 text-secondary transition-colors hover:bg-elevated hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <X className="h-4 w-4" />
                 </button>
