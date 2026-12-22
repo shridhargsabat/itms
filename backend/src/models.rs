@@ -74,7 +74,6 @@ pub struct Asset {
 /// while the document is in staging (parsed but not yet linked to a created
 /// asset); it is set when the parsed asset is created (invoice-parse feature).
 #[derive(Debug, Serialize, Deserialize, sqlx::FromRow)]
-#[serde(rename_all = "camelCase")]
 pub struct AssetDocument {
     pub id: Uuid,
     pub asset_id: Option<Uuid>,
@@ -761,4 +760,51 @@ pub struct AssetMove {
     pub actor_name: Option<String>,
     pub note: String,
     pub created_at: DateTime<Utc>,
+}
+
+// GL-CT-01 (#331): AssetDocument must serialize snake_case — the frontend
+// type (api/types.ts AssetDocument) uses snake_case.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asset_document_serializes_snake_case() {
+        let doc = AssetDocument {
+            id: Uuid::from_u128(1),
+            asset_id: Some(Uuid::from_u128(2)),
+            filename: "invoice.pdf".to_string(),
+            content_type: "application/pdf".to_string(),
+            size_bytes: 1234,
+            storage_path: "/app/uploads/documents/secret.pdf".to_string(),
+            uploaded_by: Some(Uuid::from_u128(3)),
+            created_at: "2026-01-01T00:00:00Z".parse().unwrap(),
+        };
+        let val = serde_json::to_value(&doc).unwrap();
+        for key in [
+            "id",
+            "asset_id",
+            "filename",
+            "content_type",
+            "size_bytes",
+            "uploaded_by",
+            "created_at",
+        ] {
+            assert!(val.get(key).is_some(), "missing snake_case key {key}");
+        }
+        for key in [
+            "assetId",
+            "contentType",
+            "sizeBytes",
+            "uploadedBy",
+            "createdAt",
+            "storagePath",
+        ] {
+            assert!(val.get(key).is_none(), "unexpected camelCase key {key}");
+        }
+        assert!(val.get("storage_path").is_none());
+        let back: AssetDocument = serde_json::from_value(val).unwrap();
+        assert_eq!(back.filename, "invoice.pdf");
+        assert_eq!(back.content_type, "application/pdf");
+    }
 }
