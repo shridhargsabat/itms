@@ -478,21 +478,23 @@ async fn create_intake_ticket(
 }
 
 /// TBE-15: is the sender allowed to append to this ticket? Requester,
-/// assignee, or a prior commenter — anyone else is quarantined.
+/// assignee, a prior commenter, or a user mentioned in a comment — the same
+/// visibility scope as the portal (R4-BE-01 #315, GL-TKT-BE-02 #336) via the
+/// shared `push_ticket_visibility_scope` helper, so the two predicates can't
+/// drift. Anyone else is quarantined.
 async fn is_ticket_participant(
     conn: &mut sqlx::PgConnection,
     ticket_id: Uuid,
     sender: Uuid,
 ) -> Result<bool, AppError> {
-    let ok: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM tickets \
-         WHERE id = $1 AND (requester_id = $2 OR assignee_id = $2)) \
-         OR EXISTS(SELECT 1 FROM ticket_comments WHERE ticket_id = $1 AND author_id = $2)",
-    )
-    .bind(ticket_id)
-    .bind(sender)
-    .fetch_one(&mut *conn)
-    .await?;
+    let mut qb = sqlx::QueryBuilder::<sqlx::Postgres>::new(
+        "SELECT EXISTS(SELECT 1 FROM tickets t WHERE t.id = ",
+    );
+    qb.push_bind(ticket_id);
+    qb.push(" AND ");
+    super::tickets::push_ticket_visibility_scope(&mut qb, "t", sender);
+    qb.push(")");
+    let ok: bool = qb.build_query_scalar().fetch_one(&mut *conn).await?;
     Ok(ok)
 }
 
@@ -658,8 +660,9 @@ async fn intake_email(
                 .await?;
         let closed = ticket_status.as_deref() == Some("CLOSED");
         // TBE-15: link the reply ONLY if the sender is the requester, the
-        // assignee, or a prior commenter — and the ticket isn't CLOSED
-        // (portal parity with TBE-05). Anything else quarantines.
+        // assignee, a prior commenter, or a mentioned user (#336) — and the
+        // ticket isn't CLOSED (portal parity with TBE-05). Anything else
+        // quarantines.
         if closed || !is_ticket_participant(&mut tx, ticket_id, sender).await? {
             tx.rollback().await?;
             let cited_ref = cited.clone().unwrap_or_else(|| format!("thread:{:?}", body.thread_key));
@@ -1489,6 +1492,64 @@ mod r2_regression_tests {
         assert!(out.0.get("quarantined_from").is_some(), "quarantine marker: {out:?}");
         assert_eq!(0, count_scalar(&pool, "SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", ticket_id).await,
             "no comment appended to the concurrently closed ticket");
+    }
+
+    // ── GL-TKT-BE-02 (#336): a mentioned-only user's email reply appends ──
+
+    #[tokio::test]
+    async fn mentioned_user_email_reply_appends_outsider_quarantines() {
+        let Some(pool) = test_pool().await else { return };
+        let requester_email = unique_email("gl336-requester");
+        let requester = create_user(&pool, &requester_email, true).await;
+        let mentioned_email = unique_email("gl336-mentioned");
+        let mentioned = create_user(&pool, &mentioned_email, true).await;
+        let outsider_email = unique_email("gl336-outsider");
+        let outsider = create_user(&pool, &outsider_email, true).await;
+
+        let number = format!("INC-3{:09}", rand::random::<u32>() % 1_000_000_000);
+        let ticket_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, status) \
+             VALUES ($1, 'gl336 ticket', 'd', $2, 'OPEN') RETURNING id",
+        )
+        .bind(&number).bind(requester).fetch_one(&pool).await.unwrap();
+
+        // Seed comment mentions `mentioned` only — they are neither
+        // requester, assignee, nor a prior commenter (portal parity R4-BE-01).
+        sqlx::query(
+            "INSERT INTO ticket_comments (ticket_id, author_id, body, mentions) VALUES ($1, $2, $3, $4)",
+        )
+        .bind(ticket_id).bind(requester).bind("you were mentioned here")
+        .bind(serde_json::json!([mentioned.to_string()]))
+        .execute(&pool).await.unwrap();
+
+        let out = intake_email(
+            State(test_state(pool.clone())),
+            test_headers(),
+            Json(intake_input(&mentioned_email, &format!("Re: [{number}] mentioned reply"), "mentioned reply body")),
+        ).await.unwrap();
+        assert_eq!(out.0["kind"], "reply", "mentioned user's email reply appends: {out:?}");
+        assert_eq!(out.0["ticket_id"], json!(ticket_id));
+        assert_eq!(1, count_scalar(&pool, "SELECT COUNT(*) FROM ticket_comments WHERE author_id = $1", mentioned).await,
+            "reply comment authored by the mentioned user");
+
+        // A non-participant citing the same ticket still quarantines.
+        let out2 = intake_email(
+            State(test_state(pool.clone())),
+            test_headers(),
+            Json(intake_input(&outsider_email, &format!("Re: [{number}] outsider reply"), "outsider reply body")),
+        ).await.unwrap();
+        assert_eq!(out2.0["kind"], "ticket", "non-participant reply quarantines as a new ticket: {out2:?}");
+        assert!(out2.0.get("quarantined_from").is_some(), "quarantine marker: {out2:?}");
+        assert_ne!(out2.0["ticket_id"], json!(ticket_id));
+
+        let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1")
+            .bind(ticket_id).fetch_one(&pool).await.unwrap();
+        assert_eq!(2, total, "seed + mentioned reply only; outsider appended nothing");
+        let outsider_comments: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1 AND author_id = $2",
+        )
+        .bind(ticket_id).bind(outsider).fetch_one(&pool).await.unwrap();
+        assert_eq!(0, outsider_comments);
     }
 }
 
