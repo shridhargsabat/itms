@@ -52,6 +52,7 @@ vi.mock('@/api/client', async (importOriginal) => {
     getTicketTimeline: vi.fn(),
     listCanned: vi.fn(),
     listUsers: vi.fn(),
+    listAssets: vi.fn(),
     getSlaPolicy: vi.fn(),
   };
 });
@@ -96,6 +97,7 @@ beforeEach(() => {
     items: [{ id: 'u-1', name: 'Aarav Gupta', email: 'aarav@itms.local', role: 'AGENT', department: 'Engineering', active: true, created_at: '2026-01-01T00:00:00Z' }],
     total: 1,
   });
+  vi.mocked(api.listAssets).mockResolvedValue({ items: [], total: 0 });
   vi.mocked(api.getSlaPolicy).mockResolvedValue({
     URGENT: { hours: 4, label: 'Urgent' },
     HIGH: { hours: 8, label: 'High' },

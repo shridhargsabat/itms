@@ -260,6 +260,101 @@ describe('UX-06 inline FieldError under the drawer title input (issue 180)', () 
   });
 });
 
+describe('GL-TKT-FE-01 details-editor Cancel freeze (issue 342)', () => {
+  it('disables Cancel while saveDetails is pending so a reopened draft cannot be discarded', async () => {
+    let resolveUpdate!: (v: Ticket) => void;
+    vi.mocked(api.updateTicket).mockReturnValue(
+      new Promise<Ticket>((res) => { resolveUpdate = res; }),
+    );
+    renderTickets();
+    await openDrawer();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit title, type & description' }));
+
+    const input = await screen.findByLabelText('Title');
+    fireEvent.change(input, { target: { value: 'First save title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    expect(cancel).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+    expect(input).toBeDisabled();
+    // A Cancel attempt mid-flight must not close the editor.
+    fireEvent.click(cancel);
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
+    expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('First save title');
+
+    resolveUpdate({ ...PAGE1_TICKET, title: 'First save title' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument());
+    expect(vi.mocked(api.updateTicket)).toHaveBeenCalledTimes(1);
+  });
+
+  it('blocks Escape, X and scrim dismissal while saveDetails is pending (#342 residual)', async () => {
+    let resolveUpdate!: (v: Ticket) => void;
+    vi.mocked(api.updateTicket).mockReturnValue(
+      new Promise<Ticket>((res) => { resolveUpdate = res; }),
+    );
+    renderTickets();
+    const dialog = await openDrawer();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit title, type & description' }));
+
+    const input = await screen.findByLabelText('Title');
+    fireEvent.change(input, { target: { value: 'Pending save title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled());
+
+    const assertDraftIntact = () => {
+      expect(screen.getByRole('dialog', { name: /Ticket INC-1001/ })).toBeInTheDocument();
+      expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Pending save title');
+    };
+
+    // Escape must not dismiss the drawer mid-save.
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    assertDraftIntact();
+
+    // X is disabled and its click is a no-op mid-save.
+    const close = screen.getByRole('button', { name: 'Close ticket INC-1001' });
+    expect(close).toBeDisabled();
+    fireEvent.click(close);
+    assertDraftIntact();
+
+    // Scrim click must not dismiss either.
+    const scrim = dialog.parentElement!.firstElementChild as HTMLElement;
+    fireEvent.click(scrim);
+    assertDraftIntact();
+
+    // The save landing closes only the editor — the drawer stays open.
+    resolveUpdate({ ...PAGE1_TICKET, title: 'Pending save title' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument());
+    expect(screen.getByRole('dialog', { name: /Ticket INC-1001/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close ticket INC-1001' })).toBeEnabled();
+
+    // A normal (non-pending) Escape still closes the drawer.
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /Ticket INC-1001/ })).toBeNull());
+    expect(vi.mocked(api.updateTicket)).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('GL-TKT-FE-03 drawer picker fetch failures (issue 344)', () => {
+  it('shows inline users/assets errors with Retry in the drawer instead of failing silently', async () => {
+    vi.mocked(api.listUsers).mockRejectedValueOnce(new Error('users boom'));
+    vi.mocked(api.listAssets).mockRejectedValueOnce(new Error('assets boom'));
+    renderTickets();
+    await openDrawer();
+
+    expect(await screen.findByText(/Couldn't load users\./)).toBeInTheDocument();
+    expect(screen.getByText(/users boom/)).toBeInTheDocument();
+    expect(await screen.findByText(/Couldn't load assets\./)).toBeInTheDocument();
+    expect(screen.getByText(/assets boom/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(2);
+
+    // Retry refetches both pickers (second call resolves via beforeEach defaults).
+    for (const retry of screen.getAllByRole('button', { name: 'Retry' })) fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByText(/Couldn't load users/)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(/Couldn't load assets/)).not.toBeInTheDocument());
+  });
+});
+
 describe('UX-07 N-filters-active badge + Clear all (issue 181)', () => {
   it('counts across status/priority/type/search/overdue and clears all five', async () => {
     renderTickets('/tickets?status=OPEN&priority=HIGH&type=INCIDENT&search=lap&overdue=true');

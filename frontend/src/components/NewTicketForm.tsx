@@ -108,6 +108,8 @@ export default function NewTicketForm({
       noValidate
       onSubmit={(ev) => {
         ev.preventDefault();
+        // GL-TKT-FE-02 (#343): never double-submit while a create is in flight.
+        if (mutation.isPending) return;
         // TFE-17: native `required` passes whitespace — check the trimmed value.
         const title = form.title.trim();
         if (!title) {
@@ -127,6 +129,7 @@ export default function NewTicketForm({
       }}
     >
       <TemplatePicker
+        disabled={mutation.isPending}
         // TFE-15: fill only untouched fields — never overwrite typed/picked values.
         onApply={(t) => setForm((f) => ({
           ...f,
@@ -135,6 +138,9 @@ export default function NewTicketForm({
           description: f.description?.trim() ? f.description : t.description || f.description,
         }))}
       />
+      {/* GL-TKT-FE-02 (#343): every field below is disabled while the create
+          is pending — submit snapshots the form, so mid-flight edits would
+          otherwise be silently discarded when onSuccess closes the modal. */}
       <div>
         <label className={labelCls} htmlFor="new-ticket-title">
           Title *
@@ -144,6 +150,7 @@ export default function NewTicketForm({
           id="new-ticket-title"
           name="title"
           required
+          disabled={mutation.isPending}
           maxLength={TITLE_MAX}
           className={inputCls}
           value={form.title}
@@ -168,6 +175,7 @@ export default function NewTicketForm({
         <textarea
           id="new-ticket-description"
           name="description"
+          disabled={mutation.isPending}
           className={inputCls}
           rows={3}
           maxLength={DESCRIPTION_MAX}
@@ -185,6 +193,7 @@ export default function NewTicketForm({
           <Select
             id="new-ticket-type"
             className="w-full"
+            disabled={mutation.isPending}
             value={form.ticket_type}
             onChange={(v) => {
               setCustomType(true);
@@ -201,6 +210,7 @@ export default function NewTicketForm({
           <Select
             id="new-ticket-priority"
             className="w-full"
+            disabled={mutation.isPending}
             value={form.priority}
             onChange={(v) => {
               setCustomPriority(true);
@@ -220,12 +230,16 @@ export default function NewTicketForm({
             <Select
               id="new-ticket-requester"
               className="w-full"
+              disabled={mutation.isPending}
               value={form.requester_id ?? ''}
               onChange={(v) => set('requester_id', v)}
               options={requesterOptions}
               ariaLabel="Requester"
               searchable
             />
+            {users.isError && (
+              <PickerLoadError label="users" error={users.error} onRetry={() => users.refetch()} />
+            )}
             {users.data && users.data.total > activeUsers.length && (
               <p className="mt-1 text-xs text-muted">
                 Showing {activeUsers.length} active of {users.data.total} users
@@ -240,12 +254,16 @@ export default function NewTicketForm({
           <Select
             id="new-ticket-asset"
             className="w-full"
+            disabled={mutation.isPending}
             value={form.asset_id ?? ''}
             onChange={(v) => set('asset_id', v)}
             options={assetOptions}
             ariaLabel="Linked Asset"
             searchable
           />
+          {assets.isError && (
+            <PickerLoadError label="assets" error={assets.error} onRetry={() => assets.refetch()} />
+          )}
           {assets.data && assets.data.total > assets.data.items.length && (
             <p className="mt-1 text-xs text-muted">
               Showing first {assets.data.items.length} of {assets.data.total} assets
@@ -283,7 +301,21 @@ export default function NewTicketForm({
   );
 }
 
-function TemplatePicker({ onApply }: { onApply: (t: TicketTemplate) => void }) {
+/** GL-TKT-FE-03 (#344): inline picker fetch failure + Retry. */
+function PickerLoadError({ label, error, onRetry }: { label: string; error: unknown; onRetry: () => void }) {
+  return (
+    <div role="alert" className="mt-1 flex flex-wrap items-center gap-2">
+      <p className="text-xs text-red-700 dark:text-red-400">
+        Couldn't load {label}. {error instanceof Error ? error.message : 'Something went wrong.'}
+      </p>
+      <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
+        Retry
+      </Button>
+    </div>
+  );
+}
+
+function TemplatePicker({ onApply, disabled = false }: { onApply: (t: TicketTemplate) => void; disabled?: boolean }) {
   const templates = useQuery({ queryKey: ['templates', 'active'], queryFn: () => listTemplates(true) });
   const [selected, setSelected] = useState('');
   if (templates.isLoading) {
@@ -311,6 +343,16 @@ function TemplatePicker({ onApply }: { onApply: (t: TicketTemplate) => void }) {
       </div>
     );
   }
+  if (templates.isError) {
+    return (
+      <div>
+        <label className={labelCls} htmlFor="new-ticket-template">
+          Start from a template
+        </label>
+        <PickerLoadError label="templates" error={templates.error} onRetry={() => templates.refetch()} />
+      </div>
+    );
+  }
   if (!templates.data?.length) return null;
   // UX-42 (#216): the applied template stays visible — persistent Select
   // value plus a caption naming it (was: reset to '' leaving no trace).
@@ -323,6 +365,7 @@ function TemplatePicker({ onApply }: { onApply: (t: TicketTemplate) => void }) {
       <Select
         id="new-ticket-template"
         className="w-full"
+        disabled={disabled}
         value={selected}
         placeholder="Choose a template…"
         ariaLabel="Choose a template"

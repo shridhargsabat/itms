@@ -377,4 +377,98 @@ describe('NewTicketForm pending dismissal (R4-FE-05, issue 313)', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
     expect(onNewTicket).toHaveBeenCalledWith('t-new');
   });
+
+  it('GL-TKT-FE-02 (#343): freezes every field while create is pending so mid-flight edits cannot be discarded', async () => {
+    setUser('ADMIN');
+    vi.mocked(listUsers).mockResolvedValue({ items: [user({ id: 'u-1', name: 'Ana' })], total: 1 });
+    const tpl: TicketTemplate = {
+      id: 'tpl-1',
+      name: 'VPN fix',
+      ticket_type: 'INCIDENT',
+      priority: 'HIGH',
+      description: 'Template-provided steps',
+      active: true,
+      created_by: null,
+      updated_by: null,
+      created_at: '2026-11-20T00:00:00Z',
+      updated_at: '2026-11-20T00:00:00Z',
+    };
+    vi.mocked(listTemplates).mockResolvedValue([tpl]);
+    let resolveCreate!: (v: unknown) => void;
+    vi.mocked(createTicket).mockReturnValue(
+      new Promise((res) => { resolveCreate = res as (v: unknown) => void; }) as unknown as ReturnType<typeof createTicket>,
+    );
+    const onDone = vi.fn();
+    render(
+      <QueryClientProvider client={queryClient()}>
+        <MemoryRouter initialEntries={['/']}>
+          <NewTicketForm onDone={onDone} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.change(await screen.findByPlaceholderText("What's the issue?"), { target: { value: 'Broken VPN' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Ticket' }));
+
+    // Every field is natively disabled while pending (not aria-only).
+    expect(await screen.findByLabelText(/title/i)).toBeDisabled();
+    expect(screen.getByLabelText(/description/i)).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Type' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Priority' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Requester' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Linked Asset' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Choose a template' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create Ticket' })).toBeDisabled();
+    // The mutation snapshot carries the submitted title exactly once.
+    expect(vi.mocked(createTicket).mock.calls).toHaveLength(1);
+    expect(vi.mocked(createTicket).mock.calls[0][0]).toMatchObject({ title: 'Broken VPN' });
+
+    resolveCreate({ id: 't-new' });
+    await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('NewTicketForm picker fetch failures (GL-TKT-FE-03, issue 344)', () => {
+  it('shows an inline users error with Retry instead of silently degrading to self-only', async () => {
+    setUser('ADMIN');
+    vi.mocked(listUsers).mockResolvedValue({ items: [], total: 0 });
+    vi.mocked(listUsers).mockRejectedValueOnce(new Error('users boom'));
+    renderForm();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("Couldn't load users.");
+    expect(alert).toHaveTextContent('users boom');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByText(/Couldn't load users/)).not.toBeInTheDocument());
+    expect(vi.mocked(listUsers)).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows an inline assets error with Retry instead of silently degrading to None-only', async () => {
+    setUser('ADMIN');
+    vi.mocked(listUsers).mockResolvedValue({ items: [], total: 0 });
+    vi.mocked(listAssets).mockRejectedValueOnce(new Error('assets boom'));
+    renderForm();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("Couldn't load assets.");
+    expect(alert).toHaveTextContent('assets boom');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByText(/Couldn't load assets/)).not.toBeInTheDocument());
+    expect(vi.mocked(listAssets)).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows an inline templates error with Retry instead of vanishing silently', async () => {
+    setUser('ADMIN');
+    vi.mocked(listUsers).mockResolvedValue({ items: [], total: 0 });
+    vi.mocked(listTemplates).mockRejectedValueOnce(new Error('templates boom'));
+    renderForm();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent("Couldn't load templates.");
+    expect(alert).toHaveTextContent('templates boom');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByText(/Couldn't load templates/)).not.toBeInTheDocument());
+    expect(vi.mocked(listTemplates)).toHaveBeenCalledTimes(2);
+  });
 });
