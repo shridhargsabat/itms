@@ -646,7 +646,7 @@ export default function Tickets() {
       <span className="flex items-center gap-1.5">
         <StatusBadge status={t.status} />
         {t.source === 'EMAIL' && (
-          <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-violet-400">
+          <span className="rounded bg-violet-500/15 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-violet-700 dark:text-violet-400">
             Email
           </span>
         )}
@@ -792,6 +792,7 @@ export default function Tickets() {
         <div className="flex w-full justify-center overflow-hidden rounded-lg glass-dense sm:w-auto">
           <button
             type="button"
+            aria-pressed={view === 'table'}
             onClick={() => setViewAndPersist('table')}
             className={cn(
               'inline-flex h-9 items-center gap-1.5 px-3 text-sm transition-colors',
@@ -802,6 +803,7 @@ export default function Tickets() {
           </button>
           <button
             type="button"
+            aria-pressed={view === 'kanban'}
             onClick={() => setViewAndPersist('kanban')}
             className={cn(
               'inline-flex h-9 items-center gap-1.5 px-3 text-sm transition-colors',
@@ -1143,7 +1145,7 @@ export default function Tickets() {
                   <p className="mt-0.5 text-xs uppercase tracking-wide text-muted">
                     {selected.ticket_type.replace('_', ' ')}
                     {selected.source === 'EMAIL' && (
-                      <span className="ml-1 rounded bg-violet-500/15 px-1.5 py-0.5 font-semibold text-violet-400">
+                      <span className="ml-1 rounded bg-violet-500/15 px-1.5 py-0.5 font-semibold text-violet-700 dark:text-violet-400">
                         via Email
                       </span>
                     )}
@@ -1627,6 +1629,14 @@ function TicketThread({ ticketId, isAdmin, readOnly = false }: { ticketId: strin
     comments.length >= TIMELINE_LIMIT ||
     changes.length >= TIMELINE_LIMIT ||
     attachments.length >= TIMELINE_LIMIT;
+  // GL-TKT-FE-06 (#348): name the section(s) actually at the cap — the old
+  // generic "entries/activity" note mislabelled an attachments-only (or
+  // comments-only) window as truncated activity.
+  const truncatedSections = [
+    ...(comments.length >= TIMELINE_LIMIT ? ['comments'] : []),
+    ...(changes.length >= TIMELINE_LIMIT ? ['ticket updates'] : []),
+    ...(attachments.length >= TIMELINE_LIMIT ? ['attachments'] : []),
+  ];
 
   const entries = [
     ...comments.map((c) => ({ kind: 'comment' as const, at: c.created_at, key: `c-${c.id}`, comment: c })),
@@ -1738,7 +1748,7 @@ function TicketThread({ ticketId, isAdmin, readOnly = false }: { ticketId: strin
                   />
                 ) : (
                   // UX-14a (#188): 44pt delete target (was h-6 w-6).
-                  <button type="button" onClick={() => setConfirmAttDel(a.id)} aria-label="Delete attachment" className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-red-400 hover:opacity-80" title="Delete attachment">
+                  <button type="button" onClick={() => setConfirmAttDel(a.id)} aria-label="Delete attachment" className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-red-700 hover:opacity-80 dark:text-red-400" title="Delete attachment">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 ))}
@@ -1779,7 +1789,7 @@ function TicketThread({ ticketId, isAdmin, readOnly = false }: { ticketId: strin
                       />
                     ) : (
                       // UX-14a (#188): 44pt delete target (was h-6 w-6).
-                      <button type="button" onClick={() => setConfirmDel(c.id)} aria-label="Delete comment" className="ml-auto inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-red-400 hover:opacity-80" title="Delete comment">
+                      <button type="button" onClick={() => setConfirmDel(c.id)} aria-label="Delete comment" className="ml-auto inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-red-700 hover:opacity-80 dark:text-red-400" title="Delete comment">
                         <Trash2 className="h-3 w-3" />
                       </button>
                     ))}
@@ -1819,7 +1829,7 @@ function TicketThread({ ticketId, isAdmin, readOnly = false }: { ticketId: strin
           section — when a section hits it, earlier rows were cut server-side. */}
       {timelineTruncated && (
         <p className="mb-3 text-xs text-muted">
-          {`Showing latest ${TIMELINE_LIMIT} entries — earlier activity is hidden.`}
+          {`Showing the latest ${TIMELINE_LIMIT} ${truncatedSections.join(', ')} — earlier items are hidden.`}
         </p>
       )}
         </>
@@ -1984,7 +1994,7 @@ function CannedPicker({ onPick, disabled = false }: { onPick: (text: string) => 
   const user = getCachedUser();
   const [open, setOpen] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
-  const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const canned = useQuery({ queryKey: ['kb-canned'], queryFn: () => listCanned(), enabled: user?.role !== 'EMPLOYEE' });
@@ -2083,18 +2093,33 @@ function CannedPicker({ onPick, disabled = false }: { onPick: (text: string) => 
     };
   }, [open, activeIdx, items]);
   // TFE-21: measure + place synchronously after commit (Select pattern) so the
-  // fixed menu lands exactly above the trigger before paint. role="listbox"
+  // fixed menu lands exactly beside the trigger before paint. role="listbox"
   // lets it share the drawer/Modal Escape + focus-trap guards with Select.
   // Native `popover`: top-layer promotion replaces the old body portal.
+  // GL-TKT-FE-09 (#348): flip like Select.placeMenu — below the trigger when
+  // it fits there, otherwise above, clamped into the viewport. The old
+  // always-above (bottom-anchored) placement clipped off the top whenever
+  // the trigger sat near the viewport top (short window / scrolled drawer).
   useLayoutEffect(() => {
     if (!open) return;
     const el = wrapRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
     const menuW = Math.min(320, window.innerWidth - 40);
+    const mh = menuRef.current?.offsetHeight || 224;
+    const spaceBelow = window.innerHeight - r.bottom;
+    const spaceAbove = r.top;
+    const preferred =
+      spaceBelow >= mh + 12
+        ? r.bottom + 4
+        : spaceAbove >= mh + 12
+          ? r.top - mh - 4
+          : spaceBelow >= spaceAbove
+            ? window.innerHeight - mh - 8
+            : 8;
     setPos({
       left: Math.max(8, Math.min(r.left, window.innerWidth - menuW - 8)),
-      bottom: Math.max(8, window.innerHeight - r.top + 4),
+      top: Math.max(8, Math.min(preferred, Math.max(8, window.innerHeight - mh - 8))),
     });
   }, [open]);
   if (user?.role === 'EMPLOYEE') return null;
@@ -2129,7 +2154,7 @@ function CannedPicker({ onPick, disabled = false }: { onPick: (text: string) => 
             popover="auto"
             tabIndex={-1}
             aria-activedescendant={activeId}
-            style={{ position: 'fixed', margin: 0, left: pos?.left ?? 0, bottom: pos?.bottom ?? 0, top: 'auto', right: 'auto' }}
+            style={{ position: 'fixed', margin: 0, left: pos?.left ?? 0, top: pos?.top ?? 0, bottom: 'auto', right: 'auto' }}
             className="z-[70] max-h-56 w-80 max-w-[calc(100dvw-2.5rem)] overflow-y-auto rounded-xl glass-chrome p-1 shadow-xl"
           >
             {items.map((c, i) => (

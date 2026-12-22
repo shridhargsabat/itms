@@ -226,11 +226,21 @@ export default function ServiceQueue() {
             </Button>
           </div>
         ) : rows.length === 0 ? (
-          <EmptyState
-            icon={Ticket}
-            title="Queue is clear"
-            description="No open tickets match. New incidents and requests will show up here automatically."
-          />
+          // GL-TKT-FE-05 (#348): a filter that matches nothing is not an
+          // empty queue — say which it is.
+          filter.trim() && (data?.items.length ?? 0) > 0 ? (
+            <EmptyState
+              icon={Ticket}
+              title="No matches for this filter"
+              description={`No tickets match “${filter.trim()}”. Try a different filter — the queue itself is not empty.`}
+            />
+          ) : (
+            <EmptyState
+              icon={Ticket}
+              title="Queue is clear"
+              description="No open tickets match. New incidents and requests will show up here automatically."
+            />
+          )
         ) : (
           <>
           <div className="space-y-2">
@@ -249,7 +259,7 @@ export default function ServiceQueue() {
                 <span className="flex flex-wrap items-center justify-between gap-3 text-left">
                   <span className="min-w-0">
                     <span className="flex items-center gap-2">
-                      <span className="font-mono text-xs font-semibold text-[#007AFF]">
+                      <span className="font-mono text-xs font-semibold text-accent">
                         {t.ticket_number}
                       </span>
                       <span className="truncate text-xs font-medium text-primary sm:text-sm" title={t.title}>
@@ -271,7 +281,7 @@ export default function ServiceQueue() {
           {queueTruncated && (
             <p className="pt-1 text-center text-xs text-muted">
               {`Showing ${queueShown} of ${queueTotal} tickets — `}
-              <Link to="/tickets" className="font-semibold text-[#007AFF] hover:underline">
+              <Link to="/tickets" className="font-semibold text-accent hover:underline">
                 View all in Tickets
               </Link>
             </p>
@@ -300,7 +310,7 @@ export default function ServiceQueue() {
             <div className="flex flex-col justify-between gap-6">
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs font-bold text-[#007AFF]">
+                  <span className="font-mono text-xs font-bold text-accent">
                     {selected.ticket_number}
                   </span>
                   {/* UX-14b (#188): 44px close hit area; icon stays h-4 (16px). */}
@@ -366,7 +376,7 @@ export default function ServiceQueue() {
               </div>
               <Link
                 to={`/tickets?open=${selected.id}`}
-                className="text-xs font-semibold text-[#007AFF] hover:underline"
+                className="text-xs font-semibold text-accent hover:underline"
               >
                 Open in Service Desk →
               </Link>

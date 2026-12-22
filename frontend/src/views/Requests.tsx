@@ -105,7 +105,8 @@ export default function Requests() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['requests'] });
-      qc.invalidateQueries({ queryKey: ['dashboard'] });
+      // GL-CT-02 (#348): Dashboard metrics live under the metrics key, not the dead dashboard key.
+      qc.invalidateQueries({ queryKey: ['metrics'] });
     },
   });
 
@@ -213,7 +214,8 @@ export default function Requests() {
           onCreated={() => {
             setCreating(false);
             qc.invalidateQueries({ queryKey: ['requests'] });
-            qc.invalidateQueries({ queryKey: ['dashboard'] });
+            // GL-CT-02 (#348): Dashboard metrics live under the metrics key, not the dead dashboard key.
+            qc.invalidateQueries({ queryKey: ['metrics'] });
           }}
         />
       )}

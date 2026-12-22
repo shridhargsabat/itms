@@ -136,7 +136,7 @@ export default function Onboarding() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['onboarding-detail'] });
       qc.invalidateQueries({ queryKey: ['onboarding'] });
-      qc.invalidateQueries({ queryKey: ['dashboard'] });
+      qc.invalidateQueries({ queryKey: ['metrics'] });
     },
   });
 
@@ -146,7 +146,7 @@ export default function Onboarding() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['onboarding'] });
       qc.invalidateQueries({ queryKey: ['onboarding-detail'] });
-      qc.invalidateQueries({ queryKey: ['dashboard'] });
+      qc.invalidateQueries({ queryKey: ['metrics'] });
     },
   });
 
@@ -320,7 +320,7 @@ export default function Onboarding() {
           onCreated={() => {
             setCreating(false);
             qc.invalidateQueries({ queryKey: ['onboarding'] });
-            qc.invalidateQueries({ queryKey: ['dashboard'] });
+            qc.invalidateQueries({ queryKey: ['metrics'] });
           }}
         />
       )}
@@ -338,7 +338,7 @@ export default function Onboarding() {
           onChanged={() => {
             qc.invalidateQueries({ queryKey: ['onboarding-detail'] });
             qc.invalidateQueries({ queryKey: ['onboarding'] });
-            qc.invalidateQueries({ queryKey: ['dashboard'] });
+            qc.invalidateQueries({ queryKey: ['metrics'] });
           }}
           onEdit={() => setEditingEventId(selectedId)}
         />

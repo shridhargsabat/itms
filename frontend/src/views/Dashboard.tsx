@@ -138,7 +138,7 @@ function OverdueTickets() {
             onClick={() => navigate(`/tickets?open=${t.id}`)}
             className="flex items-center gap-3 rounded-xl glass-card p-2.5 text-left transition-colors"
           >
-            <span className="font-mono text-xs text-red-400">{t.ticket_number}</span>
+            <span className="font-mono text-xs text-red-700 dark:text-red-400">{t.ticket_number}</span>
             <span className="min-w-0 flex-1 truncate text-sm text-secondary">{t.title}</span>
             <PriorityBadge priority={t.priority} />
             <SlaChip dueAt={t.sla_due_at} policyHours={SLA_HOURS[t.priority]} />
@@ -221,9 +221,21 @@ export default function Dashboard() {
       </header>
 
       {metrics.isError && (
-        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-          Failed to load metrics:{' '}
-          {metrics.error instanceof Error ? metrics.error.message : 'unknown error'}
+        <div role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3">
+          <p className="text-sm text-red-700 dark:text-red-400">
+            Failed to load metrics:{' '}
+            {metrics.error instanceof Error ? metrics.error.message : 'unknown error'}
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={metrics.isFetching}
+            onClick={() => void metrics.refetch()}
+            className="mt-2"
+          >
+            Retry
+          </Button>
         </div>
       )}
 
@@ -247,6 +259,9 @@ export default function Dashboard() {
             </div>
             {metrics.isLoading ? (
               <div className="mt-3 h-9 w-20 animate-pulse rounded bg-elevated" />
+            ) : metrics.isError && !metrics.data ? (
+              // GL-TKT-FE-04 (#348): a failed fetch must not read as confident 0s.
+              <div className="mt-3 text-3xl font-bold tracking-tight text-primary">—</div>
             ) : (
               <div className="mt-3 text-3xl font-bold tracking-tight text-primary">
                 <CountUp value={metrics.data ? k.value(metrics.data) : 0} />
@@ -271,6 +286,8 @@ export default function Dashboard() {
             <span className="shrink-0 font-semibold tabular-nums text-primary">
               {metrics.isLoading ? (
                 '…'
+              ) : metrics.isError && !metrics.data ? (
+                '—'
               ) : (
                 <CountUp value={metrics.data ? pill.value(metrics.data) : 0} />
               )}
@@ -316,7 +333,7 @@ export default function Dashboard() {
                 auto-refresh 30s
               </>
             )}
-            {paused && <span className="text-amber-400">paused</span>}
+            {paused && <span className="text-amber-700 dark:text-amber-400">paused</span>}
           </Button>
         </div>
         <div className="divide-y divide-edge/60">
@@ -346,7 +363,7 @@ export default function Dashboard() {
                   className={cn(
                     'shrink-0 rounded px-2 py-0.5 font-mono text-xs',
                     e.action.includes('DELETE') || e.action.includes('DISABLE')
-                      ? 'bg-red-500/15 text-red-400'
+                      ? 'bg-red-500/15 text-red-700 dark:text-red-400'
                       : 'bg-elevated text-secondary',
                   )}
                 >

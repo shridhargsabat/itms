@@ -175,6 +175,45 @@ describe('TFE-21 CannedPicker portal (issue 83)', () => {
       gbr.mockRestore();
     }
   });
+
+  it('flips below the trigger when it sits near the viewport top (GL-TKT-FE-09, #348)', async () => {
+    vi.mocked(api.listCanned).mockResolvedValue(CANNED);
+    const rect = {
+      left: 100, top: 200, right: 260, bottom: 240, width: 160, height: 40, x: 100, y: 200,
+      toJSON: () => {},
+    } as DOMRect;
+    const gbr = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect);
+    try {
+      renderTickets();
+      await openDrawer();
+      fireEvent.click(await screen.findByRole('button', { name: 'Canned response' }));
+      const menu = (await screen.findByRole('listbox', { name: 'Canned responses' })) as HTMLElement;
+      // Below the trigger (bottom + 4) — the old always-above placement
+      // clipped off the top from this position.
+      await waitFor(() => expect(menu.style.top).toBe('244px'));
+    } finally {
+      gbr.mockRestore();
+    }
+  });
+
+  it('flips above the trigger when space below is too small (GL-TKT-FE-09, #348)', async () => {
+    vi.mocked(api.listCanned).mockResolvedValue(CANNED);
+    const rect = {
+      left: 100, top: 700, right: 260, bottom: 740, width: 160, height: 40, x: 100, y: 700,
+      toJSON: () => {},
+    } as DOMRect;
+    const gbr = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect);
+    try {
+      renderTickets();
+      await openDrawer();
+      fireEvent.click(await screen.findByRole('button', { name: 'Canned response' }));
+      const menu = (await screen.findByRole('listbox', { name: 'Canned responses' })) as HTMLElement;
+      // Above the trigger: top - measuredHeight(224 fallback in jsdom) - 4.
+      await waitFor(() => expect(menu.style.top).toBe('472px'));
+    } finally {
+      gbr.mockRestore();
+    }
+  });
 });
 
 describe('TFE-26 optimistic priority/assignee (issue 88)', () => {

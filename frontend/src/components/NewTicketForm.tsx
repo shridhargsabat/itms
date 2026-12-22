@@ -272,7 +272,7 @@ export default function NewTicketForm({
         </div>
       </div>
       {mutation.isError && (
-        <p className="text-xs text-red-400">
+        <p role="alert" className="text-xs text-red-700 dark:text-red-400">
           {mutation.error instanceof Error ? mutation.error.message : 'Failed to create ticket.'}
         </p>
       )}

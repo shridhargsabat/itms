@@ -49,16 +49,17 @@ const METRICS = {
 // Live queries stubbed; getCachedUser stays real (localStorage-backed).
 // Audit + overdue are hoisted vi.fns so failure tests (#284-wave R3-FE-28)
 // can drive rejections per test; beforeEach below restores the happy defaults.
-const { mockGetAuditLog, mockListOverdueTickets } = vi.hoisted(() => ({
+const { mockGetAuditLog, mockListOverdueTickets, mockGetDashboardMetrics } = vi.hoisted(() => ({
   mockGetAuditLog: vi.fn(),
   mockListOverdueTickets: vi.fn(),
+  mockGetDashboardMetrics: vi.fn(),
 }));
 
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
   return {
     ...mod,
-    getDashboardMetrics: () => Promise.resolve(METRICS),
+    getDashboardMetrics: (...args: unknown[]) => mockGetDashboardMetrics(...args),
     getAuditLog: (...args: unknown[]) => mockGetAuditLog(...args),
     listOverdueTickets: (...args: unknown[]) => mockListOverdueTickets(...args),
     // Task 8 analytics row: empty data keeps this suite hermetic (no real
@@ -80,6 +81,7 @@ vi.mock('@/lib/theme', async (importOriginal) => {
 beforeEach(() => {
   mockGetAuditLog.mockResolvedValue({ items: [] });
   mockListOverdueTickets.mockResolvedValue({ items: [] });
+  mockGetDashboardMetrics.mockResolvedValue(METRICS);
 });
 
 function setUser(role: string) {
@@ -261,6 +263,28 @@ describe('Dashboard activity/SLA load failures (R3-FE-28)', () => {
     expect(await screen.findByText('INC-1')).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByText(/couldn't load overdue tickets/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('metrics failure renders an alert with Retry (not confident zeros), and Retry recovers (GL-TKT-FE-04, #348)', async () => {
+    mockGetDashboardMetrics
+      .mockRejectedValueOnce(new Error('metrics unavailable'))
+      .mockResolvedValue(METRICS);
+    setUser('EMPLOYEE');
+    renderDashboard();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/failed to load metrics/i);
+    expect(alert).toHaveTextContent(/metrics unavailable/);
+    // KPI lenses show placeholders, not 0, while metrics are unavailable.
+    const section = await screen.findByTestId('kpi-lenses');
+    expect(within(section).getAllByRole('link')[0]).toHaveTextContent('—');
+    expect(within(section).queryByText('0')).not.toBeInTheDocument();
+
+    fireEvent.click(within(alert).getByRole('button', { name: /retry/i }));
+    expect(await within(section).findByText('42')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
   });
 });
