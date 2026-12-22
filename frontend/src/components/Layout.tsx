@@ -17,7 +17,6 @@ import {
 import { cn } from '@/lib/utils';
 import SidebarNav from '@/components/SidebarNav';
 import QuickCapture from '@/components/QuickCapture';
-import OfflineBanner from '@/components/OfflineBanner';
 import UpdateToast from '@/components/UpdateToast';
 import BottomNav from '@/components/BottomNav';
 import NotificationsBell from '@/components/NotificationsBell';
@@ -137,7 +136,6 @@ export default function Layout() {
     <div className="min-h-screen">
       <AnimatedBackground />
       <LiquidGlassFilterBank />
-      <OfflineBanner />
       <UpdateToast />
       <BottomNav />
       {/* Mobile top bar (sidebar is hidden <lg): brand + user + logout */}

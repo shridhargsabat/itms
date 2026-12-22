@@ -12,6 +12,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { LoaderCircle } from 'lucide-react';
 import './index.css';
 import Layout from '@/components/Layout';
+import OfflineBanner from '@/components/OfflineBanner';
 import RouteErrorBoundary from '@/components/RouteErrorBoundary';
 import { RequireAuth } from '@/components/RequireAuth';
 import { initGlobalErrorReporting } from '@/lib/errorBeacon';
@@ -66,6 +67,10 @@ function RouteFallback() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
+      {/* GL-QA-03 (#348): the offline banner mounts at the app shell, NOT in
+          Layout behind RequireAuth — a cold/offline first navigation (auth
+          check still pending or failed) must still render it immediately. */}
+      <OfflineBanner />
       <BrowserRouter>
         <Suspense fallback={<RouteFallback />}>
           <RouteErrorBoundary>
