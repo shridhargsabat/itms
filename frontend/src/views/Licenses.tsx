@@ -200,7 +200,31 @@ export default function Licenses() {
             <LoaderCircle className="h-6 w-6 animate-spin text-muted" />
           </div>
         )}
-        {!pageQ.isLoading && list.length === 0 && (
+        {pageQ.isError ? (
+          <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
+            <p className="text-sm font-semibold text-primary">Couldn&apos;t load licenses</p>
+            <p className="mt-1 text-xs text-muted">
+              {pageQ.error instanceof Error
+                ? pageQ.error.message
+                : 'Something went wrong while fetching the license register.'}
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="mt-4"
+              onClick={() => {
+                void pageQ.refetch();
+                void all.refetch();
+                void alerts.refetch();
+              }}
+            >
+              Retry
+            </Button>
+          </div>
+        ) : (
+          !pageQ.isLoading &&
+          list.length === 0 && (
           <EmptyState
             icon={KeyRound}
             title={tab === 'expired' ? 'No expired licenses' : tab === 'expiring' ? 'Nothing expiring soon' : 'No licenses registered yet'}
@@ -223,6 +247,7 @@ export default function Licenses() {
               ) : undefined
             }
           />
+          )
         )}
         {list.map((l) => (
           <LicenseCard
@@ -596,7 +621,7 @@ function LicenseFormModal({ license, onClose, onSaved }: { license: License | nu
           />
           <FieldError id="license-name-error" error={errors.name} />
         </label>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
             <span className={labelCls}>Vendor</span>
             <input name="vendor" className={inputCls} value={vendor} onChange={(e) => setVendor(e.target.value)} placeholder="e.g. Microsoft" />
@@ -610,7 +635,7 @@ function LicenseFormModal({ license, onClose, onSaved }: { license: License | nu
             />
           </label>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1" htmlFor="license-seats">
             <span className={labelCls}>Seats purchased *</span>
             <input name="seats"
@@ -637,7 +662,7 @@ function LicenseFormModal({ license, onClose, onSaved }: { license: License | nu
             />
           </label>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
             <span className={labelCls}>Cost / seat / yr</span>
             <input name="cost-per-seat" className={inputCls} type="number" min={0} value={costPerSeat} onChange={(e) => setCostPerSeat(e.target.value)} placeholder="e.g. 6,120" />
@@ -647,7 +672,7 @@ function LicenseFormModal({ license, onClose, onSaved }: { license: License | nu
             <input name="cost-total" className={inputCls} type="number" min={0} value={costTotal} onChange={(e) => setCostTotal(e.target.value)} placeholder="e.g. 153,000" />
           </label>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
             <span className={labelCls}>Expiry date</span>
             <input name="expiry-date" className={inputCls} type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />

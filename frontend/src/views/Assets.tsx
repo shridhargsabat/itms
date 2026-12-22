@@ -159,7 +159,7 @@ export default function Assets() {
     sort: sort ?? undefined,
     order: order ?? undefined,
   };
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['assets', filters, page, pageSize],
     queryFn: () => listAssets({ ...filters, limit: pageSize, offset }),
   });
@@ -385,7 +385,17 @@ export default function Assets() {
         </div>
       )}
 
-      {!isLoading && (data?.items ?? []).length === 0 ? (
+      {isError ? (
+        <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
+          <p className="text-sm font-semibold text-primary">Couldn&apos;t load assets</p>
+          <p className="mt-1 text-xs text-muted">
+            {error instanceof Error ? error.message : 'Something went wrong while fetching the asset list.'}
+          </p>
+          <Button type="button" variant="secondary" size="sm" onClick={() => void refetch()} className="mt-4">
+            Retry
+          </Button>
+        </div>
+      ) : !isLoading && (data?.items ?? []).length === 0 ? (
         <EmptyState
           icon={PackageSearch}
           title="No assets found"
@@ -425,7 +435,11 @@ export default function Assets() {
         />
       )}
 
-      <AssetSpecModal asset={selected} onClose={() => setSelected(null)} />
+      <AssetSpecModal
+        asset={selected}
+        onClose={() => setSelected(null)}
+        onAssetUpdated={(updated) => setSelected((prev) => (prev?.id === updated.id ? updated : prev))}
+      />
 
       {importOpen && (
         <Modal title="Import assets (CSV)" onClose={() => setImportOpen(false)}>

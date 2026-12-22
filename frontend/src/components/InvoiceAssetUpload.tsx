@@ -119,6 +119,11 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
         setSource(r.source);
         setRawPreview(r.rawPreview);
       },
+      // #338: a transport/HTTP parse failure must land on the parse-failed
+      // panel, not silently reset to the bare upload screen.
+      onError: () => {
+        setParseFailed(true);
+      },
     });
   };
 
@@ -192,6 +197,11 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
           The PDF couldn't be parsed into line items. Switch back to the manual form
           and add the assets by hand.
         </p>
+        {parseMutation.error instanceof Error && (
+          <p role="alert" className="max-w-sm text-xs text-red-700 dark:text-red-400">
+            {parseMutation.error.message}
+          </p>
+        )}
         <div className="flex gap-2">
           <Button type="button" variant="secondary" onClick={onDone}>
             Cancel
@@ -257,6 +267,10 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
         {drafts.map((draft, i) => {
           const isCreated = created[i];
           const isLast = lastIndex === i;
+          // #339: one shared mutation across drafts — while any create is in
+          // flight every Create button is disabled, and only the draft that
+          // started it shows the spinner (keyed off variables, not errorIndex).
+          const isPendingThis = createMutation.isPending && createMutation.variables?.index === i;
           return (
             <div
               key={i}
@@ -393,10 +407,13 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
                     <Button
                       type="button"
                       variant="primary"
-                      disabled={!draft.name || !draft.category}
-                      loading={createMutation.isPending && errorIndex === i}
+                      disabled={!draft.name || !draft.category || createMutation.isPending}
+                      loading={isPendingThis}
                       leftIcon={isLast && <Upload className="h-4 w-4" />}
-                      onClick={() => createMutation.mutate({ draft, index: i })}
+                      onClick={() => {
+                        if (createMutation.isPending) return;
+                        createMutation.mutate({ draft, index: i });
+                      }}
                     >
                       {isLast ? 'Add this asset & finish' : 'Add this asset'}
                     </Button>

@@ -36,6 +36,7 @@ vi.mock('@/api/client', async (importOriginal) => {
     listAssetMoves: vi.fn(),
     listAssetDocuments: vi.fn(),
     assignAsset: vi.fn(),
+    updateAsset: vi.fn(),
   };
 });
 
@@ -196,5 +197,80 @@ describe('Assets M9 search landmark', () => {
     fireEvent.change(box, { target: { value: 'IdeaPad' } });
     fireEvent.submit(landmark);
     expect(box.value).toBe('IdeaPad');
+  });
+});
+
+describe('Assets list failure (#253)', () => {
+  it('renders an error panel with Retry instead of "No assets found", and Retry recovers', async () => {
+    vi.mocked(api.listAssets).mockRejectedValueOnce(new Error('registry unavailable'));
+    renderAssets();
+    expect(await screen.findByText(/couldn't load assets/i)).toBeInTheDocument();
+    expect(screen.getByText(/registry unavailable/)).toBeInTheDocument();
+    expect(screen.queryByText('No assets found')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText('AST-10014')).toBeInTheDocument();
+  });
+});
+
+describe('AssetSpecModal stale snapshot (#337)', () => {
+  it('second edit opens from the saved asset, not the row snapshot captured at open', async () => {
+    const updated: Asset = {
+      ...ASSET,
+      name: 'Renamed Laptop',
+      serial_number: 'SN-NEW',
+      specs: { processor: 'i7' },
+    };
+    vi.mocked(api.updateAsset).mockResolvedValue(updated);
+    renderAssets();
+    fireEvent.click(await screen.findByText('AST-10014'));
+    fireEvent.click(await screen.findByRole('button', { name: /^edit$/i }));
+    const nameInput = document.querySelector<HTMLInputElement>('input[name="name"]')!;
+    fireEvent.change(nameInput, { target: { value: 'Renamed Laptop' } });
+    const serialInput = document.querySelector<HTMLInputElement>('input[name="serial-number"]')!;
+    fireEvent.change(serialInput, { target: { value: 'SN-NEW' } });
+    fireEvent.submit(nameInput.closest('form')!);
+    // Drawer detail now shows the server-returned asset.
+    expect(await screen.findByRole('heading', { name: 'Renamed Laptop' })).toBeInTheDocument();
+    expect(vi.mocked(api.updateAsset).mock.calls[0][0]).toBe('a-1');
+    // Re-opening the editor must seed from the updated asset — the regression
+    // was openEdit rebuilding from the stale prop, reverting these fields.
+    fireEvent.click(screen.getByRole('button', { name: /^edit$/i }));
+    expect(document.querySelector<HTMLInputElement>('input[name="name"]')!.value).toBe('Renamed Laptop');
+    expect(document.querySelector<HTMLInputElement>('input[name="serial-number"]')!.value).toBe('SN-NEW');
+  });
+});
+
+describe('AssetSpecModal focus trap (#340)', () => {
+  const FOCUSABLE =
+    'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  it('moves initial focus inside the dialog and wraps Tab at the edges', async () => {
+    renderAssets();
+    fireEvent.click(await screen.findByText('AST-10014'));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
+    const items = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
+    expect(items.length).toBeGreaterThan(1);
+    items[items.length - 1].focus();
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(items[0]);
+    items[0].focus();
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(items[items.length - 1]);
+  });
+
+  it('restores focus to the invoker when the drawer closes', async () => {
+    renderAssets();
+    await screen.findByText('AST-10014');
+    const box = screen.getByRole('searchbox', { name: /search assets/i });
+    box.focus();
+    expect(document.activeElement).toBe(box);
+    fireEvent.click(screen.getByText('AST-10014'));
+    await screen.findByRole('dialog');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    act(() => {});
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(box);
   });
 });

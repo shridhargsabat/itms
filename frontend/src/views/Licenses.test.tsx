@@ -8,6 +8,7 @@ import type { License } from '@/api/types';
 // RTL auto-cleanup needs globals (off in this repo), so clean up explicitly.
 afterEach(cleanup);
 afterEach(() => {
+  licState.fail = false;
   localStorage.clear();
   vi.restoreAllMocks();
 });
@@ -44,12 +45,16 @@ const ALERTS = {
   expiring_90: [licA, licB, licC],
 };
 
+const licState = vi.hoisted(() => ({ fail: false }));
+
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
   return {
     ...mod,
     getLicenses: (params?: { scope?: string }) =>
-      params?.scope === 'expiring'
+      licState.fail
+        ? Promise.reject(new Error('403 Forbidden'))
+        : params?.scope === 'expiring'
         ? Promise.resolve({ items: [licA, licB, licC], total: 3 })
         : params?.scope === 'expired'
           ? Promise.resolve({ items: [licD], total: 1 })
@@ -102,4 +107,15 @@ it('KPI labels meet 12px minimum', async () => {
   renderLicenses();
   await screen.findByText('Utilization');
   expect(document.body.innerHTML).not.toMatch(/text-\[10px\]/);
+});
+
+it('fetch failure renders an error gate with Retry, not an empty register (#255)', async () => {
+  licState.fail = true;
+  renderLicenses();
+  expect(await screen.findByText(/couldn't load licenses/i)).toBeInTheDocument();
+  expect(screen.getByText(/403 forbidden/i)).toBeInTheDocument();
+  expect(screen.queryByText('No licenses registered yet')).not.toBeInTheDocument();
+  licState.fail = false;
+  fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+  expect((await screen.findAllByTestId('license-card')).length).toBe(4);
 });
