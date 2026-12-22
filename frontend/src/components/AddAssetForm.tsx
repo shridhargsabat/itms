@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X, FileUp } from 'lucide-react';
 import { createAsset, getMasters, listVendors, listLocations } from '@/api/client';
-import { ASSET_CATEGORIES, ASSET_STATUSES } from '@/api/types';
+import { assetCategoryOptions, ASSET_STATUSES } from '@/api/types';
 import type { CreateAssetInput } from '@/api/types';
 import { cn, inputCls, labelCls } from '@/lib/utils';
 import { Button } from '@/components/Button';
@@ -61,10 +61,12 @@ export default function AddAssetForm({
   // Masters has no asset_category rows yet.
   const mastersQ = useQuery({ queryKey: ['masters'], queryFn: getMasters, staleTime: 30_000 });
   const mastersCats = mastersQ.data?.asset_category ?? [];
-  const categoryOptions =
-    mastersCats.length > 0
-      ? mastersCats.map((c) => ({ value: c.code, label: c.label }))
-      : ASSET_CATEGORIES.map((c) => ({ value: c, label: c.replace('_', ' ') }));
+  // GL-CT-05: masters-driven options (static seed list only as fallback
+  // while Masters is empty/loading/failed — see assetCategoryOptions).
+  const categoryOptions = assetCategoryOptions(mastersCats);
+  if (!categoryOptions.some((o) => o.value === form.category)) {
+    categoryOptions.push({ value: form.category, label: form.category.replace(/_/g, ' ') });
+  }
 
   const mutation = useMutation({
     mutationFn: () => {
@@ -314,6 +316,7 @@ export default function AddAssetForm({
             <div key={i} className="flex items-center gap-2">
               <input
                 name="spec-key"
+                aria-label={`Specification key ${i + 1}`}
                 className={cn(inputCls, 'w-2/5')}
                 placeholder="Key (e.g. processor)"
                 value={k}
@@ -323,6 +326,7 @@ export default function AddAssetForm({
               />
               <input
                 name="spec-value"
+                aria-label={`Specification value ${i + 1}`}
                 className={cn(inputCls, 'flex-1')}
                 placeholder="Value (e.g. Intel i7-13700H)"
                 value={v}

@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, FileText, History, IndianRupee, MapPin, Pencil, Plus, User, Wrench, X } from 'lucide-react';
-import { assignAsset, assetDocumentUrl, createClaim, getAssetLifecycle, getCachedUser, listAssetDocuments, listAssetMoves, listClaims, listLocations, listUsers, listVendors, updateAsset } from '@/api/client';
+import { assignAsset, assetDocumentUrl, createClaim, getAssetLifecycle, getCachedUser, getMasters, listAssetDocuments, listAssetMoves, listClaims, listLocations, listUsers, listVendors, updateAsset } from '@/api/client';
 import type { Asset, AssetDocument, AssetMove, AssetStatus, LifecycleEvent, UpdateAssetInput, UserRecord, VendorClaim } from '@/api/types';
-import { ASSET_CATEGORIES } from '@/api/types';
+import { assetCategoryOptions } from '@/api/types';
 import { AssetStatusBadge } from '@/components/TicketBadge';
 import Select from '@/components/Select';
 import { Button } from '@/components/Button';
@@ -112,6 +112,9 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
 
   const vendors = useQuery({ queryKey: ['vendors'], queryFn: () => listVendors() });
   const locations = useQuery({ queryKey: ['locations'], queryFn: () => listLocations() });
+  // GL-CT-05: edit-form category options are masters-driven (fetched only
+  // while editing, the only place the select renders).
+  const mastersQ = useQuery({ queryKey: ['masters'], queryFn: getMasters, staleTime: 30_000, enabled: editing });
   const users = useQuery({
     queryKey: ['users', 'assign-picker'],
     queryFn: () => listUsers({ limit: 500 }),
@@ -141,6 +144,13 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
       setClaimIssue('');
     },
   });
+
+  // GL-INV-FE-08: claim fields belong to one asset — reset when the drawer
+  // switches assets so a stale vendor/issue never leaks across records.
+  useEffect(() => {
+    setClaimVendor('');
+    setClaimIssue('');
+  }, [asset?.id]);
 
   useEffect(() => {
     if (!asset) return;
@@ -243,7 +253,17 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
     ? Math.ceil((new Date(asset.warranty_expiry).getTime() - Date.now()) / 86400000)
     : null;
   const warrantyTone =
-    warrantyDays === null ? 'text-muted' : warrantyDays < 0 ? 'text-red-400' : warrantyDays <= 60 ? 'text-amber-400' : 'text-emerald-400';
+    warrantyDays === null ? 'text-muted' : warrantyDays < 0 ? 'text-red-700 dark:text-red-400' : warrantyDays <= 60 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400';
+
+  // GL-CT-05 (edit select) + GL-INV-FE-08 (claim vendor): one effective
+  // vendor drives both the claim select's value and Log's enabled/submit
+  // state, so a preselected asset vendor is actually submittable.
+  const editCategoryOptions = assetCategoryOptions(mastersQ.data?.asset_category);
+  const currentCategory = form.category ?? asset.category;
+  if (!editCategoryOptions.some((o) => o.value === currentCategory)) {
+    editCategoryOptions.push({ value: currentCategory, label: currentCategory.replace(/_/g, ' ') });
+  }
+  const claimVendorId = claimVendor || asset.vendor_id || '';
 
   const openEdit = () => {
     setForm({
@@ -338,7 +358,7 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
                     className="w-full"
                     value={form.category ?? asset.category}
                     onChange={(v) => setForm((f) => ({ ...f, category: v }))}
-                    options={ASSET_CATEGORIES.map((c) => ({ value: c, label: c.replace('_', ' ') }))}
+                    options={editCategoryOptions}
                   />
                 </div>
                 <div>
@@ -443,6 +463,7 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
                     <div key={i} className="flex items-center gap-2">
                       <input
                         name="spec-key"
+                        aria-label={`Specification key ${i + 1}`}
                         className={cn(inputCls, 'w-2/5')}
                         placeholder="Key (e.g. processor)"
                         value={k}
@@ -452,6 +473,7 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
                       />
                       <input
                         name="spec-value"
+                        aria-label={`Specification value ${i + 1}`}
                         className={cn(inputCls, 'flex-1')}
                         placeholder="Value (e.g. Intel i7-13700H)"
                         value={v}
@@ -645,22 +667,25 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
                   <Wrench className="h-3.5 w-3.5" /> Vendor Claims
                 </h3>
                 {isAdmin && (
+                  <>
                   <div className="mb-2 flex gap-2">
                     <Select
-                      value={claimVendor || asset.vendor_id || ''}
+                      value={claimVendorId}
                       onChange={setClaimVendor}
                       options={[{ value: '', label: '— choose vendor —' }, ...(vendors.data ?? []).map((v) => ({ value: v.id, label: v.name }))]}
                     />
                     <input
                       name="claim-issue"
+                      aria-label="Claim issue"
                       placeholder="Issue (e.g. 'RMA — power port dead')"
                       value={claimIssue}
                       onChange={(e) => setClaimIssue(e.target.value)}
                       className="h-9 min-w-0 flex-1 rounded-lg border border-edge2 bg-base px-3 text-sm outline-none focus:border-accent"
                     />
                     <Button
-                      onClick={() => claimVendor && claimIssue.trim() && addClaim.mutate({ vendor_id: claimVendor, issue: claimIssue.trim() })}
-                      disabled={addClaim.isPending || !claimVendor || !claimIssue.trim()}
+                      onClick={() => claimVendorId && claimIssue.trim() && addClaim.mutate({ vendor_id: claimVendorId, issue: claimIssue.trim() })}
+                      disabled={addClaim.isPending || !claimVendorId || !claimIssue.trim()}
+                      loading={addClaim.isPending}
                       variant="primary"
                       size="sm"
                       className="shrink-0"
@@ -668,6 +693,17 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
                       Log
                     </Button>
                   </div>
+                  {addClaim.isError && (
+                    <p role="alert" className="mb-2 text-xs text-red-700 dark:text-red-400">
+                      {addClaim.error instanceof Error ? addClaim.error.message : 'Failed to log the claim.'}
+                    </p>
+                  )}
+                  {vendors.isError && (
+                    <p role="alert" className="mb-2 text-xs text-red-700 dark:text-red-400">
+                      Couldn&apos;t load vendors for claims.
+                    </p>
+                  )}
+                  </>
                 )}
                 {(claims.data?.length ?? 0) === 0 ? (
                   <p className="rounded-lg border border-dashed border-edge p-4 text-center text-xs text-muted">No claims logged for this asset.</p>

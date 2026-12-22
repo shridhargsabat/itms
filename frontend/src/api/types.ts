@@ -83,6 +83,21 @@ export const ASSET_CATEGORIES: AssetCategory[] = [
   'MONITOR',
   'LICENSE',
 ];
+
+/**
+ * GL-CT-05: asset-category options are masters-editable — drive selects
+ * from the `asset_category` lookup family whenever it has rows, and only
+ * fall back to the static seed list while Masters is loading/empty/failed.
+ * The static list is a fallback default, never the source of truth.
+ */
+export function assetCategoryOptions(
+  mastersCats: LookupOption[] | undefined,
+): { value: string; label: string }[] {
+  if (mastersCats && mastersCats.length > 0) {
+    return mastersCats.map((c) => ({ value: c.code, label: c.label }));
+  }
+  return ASSET_CATEGORIES.map((c) => ({ value: c, label: c.replace(/_/g, ' ') }));
+}
 export const TICKET_STATUSES: TicketStatus[] = ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED'];
 export const TICKET_TYPES: TicketType[] = [
   'INCIDENT',

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -9,6 +9,7 @@ import type { License } from '@/api/types';
 afterEach(cleanup);
 afterEach(() => {
   licState.fail = false;
+  mockDeleteLicense.mockReset();
   localStorage.clear();
   vi.restoreAllMocks();
 });
@@ -46,6 +47,7 @@ const ALERTS = {
 };
 
 const licState = vi.hoisted(() => ({ fail: false }));
+const mockDeleteLicense = vi.hoisted(() => vi.fn());
 
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
@@ -61,6 +63,7 @@ vi.mock('@/api/client', async (importOriginal) => {
           : Promise.resolve({ items: [licA, licB, licC, licD], total: 4 }),
     getLicenseAlerts: () => Promise.resolve(ALERTS),
     getLicenseDetail: () => Promise.resolve({ license: licA, allocations: [] }),
+    deleteLicense: (...args: unknown[]) => mockDeleteLicense(...args),
   };
 });
 
@@ -71,10 +74,10 @@ function setUser(role: string) {
   );
 }
 
-function renderLicenses() {
+function renderLicenses(qc?: QueryClient) {
   setUser('ADMIN');
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={qc ?? new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={['/licenses']}>
         <Licenses />
       </MemoryRouter>
@@ -118,4 +121,26 @@ it('fetch failure renders an error gate with Retry, not an empty register (#255)
   licState.fail = false;
   fireEvent.click(screen.getByRole('button', { name: /retry/i }));
   expect((await screen.findAllByTestId('license-card')).length).toBe(4);
+});
+
+it('license type badges use -700/-400 text pairs (GL-INV-FE-11)', async () => {
+  renderLicenses();
+  const badge = (await screen.findAllByText('Subscription'))[0];
+  expect(badge.className).toContain('text-blue-700');
+  expect(badge.className).toContain('dark:text-blue-400');
+});
+
+it('delete refresh invalidates the real metrics key, not the dead dashboard key (GL-CT-02)', async () => {
+  mockDeleteLicense.mockResolvedValue(undefined);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const invalidate = vi.spyOn(qc, 'invalidateQueries');
+  renderLicenses(qc);
+  await screen.findAllByTestId('license-card');
+  fireEvent.click(screen.getAllByTitle('Delete')[0]);
+  fireEvent.click(await screen.findByRole('button', { name: /^confirm$/i }));
+  await waitFor(() => expect(mockDeleteLicense).toHaveBeenCalled());
+  await waitFor(() =>
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['metrics'] }),
+  );
+  expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['dashboard'] });
 });

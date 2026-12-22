@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Labels from './Labels';
 import * as api from '@/api/client';
-import type { Asset } from '@/api/types';
+import type { Asset, MastersMap } from '@/api/types';
 
 // RTL auto-cleanup is off in this repo — clean up explicitly.
 afterEach(() => {
@@ -29,6 +29,7 @@ vi.mock('@/api/client', async (importOriginal) => {
   return {
     ...mod,
     listAssets: vi.fn(),
+    getMasters: vi.fn(),
   };
 });
 
@@ -56,6 +57,16 @@ beforeEach(() => {
     JSON.stringify({ id: 'u-admin', email: 'admin@itms.local', name: 'IT Admin', role: 'ADMIN', department: 'IT' }),
   );
   vi.mocked(api.listAssets).mockResolvedValue({ items: [ASSET], total: 1 });
+  vi.mocked(api.getMasters).mockResolvedValue({
+    department: [],
+    asset_category: [
+      { id: 'c1', family: 'asset_category', code: 'LAPTOP', label: 'Laptop (Masters)', sort_order: 1, active: true, created_at: '' },
+      { id: 'c2', family: 'asset_category', code: 'TABLET', label: 'Tablet (Masters)', sort_order: 2, active: true, created_at: '' },
+    ],
+    ticket_type: [],
+    ticket_priority: [],
+    ticket_status: [],
+  } satisfies MastersMap);
 });
 
 function renderLabels() {
@@ -103,5 +114,23 @@ describe('Labels list failure (#284)', () => {
     expect(screen.getByText(/registry unavailable/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(await screen.findByText('AST-10014')).toBeInTheDocument();
+  });
+});
+
+describe('Labels category options (GL-INV-FE-07, GL-CT-05)', () => {
+  it('masters-based categories stay available even when the asset lookup is empty', async () => {
+    vi.mocked(api.listAssets).mockResolvedValue({ items: [], total: 0 });
+    renderLabels();
+    fireEvent.click(await screen.findByRole('button', { name: /all categories/i }));
+    expect(await screen.findByRole('option', { name: 'Tablet (Masters)' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Laptop (Masters)' })).toBeInTheDocument();
+  });
+
+  it('falls back to the seed categories when Masters fails, instead of collapsing to All-only', async () => {
+    vi.mocked(api.getMasters).mockRejectedValue(new Error('masters unavailable'));
+    vi.mocked(api.listAssets).mockResolvedValue({ items: [], total: 0 });
+    renderLabels();
+    fireEvent.click(await screen.findByRole('button', { name: /all categories/i }));
+    expect(await screen.findByRole('option', { name: 'LAPTOP' })).toBeInTheDocument();
   });
 });
