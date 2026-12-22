@@ -7,7 +7,7 @@ use axum::{
     extract::{Extension, Path, Query, State},
     http::StatusCode,
     response::Json,
-    routing::get,
+    routing::{get, post},
     Router,
 };
 use serde::Deserialize;
@@ -22,8 +22,10 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_notifications))
         .route("/unread-count", get(unread_count))
-        .route("/{id}/read", get(mark_read))
-        .route("/read-all", get(mark_all_read))
+        // GL-TKT-BE-07 (#347): mutating endpoints must be POST, not GET —
+        // a GET here let pre-fetchers/link-scanners mark mail read.
+        .route("/{id}/read", post(mark_read))
+        .route("/read-all", post(mark_all_read))
 }
 
 /// VARCHAR caps from migration 0010 — notify() truncates to these so a
@@ -291,5 +293,121 @@ mod r2_p2_regression_tests {
         assert_eq!(row.0.chars().count(), 255, "subject must be cut to VARCHAR(255)");
         assert!(row.0.starts_with("[ITMS] "), "subject keeps its prefix: {}", row.0);
         assert_eq!(row.1, Some("N".repeat(120)), "to_name must be cut to VARCHAR(120)");
+    }
+
+    // ── GL-TKT-BE-07 (#347): mark-read / mark-all-read are POST, not GET ──
+    // Router-level: exercised end-to-end (serve + reqwest) through the real
+    // middleware stack, so the 405 proves the route table itself changed.
+
+    async fn serve(pool: PgPool) -> (String, tokio::task::JoinHandle<()>) {
+        let state = AppState {
+            pool,
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let app = crate::routes::api_router(state.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let handle = tokio::spawn(async move {
+            axum::serve(listener, app.with_state(state).into_make_service())
+                .await
+                .unwrap();
+        });
+        (base, handle)
+    }
+
+    async fn seeded_user_with_session(pool: &PgPool) -> (Uuid, String) {
+        let uniq = Uuid::new_v4().simple().to_string();
+        let email = format!("gl-be07-{uniq}@example.com");
+        let uid: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('GL BE07 Tester', $1, 'EMPLOYEE', 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(&email)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        let token = format!("gl-be07-{uniq}-{}", Uuid::new_v4().simple());
+        sqlx::query(
+            "INSERT INTO sessions (user_id, token_hash, expires_at) \
+             VALUES ($1, $2, NOW() + INTERVAL '1 hour')",
+        )
+        .bind(uid)
+        .bind(crate::auth::hash_token(&token))
+        .execute(pool)
+        .await
+        .unwrap();
+        (uid, token)
+    }
+
+    async fn seeded_unread(pool: &PgPool, uid: Uuid) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO notifications (user_id, kind, title, body, ref_type, ref_id) \
+             VALUES ($1, 'TEST', 'gl-be07 notice', 'body', 'ticket', $2) RETURNING id",
+        )
+        .bind(uid)
+        .bind(Uuid::new_v4())
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn read_at(pool: &PgPool, nid: Uuid) -> Option<chrono::DateTime<chrono::Utc>> {
+        sqlx::query_scalar("SELECT read_at FROM notifications WHERE id = $1")
+            .bind(nid)
+            .fetch_one(pool)
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn mark_read_and_read_all_are_post_only_get_does_not_mutate() {
+        let Some(pool) = test_pool().await else { return };
+        let (uid, token) = seeded_user_with_session(&pool).await;
+        let first = seeded_unread(&pool, uid).await;
+        let (base, server) = serve(pool.clone()).await;
+        let client = reqwest::Client::new();
+
+        // GET no longer mutates: 405 and the row stays unread.
+        let res = client
+            .get(format!("{base}/notifications/{first}/read"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::METHOD_NOT_ALLOWED);
+        assert!(read_at(&pool, first).await.is_none(), "GET must not mark read");
+
+        // POST marks exactly that notification read.
+        let res = client
+            .post(format!("{base}/notifications/{first}/read"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::NO_CONTENT);
+        assert!(read_at(&pool, first).await.is_some(), "POST must mark read");
+
+        // Same for read-all: GET 405 + no mutation, POST 204 + mutation.
+        let second = seeded_unread(&pool, uid).await;
+        let res = client
+            .get(format!("{base}/notifications/read-all"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::METHOD_NOT_ALLOWED);
+        assert!(read_at(&pool, second).await.is_none(), "GET read-all must not mark");
+
+        let res = client
+            .post(format!("{base}/notifications/read-all"))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::NO_CONTENT);
+        assert!(read_at(&pool, second).await.is_some(), "POST read-all must mark");
+
+        server.abort();
     }
 }
