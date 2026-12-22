@@ -99,3 +99,29 @@ describe('CMDB M9 search landmark', () => {
     });
   });
 });
+
+describe('CMDB load failures (#280)', () => {
+  it('topology failure renders an error panel with Retry, and Retry recovers the CI list', async () => {
+    vi.mocked(api.getTopology).mockRejectedValueOnce(new Error('topology unavailable'));
+    setup();
+    expect(await screen.findByText(/couldn't load configuration items/i)).toBeInTheDocument();
+    // The message surfaces in both the CI pane and the Relationships pane.
+    expect(screen.getAllByText(/topology unavailable/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/couldn't load relationships/i)).toBeInTheDocument();
+    // Both panes retry the same topology query; either button recovers both.
+    fireEvent.click(screen.getAllByRole('button', { name: /retry/i })[0]);
+    expect((await screen.findAllByText('postgres-db-01')).length).toBeGreaterThan(0);
+    await waitFor(() => {
+      expect(screen.queryByText(/couldn't load configuration items/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('impact failure renders an error panel with Retry instead of a blank pane, and Retry recovers', async () => {
+    vi.mocked(api.getImpact).mockRejectedValueOnce(new Error('impact unavailable'));
+    setup();
+    expect(await screen.findByText(/couldn't load impact analysis/i)).toBeInTheDocument();
+    expect(screen.getByText(/impact unavailable/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText('No downstream impact')).toBeInTheDocument();
+  });
+});

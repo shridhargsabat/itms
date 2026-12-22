@@ -5,6 +5,7 @@ import { getImpact, getTopology } from '@/api/client';
 import type { TopologyNode } from '@/api/types';
 import DataTable, { type Column } from '@/components/DataTable';
 import EmptyState from '@/components/EmptyState';
+import { Button } from '@/components/Button';
 import PageHeader from '@/components/PageHeader';
 import { AssetStatusBadge } from '@/components/TicketBadge';
 import { formatEnum } from '@/lib/formatEnum';
@@ -142,7 +143,17 @@ export default function CMDB() {
               ))}
             </div>
           )}
-          {!topology.isLoading && allNodes.length === 0 ? (
+          {topology.isError ? (
+            <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
+              <p className="text-sm font-semibold text-primary">Couldn&apos;t load configuration items</p>
+              <p className="mt-1 text-xs text-muted">
+                {topology.error instanceof Error ? topology.error.message : 'Something went wrong while fetching the topology.'}
+              </p>
+              <Button type="button" variant="secondary" size="sm" onClick={() => topology.refetch()} className="mt-4">
+                Retry
+              </Button>
+            </div>
+          ) : !topology.isLoading && allNodes.length === 0 ? (
             <div className="p-1">
               <EmptyState
                 icon={Network}
@@ -190,6 +201,17 @@ export default function CMDB() {
           {impact.isLoading && (
             <div className="flex h-40 items-center justify-center rounded-xl glass-card liquid-glass-panel rounded-[26px] text-muted">
               <LoaderCircle className="h-5 w-5 animate-spin" />
+            </div>
+          )}
+          {impact.isError && (
+            <div role="alert" className="rounded-xl glass-card liquid-glass-panel rounded-[26px] px-6 py-10 text-center">
+              <p className="text-sm font-semibold text-primary">Couldn&apos;t load impact analysis</p>
+              <p className="mt-1 text-xs text-muted">
+                {impact.error instanceof Error ? impact.error.message : 'Something went wrong while fetching dependency impact.'}
+              </p>
+              <Button type="button" variant="secondary" size="sm" onClick={() => impact.refetch()} className="mt-4">
+                Retry
+              </Button>
             </div>
           )}
           {impact.data && (
@@ -272,7 +294,17 @@ export default function CMDB() {
               </span>
             </div>
             <div className="max-h-64 space-y-2 overflow-y-auto p-4">
-              {allEdges.length === 0 ? (
+              {topology.isError ? (
+                <div role="alert" className="px-4 py-6 text-center">
+                  <p className="text-sm font-semibold text-primary">Couldn&apos;t load relationships</p>
+                  <p className="mt-1 text-xs text-muted">
+                    {topology.error instanceof Error ? topology.error.message : 'Something went wrong while fetching the topology.'}
+                  </p>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => topology.refetch()} className="mt-3">
+                    Retry
+                  </Button>
+                </div>
+              ) : allEdges.length === 0 ? (
                 <EmptyState
                   icon={GitBranch}
                   title="No relationships"

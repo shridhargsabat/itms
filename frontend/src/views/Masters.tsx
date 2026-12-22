@@ -66,6 +66,40 @@ const ROLE_STYLE: Record<string, string> = {
   EMPLOYEE: 'bg-elevated/10 text-secondary border-edge2/30',
 };
 
+/** Shared per-tab load-failure panel (#276): a failed query must read as an
+ *  error with Retry, never as an empty list. `compact` serves nested panes
+ *  (vendor claims, location detail) where the full py-10 panel would swamp
+ *  the surrounding card. */
+function LoadError({
+  title,
+  error,
+  onRetry,
+  compact = false,
+}: {
+  title: string;
+  error: unknown;
+  onRetry: () => void;
+  compact?: boolean;
+}) {
+  return (
+    <div
+      role="alert"
+      className={cn(
+        'rounded-xl glass-card liquid-glass-subcard text-center',
+        compact ? 'px-4 py-6' : 'px-6 py-10',
+      )}
+    >
+      <p className="text-sm font-semibold text-primary">{title}</p>
+      <p className="mt-1 text-xs text-muted">
+        {error instanceof Error ? error.message : 'Something went wrong while fetching this data.'}
+      </p>
+      <Button type="button" variant="secondary" size="sm" onClick={onRetry} className="mt-4">
+        Retry
+      </Button>
+    </div>
+  );
+}
+
 export default function Masters() {
   const me = getCachedUser();
   const [tab, setTab] = useState<MasterFamily | 'users' | 'templates' | 'vendors' | 'locations'>('users');
@@ -122,7 +156,14 @@ export default function Masters() {
       ) : tab === 'templates' ? (
         <TemplatesTab />
       ) : (
-        <LookupTab family={tab} options={masters.data?.[tab] ?? []} loading={masters.isLoading} />
+        <LookupTab
+          family={tab}
+          options={masters.data?.[tab] ?? []}
+          loading={masters.isLoading}
+          isError={masters.isError}
+          error={masters.error}
+          onRetry={() => masters.refetch()}
+        />
       )}
     </div>
   );
@@ -329,6 +370,9 @@ function UsersTab() {
         </Button>
       </FilterBar>
 
+      {users.isError ? (
+        <LoadError title="Couldn't load users" error={users.error} onRetry={() => users.refetch()} />
+      ) : (
       <DataTable<UserRecord>
         rows={users.data?.items ?? []}
         total={users.data?.total}
@@ -353,6 +397,7 @@ function UsersTab() {
         emptyMessage="No users match the filters."
         caption="Users"
       />
+      )}
 
       {formOpen && (
         <Modal title={editing ? 'Edit User' : 'New User'} onClose={() => setFormOpen(false)}>
@@ -491,7 +536,21 @@ const NEW_LABEL_PLACEHOLDERS: Record<MasterFamily, string> = {
   ticket_status: 'e.g. Pending Vendor',
 };
 
-function LookupTab({ family, options, loading }: { family: MasterFamily; options: LookupOption[]; loading: boolean }) {
+function LookupTab({
+  family,
+  options,
+  loading,
+  isError,
+  error,
+  onRetry,
+}: {
+  family: MasterFamily;
+  options: LookupOption[];
+  loading: boolean;
+  isError: boolean;
+  error: unknown;
+  onRetry: () => void;
+}) {
   const qc = useQueryClient();
   const [drafts, setDrafts] = useState<Record<string, { label: string; sort_order: number }>>({});
   const [newRow, setNewRow] = useState({ code: '', label: '', sort_order: 0 });
@@ -526,7 +585,9 @@ function LookupTab({ family, options, loading }: { family: MasterFamily; options
 
   return (
     <div className="space-y-3">
-      {!loading && (options ?? []).length === 0 ? (
+      {isError ? (
+        <LoadError title="Couldn't load options" error={error} onRetry={onRetry} />
+      ) : !loading && (options ?? []).length === 0 ? (
         <EmptyState
           icon={Database}
           title="No options yet"
@@ -738,6 +799,9 @@ function TemplatesTab() {
       </div>
 
       <div className="space-y-2">
+        {templates.isError && (
+          <LoadError title="Couldn't load templates" error={templates.error} onRetry={() => templates.refetch()} />
+        )}
         {templates.data?.map((t) => (
           <div key={t.id} className={cn('rounded-xl glass-card p-3.5', !t.active && 'opacity-60')}>
             <div className="flex flex-wrap items-center gap-2">
@@ -765,7 +829,7 @@ function TemplatesTab() {
             <p className="mt-1 text-[10px] text-muted">by {t.created_by_name ?? '—'}</p>
           </div>
         ))}
-        {templates.data?.length === 0 && (
+        {!templates.isError && templates.data?.length === 0 && (
           <EmptyState
             icon={ClipboardList}
             title="No templates yet"
@@ -850,6 +914,9 @@ function VendorsTab() {
       </div>
 
       <div className="space-y-2">
+        {vendors.isError && (
+          <LoadError title="Couldn't load vendors" error={vendors.error} onRetry={() => vendors.refetch()} />
+        )}
         {vendors.data?.map((v) => (
           <div key={v.id} className="rounded-xl glass-card">
             <div className="flex items-center justify-between gap-3 p-3">
@@ -872,7 +939,7 @@ function VendorsTab() {
             {expanded === v.id && <VendorClaims vendorId={v.id} />}
           </div>
         ))}
-        {!vendors.isLoading && (vendors.data?.length ?? 0) === 0 && (
+        {!vendors.isLoading && !vendors.isError && (vendors.data?.length ?? 0) === 0 && (
           <EmptyState
             icon={Database}
             title="No vendors yet"
@@ -1006,6 +1073,9 @@ function VendorClaims({ vendorId }: { vendorId: string }) {
         </form>
       )}
       <div className="space-y-1.5">
+        {claims.isError && (
+          <LoadError title="Couldn't load claims" error={claims.error} onRetry={() => claims.refetch()} compact />
+        )}
         {claims.data?.map((c) => (
           <div key={c.id} className="flex items-start justify-between gap-3 rounded-lg glass-dense px-3 py-2">
             <div className="min-w-0">
@@ -1018,7 +1088,7 @@ function VendorClaims({ vendorId }: { vendorId: string }) {
             <Button onClick={() => remove.mutate(c.id)} variant="ghost" size="icon" className="shrink-0 p-1 text-muted hover:text-red-400" title="Delete claim"><Trash2 className="h-3.5 w-3.5" /></Button>
           </div>
         ))}
-        {(claims.data?.length ?? 0) === 0 && <p className="text-[11px] text-muted">No claims logged yet.</p>}
+        {!claims.isError && (claims.data?.length ?? 0) === 0 && <p className="text-[11px] text-muted">No claims logged yet.</p>}
       </div>
     </div>
   );
@@ -1123,7 +1193,9 @@ function LocationsTab() {
 
       {error && <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-300">{error}</p>}
 
-      {!locations.isLoading && rows.length === 0 ? (
+      {locations.isError ? (
+        <LoadError title="Couldn't load locations" error={locations.error} onRetry={() => locations.refetch()} />
+      ) : !locations.isLoading && rows.length === 0 ? (
         <EmptyState
           icon={MapPin}
           title="No locations yet"
@@ -1204,6 +1276,9 @@ function LocationsTab() {
           <div className="space-y-3 p-4">
             <p className="text-xs text-secondary">{detail.asset_count} asset{detail.asset_count === 1 ? '' : 's'} at this location</p>
             <div className="max-h-80 space-y-1 overflow-y-auto">
+              {detailAssets.isError && (
+                <LoadError title="Couldn't load location assets" error={detailAssets.error} onRetry={() => detailAssets.refetch()} compact />
+              )}
               {detailAssets.data?.map((a) => (
                 <div key={a.id} className="flex items-center justify-between rounded-lg glass-dense px-3 py-2 text-xs">
                   <span className="font-mono">{a.asset_tag}</span>

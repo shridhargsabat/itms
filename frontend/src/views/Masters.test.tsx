@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +28,9 @@ vi.mock('@/api/client', async (importOriginal) => {
     getMasters: vi.fn(),
     listUsers: vi.fn(),
     listLocations: vi.fn(),
+    listVendors: vi.fn(),
+    listTemplates: vi.fn(),
+    listClaims: vi.fn(),
   };
 });
 
@@ -45,6 +48,9 @@ beforeEach(() => {
   });
   vi.mocked(api.listUsers).mockResolvedValue({ items: [], total: 0 });
   vi.mocked(api.listLocations).mockResolvedValue([]);
+  vi.mocked(api.listVendors).mockResolvedValue([]);
+  vi.mocked(api.listTemplates).mockResolvedValue([]);
+  vi.mocked(api.listClaims).mockResolvedValue([]);
 });
 
 function renderMasters() {
@@ -87,5 +93,63 @@ describe('Masters M9 search landmarks', () => {
     fireEvent.change(box, { target: { value: 'hq' } });
     fireEvent.submit(landmark);
     expect(box.value).toBe('hq');
+  });
+});
+
+describe('Masters tab load failures (#276)', () => {
+  it('Users tab failure renders an error panel with Retry, and Retry recovers', async () => {
+    vi.mocked(api.listUsers).mockRejectedValueOnce(new Error('users unavailable'));
+    renderMasters();
+    expect(await screen.findByText(/couldn't load users/i)).toBeInTheDocument();
+    expect(screen.getByText(/users unavailable/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    await waitFor(() => {
+      expect(screen.queryByText(/couldn't load users/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('lookup tab failure renders an error panel with Retry, and Retry recovers', async () => {
+    vi.mocked(api.getMasters).mockRejectedValueOnce(new Error('masters unavailable'));
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /departments/i }));
+    expect(await screen.findByText(/couldn't load options/i)).toBeInTheDocument();
+    expect(screen.getByText(/masters unavailable/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    await waitFor(() => {
+      expect(screen.queryByText(/couldn't load options/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('Vendors tab failure renders an error panel with Retry, and Retry recovers', async () => {
+    vi.mocked(api.listVendors).mockRejectedValueOnce(new Error('vendors unavailable'));
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /vendors/i }));
+    expect(await screen.findByText(/couldn't load vendors/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    await waitFor(() => {
+      expect(screen.queryByText(/couldn't load vendors/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('Locations tab failure renders an error panel with Retry, and Retry recovers', async () => {
+    vi.mocked(api.listLocations).mockRejectedValueOnce(new Error('locations unavailable'));
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /locations/i }));
+    expect(await screen.findByText(/couldn't load locations/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    await waitFor(() => {
+      expect(screen.queryByText(/couldn't load locations/i)).not.toBeInTheDocument();
+    });
+  });
+
+  it('Templates tab failure renders an error panel with Retry, and Retry recovers', async () => {
+    vi.mocked(api.listTemplates).mockRejectedValueOnce(new Error('templates unavailable'));
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /ticket templates/i }));
+    expect(await screen.findByText(/couldn't load templates/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    await waitFor(() => {
+      expect(screen.queryByText(/couldn't load templates/i)).not.toBeInTheDocument();
+    });
   });
 });

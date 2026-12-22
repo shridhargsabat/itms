@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Dashboard from './Dashboard';
+import { ApiError } from '@/api/client';
 import { setThemeMode } from '@/lib/theme';
 
 // RTL auto-cleanup needs globals (off in this repo), so clean up explicitly:
@@ -46,13 +47,20 @@ const METRICS = {
 };
 
 // Live queries stubbed; getCachedUser stays real (localStorage-backed).
+// Audit + overdue are hoisted vi.fns so failure tests (#284-wave R3-FE-28)
+// can drive rejections per test; beforeEach below restores the happy defaults.
+const { mockGetAuditLog, mockListOverdueTickets } = vi.hoisted(() => ({
+  mockGetAuditLog: vi.fn(),
+  mockListOverdueTickets: vi.fn(),
+}));
+
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
   return {
     ...mod,
     getDashboardMetrics: () => Promise.resolve(METRICS),
-    getAuditLog: () => Promise.resolve({ items: [] }),
-    listOverdueTickets: () => Promise.resolve({ items: [] }),
+    getAuditLog: (...args: unknown[]) => mockGetAuditLog(...args),
+    listOverdueTickets: (...args: unknown[]) => mockListOverdueTickets(...args),
     // Task 8 analytics row: empty data keeps this suite hermetic (no real
     // fetch, no recharts mount — both components take the EmptyState path).
     getVelocity: () => Promise.resolve({ range: '7d', points: [] }),
@@ -67,6 +75,11 @@ vi.mock('@/api/client', async (importOriginal) => {
 vi.mock('@/lib/theme', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/lib/theme')>();
   return { ...mod, setThemeMode: vi.fn() };
+});
+
+beforeEach(() => {
+  mockGetAuditLog.mockResolvedValue({ items: [] });
+  mockListOverdueTickets.mockResolvedValue({ items: [] });
 });
 
 function setUser(role: string) {
@@ -190,5 +203,64 @@ describe('Dashboard Bento shell (task 7)', () => {
       expect(btn).toHaveClass('h-10');
       expect(btn).toHaveClass('text-sm');
     }
+  });
+});
+
+describe('Dashboard activity/SLA load failures (R3-FE-28)', () => {
+  it('activity failure renders an error panel with Retry, and Retry recovers the feed', async () => {
+    mockGetAuditLog
+      .mockRejectedValueOnce(new Error('audit unavailable'))
+      .mockResolvedValue({
+        items: [
+          {
+            id: 'al-1',
+            created_at: '2026-12-22T10:00:00Z',
+            actor_name: 'Priya Nair',
+            action: 'CREATE',
+            target_type: 'asset',
+            target_id: 'a-1',
+          },
+        ],
+      });
+    setUser('EMPLOYEE');
+    renderDashboard();
+    expect(await screen.findByText(/couldn't load recent activity/i)).toBeInTheDocument();
+    expect(screen.getByText(/audit unavailable/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText('Priya Nair')).toBeInTheDocument();
+  });
+
+  it('activity 403 renders a not-permitted note without Retry', async () => {
+    mockGetAuditLog.mockRejectedValue(new ApiError(403, 'Forbidden'));
+    setUser('EMPLOYEE');
+    renderDashboard();
+    expect(await screen.findByText(/isn't available to your role/i)).toBeInTheDocument();
+    expect(screen.getByText(/don't have permission to view the audit log/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
+  });
+
+  it('admin SLA Overdue failure renders an error panel with Retry, and Retry recovers the list', async () => {
+    mockListOverdueTickets
+      .mockRejectedValueOnce(new Error('overdue unavailable'))
+      .mockResolvedValue({
+        items: [
+          {
+            id: 't-1',
+            ticket_number: 'INC-1',
+            title: 'Printer down',
+            priority: 'HIGH',
+            sla_due_at: '2026-12-22T09:00:00Z',
+          },
+        ],
+      });
+    setUser('ADMIN');
+    renderDashboard();
+    expect(await screen.findByText(/couldn't load overdue tickets/i)).toBeInTheDocument();
+    expect(screen.getByText(/overdue unavailable/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText('INC-1')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText(/couldn't load overdue tickets/i)).not.toBeInTheDocument();
+    });
   });
 });

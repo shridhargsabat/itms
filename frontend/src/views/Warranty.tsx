@@ -138,6 +138,23 @@ function BucketSection({
   );
 }
 
+/** Failure-as-empty guard (#282): a failed bucket shows its own Retry panel
+ *  instead of silently reading as "no alerts" — the surviving bucket's data
+ *  still renders below it. */
+function BucketError({ title, error, onRetry }: { title: string; error: unknown; onRetry: () => void }) {
+  return (
+    <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
+      <p className="text-sm font-semibold text-primary">{title}</p>
+      <p className="mt-1 text-xs text-muted">
+        {error instanceof Error ? error.message : 'Something went wrong while fetching warranty alerts.'}
+      </p>
+      <Button type="button" variant="secondary" size="sm" onClick={onRetry} className="mt-4">
+        Retry
+      </Button>
+    </div>
+  );
+}
+
 export default function WarrantyView() {
   const nav = useNavigate();
   const expired = useQuery({ queryKey: ['alerts', 'expired'], queryFn: () => getWarrantyAlerts('expired') });
@@ -162,6 +179,12 @@ export default function WarrantyView() {
     .filter((g) => g.items.length > 0);
 
   const hasAlerts = expiredData.length + expiringData.length > 0;
+  // A bucket failure is only "visible" when its tab slice is on screen;
+  // while one is showing, the empty state must not claim there are no alerts.
+  const expiredVisible = tab !== 'expiring';
+  const expiringVisible = tab !== 'expired';
+  const hasBucketError =
+    (expiredVisible && expired.isError) || (expiringVisible && expiring.isError);
 
   const open = (tag: string) => nav(`/assets?search=${encodeURIComponent(tag)}`);
 
@@ -221,8 +244,23 @@ export default function WarrantyView() {
             </div>
           </FilterBar>
 
+          {expiredVisible && expired.isError && (
+            <BucketError
+              title="Couldn't load expired warranty alerts"
+              error={expired.error}
+              onRetry={() => expired.refetch()}
+            />
+          )}
+          {expiringVisible && expiring.isError && (
+            <BucketError
+              title="Couldn't load expiring warranty alerts"
+              error={expiring.error}
+              onRetry={() => expiring.refetch()}
+            />
+          )}
+
           {groups.length === 0 ? (
-            hasAlerts ? (
+            hasBucketError ? null : hasAlerts ? (
               <EmptyState
                 icon={Search}
                 title="No matching warranty alerts"

@@ -92,3 +92,41 @@ describe('Warranty M9 search landmark', () => {
     expect(screen.queryByText(/Dell Latitude/)).not.toBeInTheDocument();
   });
 });
+
+describe('Warranty load failures (#282)', () => {
+  it('both buckets failing renders a Retry panel per bucket, and each Retry recovers its bucket', async () => {
+    let failing = true;
+    mockGetWarrantyAlerts.mockImplementation((scope?: string) =>
+      failing
+        ? Promise.reject(new Error('alerts unavailable'))
+        : Promise.resolve(scope === 'expired' ? [EXPIRED_ITEM] : [EXPIRING_ITEM]),
+    );
+    renderWarranty();
+    expect(await screen.findByText(/couldn't load expired warranty alerts/i)).toBeInTheDocument();
+    expect(screen.getByText(/couldn't load expiring warranty alerts/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/alerts unavailable/).length).toBe(2);
+    failing = false;
+    const retries = screen.getAllByRole('button', { name: /retry/i });
+    expect(retries).toHaveLength(2);
+    for (const retry of retries) fireEvent.click(retry);
+    expect(await screen.findByText(/AST-05033/)).toBeInTheDocument();
+    expect(screen.getByText(/AST-00012/)).toBeInTheDocument();
+  });
+
+  it('a partial failure keeps the surviving bucket visible and offers Retry for the failed one', async () => {
+    let failing = true;
+    mockGetWarrantyAlerts.mockImplementation((scope?: string) =>
+      failing && scope === 'expiring'
+        ? Promise.reject(new Error('expiring unavailable'))
+        : Promise.resolve(scope === 'expired' ? [EXPIRED_ITEM] : [EXPIRING_ITEM]),
+    );
+    renderWarranty();
+    // Expired bucket still renders; the failed expiring bucket shows its Retry.
+    expect(await screen.findByText(/AST-05033/)).toBeInTheDocument();
+    expect(screen.getByText(/couldn't load expiring warranty alerts/i)).toBeInTheDocument();
+    expect(screen.queryByText(/couldn't load expired warranty alerts/i)).not.toBeInTheDocument();
+    failing = false;
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText(/AST-00012/)).toBeInTheDocument();
+  });
+});
