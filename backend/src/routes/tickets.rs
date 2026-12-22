@@ -54,6 +54,20 @@ pub const MAX_TITLE_CHARS: usize = 255;
 /// GL-CT-06 (#346): description cap mirrors the frontend 4000-char limit
 /// (NewTicketForm/Tickets) — overlong → 422 server-side, never 500.
 pub const MAX_DESCRIPTION_CHARS: usize = 4000;
+
+/// GL-CT-06 (#346): shared create/update cap — overlong descriptions are
+/// a 422 (never a 500 from a downstream length failure). Counted in
+/// chars, not bytes, matching the frontend cap.
+fn check_description_len(description: &str) -> Result<(), AppError> {
+    if description.chars().count() > MAX_DESCRIPTION_CHARS {
+        return Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("description exceeds {MAX_DESCRIPTION_CHARS} characters"),
+        ));
+    }
+    Ok(())
+}
+
 /// TBE-16: bounded default page; `limit=all` opts back into unlimited.
 pub const DEFAULT_LIST_LIMIT: i64 = 100;
 pub const MAX_LIST_LIMIT: i64 = 500;
@@ -669,12 +683,7 @@ async fn create_ticket(
         ));
     }
     let description = body.description.trim().to_string();
-    if description.chars().count() > MAX_DESCRIPTION_CHARS {
-        return Err(AppError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            format!("description exceeds {MAX_DESCRIPTION_CHARS} characters"),
-        ));
-    }
+    check_description_len(&description)?;
     let priority = match body.priority.as_deref() {
         None => "MEDIUM".to_string(),
         Some(p) => validate_priority_db(&state.pool, p).await?,
@@ -924,12 +933,7 @@ async fn update_ticket(
     let new_description = body.description.as_deref().map(|d| d.trim().to_string());
     // GL-CT-06 (#346): same 4000-char cap as create (422, not 500).
     if let Some(d) = &new_description {
-        if d.chars().count() > MAX_DESCRIPTION_CHARS {
-            return Err(AppError::new(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                format!("description exceeds {MAX_DESCRIPTION_CHARS} characters"),
-            ));
-        }
+        check_description_len(d)?;
     }
     // R2-BE-11 (#144): blank ticket_type is 422 on update (like title);
     // absent stays unchanged.
@@ -1544,8 +1548,19 @@ mod tests {
     #[test]
     fn description_cap_is_4000_chars() {
         assert_eq!(MAX_DESCRIPTION_CHARS, 4000);
-        assert!(!"x".repeat(MAX_DESCRIPTION_CHARS).chars().count() > MAX_DESCRIPTION_CHARS);
-        assert!("x".repeat(MAX_DESCRIPTION_CHARS + 1).chars().count() > MAX_DESCRIPTION_CHARS);
+        assert!(check_description_len(&"x".repeat(MAX_DESCRIPTION_CHARS)).is_ok());
+        assert!(check_description_len(&"\u{e9}".repeat(MAX_DESCRIPTION_CHARS)).is_ok());
+        for over in [MAX_DESCRIPTION_CHARS + 1, MAX_DESCRIPTION_CHARS + 100] {
+            let err = check_description_len(&"x".repeat(over)).unwrap_err();
+            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY, "for {over} chars");
+            assert!(
+                err.message.contains(&format!("exceeds {MAX_DESCRIPTION_CHARS} characters")),
+                "message: {}",
+                err.message
+            );
+        }
+        let err = check_description_len(&"\u{e9}".repeat(MAX_DESCRIPTION_CHARS + 1)).unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
     }
 
     #[test]
@@ -1699,6 +1714,93 @@ mod r2_p2_regression_tests {
         .unwrap();
         assert_eq!("PROBLEM", out.0.ticket_type);
         assert_eq!("PROBLEM", stored_type(&pool, tid).await);
+    }
+
+    /// GL-CT-06 (#346): the 4000-char cap is enforced at create — 4001
+    /// chars is 422, exactly 4000 creates.
+    #[tokio::test]
+    async fn create_description_cap_enforced_at_boundary() {
+        let Some(pool) = test_pool().await else { return };
+        let actor = staff_actor(&pool).await;
+        let body = |n: usize| CreateTicketRequest {
+            title: "cap probe".to_string(),
+            description: "x".repeat(n),
+            ticket_type: None,
+            priority: None,
+            requester_id: None,
+            assignee_id: None,
+            asset_id: None,
+        };
+        for over in [MAX_DESCRIPTION_CHARS + 1, MAX_DESCRIPTION_CHARS + 100] {
+            let err = create_ticket(
+                State(test_state(pool.clone())),
+                Extension(actor),
+                Extension("ADMIN".to_string()),
+                Json(body(over)),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY, "for {over} chars");
+            assert!(err.message.contains("description exceeds"), "message: {}", err.message);
+        }
+        let (code, Json(created)) = create_ticket(
+            State(test_state(pool.clone())),
+            Extension(actor),
+            Extension("ADMIN".to_string()),
+            Json(body(MAX_DESCRIPTION_CHARS)),
+        )
+        .await
+        .expect("exactly 4000 chars must create");
+        assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(created.description.chars().count(), MAX_DESCRIPTION_CHARS);
+    }
+
+    /// GL-CT-06 (#346): same cap at update — overlong is 422 and the
+    /// stored description is unchanged; exactly 4000 applies.
+    #[tokio::test]
+    async fn update_description_cap_enforced_at_boundary() {
+        let Some(pool) = test_pool().await else { return };
+        let actor = staff_actor(&pool).await;
+        let tid = make_ticket(&pool, actor, "INCIDENT").await;
+        let patch_desc = |n: usize| UpdateTicketRequest {
+            title: None,
+            description: Some("y".repeat(n)),
+            ticket_type: None,
+            priority: None,
+            assignee_id: None,
+            asset_id: None,
+        };
+        let stored_desc = |pool: sqlx::PgPool, tid: Uuid| async move {
+            sqlx::query_scalar::<_, String>("SELECT description FROM tickets WHERE id = $1")
+                .bind(tid)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        };
+        let err = update_ticket(
+            State(test_state(pool.clone())),
+            Extension(actor),
+            Extension("ADMIN".to_string()),
+            UuidPath(tid),
+            Json(patch_desc(MAX_DESCRIPTION_CHARS + 1)),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(err.message.contains("description exceeds"), "message: {}", err.message);
+        assert_eq!("d", stored_desc(pool.clone(), tid).await);
+
+        let Json(out) = update_ticket(
+            State(test_state(pool.clone())),
+            Extension(actor),
+            Extension("ADMIN".to_string()),
+            UuidPath(tid),
+            Json(patch_desc(MAX_DESCRIPTION_CHARS)),
+        )
+        .await
+        .expect("exactly 4000 chars must apply");
+        assert_eq!(out.description.chars().count(), MAX_DESCRIPTION_CHARS);
+        assert_eq!(MAX_DESCRIPTION_CHARS, stored_desc(pool, tid).await.chars().count());
     }
 }
 

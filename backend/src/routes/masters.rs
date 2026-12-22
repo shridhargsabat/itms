@@ -245,4 +245,122 @@ mod tests {
         assert!(canonical_codes("ticket_priority").unwrap().contains(&"HIGH"));
         assert!(!canonical_codes("ticket_priority").unwrap().contains(&"CRITICAL"));
     }
+
+    // ── GL-INV-BE-06 (#346): DB-backed blank-label PATCH ─────────────────
+
+    const DEFAULT_TEST_DB_URL: &str = "postgres://itms_test:***@127.0.0.1:55434/itms_test";
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url =
+            std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| DEFAULT_TEST_DB_URL.to_string());
+        match sqlx::postgres::PgPoolOptions::new().max_connections(5).connect(&url).await {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("masters BE-06 tests: skipping — no test DB at {url} ({e})");
+                None
+            }
+        }
+    }
+
+    /// GL-INV-BE-06 (#346): PATCH must not blank a master's label —
+    /// blank/whitespace label is 400 and the stored label is unchanged;
+    /// a real rename (trimmed on store) still applies.
+    #[tokio::test]
+    async fn patch_blank_label_rejected() {
+        let Some(pool) = test_pool().await else { return };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let actor: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash) \
+             VALUES ($1, $2, 'ADMIN', 'IT', 'test-hash') RETURNING id",
+        )
+        .bind(format!("be06-actor-{marker}"))
+        .bind(format!("be06-actor-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let code = format!("BE06{}", marker[..10].to_uppercase());
+        let orig_label = format!("BE06 label {marker}");
+        let opt_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO lookup_options (family, code, label, sort_order) \
+             VALUES ('asset_category', $1, $2, 99) RETURNING id",
+        )
+        .bind(&code)
+        .bind(&orig_label)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        for blank in ["", "   "] {
+            let err = update_option(
+                State(state.clone()),
+                Extension(actor),
+                Path(opt_id),
+                Json(UpdateOption {
+                    label: Some(blank.to_string()),
+                    sort_order: None,
+                    active: None,
+                }),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(
+                err.status,
+                axum::http::StatusCode::BAD_REQUEST,
+                "for blank={blank:?}"
+            );
+            assert!(
+                err.message.contains("label must not be empty"),
+                "message: {}",
+                err.message
+            );
+            let stored: String =
+                sqlx::query_scalar("SELECT label FROM lookup_options WHERE id = $1")
+                    .bind(opt_id)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!(stored, orig_label, "for blank={blank:?}");
+        }
+
+        let Json(updated) = update_option(
+            State(state.clone()),
+            Extension(actor),
+            Path(opt_id),
+            Json(UpdateOption {
+                label: Some(format!("  renamed {marker}  ")),
+                sort_order: None,
+                active: None,
+            }),
+        )
+        .await
+        .expect("valid rename must apply");
+        assert_eq!(updated.label, format!("renamed {marker}"));
+
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = $1")
+            .bind(opt_id)
+            .execute(&pool)
+            .await
+            .expect("cleanup audit");
+        sqlx::query("DELETE FROM lookup_options WHERE id = $1")
+            .bind(opt_id)
+            .execute(&pool)
+            .await
+            .expect("cleanup option");
+        sqlx::query("DELETE FROM users WHERE email = $1")
+            .bind(format!("be06-actor-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .expect("cleanup user");
+    }
 }
