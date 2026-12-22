@@ -7,7 +7,7 @@
 // (TBE-15) — never appended to a thread they don't belong to, never dropped.
 
 use axum::{
-    extract::State,
+    extract::{ConnectInfo, State},
     http::{HeaderMap, StatusCode},
     response::Json,
     routing::post,
@@ -15,6 +15,8 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::json;
+use std::net::SocketAddr;
+use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 use crate::db::AppState;
@@ -42,6 +44,50 @@ pub fn check_intake_token(headers: &HeaderMap, expected: &str) -> Result<(), App
         return Err(AppError::new(StatusCode::UNAUTHORIZED, "invalid intake token"));
     }
     Ok(())
+}
+
+/// GL-TKT-BE-06 (#347): simple in-process throttle for the token-gated
+/// endpoints (/intake/email, /sla/escalate), mirroring the login limiter —
+/// the same `AppState.login_attempts` sliding-window map, keyed by
+/// `<endpoint>:<client-ip>` so the two cron callers bucket independently.
+/// 60 requests / 60s per IP is far above legitimate cron cadence (mail
+/// batches; the SLA sweep every 5 min) while bounding token-guessing and
+/// valid-token spam. Checked BEFORE the token gate so floods of bad tokens
+/// are throttled too; the short window caps any shared-IP lockout at ~1 min.
+pub const TOKEN_THROTTLE_MAX: usize = 60;
+pub const TOKEN_THROTTLE_WINDOW_SECS: u64 = 60;
+
+type AttemptMap = std::collections::HashMap<String, Vec<Instant>>;
+
+/// One sliding-window hit: prune entries older than `window`, then allow
+/// (and record) iff fewer than `max` hits remain in the window.
+fn throttle_hit(map: &mut AttemptMap, key: &str, now: Instant, max: usize, window: Duration) -> bool {
+    let v = map.entry(key.to_string()).or_default();
+    v.retain(|t| now.duration_since(*t) < window);
+    if v.len() >= max {
+        return false;
+    }
+    v.push(now);
+    true
+}
+
+pub fn check_token_throttle(state: &AppState, key: &str) -> Result<(), AppError> {
+    let mut m = state.login_attempts.lock().unwrap();
+    let allowed = throttle_hit(
+        &mut m,
+        key,
+        Instant::now(),
+        TOKEN_THROTTLE_MAX,
+        Duration::from_secs(TOKEN_THROTTLE_WINDOW_SECS),
+    );
+    if allowed {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many requests — try again shortly",
+        ))
+    }
 }
 
 /// TBE-15 handler-layer sender allowlist (fail CLOSED).
@@ -500,9 +546,14 @@ async fn is_ticket_participant(
 
 async fn intake_email(
     State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     Json(mut body): Json<EmailIntakeInput>,
 ) -> Result<Json<serde_json::Value>, AppError> {
+    // GL-TKT-BE-06 (#347): per-IP throttle before any other work (see
+    // check_token_throttle) — bounds both token guessing and valid-token spam.
+    let ip = super::auth::client_ip(Some(peer), &headers);
+    check_token_throttle(&state, &format!("intake:{ip}"))?;
     // ── TBE-15 trust boundary ─────────────────────────────────────────────
     // This endpoint authenticates the CRON (shared X-Intake-Token) AND enforces
     // a handler-layer sender allowlist (INTAKE_SENDER_ALLOWLIST, fail CLOSED):
@@ -817,6 +868,59 @@ mod wave1a_tests {
         let h = headers_with_token("s3cret-token-value");
         assert!(check_intake_token(&h, "s3cret-token-value").is_ok());
     }
+
+    // GL-TKT-BE-06 (#347): sliding-window throttle semantics (pure, no DB).
+    #[test]
+    fn token_throttle_caps_at_max_then_window_expires() {
+        let mut map: AttemptMap = Default::default();
+        let now = Instant::now();
+        let window = Duration::from_secs(TOKEN_THROTTLE_WINDOW_SECS);
+        for _ in 0..TOKEN_THROTTLE_MAX {
+            assert!(throttle_hit(&mut map, "intake:127.0.0.1", now, TOKEN_THROTTLE_MAX, window));
+        }
+        assert!(
+            !throttle_hit(&mut map, "intake:127.0.0.1", now, TOKEN_THROTTLE_MAX, window),
+            "hit TOKEN_THROTTLE_MAX in-window must be denied"
+        );
+        // A different bucket (other IP / endpoint prefix) is independent.
+        assert!(throttle_hit(&mut map, "sla-escalate:127.0.0.1", now, TOKEN_THROTTLE_MAX, window));
+        assert!(throttle_hit(&mut map, "intake:10.0.0.9", now, TOKEN_THROTTLE_MAX, window));
+        // After the window slides past, the original bucket accepts again.
+        let later = now + window + Duration::from_secs(1);
+        assert!(throttle_hit(&mut map, "intake:127.0.0.1", later, TOKEN_THROTTLE_MAX, window));
+    }
+
+    /// GL-TKT-BE-06 handler wiring (DB-free): a full per-IP bucket 429s
+    /// before the token gate or any DB work (the lazy pool is never touched).
+    #[tokio::test]
+    async fn intake_handler_throttles_full_bucket_with_429() {
+        let pool = sqlx::PgPool::connect_lazy(
+            "postgres://itms_test:***@127.0.0.1:55434/itms_test",
+        )
+        .unwrap();
+        let attempts = std::sync::Arc::new(std::sync::Mutex::new(AttemptMap::from([(
+            "intake:127.0.0.1".to_string(),
+            vec![Instant::now(); TOKEN_THROTTLE_MAX],
+        )])));
+        let state = AppState { pool, login_attempts: attempts, opencode_api_key: None };
+        let body = EmailIntakeInput {
+            message_id: "gl-be06-1".into(),
+            thread_key: None,
+            from_email: "alice@example.com".into(),
+            from_name: None,
+            subject: "hi".into(),
+            body: "b".into(),
+        };
+        let err = intake_email(
+            State(state),
+            ConnectInfo("127.0.0.1:4242".parse().unwrap()),
+            headers_with_token("irrelevant-token"),
+            Json(body),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::TOO_MANY_REQUESTS);
+    }
 }
 
 #[cfg(test)]
@@ -1050,6 +1154,10 @@ mod r2_regression_tests {
         h
     }
 
+    fn test_peer() -> SocketAddr {
+        "127.0.0.1:4242".parse().unwrap()
+    }
+
     fn unique_email(tag: &str) -> String {
         format!("r2-{tag}-{}@example.com", Uuid::new_v4().simple())
     }
@@ -1097,7 +1205,7 @@ mod r2_regression_tests {
         let sender = create_user(&pool, &email, false).await;
 
         let input = intake_input(&email, "printer down", "please help with my printer");
-        let err = intake_email(State(test_state(pool.clone())), test_headers(), Json(input))
+        let err = intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(input))
             .await
             .unwrap_err();
         assert_eq!(err.status, StatusCode::FORBIDDEN);
@@ -1134,7 +1242,7 @@ mod r2_regression_tests {
         .unwrap();
 
         let input = intake_input(&email, &format!("[{number}] still broken"), "any update?");
-        let err = intake_email(State(test_state(pool.clone())), test_headers(), Json(input))
+        let err = intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(input))
             .await
             .unwrap_err();
         assert_eq!(err.status, StatusCode::FORBIDDEN);
@@ -1171,7 +1279,7 @@ mod r2_regression_tests {
         .unwrap();
 
         let input = intake_input(&email, &format!("[{number}] ping"), "any update?");
-        let err = intake_email(State(test_state(pool.clone())), test_headers(), Json(input))
+        let err = intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(input))
             .await
             .unwrap_err();
         assert_eq!(err.status, StatusCode::FORBIDDEN);
@@ -1212,7 +1320,7 @@ mod r2_regression_tests {
         assert!(full.chars().count() > 600);
         let input = intake_input(&email, &format!("[{number}] details"), &full);
         let mid = input.message_id.clone();
-        let out = intake_email(State(test_state(pool.clone())), test_headers(), Json(input)).await.unwrap();
+        let out = intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(input)).await.unwrap();
         assert_eq!(out.0["kind"], "request_reply");
 
         let stored: Option<String> =
@@ -1253,7 +1361,7 @@ mod r2_regression_tests {
         assert!(full.chars().count() > 600);
         let input = intake_input(&email, &format!("[{number}] update"), &full);
         let mid = input.message_id.clone();
-        let out = intake_email(State(test_state(pool.clone())), test_headers(), Json(input)).await.unwrap();
+        let out = intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(input)).await.unwrap();
         assert_eq!(out.0["kind"], "reply");
 
         let stored: Option<String> =
@@ -1275,7 +1383,7 @@ mod r2_regression_tests {
         assert!(full.chars().count() > 600);
         let input = intake_input(&email, "brand new issue", &full);
         let mid = input.message_id.clone();
-        let out = intake_email(State(test_state(pool.clone())), test_headers(), Json(input)).await.unwrap();
+        let out = intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(input)).await.unwrap();
         assert_eq!(out.0["kind"], "ticket");
 
         let stored: Option<String> =
@@ -1302,7 +1410,7 @@ mod r2_regression_tests {
         let email = unique_email("dup-seq");
         let input = intake_input(&email, "double delivery", "help please");
         let mid = input.message_id.clone();
-        let out1 = intake_email(State(test_state(pool.clone())), test_headers(), Json(input)).await.unwrap();
+        let out1 = intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(input)).await.unwrap();
         assert_eq!(out1.0["kind"], "ticket");
         let retry = EmailIntakeInput {
             message_id: mid.clone(),
@@ -1312,7 +1420,7 @@ mod r2_regression_tests {
             subject: "double delivery".to_string(),
             body: "help please".to_string(),
         };
-        let out2 = intake_email(State(test_state(pool.clone())), test_headers(), Json(retry)).await.unwrap();
+        let out2 = intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(retry)).await.unwrap();
         assert_eq!(out2.0["duplicate"], true);
         let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM email_ingest WHERE message_id = $1")
             .bind(&mid)
@@ -1338,8 +1446,8 @@ mod r2_regression_tests {
             body: "race body".to_string(),
         };
         let (r1, r2) = tokio::join!(
-            intake_email(State(test_state(pool.clone())), test_headers(), Json(mk())),
-            intake_email(State(test_state(pool.clone())), test_headers(), Json(mk())),
+            intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(mk())),
+            intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(mk())),
         );
         // Neither delivery may error (in particular, no 23505 → 500): exactly
         // one wins with a ticket, the other reports duplicate:true — whether
@@ -1391,7 +1499,7 @@ mod r2_regression_tests {
             let email = unique_email("emptymid");
             let mut input = intake_input(&email, "s", "b");
             input.message_id = mid.to_string();
-            let err = intake_email(State(test_state(pool.clone())), test_headers(), Json(input))
+            let err = intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(input))
                 .await
                 .unwrap_err();
             assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY, "mid={mid:?}");
@@ -1412,7 +1520,7 @@ mod r2_regression_tests {
         let mut input = intake_input(&email, "thread test", "b");
         input.thread_key = Some("   ".to_string());
         let mid = input.message_id.clone();
-        let out = intake_email(State(test_state(pool.clone())), test_headers(), Json(input)).await.unwrap();
+        let out = intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(input)).await.unwrap();
         assert_eq!(out.0["kind"], "ticket");
         let stored: Option<String> =
             sqlx::query_scalar("SELECT thread_key FROM email_ingest WHERE message_id = $1")
@@ -1427,7 +1535,7 @@ mod r2_regression_tests {
         let mut input2 = intake_input(&email2, "thread test 2", "b");
         input2.thread_key = Some("  tk-trim-target  ".to_string());
         let mid2 = input2.message_id.clone();
-        let out2 = intake_email(State(test_state(pool.clone())), test_headers(), Json(input2)).await.unwrap();
+        let out2 = intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(input2)).await.unwrap();
         assert_eq!(out2.0["kind"], "ticket");
         let stored2: Option<String> =
             sqlx::query_scalar("SELECT thread_key FROM email_ingest WHERE message_id = $1")
@@ -1447,11 +1555,11 @@ mod r2_regression_tests {
         let email = unique_email("nolink");
         let mut first = intake_input(&email, "original subject", "b");
         first.thread_key = Some("   ".to_string());
-        let out1 = intake_email(State(test_state(pool.clone())), test_headers(), Json(first)).await.unwrap();
+        let out1 = intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(first)).await.unwrap();
         assert_eq!(out1.0["kind"], "ticket");
         let mut second = intake_input(&email, "unrelated subject", "b2");
         second.thread_key = Some("".to_string());
-        let out2 = intake_email(State(test_state(pool.clone())), test_headers(), Json(second)).await.unwrap();
+        let out2 = intake_email(State(test_state(pool.clone())), ConnectInfo(test_peer()), test_headers(), Json(second)).await.unwrap();
         assert_eq!(out2.0["kind"], "ticket");
         assert_ne!(out1.0["ticket_id"], out2.0["ticket_id"]);
     }
@@ -1481,7 +1589,7 @@ mod r2_regression_tests {
         let input = intake_input(&email, &format!("[{number}] late reply"), "reply during close race");
         let pool2 = pool.clone();
         let handle = tokio::spawn(async move {
-            intake_email(State(test_state(pool2)), test_headers(), Json(input)).await
+            intake_email(State(test_state(pool2)), ConnectInfo(test_peer()), test_headers(), Json(input)).await
         });
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         assert!(!handle.is_finished(), "intake must block on the ticket row lock");
@@ -1524,6 +1632,7 @@ mod r2_regression_tests {
 
         let out = intake_email(
             State(test_state(pool.clone())),
+            ConnectInfo(test_peer()),
             test_headers(),
             Json(intake_input(&mentioned_email, &format!("Re: [{number}] mentioned reply"), "mentioned reply body")),
         ).await.unwrap();
@@ -1535,6 +1644,7 @@ mod r2_regression_tests {
         // A non-participant citing the same ticket still quarantines.
         let out2 = intake_email(
             State(test_state(pool.clone())),
+            ConnectInfo(test_peer()),
             test_headers(),
             Json(intake_input(&outsider_email, &format!("Re: [{number}] outsider reply"), "outsider reply body")),
         ).await.unwrap();
@@ -1589,6 +1699,10 @@ mod r4_p3_tests {
         let mut h = HeaderMap::new();
         h.insert("x-intake-token", TEST_TOKEN.parse().unwrap());
         h
+    }
+
+    fn test_peer() -> SocketAddr {
+        "127.0.0.1:4242".parse().unwrap()
     }
 
     /// Seed a ticket owned by a fresh sender plus an ingest row carrying
@@ -1653,6 +1767,7 @@ mod r4_p3_tests {
         let missing = format!("INC-9{:08}", rand::random::<u32>() % 100_000_000);
         let out = intake_email(
             State(test_state(pool.clone())),
+            ConnectInfo(test_peer()),
             test_headers(),
             Json(input(&email, &format!("Re: [{missing}] where is my ticket"), &tk)),
         ).await.unwrap();
@@ -1671,6 +1786,7 @@ mod r4_p3_tests {
 
         let out = intake_email(
             State(test_state(pool.clone())),
+            ConnectInfo(test_peer()),
             test_headers(),
             Json(input(&email, "Re: seed subject", &tk)),
         ).await.unwrap();
@@ -1738,6 +1854,7 @@ mod r4_p3_tests {
         let tk = format!("r4be05-k-{}", Uuid::new_v4().simple());
         let out = intake_email(
             State(test_state(pool.clone())),
+            ConnectInfo(test_peer()),
             test_headers(),
             Json(input(&requester_email, &format!("Re: [{number}] any update?"), &tk)),
         ).await.unwrap();

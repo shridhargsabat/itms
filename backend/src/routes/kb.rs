@@ -219,7 +219,11 @@ pub async fn update_article(
     let new_tt = normalize_type(Some(&body.ticket_type.unwrap_or(tt)));
     let new_title = body.title.map(|s| s.trim().to_string()).unwrap_or(title);
     let new_body = body.body.map(|s| s.trim().to_string()).unwrap_or(b);
-    sqlx::query(
+    // GL-TKT-BE-04 (#347): the SELECT above is only the pre-image for partial
+    // fields — a concurrent delete between it and the UPDATE must not write a
+    // phantom audit row or 500 on the re-read. rows_affected==0 means the row
+    // vanished (or never existed): 404, and no audit row.
+    let res = sqlx::query(
         "UPDATE kb_articles SET ticket_type = $2, title = $3, body = $4, \
          updated_by = $5, updated_at = NOW() WHERE id = $1",
     )
@@ -230,6 +234,9 @@ pub async fn update_article(
     .bind(uid)
     .execute(&state.pool)
     .await?;
+    if res.rows_affected() == 0 {
+        return Err(AppError::new(StatusCode::NOT_FOUND, "article not found"));
+    }
     sqlx::query(
         "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
          VALUES ($1, 'KB_ARTICLE_UPDATED', 'kb_article', $2, '{}')",
@@ -238,12 +245,12 @@ pub async fn update_article(
     .bind(id)
     .execute(&state.pool)
     .await?;
-    Ok(Json(
-        sqlx::query_as::<_, KbArticle>(&format!("{ARTICLE_SELECT} WHERE a.id = $1"))
-            .bind(id)
-            .fetch_one(&state.pool)
-            .await?,
-    ))
+    let row = sqlx::query_as::<_, KbArticle>(&format!("{ARTICLE_SELECT} WHERE a.id = $1"))
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(|| AppError::new(StatusCode::NOT_FOUND, "article not found"))?;
+    Ok(Json(row))
 }
 
 // DELETE /kb/articles/{id} (admin only)
@@ -607,5 +614,60 @@ mod tests {
         let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM kb_articles WHERE source_ticket_id = $1")
             .bind(tid).fetch_one(&pool).await.unwrap();
         assert_eq!(1, n, "exactly one kb row per source_ticket_id");
+    }
+
+    /// GL-TKT-BE-04 (#347): a successful update writes exactly one audit row;
+    /// updating a missing article is 404 and writes NO phantom audit row.
+    #[tokio::test]
+    async fn gl_tkt_be04_update_missing_article_404_no_phantom_audit() {
+        let Some(pool) = test_pool().await else { return };
+        let staff = create_user(&pool, "AGENT").await;
+        let uniq = Uuid::new_v4().simple().to_string();
+
+        let article_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO kb_articles (ticket_type, title, body, created_by, updated_by) \
+             VALUES ('INCIDENT', $1, 'body v1', $2, $2) RETURNING id",
+        )
+        .bind(format!("gl be04 {uniq}")).bind(staff).fetch_one(&pool).await.unwrap();
+
+        // Happy path: row updated, exactly one KB_ARTICLE_UPDATED audit row.
+        let out = update_article(
+            State(test_state(pool.clone())),
+            AxExtension(staff),
+            AxExtension("AGENT".to_string()),
+            Path(article_id),
+            Json(UpdateArticleRequest {
+                ticket_type: None,
+                title: Some(format!("gl be04 updated {uniq}")),
+                body: Some("body v2".to_string()),
+            }),
+        ).await.unwrap();
+        assert_eq!(format!("gl be04 updated {uniq}"), out.0.title);
+        assert_eq!("body v2", out.0.body);
+        let audits: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE action = 'KB_ARTICLE_UPDATED' AND target_id = $1",
+        )
+        .bind(article_id).fetch_one(&pool).await.unwrap();
+        assert_eq!(1, audits, "one audit row for the successful update");
+
+        // Missing article: 404 and zero audit rows for that (non-existent) id.
+        let missing = Uuid::new_v4();
+        let err = update_article(
+            State(test_state(pool.clone())),
+            AxExtension(staff),
+            AxExtension("AGENT".to_string()),
+            Path(missing),
+            Json(UpdateArticleRequest {
+                ticket_type: None,
+                title: Some("nope".to_string()),
+                body: Some("body v2".to_string()),
+            }),
+        ).await.unwrap_err();
+        assert_eq!(StatusCode::NOT_FOUND, err.status);
+        let phantom: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE action = 'KB_ARTICLE_UPDATED' AND target_id = $1",
+        )
+        .bind(missing).fetch_one(&pool).await.unwrap();
+        assert_eq!(0, phantom, "no phantom audit row for a missing article");
     }
 }
