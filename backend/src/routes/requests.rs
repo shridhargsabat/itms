@@ -348,14 +348,64 @@ async fn pick_agent(pool: &PgPool) -> Result<Option<Uuid>, sqlx::Error> {
     Ok(agent.map(|(id, _)| id))
 }
 
+/// GL-CT-07 (#346): catalog required-field validation, mirroring the
+/// frontend create form (`f.required && !(answers[f.key] || '').trim()`).
+/// `form_fields` is the catalog item's JSON field list; `details` is the
+/// submitted answers object. Missing/null/empty-string (or empty
+/// array/object) answers for required fields → 400 naming the fields.
+/// Malformed form_fields (not an array) impose no requirements.
+fn validate_catalog_required(form_fields: &Value, details: &Value) -> Result<(), AppError> {
+    let Some(fields) = form_fields.as_array() else {
+        return Ok(());
+    };
+    let mut missing: Vec<String> = Vec::new();
+    for field in fields {
+        if field.get("required").and_then(Value::as_bool) != Some(true) {
+            continue;
+        }
+        let Some(key) = field
+            .get("key")
+            .and_then(Value::as_str)
+            .filter(|k| !k.is_empty())
+        else {
+            continue;
+        };
+        let present = match details.get(key) {
+            None | Some(Value::Null) => false,
+            Some(Value::String(s)) => !s.trim().is_empty(),
+            Some(Value::Array(a)) => !a.is_empty(),
+            Some(Value::Object(o)) => !o.is_empty(),
+            Some(_) => true,
+        };
+        if !present {
+            missing.push(
+                field
+                    .get("label")
+                    .and_then(Value::as_str)
+                    .filter(|l| !l.trim().is_empty())
+                    .unwrap_or(key)
+                    .to_string(),
+            );
+        }
+    }
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            StatusCode::BAD_REQUEST,
+            format!("missing required catalog fields: {}", missing.join(", ")),
+        ))
+    }
+}
+
 async fn create_request(
     State(state): State<AppState>,
     Extension(actor_id): Extension<Uuid>,
     Json(body): Json<CreateRequestInput>,
 ) -> Result<(StatusCode, Json<ServiceRequest>), AppError> {
     let pool = &state.pool;
-    let catalog = sqlx::query_as::<_, (String, bool)>(
-        "SELECT name, approval_required FROM request_catalog_items WHERE id = $1 AND active = TRUE",
+    let catalog = sqlx::query_as::<_, (String, bool, Value)>(
+        "SELECT name, approval_required, form_fields FROM request_catalog_items WHERE id = $1 AND active = TRUE",
     )
     .bind(body.catalog_item_id)
     .fetch_optional(pool)
@@ -373,6 +423,10 @@ async fn create_request(
             "priority must be LOW, MEDIUM, HIGH or URGENT",
         ));
     }
+
+    // GL-CT-07 (#346): reject requests missing catalog required fields.
+    let details = body.details.unwrap_or_else(|| json!({}));
+    validate_catalog_required(&catalog.2, &details)?;
 
     // Request number: REQ-YYYY-NNNN
     let seq: i64 = sqlx::query_scalar(
@@ -399,7 +453,7 @@ async fn create_request(
     .bind(body.catalog_item_id)
     .bind(actor_id)
     .bind(subject)
-    .bind(body.details.unwrap_or_else(|| json!({})))
+    .bind(details)
     .bind(priority.clone())
     .bind(catalog.1) // approval_required
     .bind(agent)
@@ -699,6 +753,49 @@ pub async fn open_request_count(pool: &PgPool) -> Result<i64, sqlx::Error> {
 mod r3_p1_regression_tests {
     use super::*;
     use axum::response::IntoResponse;
+
+    /// GL-CT-07 (#346): required catalog fields must be present + non-empty;
+    /// optional fields and malformed form_fields impose nothing.
+    #[test]
+    fn catalog_required_fields_enforced() {
+        let fields = json!([
+            {"key":"employee_name","label":"Employee name","type":"text","required":true},
+            {"key":"justification","label":"Justification","type":"textarea","required":true},
+            {"key":"model_preference","label":"Model preference","type":"select","required":false}
+        ]);
+        // All required answered → ok (optional may be absent).
+        assert!(validate_catalog_required(
+            &fields,
+            &json!({"employee_name": "Ada", "justification": "new joiner"})
+        )
+        .is_ok());
+        // Missing required → 400 naming the field label.
+        let err = validate_catalog_required(&fields, &json!({"employee_name": "Ada"})).unwrap_err();
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
+        assert!(err.message.contains("Justification"), "got: {}", err.message);
+        // Empty/whitespace/null answers count as missing (frontend parity).
+        for bad in [
+            json!({"employee_name": "", "justification": "x"}),
+            json!({"employee_name": "   ", "justification": "x"}),
+            json!({"employee_name": null, "justification": "x"}),
+            json!({}),
+            json!(null),
+        ] {
+            assert!(
+                validate_catalog_required(&fields, &bad).is_err(),
+                "must reject details={bad}"
+            );
+        }
+        // Non-string present values count as answered.
+        assert!(validate_catalog_required(
+            &fields,
+            &json!({"employee_name": 42, "justification": ["because"]})
+        )
+        .is_ok());
+        // Malformed form_fields → no requirements.
+        assert!(validate_catalog_required(&json!({}), &json!({})).is_ok());
+        assert!(validate_catalog_required(&json!([]), &json!({})).is_ok());
+    }
 
     const DEFAULT_TEST_DB_URL: &str = "postgres://itms:itms@localhost:5432/itms_test";
 

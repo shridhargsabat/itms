@@ -217,14 +217,18 @@ pub struct CreateAssetRequest {
     pub warranty_expiry: Option<NaiveDate>,
     pub unit_cost: Option<f64>,
     pub expected_eol: Option<NaiveDate>,
-    /// #39: vendor master link (validated against vendors table)
+    /// #39: vendor master link (validated against vendors table).
+    /// GL-CT-04 (#346): "" from a cleared select = None, like ticket payloads.
+    #[serde(default, deserialize_with = "empty_string_as_none_uuid")]
     pub vendor_id: Option<Uuid>,
     /// #40: optional initial location
+    #[serde(default, deserialize_with = "empty_string_as_none_uuid")]
     pub location_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct AssignAssetRequest {
+    #[serde(default, deserialize_with = "empty_string_as_none_uuid")]
     pub assigned_to_user_id: Option<Uuid>,
 }
 
@@ -245,11 +249,12 @@ pub struct UpdateAssetRequest {
     pub unit_cost: Option<Option<f64>>,
     #[serde(default, deserialize_with = "double_option")]
     pub expected_eol: Option<Option<NaiveDate>>,
-    /// #39: None = unchanged, Some(None) = clear the vendor link
-    #[serde(default, deserialize_with = "double_option")]
+    /// #39: None = unchanged, Some(None) = clear the vendor link.
+    /// GL-CT-04 (#346): "" = clear too (double_option_uuid, not generic).
+    #[serde(default, deserialize_with = "double_option_uuid")]
     pub vendor_id: Option<Option<Uuid>>,
     /// #40: None = unchanged, Some(None) = unplaced.
-    #[serde(default, deserialize_with = "double_option")]
+    #[serde(default, deserialize_with = "double_option_uuid")]
     pub location_id: Option<Option<Uuid>>,
 }
 
@@ -266,7 +271,9 @@ where
 }
 
 /// Empty-string-tolerant UUID: missing/absent/"" → None, otherwise parse.
-fn empty_string_as_none_uuid<'de, D>(d: D) -> Result<Option<Uuid>, D::Error>
+/// GL-CT-04 (#346): pub(crate) so non-ticket payloads (vendors.rs claims)
+/// share the exact ticket-payload semantics instead of forking them.
+pub(crate) fn empty_string_as_none_uuid<'de, D>(d: D) -> Result<Option<Uuid>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -464,6 +471,8 @@ pub struct CreateTaskInput {
     #[serde(default)]
     pub category: String,
     pub due_date: Option<NaiveDate>,
+    /// GL-CT-04 (#346): "" = None, same as ticket payloads.
+    #[serde(default, deserialize_with = "empty_string_as_none_uuid")]
     pub asset_id: Option<Uuid>,
     #[serde(default)]
     pub note: Option<String>,
@@ -486,7 +495,8 @@ pub struct UpdateTaskRequest {
     pub category: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
     pub due_date: Option<Option<NaiveDate>>,
-    #[serde(default, deserialize_with = "double_option")]
+    /// GL-CT-04 (#346): "" = clear, same as ticket payloads.
+    #[serde(default, deserialize_with = "double_option_uuid")]
     pub asset_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "double_option")]
     pub note: Option<Option<String>>,
@@ -806,5 +816,46 @@ mod tests {
         let back: AssetDocument = serde_json::from_value(val).unwrap();
         assert_eq!(back.filename, "invoice.pdf");
         assert_eq!(back.content_type, "application/pdf");
+    }
+
+    /// GL-CT-04 (#346): "" UUID tolerance must not be ticket-only — asset
+    /// create/update and onboarding task payloads accept "" like tickets do.
+    #[test]
+    fn empty_string_uuid_tolerance_is_consistent() {
+        let create: CreateAssetRequest = serde_json::from_value(serde_json::json!({
+            "name": "x", "category": "LAPTOP", "serial_number": "s",
+            "vendor_id": "", "location_id": "  "
+        }))
+        .expect("empty-string UUIDs on asset create must parse as None");
+        assert_eq!(create.vendor_id, None);
+        assert_eq!(create.location_id, None);
+
+        let assign: AssignAssetRequest =
+            serde_json::from_value(serde_json::json!({ "assigned_to_user_id": "" })).unwrap();
+        assert_eq!(assign.assigned_to_user_id, None);
+
+        let upd: UpdateAssetRequest =
+            serde_json::from_value(serde_json::json!({ "vendor_id": "", "location_id": null }))
+                .expect("empty-string UUID on asset update must parse as clear");
+        assert_eq!(upd.vendor_id, Some(None));
+        assert_eq!(upd.location_id, Some(None));
+        let upd_absent: UpdateAssetRequest = serde_json::from_value(serde_json::json!({})).unwrap();
+        assert_eq!(upd_absent.vendor_id, None);
+
+        let task: CreateTaskInput =
+            serde_json::from_value(serde_json::json!({ "title": "t", "asset_id": "" })).unwrap();
+        assert_eq!(task.asset_id, None);
+
+        let upd_task: UpdateTaskRequest =
+            serde_json::from_value(serde_json::json!({ "asset_id": "" })).unwrap();
+        assert_eq!(upd_task.asset_id, Some(None));
+
+        // A real UUID still parses (tolerance must not swallow valid input).
+        let id = Uuid::new_v4();
+        let ok: CreateAssetRequest = serde_json::from_value(serde_json::json!({
+            "name": "x", "category": "LAPTOP", "serial_number": "s", "vendor_id": id.to_string()
+        }))
+        .unwrap();
+        assert_eq!(ok.vendor_id, Some(id));
     }
 }

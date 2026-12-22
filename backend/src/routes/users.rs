@@ -56,6 +56,12 @@ fn valid_role(role: &str) -> bool {
     ALLOWED_ROLES.contains(&role)
 }
 
+/// GL-CT-03 (#345): shared user-search pattern — LIKE wildcards escaped via
+/// the tickets helper; callers add `ESCAPE '\'` to every ILIKE predicate.
+fn search_pattern(search: &str) -> String {
+    format!("%{}%", super::tickets::escape_like(search.trim()))
+}
+
 /// Minimal email shape check shared by POST and PATCH: trim + lowercase, must
 /// contain '@'. Returns the normalized address, or None when invalid.
 fn normalize_email(raw: &str) -> Option<String> {
@@ -108,16 +114,21 @@ async fn list_users(
     // Count query mirrors the SAME filter pushes (same bind order).
     let mut cqb = sqlx::QueryBuilder::new("SELECT COUNT(*) FROM users WHERE 1=1");
     if let Some(search) = q.search.filter(|s| !s.trim().is_empty()) {
-        let like = format!("%{}%", search.trim());
+        // GL-CT-03 (#345): escape LIKE wildcards; ESCAPE '\' on each predicate.
+        let like = search_pattern(&search);
         qb.push(" AND (name ILIKE ")
             .push_bind(like.clone())
+            .push(" ESCAPE '\\'")
             .push(" OR email ILIKE ")
             .push_bind(like.clone())
+            .push(" ESCAPE '\\'")
             .push(")");
         cqb.push(" AND (name ILIKE ")
             .push_bind(like.clone())
+            .push(" ESCAPE '\\'")
             .push(" OR email ILIKE ")
             .push_bind(like.clone())
+            .push(" ESCAPE '\\'")
             .push(")");
     }
     if let Some(role) = q.role.filter(|r| !r.is_empty()) {
@@ -368,6 +379,13 @@ pub async fn role_of(pool: &PgPool, id: Uuid) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// GL-CT-03 (#345): user search pattern escapes wildcards and trims.
+    #[test]
+    fn search_pattern_escapes_wildcards() {
+        assert_eq!(search_pattern("  printer  "), "%printer%");
+        assert_eq!(search_pattern("100%_x\\y"), "%100\\%\\_x\\\\y%");
+    }
 
     #[test]
     fn role_whitelist_matches_post_validation() {

@@ -23,6 +23,23 @@ use crate::{
 };
 use super::AppError;
 
+/// GL-INV-BE-07 (#346): money must be finite and non-negative.
+fn invalid_money(v: f64) -> bool {
+    !v.is_finite() || v < 0.0
+}
+
+fn validate_money(field: &str, v: Option<f64>) -> Result<(), AppError> {
+    if let Some(v) = v {
+        if invalid_money(v) {
+            return Err(AppError::new(
+                StatusCode::BAD_REQUEST,
+                format!("{field} must be >= 0"),
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_licenses).post(create_license))
@@ -216,6 +233,10 @@ async fn create_license(
     if body.seats_total < 0 {
         return Err(AppError::new(StatusCode::BAD_REQUEST, "seats_total must be >= 0"));
     }
+    // GL-INV-BE-07 (#346): negative money on create → 400.
+    validate_money("cost_per_seat", body.cost_per_seat)?;
+    validate_money("cost_total", body.cost_total)?;
+    validate_money("renewal_cost", body.renewal_cost)?;
     let currency = if body.currency.trim().is_empty() {
         "INR".to_string()
     } else {
@@ -283,6 +304,11 @@ async fn update_license(
             ));
         }
     }
+
+    // GL-INV-BE-07 (#346): negative money on update → 400 (null = clear, ok).
+    validate_money("cost_per_seat", body.cost_per_seat.flatten())?;
+    validate_money("cost_total", body.cost_total.flatten())?;
+    validate_money("renewal_cost", body.renewal_cost.flatten())?;
 
     let lic = sqlx::query_as::<_, License>(
         "UPDATE licenses SET \
@@ -372,11 +398,19 @@ async fn assign_seat(
 ) -> Result<(StatusCode, Json<LicenseAllocation>), AppError> {
     let pool = &state.pool;
     let lic =
-        sqlx::query_as::<_, (String, i32)>("SELECT name, seats_total FROM licenses WHERE id = $1")
+        sqlx::query_as::<_, (String, i32, bool)>("SELECT name, seats_total, active FROM licenses WHERE id = $1")
             .bind(id)
             .fetch_optional(pool)
             .await?
             .ok_or_else(|| AppError::not_found("license not found"))?;
+
+    // GL-INV-BE-05 (#346): seats cannot be assigned to an inactive license.
+    if !lic.2 {
+        return Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "license is inactive",
+        ));
+    }
 
     let user_ok =
         sqlx::query_as::<_, (String,)>("SELECT name FROM users WHERE id = $1 AND active = TRUE")
@@ -491,6 +525,19 @@ mod r3_p1_regression_tests {
     use super::*;
     use axum::response::IntoResponse;
 
+    /// GL-INV-BE-07 (#346): negative/non-finite money rejected; None/zero ok.
+    #[test]
+    fn validate_money_rejects_negative_and_non_finite() {
+        assert!(validate_money("cost_total", Some(-1.0)).is_err());
+        assert!(validate_money("cost_per_seat", Some(f64::NAN)).is_err());
+        assert!(validate_money("renewal_cost", Some(f64::INFINITY)).is_err());
+        assert!(validate_money("cost_total", Some(0.0)).is_ok());
+        assert!(validate_money("cost_total", None).is_ok());
+        let err = validate_money("cost_total", Some(-5.0)).unwrap_err();
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
+        assert!(err.message.contains("cost_total must be >= 0"));
+    }
+
     const DEFAULT_TEST_DB_URL: &str = "postgres://itms:itms@localhost:5432/itms_test";
 
     fn query_with(search: Option<&str>) -> LicenseQuery {
@@ -579,5 +626,89 @@ mod r3_p1_regression_tests {
             .unwrap()
             .into_response();
         assert_eq!(res.headers()["x-total-count"].to_str().unwrap(), "1");
+    }
+
+    /// GL-INV-BE-05 (#346): assigning a seat on an inactive license is
+    /// 422 and persists no allocation; the same assignment on an active
+    /// license still creates the seat.
+    #[tokio::test]
+    async fn inactive_license_seat_assignment_rejected() {
+        let Some(pool) = test_pool().await else { return };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let seed_user = |label: String, pool: sqlx::PgPool, marker: String| async move {
+            sqlx::query_scalar::<_, Uuid>(
+                "INSERT INTO users (name, email, role, department, password_hash) \
+                 VALUES ($1, $2, 'ADMIN', 'IT', 'test-hash') RETURNING id",
+            )
+            .bind(format!("be05-{label}-{marker}"))
+            .bind(format!("be05-{label}-{marker}@example.com"))
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+        let actor = seed_user("actor".to_string(), pool.clone(), marker.clone()).await;
+        let target = seed_user("target".to_string(), pool.clone(), marker.clone()).await;
+        let seed_license = |name: String, active: bool, pool: sqlx::PgPool| async move {
+            sqlx::query_scalar::<_, Uuid>(
+                "INSERT INTO licenses (name, seats_total, active) VALUES ($1, 5, $2) RETURNING id",
+            )
+            .bind(name)
+            .bind(active)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+        let inactive = seed_license(format!("be05 inactive {marker}"), false, pool.clone()).await;
+        let active = seed_license(format!("be05 active {marker}"), true, pool.clone()).await;
+
+        let err = assign_seat(
+            State(state.clone()),
+            Extension(actor),
+            Path(inactive),
+            Json(AssignSeatRequest { user_id: target }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(err.message.contains("license is inactive"), "message: {}", err.message);
+        let allocs: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM license_allocations WHERE license_id = $1")
+                .bind(inactive)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(allocs, 0, "rejected assignment must not persist an allocation");
+
+        let (code, Json(alloc)) = assign_seat(
+            State(state.clone()),
+            Extension(actor),
+            Path(active),
+            Json(AssignSeatRequest { user_id: target }),
+        )
+        .await
+        .expect("active license assignment must succeed");
+        assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(alloc.user_id, target);
+
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = ANY($1)")
+            .bind([inactive, active])
+            .execute(&pool)
+            .await
+            .expect("cleanup audit");
+        sqlx::query("DELETE FROM licenses WHERE id = ANY($1)")
+            .bind([inactive, active])
+            .execute(&pool)
+            .await
+            .expect("cleanup licenses");
+        sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("be05-%-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .expect("cleanup users");
     }
 }

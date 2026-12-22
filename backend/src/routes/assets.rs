@@ -31,6 +31,17 @@ pub const ASSET_SELECT: &str = "SELECT a.id, a.asset_tag, a.name, a.category, a.
      LEFT JOIN vendors v ON v.id = a.vendor_id \
      LEFT JOIN locations l ON l.id = a.location_id";
 
+/// GL-INV-BE-04 (#345): shared search pattern — LIKE wildcards escaped via
+/// the tickets helper; callers add `ESCAPE '\'` to every ILIKE predicate.
+fn search_pattern(search: &str) -> String {
+    format!("%{}%", super::tickets::escape_like(search))
+}
+
+/// GL-INV-BE-07 (#346): money must be finite and non-negative.
+fn invalid_money(v: f64) -> bool {
+    !v.is_finite() || v < 0.0
+}
+
 /// RETURNING clause mirroring ASSET_SELECT's columns (assigned_user_name is
 /// always NULL on a freshly inserted/updated row here).
 const ASSET_RETURNING: &str = "RETURNING id, asset_tag, name, category, serial_number, status, \
@@ -161,20 +172,26 @@ async fn list_assets(
             qb.push(" AND ");
             cqb.push(" AND ");
         }
-        let pattern = format!("%{search}%");
+        let pattern = search_pattern(search);
         qb.push("(a.name ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(" OR a.asset_tag ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(" OR a.serial_number ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(")");
         cqb.push("(a.name ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(" OR a.asset_tag ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(" OR a.serial_number ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(")");
         any = true;
     }
@@ -232,8 +249,33 @@ async fn list_assets(
 async fn create_asset(
     State(state): State<AppState>,
     Extension(actor_id): Extension<Uuid>,
-    Json(body): Json<CreateAssetRequest>,
+    Json(mut body): Json<CreateAssetRequest>,
 ) -> Result<(StatusCode, Json<Asset>), AppError> {
+    // GL-INV-BE-07 (#346): negative/non-finite unit_cost → 422, not persisted.
+    if let Some(cost) = body.unit_cost {
+        if invalid_money(cost) {
+            return Err(AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "unit_cost must be >= 0",
+            ));
+        }
+    }
+    // GL-CT-05 (#346): category reads from the masters lookup when the
+    // family is seeded (parity with update/import); empty family = fallback.
+    // Validate == store: normalise to the trimmed value before binding, so
+    // a padded category cannot persist raw (review round 2).
+    body.category = body.category.trim().to_string();
+    let categories: Vec<String> = sqlx::query_scalar(
+        "SELECT code FROM lookup_options WHERE family = 'asset_category' AND active = TRUE",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+    if !categories.is_empty() && !categories.iter().any(|c| c == &body.category) {
+        return Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("invalid category '{}'", body.category),
+        ));
+    }
     let asset = insert_asset_with_tag_retry(&state.pool, &body, Some(actor_id)).await?;
 
     sqlx::query(
@@ -425,6 +467,31 @@ async fn update_asset(
     let Some(current) = current else {
         return Err(AppError::not_found("asset not found"));
     };
+
+    // GL-INV-BE-06 (#346): required text fields must not be blanked via PATCH.
+    for (field, value) in [
+        ("name", body.name.as_deref()),
+        ("category", body.category.as_deref()),
+        ("serial_number", body.serial_number.as_deref()),
+    ] {
+        if let Some(v) = value {
+            if v.trim().is_empty() {
+                return Err(AppError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!("{field} must not be empty"),
+                ));
+            }
+        }
+    }
+    // GL-INV-BE-07 (#346): negative/non-finite unit_cost → 422 (null = clear, ok).
+    if let Some(Some(cost)) = body.unit_cost {
+        if invalid_money(cost) {
+            return Err(AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "unit_cost must be >= 0",
+            ));
+        }
+    }
 
     if let Some(cat) = body.category.as_deref() {
         let valid: bool = sqlx::query_scalar(
@@ -903,7 +970,7 @@ async fn import_assets(
         let unit_cost: Option<f64> = match get("unit_cost") {
             None => None,
             Some(c) => match c.parse::<f64>() {
-                Ok(v) if v >= 0.0 => Some(v),
+                Ok(v) if !invalid_money(v) => Some(v),
                 _ => {
                     errs.push(format!("invalid unit_cost '{c}'"));
                     None
@@ -1091,13 +1158,16 @@ async fn export_assets(
     let mut any = false;
     if let Some(search) = params.search.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         any = true;
-        let pattern = format!("%{search}%");
+        let pattern = search_pattern(search);
         qb.push("(a.name ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(" OR a.asset_tag ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(" OR a.serial_number ILIKE ")
             .push_bind(pattern.clone())
+            .push(" ESCAPE '\\'")
             .push(")");
     }
     if let Some(category) = params.category.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
@@ -1498,6 +1568,24 @@ mod asset_tag_tests {
     /// Serializes DB tests that allocate auto `AST-` tags against the
     /// #246 test's exact-tag assertions on the shared scratch DB.
     static ASSET_TAG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+    /// GL-INV-BE-04 (#345): search pattern escapes LIKE wildcards.
+    #[test]
+    fn search_pattern_escapes_wildcards() {
+        assert_eq!(search_pattern("printer"), "%printer%");
+        assert_eq!(search_pattern("100%_x\\y"), "%100\\%\\_x\\\\y%");
+        assert_eq!(search_pattern("%"), "%\\%%");
+    }
+
+    /// GL-INV-BE-07 (#346): negative/non-finite money is invalid; zero is not.
+    #[test]
+    fn invalid_money_rejects_negative_and_non_finite() {
+        assert!(invalid_money(-0.01));
+        assert!(invalid_money(f64::NAN));
+        assert!(invalid_money(f64::INFINITY));
+        assert!(!invalid_money(0.0));
+        assert!(!invalid_money(42.5));
+    }
 
     // ── Pure derivation (#246) ────────────────────────────────────────────
 
@@ -1905,6 +1993,218 @@ mod asset_tag_tests {
             .expect("cleanup import audit");
         sqlx::query("DELETE FROM assets WHERE serial_number LIKE $1")
             .bind(format!("SER-335-{marker}-%"))
+            .execute(&pool)
+            .await
+            .expect("cleanup imported assets");
+        sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("gl334-%-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .expect("cleanup users");
+    }
+
+    // ── Round-2 (#360 review): BE-06 / CT-05 / import-inf DB tests ──────
+
+    fn patch_text(
+        name: Option<String>,
+        category: Option<String>,
+        serial_number: Option<String>,
+    ) -> UpdateAssetRequest {
+        UpdateAssetRequest {
+            name,
+            category,
+            serial_number,
+            status: None,
+            specs: None,
+            purchase_date: None,
+            warranty_expiry: None,
+            unit_cost: None,
+            expected_eol: None,
+            vendor_id: None,
+            location_id: None,
+        }
+    }
+
+    /// GL-INV-BE-06 (#346): PATCH must not blank required text fields
+    /// (name/category/serial_number) — 422 and the stored row is unchanged.
+    #[tokio::test]
+    async fn patch_blank_required_text_rejected() {
+        let Some(pool) = test_pool().await else { return };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = test_state(&pool);
+        let actor = seed_gl_user(&pool, &marker, "actor", true).await;
+        let asset = seed_gl_asset(&pool, &marker, 7, "IN_STOCK").await;
+        let (orig_name, orig_cat, orig_serial): (String, String, String) =
+            sqlx::query_as("SELECT name, category, serial_number FROM assets WHERE id = $1")
+                .bind(asset)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+
+        for (field, body) in [
+            ("name", patch_text(Some("   ".into()), None, None)),
+            ("category", patch_text(None, Some("".into()), None)),
+            ("serial_number", patch_text(None, None, Some("  ".into()))),
+        ] {
+            let err = update_asset(State(state.clone()), Path(asset), Extension(actor), Json(body))
+                .await
+                .unwrap_err();
+            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY, "for {field}");
+            assert!(
+                err.message.contains(&format!("{field} must not be empty")),
+                "for {field}, message: {}",
+                err.message
+            );
+            let (name, cat, serial): (String, String, String) =
+                sqlx::query_as("SELECT name, category, serial_number FROM assets WHERE id = $1")
+                    .bind(asset)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert_eq!((&orig_name, &orig_cat, &orig_serial), (&name, &cat, &serial), "for {field}");
+        }
+
+        // Guard against over-rejection: a real rename still applies.
+        let Json(updated) = update_asset(
+            State(state.clone()),
+            Path(asset),
+            Extension(actor),
+            Json(patch_text(Some(format!("renamed-346-{marker}")), None, None)),
+        )
+        .await
+        .expect("valid rename must apply");
+        assert_eq!(updated.name, format!("renamed-346-{marker}"));
+
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = $1")
+            .bind(asset)
+            .execute(&pool)
+            .await
+            .expect("cleanup audit");
+        sqlx::query("DELETE FROM assets WHERE id = $1")
+            .bind(asset)
+            .execute(&pool)
+            .await
+            .expect("cleanup asset");
+        sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("gl334-%-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .expect("cleanup users");
+    }
+
+    /// GL-CT-05 (#346): asset-create category is validated against the
+    /// masters lookup (unknown -> 422, nothing persisted) and the stored
+    /// value is the trimmed one that was validated (round-2 fix).
+    #[tokio::test]
+    async fn create_asset_category_from_masters_and_stored_trimmed() {
+        let Some(pool) = test_pool().await else { return };
+        let _tag_guard = ASSET_TAG_LOCK.lock().await;
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = test_state(&pool);
+        let actor = seed_gl_user(&pool, &marker, "actor", true).await;
+
+        let bogus = format!("NOPE346{}", marker[..8].to_uppercase());
+        let serial_bad = format!("SER-CT05-{marker}-bad");
+        let mut bad = create_body(format!("badcat-346-{marker}"), serial_bad.clone());
+        bad.category = bogus.clone();
+        let err = create_asset(State(state.clone()), Extension(actor), Json(bad))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(
+            err.message.contains(&format!("invalid category '{bogus}'")),
+            "message: {}",
+            err.message
+        );
+        let bad_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)")
+                .bind(&serial_bad)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!bad_exists, "rejected category must not persist a row");
+
+        // Padded-but-valid category: validated trimmed AND stored trimmed.
+        let serial_ok = format!("SER-CT05-{marker}-ok");
+        let mut ok = create_body(format!("goodcat-346-{marker}"), serial_ok.clone());
+        ok.category = "  LAPTOP  ".into();
+        let (code, Json(created)) =
+            create_asset(State(state.clone()), Extension(actor), Json(ok)).await.expect("valid create");
+        assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(created.category, "LAPTOP");
+        let stored: String = sqlx::query_scalar("SELECT category FROM assets WHERE id = $1")
+            .bind(created.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(stored, "LAPTOP");
+
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = $1")
+            .bind(created.id)
+            .execute(&pool)
+            .await
+            .expect("cleanup audit");
+        sqlx::query("DELETE FROM assets WHERE serial_number = $1")
+            .bind(&serial_ok)
+            .execute(&pool)
+            .await
+            .expect("cleanup asset");
+        sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("gl334-%-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .expect("cleanup users");
+    }
+
+    /// Round-2 (#360 review): a CSV `unit_cost` of `inf` parses as f64
+    /// infinity — the old `v >= 0.0` guard admitted it; `invalid_money`
+    /// must reject the row while a finite cost still imports.
+    #[tokio::test]
+    async fn import_rejects_infinite_unit_cost() {
+        let Some(pool) = test_pool().await else { return };
+        let _tag_guard = ASSET_TAG_LOCK.lock().await;
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = test_state(&pool);
+        let actor = seed_gl_user(&pool, &marker, "actor", true).await;
+        let serial_inf = format!("SER-INF-{marker}-1");
+        let serial_ok = format!("SER-INF-{marker}-2");
+        let csv = format!(
+            "name,category,serial_number,unit_cost\n\
+             inf-360-{marker},LAPTOP,{serial_inf},inf\n\
+             ok-360-{marker},LAPTOP,{serial_ok},12.5\n"
+        );
+        let Json(result) = import_assets(State(state), Extension(actor), Bytes::from(csv))
+            .await
+            .expect("import");
+        assert_eq!(result.imported, 1);
+        assert_eq!(result.failed.len(), 1, "failed: {:?}", result.failed.iter().map(|f| &f.error).collect::<Vec<_>>());
+        assert!(
+            result.failed[0].error.contains("invalid unit_cost 'inf'"),
+            "error: {}",
+            result.failed[0].error
+        );
+        let inf_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)")
+                .bind(&serial_inf)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!inf_exists);
+        let ok_cost: Option<f64> =
+            sqlx::query_scalar("SELECT unit_cost FROM assets WHERE serial_number = $1")
+                .bind(&serial_ok)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(ok_cost, Some(12.5));
+
+        sqlx::query("DELETE FROM audit_logs WHERE actor_id = $1 AND action = 'ASSET_IMPORT'")
+            .bind(actor)
+            .execute(&pool)
+            .await
+            .expect("cleanup import audit");
+        sqlx::query("DELETE FROM assets WHERE serial_number LIKE $1")
+            .bind(format!("SER-INF-{marker}-%"))
             .execute(&pool)
             .await
             .expect("cleanup imported assets");
