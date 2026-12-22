@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Clock, PackageX, Search } from 'lucide-react';
@@ -41,10 +41,10 @@ function urgency(a: WarrantyAlert): { label: string; aria: string } {
 }
 
 const BUCKET_META = {
-  expired: { label: 'Expired', icon: PackageX, cls: 'text-red-400', bar: 'bg-red-500/80' },
-  '30': { label: 'Expiring ≤ 30 days', icon: AlertTriangle, cls: 'text-red-400', bar: 'bg-red-500/60' },
-  '60': { label: 'Expiring ≤ 60 days', icon: Clock, cls: 'text-amber-400', bar: 'bg-amber-500/70' },
-  '90': { label: 'Expiring ≤ 90 days', icon: Clock, cls: 'text-sky-400', bar: 'bg-sky-500/70' },
+  expired: { label: 'Expired', icon: PackageX, cls: 'text-red-700 dark:text-red-400', bar: 'bg-red-500/80' },
+  '30': { label: 'Expiring ≤ 30 days', icon: AlertTriangle, cls: 'text-red-700 dark:text-red-400', bar: 'bg-red-500/60' },
+  '60': { label: 'Expiring ≤ 60 days', icon: Clock, cls: 'text-amber-700 dark:text-amber-400', bar: 'bg-amber-500/70' },
+  '90': { label: 'Expiring ≤ 90 days', icon: Clock, cls: 'text-sky-700 dark:text-sky-400', bar: 'bg-sky-500/70' },
 } as const;
 
 /** One bucketed group: its items are client-paginated at the shared 20/page
@@ -92,7 +92,7 @@ function BucketSection({
                 <p className="mt-0.5 text-xs text-muted">
                   Expires {formatDateOnly(a.warranty_expiry)}
                   {a.days_left !== null && (
-                    <span className={a.days_left < 0 ? 'text-red-400' : ''}>
+                    <span className={a.days_left < 0 ? 'text-red-700 dark:text-red-400' : ''}>
                       {' '}
                       · {a.days_left < 0 ? `${-a.days_left}d past` : `${a.days_left}d remaining`}
                     </span>
@@ -161,6 +161,21 @@ export default function WarrantyView() {
   const expiring = useQuery({ queryKey: ['alerts', 'expiring'], queryFn: () => getWarrantyAlerts('expiring') });
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<Tab>('all');
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  // GL-INV-FE-10: full ARIA tabs keyboard support — roving tabindex with
+  // ArrowLeft/ArrowRight (wrapping), Home and End, moving focus + selection.
+  const onTabKeyDown = (e: React.KeyboardEvent, index: number) => {
+    let nextIndex: number | null = null;
+    if (e.key === 'ArrowRight') nextIndex = (index + 1) % TABS.length;
+    else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + TABS.length) % TABS.length;
+    else if (e.key === 'Home') nextIndex = 0;
+    else if (e.key === 'End') nextIndex = TABS.length - 1;
+    else return;
+    e.preventDefault();
+    setTab(TABS[nextIndex].id);
+    tabRefs.current[nextIndex]?.focus();
+  };
 
   const loading = expired.isLoading || expiring.isLoading;
   const expiredData = expired.data ?? [];
@@ -227,12 +242,18 @@ export default function WarrantyView() {
               />
             </form>
             <div role="tablist" aria-label="Warranty views" className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              {TABS.map((t) => (
+              {TABS.map((t, i) => (
                 <button
                   key={t.id}
+                  ref={(el) => { tabRefs.current[i] = el; }}
+                  type="button"
                   role="tab"
+                  id={`warranty-tab-${t.id}`}
                   aria-selected={tab === t.id}
+                  aria-controls={`warranty-panel-${t.id}`}
+                  tabIndex={tab === t.id ? 0 : -1}
                   onClick={() => setTab(t.id)}
+                  onKeyDown={(e) => onTabKeyDown(e, i)}
                   className={cn(
                     'flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition',
                     tab === t.id ? 'bg-elevated text-primary' : 'text-secondary hover:text-primary',
@@ -244,6 +265,13 @@ export default function WarrantyView() {
             </div>
           </FilterBar>
 
+          <div
+            role="tabpanel"
+            id={`warranty-panel-${tab}`}
+            aria-labelledby={`warranty-tab-${tab}`}
+            tabIndex={0}
+            className="space-y-6"
+          >
           {expiredVisible && expired.isError && (
             <BucketError
               title="Couldn't load expired warranty alerts"
@@ -280,6 +308,7 @@ export default function WarrantyView() {
               ))}
             </div>
           )}
+          </div>
         </>
       )}
     </div>

@@ -93,6 +93,63 @@ describe('Warranty M9 search landmark', () => {
   });
 });
 
+describe('Warranty ARIA tabs (GL-INV-FE-10)', () => {
+  it('tabs use roving tabindex, aria-controls and a labelled tabpanel', async () => {
+    renderWarranty();
+    const all = await screen.findByRole('tab', { name: /^all$/i });
+    const expiredTab = screen.getByRole('tab', { name: /expired/i });
+    expect(all).toHaveAttribute('aria-selected', 'true');
+    expect(all).toHaveAttribute('tabindex', '0');
+    expect(expiredTab).toHaveAttribute('tabindex', '-1');
+    expect(expiredTab).toHaveAttribute('aria-controls', 'warranty-panel-expired');
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveAttribute('id', 'warranty-panel-all');
+    expect(panel).toHaveAttribute('aria-labelledby', 'warranty-tab-all');
+  });
+
+  it('ArrowRight/ArrowLeft/Home/End move selection and focus', async () => {
+    renderWarranty();
+    const all = await screen.findByRole('tab', { name: /^all$/i });
+    fireEvent.keyDown(all, { key: 'ArrowRight' });
+    const expiredTab = screen.getByRole('tab', { name: /expired/i });
+    expect(expiredTab).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(expiredTab);
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('id', 'warranty-panel-expired');
+
+    fireEvent.keyDown(expiredTab, { key: 'ArrowRight' });
+    const expiringTab = screen.getByRole('tab', { name: /expiring/i });
+    expect(expiringTab).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(expiringTab);
+
+    fireEvent.keyDown(expiringTab, { key: 'Home' });
+    expect(screen.getByRole('tab', { name: /^all$/i })).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: /^all$/i }));
+
+    fireEvent.keyDown(screen.getByRole('tab', { name: /^all$/i }), { key: 'End' });
+    expect(screen.getByRole('tab', { name: /expiring/i })).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.keyDown(screen.getByRole('tab', { name: /expiring/i }), { key: 'ArrowLeft' });
+    expect(screen.getByRole('tab', { name: /expired/i })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('bucket headings use -700/-400 text pairs (GL-INV-FE-11)', async () => {
+    mockGetWarrantyAlerts.mockImplementation((scope?: string) =>
+      Promise.resolve(
+        scope === 'expired'
+          ? [EXPIRED_ITEM]
+          : [EXPIRING_ITEM, alert({ id: 'a-3', asset_tag: 'AST-00099', name: 'Monitor Arm', days_left: 80 })],
+      ),
+    );
+    renderWarranty();
+    const expiredHeading = await screen.findByRole('heading', { name: /expired/i });
+    expect(expiredHeading.className).toContain('text-red-700');
+    expect(expiredHeading.className).toContain('dark:text-red-400');
+    const ninetyHeading = screen.getByRole('heading', { name: /expiring ≤ 90 days/i });
+    expect(ninetyHeading.className).toContain('text-sky-700');
+    expect(ninetyHeading.className).toContain('dark:text-sky-400');
+  });
+});
+
 describe('Warranty load failures (#282)', () => {
   it('both buckets failing renders a Retry panel per bucket, and each Retry recovers its bucket', async () => {
     let failing = true;

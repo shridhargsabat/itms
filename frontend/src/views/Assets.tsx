@@ -8,13 +8,14 @@ import {
   bulkUpdateAssetStatus,
   exportAssetsCsv,
   getCachedUser,
+  getMasters,
   importAssetsCsv,
   listAssets,
   listLocations,
   listUsers,
 } from '@/api/client';
 import type { ImportResult } from '@/api/client';
-import { ASSET_CATEGORIES, ASSET_STATUSES } from '@/api/types';
+import { assetCategoryOptions, ASSET_STATUSES } from '@/api/types';
 import type { Asset } from '@/api/types';
 import AssetSpecModal from '@/components/AssetSpecModal';
 import DataTable, { type Column } from '@/components/DataTable';
@@ -84,6 +85,13 @@ export default function Assets() {
     },
   });
 
+  // GL-INV-FE-06: export failures must surface — a mutation puts a failed
+  // fetch/blob download into isError (rendered as a role=alert panel below)
+  // instead of an unhandled rejection the user never sees.
+  const exportMutation = useMutation({
+    mutationFn: (exportParams: Parameters<typeof exportAssetsCsv>[0]) => exportAssetsCsv(exportParams),
+  });
+
   const importMutation = useMutation({
     mutationFn: (csvText: string) => importAssetsCsv(csvText),
     onSuccess: (result) => {
@@ -132,7 +140,7 @@ export default function Assets() {
   };
 
   const onExport = () => {
-    exportAssetsCsv({
+    exportMutation.mutate({
       search: search || undefined,
       category: category || undefined,
       status: status || undefined,
@@ -150,6 +158,13 @@ export default function Assets() {
   const order = (params.get('order') as 'asc' | 'desc' | null) ?? null;
 
   const locationsQ = useQuery({ queryKey: ['locations'], queryFn: () => listLocations() });
+  // GL-CT-05: category filter options come from the masters-editable
+  // asset_category lookup, not the hardcoded seed list.
+  const mastersQ = useQuery({ queryKey: ['masters'], queryFn: getMasters, staleTime: 30_000 });
+  const categoryOptions = assetCategoryOptions(mastersQ.data?.asset_category);
+  if (category && !categoryOptions.some((o) => o.value === category)) {
+    categoryOptions.push({ value: category, label: category.replace(/_/g, ' ') });
+  }
 
   const filters = {
     search: search || undefined,
@@ -267,6 +282,8 @@ export default function Assets() {
             <Button
               type="button"
               onClick={onExport}
+              disabled={exportMutation.isPending}
+              loading={exportMutation.isPending}
               variant="secondary"
               size="lg"
               leftIcon={<Download className="h-4 w-4" />}
@@ -276,6 +293,15 @@ export default function Assets() {
           </>
         }
       />
+
+      {exportMutation.isError && (
+        <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-4 text-center">
+          <p className="text-sm font-semibold text-primary">Couldn&apos;t export assets</p>
+          <p className="mt-1 text-xs text-red-700 dark:text-red-400">
+            {exportMutation.error instanceof Error ? exportMutation.error.message : 'Something went wrong while generating the CSV export.'}
+          </p>
+        </div>
+      )}
 
       <FilterBar>
         {/* M9: search landmark — Enter submits (param update is live), no reload. */}
@@ -297,7 +323,7 @@ export default function Assets() {
           onChange={(v) => update('category', v)}
           options={[
             { value: '', label: 'All Categories' },
-            ...ASSET_CATEGORIES.map((c) => ({ value: c, label: c.replace('_', ' ') })),
+            ...categoryOptions,
           ]}
         />
         <Select
@@ -365,7 +391,9 @@ export default function Assets() {
             </Button>
             <Button
               type="button"
-              onClick={() => exportAssetsCsv({ ids: [...selectedIds] })}
+              onClick={() => exportMutation.mutate({ ids: [...selectedIds] })}
+              disabled={exportMutation.isPending}
+              loading={exportMutation.isPending}
               variant="secondary"
               size="sm"
               leftIcon={<Download className="h-3.5 w-3.5" />}

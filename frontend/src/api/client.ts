@@ -631,7 +631,15 @@ export const exportAssetsCsv = async (params?: {
   if (params?.ids?.length) q.set('ids', params.ids.join(','));
   const qs = q.toString();
   const res = await apiFetchRaw(`/assets/export${qs ? `?${qs}` : ''}`);
-  downloadBlob(await res.blob(), 'assets.csv');
+  // GL-INV-FE-06: never swallow a blob/download failure — surface it so the
+  // caller (Assets export mutation) can show its error panel.
+  let blob: Blob;
+  try {
+    blob = await res.blob();
+  } catch (err) {
+    throw new Error('Failed to prepare the CSV export', { cause: err });
+  }
+  downloadBlob(blob, 'assets.csv');
 };
 
 /** Download the filtered ticket list as tickets.csv (mirrors listTickets filters). */

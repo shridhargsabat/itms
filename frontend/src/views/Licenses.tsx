@@ -37,8 +37,8 @@ import { FieldError, errProps } from '@/components/FieldError';
 import type { License, LicenseType } from '@/api/types';
 
 const TYPE_STYLE: Record<LicenseType, string> = {
-  SUBSCRIPTION: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
-  PERPETUAL: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
+  SUBSCRIPTION: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/30',
+  PERPETUAL: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30',
   OPEN_SOURCE: 'bg-elevated/10 text-secondary border-edge2/30',
 };
 
@@ -88,7 +88,9 @@ export default function Licenses() {
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['licenses'] });
-    qc.invalidateQueries({ queryKey: ['dashboard'] });
+    // GL-CT-02: the dashboard metrics query key is ['metrics'] (Dashboard.tsx);
+    // ['dashboard'] matched nothing and left stale KPI counts.
+    qc.invalidateQueries({ queryKey: ['metrics'] });
   };
 
   const del = useMutation({
@@ -143,7 +145,7 @@ export default function Licenses() {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl glass-card p-3">
           <p className="text-xs uppercase tracking-wide text-muted">Utilization</p>
-          <p className={cn('mt-1 text-lg font-bold tabular-nums', utilPct < 70 ? 'text-red-400' : utilPct < 90 ? 'text-amber-400' : 'text-emerald-400')}>
+          <p className={cn('mt-1 text-lg font-bold tabular-nums', utilPct < 70 ? 'text-red-700 dark:text-red-400' : utilPct < 90 ? 'text-amber-700 dark:text-amber-400' : 'text-emerald-700 dark:text-emerald-400')}>
             {utilPct}%
           </p>
           <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-elevated">
@@ -156,12 +158,12 @@ export default function Licenses() {
         </div>
         <div className="rounded-xl glass-card p-3">
           <p className="text-xs uppercase tracking-wide text-muted">Wasted spend / yr</p>
-          <p className="mt-1 text-lg font-bold tabular-nums text-amber-400">{fmtMoney(wasted, 'INR')}</p>
+          <p className="mt-1 text-lg font-bold tabular-nums text-amber-700 dark:text-amber-400">{fmtMoney(wasted, 'INR')}</p>
           <p className="mt-1 text-xs text-muted">unused seats × cost</p>
         </div>
         <button onClick={() => setTab('expiring')} className="rounded-xl glass-card p-3 text-left transition hover:border-accent/40">
           <p className="text-xs uppercase tracking-wide text-muted">Expiry alerts</p>
-          <p className={cn('mt-1 text-lg font-bold tabular-nums', alertCount > 0 ? 'text-red-400' : 'text-emerald-400')}>{alertCount}</p>
+          <p className={cn('mt-1 text-lg font-bold tabular-nums', alertCount > 0 ? 'text-red-700 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400')}>{alertCount}</p>
           <p className="mt-1 text-xs text-muted">expired + ≤90 days</p>
         </button>
       </div>
@@ -329,7 +331,7 @@ function LicenseCard({
             <span
               className={cn(
                 'inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold',
-                dl < 0 ? 'border-red-500/40 bg-red-500/10 text-red-400' : dl <= 30 ? 'border-red-500/30 bg-red-500/10 text-red-400' : dl <= 60 ? 'border-amber-500/30 bg-amber-500/10 text-amber-400' : dl <= 90 ? 'border-amber-500/20 bg-amber-500/5 text-amber-300' : 'border-edge2 bg-elevated text-secondary',
+                dl < 0 ? 'border-red-500/40 bg-red-500/10 text-red-700 dark:text-red-400' : dl <= 30 ? 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-400' : dl <= 60 ? 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400' : dl <= 90 ? 'border-amber-500/20 bg-amber-500/5 text-amber-700 dark:text-amber-400' : 'border-edge2 bg-elevated text-secondary',
               )}
             >
               <CalendarClock className="h-3 w-3" />
@@ -347,7 +349,7 @@ function LicenseCard({
                   <button onClick={() => setConfirmDel(false)} className="rounded-lg border border-edge px-2 py-1.5 text-[11px] text-secondary">No</button>
                 </>
               ) : (
-                <Button onClick={() => setConfirmDel(true)} variant="ghost" size="icon" className="border border-edge p-1.5 text-red-400 hover:bg-red-500/10" title="Delete">
+                <Button onClick={() => setConfirmDel(true)} variant="ghost" size="icon" className="border border-edge p-1.5 text-red-700 dark:text-red-400 hover:bg-red-500/10" title="Delete">
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               )}
@@ -372,7 +374,7 @@ function LicenseCard({
         <span>{fmtMoney(l.cost_per_seat, l.currency)}/seat</span>
         <span>{fmtMoney((l.seats_total * (l.cost_per_seat ?? 0)) || null, 'INR')} total</span>
         {l.cost_per_seat && l.seats_total > l.seats_used && (
-          <span className="font-medium text-amber-400">
+          <span className="font-medium text-amber-700 dark:text-amber-400">
             ~{fmtMoney((l.seats_total - l.seats_used) * l.cost_per_seat, l.currency)} unused/yr
           </span>
         )}
@@ -456,7 +458,7 @@ function LicenseDetailModal({
           {lic.expiry_date && (
             <div className={cn('rounded-lg p-2.5', dl != null && dl <= 30 ? 'border border-red-500/30 bg-red-500/10' : 'glass-dense')}>
               <p className="text-xs uppercase text-muted">Expires</p>
-              <p className={cn('mt-0.5 font-medium', dl != null && dl <= 30 && 'text-red-400')}>
+              <p className={cn('mt-0.5 font-medium', dl != null && dl <= 30 && 'text-red-700 dark:text-red-400')}>
                 {lic.expiry_date} {dl != null && `(${dl < 0 ? `${-dl}d ago` : `${dl}d left`})`}
               </p>
             </div>
@@ -522,7 +524,7 @@ function LicenseDetailModal({
                     <button onClick={() => setConfirmRevoke(null)} className="rounded-lg border border-edge px-2 py-1 text-xs text-secondary">No</button>
                   </div>
                 ) : (
-                  <button onClick={() => setConfirmRevoke(a.user_id)} className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 px-2 py-1 text-xs text-red-400 hover:bg-red-500/10">
+                  <button onClick={() => setConfirmRevoke(a.user_id)} className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 px-2 py-1 text-xs text-red-700 dark:text-red-400 hover:bg-red-500/10">
                     <UserMinus className="h-3 w-3" /> Revoke
                   </button>
                 ))}
@@ -530,7 +532,7 @@ function LicenseDetailModal({
             ))}
           </div>
           {!available && (
-            <p className="mt-2 flex items-center gap-1 text-[11px] text-amber-400">
+            <p className="mt-2 flex items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400">
               <AlertTriangle className="h-3 w-3" /> All {lic.seats_total} seats are assigned — reduce elsewhere or buy more.
             </p>
           )}
@@ -686,7 +688,7 @@ function LicenseFormModal({ license, onClose, onSaved }: { license: License | nu
           <span className={labelCls}>Notes</span>
           <textarea name="notes" className={cn(inputCls, 'min-h-[64px]')} value={notes} onChange={(e) => setNotes(e.target.value)} />
         </label>
-        {err && <p role="alert" className="text-xs text-red-400">{err}</p>}
+        {err && <p role="alert" className="text-xs text-red-700 dark:text-red-400">{err}</p>}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose} variant="secondary">Cancel</Button>
           <Button

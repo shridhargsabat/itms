@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Assets from './Assets';
 import * as api from '@/api/client';
-import type { Asset, UserRecord } from '@/api/types';
+import type { Asset, MastersMap, UserRecord, Vendor } from '@/api/types';
 
 // RTL auto-cleanup is off in this repo — clean up explicitly.
 afterEach(() => {
@@ -31,6 +31,9 @@ vi.mock('@/api/client', async (importOriginal) => {
     listLocations: vi.fn(),
     listUsers: vi.fn(),
     listVendors: vi.fn(),
+    getMasters: vi.fn(),
+    exportAssetsCsv: vi.fn(),
+    createClaim: vi.fn(),
     getAssetLifecycle: vi.fn(),
     listClaims: vi.fn(),
     listAssetMoves: vi.fn(),
@@ -87,6 +90,18 @@ beforeEach(() => {
   vi.mocked(api.listAssetMoves).mockResolvedValue([]);
   vi.mocked(api.listAssetDocuments).mockResolvedValue([]);
   vi.mocked(api.listUsers).mockResolvedValue({ items: [PRIYA, ARJUN], total: 2 });
+  vi.mocked(api.getMasters).mockResolvedValue({
+    department: [],
+    asset_category: [
+      { id: 'c1', family: 'asset_category', code: 'LAPTOP', label: 'Laptop (Masters)', sort_order: 1, active: true, created_at: '' },
+      { id: 'c2', family: 'asset_category', code: 'TABLET', label: 'Tablet (Masters)', sort_order: 2, active: true, created_at: '' },
+    ],
+    ticket_type: [],
+    ticket_priority: [],
+    ticket_status: [],
+  } satisfies MastersMap);
+  vi.mocked(api.exportAssetsCsv).mockResolvedValue(undefined);
+  vi.mocked(api.createClaim).mockResolvedValue(undefined as never);
 });
 
 function renderAssets() {
@@ -272,5 +287,74 @@ describe('AssetSpecModal focus trap (#340)', () => {
     act(() => {});
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.activeElement).toBe(box);
+  });
+});
+
+describe('Assets CSV export failure + Masters categories (GL-INV-FE-06, GL-CT-05)', () => {
+  it('a failed export shows an alert panel instead of failing silently', async () => {
+    vi.mocked(api.exportAssetsCsv).mockRejectedValueOnce(new Error('export exploded'));
+    renderAssets();
+    await screen.findByText('AST-10014');
+    fireEvent.click(screen.getByRole('button', { name: /^export$/i }));
+    expect(await screen.findByText(/couldn't export assets/i)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('export exploded');
+  });
+
+  it('category filter options come from the Masters asset_category lookup', async () => {
+    renderAssets();
+    await screen.findByText('AST-10014');
+    fireEvent.click(await screen.findByRole('button', { name: /all categories/i }));
+    expect(await screen.findByRole('option', { name: 'Tablet (Masters)' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Laptop (Masters)' })).toBeInTheDocument();
+  });
+});
+
+describe('AssetSpecModal claim form + spec labels (GL-INV-FE-08, GL-INV-FE-09)', () => {
+  const VENDOR: Vendor = {
+    id: 'v-1',
+    name: 'Acme Support',
+    contact_name: null,
+    contact_email: null,
+    contact_phone: null,
+    support_link: null,
+    amc_expiry: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+
+  it('preselected asset vendor enables Log and submits that vendor', async () => {
+    vi.mocked(api.listAssets).mockResolvedValue({ items: [{ ...ASSET, vendor_id: 'v-1' }], total: 1 });
+    vi.mocked(api.listVendors).mockResolvedValue([VENDOR]);
+    renderAssets();
+    fireEvent.click(await screen.findByText('AST-10014'));
+    const issue = await screen.findByLabelText(/claim issue/i);
+    fireEvent.change(issue, { target: { value: 'Power port dead' } });
+    const log = screen.getByRole('button', { name: /^log$/i });
+    expect(log).not.toBeDisabled();
+    fireEvent.click(log);
+    await vi.waitFor(() => expect(vi.mocked(api.createClaim).mock.calls.length).toBe(1));
+    expect(vi.mocked(api.createClaim).mock.calls[0][0]).toEqual(
+      expect.objectContaining({ vendor_id: 'v-1', issue: 'Power port dead' }),
+    );
+  });
+
+  it('a failed claim submission surfaces an alert', async () => {
+    vi.mocked(api.listAssets).mockResolvedValue({ items: [{ ...ASSET, vendor_id: 'v-1' }], total: 1 });
+    vi.mocked(api.listVendors).mockResolvedValue([VENDOR]);
+    vi.mocked(api.createClaim).mockRejectedValueOnce(new Error('claim rejected'));
+    renderAssets();
+    fireEvent.click(await screen.findByText('AST-10014'));
+    fireEvent.change(await screen.findByLabelText(/claim issue/i), { target: { value: 'Dead battery' } });
+    fireEvent.click(screen.getByRole('button', { name: /^log$/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('claim rejected');
+  });
+
+  it('spec key/value inputs have accessible names in the edit form', async () => {
+    renderAssets();
+    fireEvent.click(await screen.findByText('AST-10014'));
+    fireEvent.click(await screen.findByRole('button', { name: /^edit$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /add specification/i }));
+    expect(screen.getByLabelText(/specification key 1/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/specification value 1/i)).toBeInTheDocument();
   });
 });

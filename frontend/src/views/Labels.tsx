@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import QRCode from 'qrcode';
 import { CheckCircle2, Download, Printer, QrCode, Search } from 'lucide-react';
-import { listAssets } from '@/api/client';
+import { getMasters, listAssets } from '@/api/client';
 import type { Asset } from '@/api/types';
+import { assetCategoryOptions } from '@/api/types';
 import { cn, inputCls } from '@/lib/utils';
 import { formatEnum } from '@/lib/formatEnum';
 import { payloadFor } from '@/lib/qr';
@@ -79,6 +80,26 @@ export default function Labels() {
         limit: 500,
       }),
   });
+
+  // GL-INV-FE-07 / GL-CT-05: category options must not collapse when the
+  // asset lookup is filtered/empty/failed — drive them from the
+  // masters-editable asset_category list, unioned with any codes present
+  // in the fetched rows or already selected.
+  const mastersQ = useQuery({ queryKey: ['masters'], queryFn: getMasters, staleTime: 30_000 });
+  const categoryOptions = (() => {
+    const base = assetCategoryOptions(mastersQ.data?.asset_category);
+    const seen = new Set(base.map((o) => o.value));
+    const extra: { value: string; label: string }[] = [];
+    for (const rows of [assets.data?.items ?? [], category !== 'ALL' ? [{ category } as Asset] : []]) {
+      for (const r of rows) {
+        if (r.category && !seen.has(r.category)) {
+          seen.add(r.category);
+          extra.push({ value: r.category, label: formatEnum(r.category) });
+        }
+      }
+    }
+    return [...base, ...extra];
+  })();
 
   const allRows: Asset[] = assets.data?.items ?? [];
   // Client-side pagination of the fetched list (batch-selection page — the
@@ -250,7 +271,7 @@ export default function Labels() {
             className={cn(inputCls, 'pl-9')}
           />
         </form>
-        <Select className="w-full sm:w-auto" value={category} onChange={setCategory} options={[{ value: 'ALL', label: 'All categories' }, ...getCategories(allRows).map((c) => ({ value: c, label: formatEnum(c) }))]} />
+        <Select className="w-full sm:w-auto" value={category} onChange={setCategory} options={[{ value: 'ALL', label: 'All categories' }, ...categoryOptions]} />
         <Select className="w-full sm:w-auto" value={status} onChange={setStatus} options={STATUS_OPTIONS.map((s) => ({ value: s, label: s === 'ALL' ? 'All statuses' : formatEnum(s) }))} />
       </FilterBar>
 
@@ -427,10 +448,6 @@ export default function Labels() {
         )}
     </div>
   );
-}
-
-function getCategories(rows: Asset[]): string[] {
-  return [...new Set(rows.map((r) => r.category))].sort();
 }
 
 /** Renders an asset's QR payload onto a canvas; CSS controls display size. */

@@ -77,6 +77,14 @@ describe('AddAssetForm submit validation (FORM-02)', () => {
     expect(nameInput).toHaveAttribute('aria-invalid', 'true');
   });
 
+  it('spec key/value inputs have accessible names (GL-INV-FE-09)', async () => {
+    renderForm();
+    await screen.findByRole('button', { name: /^add asset$/i });
+    fireEvent.click(screen.getByRole('button', { name: /add specification/i }));
+    expect(screen.getByLabelText(/specification key 1/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/specification value 1/i)).toBeInTheDocument();
+  });
+
   it('invalid unit cost shows an inline error and focuses the cost field', async () => {
     renderForm();
     await screen.findByRole('button', { name: /^add asset$/i });
