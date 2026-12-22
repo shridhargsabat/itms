@@ -952,10 +952,10 @@ export const getUnreadCount = () =>
   apiFetch<{ unread: number }>('/notifications/unread-count');
 
 export const markNotificationRead = (id: string) =>
-  apiFetch<void>(`/notifications/${id}/read`, { method: 'GET' });
+  apiFetch<void>(`/notifications/${id}/read`, { method: 'POST' });
 
 export const markAllNotificationsRead = () =>
-  apiFetch<void>('/notifications/read-all', { method: 'GET' });
+  apiFetch<void>('/notifications/read-all', { method: 'POST' });
 
 export const getSlaPolicy = () => apiFetch<SlaPolicy>('/sla/policy');
 
