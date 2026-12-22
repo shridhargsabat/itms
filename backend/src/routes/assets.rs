@@ -231,14 +231,16 @@ async fn list_assets(
 /// POST /api/v1/assets → 201 with auto-generated AST-XXXX tag + audit row.
 async fn create_asset(
     State(state): State<AppState>,
+    Extension(actor_id): Extension<Uuid>,
     Json(body): Json<CreateAssetRequest>,
 ) -> Result<(StatusCode, Json<Asset>), AppError> {
-    let asset = insert_asset_with_tag_retry(&state.pool, &body).await?;
+    let asset = insert_asset_with_tag_retry(&state.pool, &body, Some(actor_id)).await?;
 
     sqlx::query(
         "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
-         VALUES (NULL, 'ASSET_CREATE', 'asset', $1, $2)",
+         VALUES ($1, 'ASSET_CREATE', 'asset', $2, $3)",
     )
+    .bind(actor_id)
     .bind(asset.id)
     .bind(json!({
         "old": {},
@@ -261,6 +263,7 @@ async fn create_asset(
 async fn assign_asset(
     State(state): State<AppState>,
     Path(asset_id): Path<Uuid>,
+    Extension(actor_id): Extension<Uuid>,
     Json(body): Json<AssignAssetRequest>,
 ) -> Result<Json<Asset>, AppError> {
     let current: Option<Asset> = sqlx::query_as::<_, Asset>(&format!("{ASSET_SELECT} WHERE a.id = $1"))
@@ -271,28 +274,26 @@ async fn assign_asset(
         return Err(AppError::not_found("asset not found"));
     };
 
-    // Guard against a dangling FK reference (would otherwise 500).
+    // Guard against a dangling FK reference (would otherwise 500) and
+    // against inactive users (parity with bulk_assign / license seats).
     if let Some(user_id) = body.assigned_to_user_id {
-        let user_exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)")
-            .bind(user_id)
-            .fetch_one(&state.pool)
-            .await?;
+        let user_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND active = TRUE)")
+                .bind(user_id)
+                .fetch_one(&state.pool)
+                .await?;
         if !user_exists {
             return Err(AppError::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
-                "assigned_to_user_id does not reference an existing user",
+                "assigned_to_user_id does not reference an existing active user",
             ));
         }
     }
 
     // Auto-transition lifecycle status: assignment moves the asset to
-    // ASSIGNED (from stock/repair), unassignment returns it to IN_STOCK
-    // (RETIRED assets stay retired — assignment is a no-op there).
-    let target_status = match (current.status.as_str(), body.assigned_to_user_id.is_some()) {
-        ("RETIRED", _) => "RETIRED".to_string(),
-        (_, true) => "ASSIGNED".to_string(),
-        (_, false) => "IN_STOCK".to_string(),
-    };
+    // ASSIGNED (from stock/repair), unassignment returns it to IN_STOCK.
+    // Assigning a RETIRED asset is rejected outright (#334).
+    let target_status = assign_target_status(&current.status, body.assigned_to_user_id.is_some())?;
     if !can_transition(&current.status, &target_status) {
         return Err(transition_error(&current.status, &target_status));
     }
@@ -313,6 +314,7 @@ async fn assign_asset(
             asset_id,
             Some(&current.status),
             &target_status,
+            Some(actor_id),
             Some("assignment changed"),
         )
         .await?;
@@ -320,8 +322,9 @@ async fn assign_asset(
 
     sqlx::query(
         "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
-         VALUES (NULL, 'ASSET_ASSIGN', 'asset', $1, $2)",
+         VALUES ($1, 'ASSET_ASSIGN', 'asset', $2, $3)",
     )
+    .bind(actor_id)
     .bind(asset_id)
     .bind(json!({
         "old_user_id": current.assigned_to_user_id,
@@ -358,6 +361,23 @@ fn can_transition(from: &str, to: &str) -> bool {
     )
 }
 
+/// #334: status after an assign/unassign. Assigning a RETIRED asset is a
+/// 422 (previously it silently kept RETIRED while still binding an
+/// assignee); unassigning one keeps RETIRED.
+fn assign_target_status(current_status: &str, assigning: bool) -> Result<String, AppError> {
+    if assigning && current_status == "RETIRED" {
+        return Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "cannot assign a RETIRED asset",
+        ));
+    }
+    Ok(match (current_status, assigning) {
+        ("RETIRED", _) => "RETIRED".to_string(),
+        (_, true) => "ASSIGNED".to_string(),
+        (_, false) => "IN_STOCK".to_string(),
+    })
+}
+
 fn transition_error(from: &str, to: &str) -> AppError {
     AppError::new(
         StatusCode::UNPROCESSABLE_ENTITY,
@@ -371,15 +391,17 @@ async fn log_lifecycle_event(
     asset_id: Uuid,
     from_status: Option<&str>,
     to_status: &str,
+    actor_id: Option<Uuid>,
     note: Option<&str>,
 ) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO asset_lifecycle_events (asset_id, from_status, to_status, actor_id, note) \
-         VALUES ($1, $2, $3, NULL, $4)",
+         VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(asset_id)
     .bind(from_status)
     .bind(to_status)
+    .bind(actor_id)
     .bind(note)
     .execute(pool)
     .await?;
@@ -502,7 +524,15 @@ async fn update_asset(
     // Lifecycle event for the status change (if any).
     if let Some(to) = &new_status {
         if to != &current.status {
-            log_lifecycle_event(&state.pool, asset_id, Some(&current.status), to, None).await?;
+            log_lifecycle_event(
+                &state.pool,
+                asset_id,
+                Some(&current.status),
+                to,
+                Some(uid),
+                None,
+            )
+            .await?;
         }
     }
 
@@ -521,8 +551,9 @@ async fn update_asset(
 
     sqlx::query(
         "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
-         VALUES (NULL, 'ASSET_UPDATE', 'asset', $1, $2)",
+         VALUES ($1, 'ASSET_UPDATE', 'asset', $2, $3)",
     )
+    .bind(uid)
     .bind(asset_id)
     .bind(json!({
         "old": {
@@ -643,6 +674,7 @@ async fn allocate_next_asset_tag(pool: &PgPool) -> Result<String, sqlx::Error> {
 async fn insert_asset_with_tag_retry(
     pool: &PgPool,
     body: &CreateAssetRequest,
+    actor_id: Option<Uuid>,
 ) -> Result<Asset, AppError> {
     let specs = body.specs.clone().unwrap_or_else(|| json!({}));
     let status = body.status.clone().unwrap_or_else(|| "IN_STOCK".to_string());
@@ -682,10 +714,11 @@ async fn insert_asset_with_tag_retry(
                 if let Some(loc) = body.location_id {
                     sqlx::query(
                         "INSERT INTO asset_moves (asset_id, from_location_id, to_location_id, actor_id, note) \
-                         VALUES ($1, NULL, $2, NULL, 'initial placement')",
+                         VALUES ($1, NULL, $2, $3, 'initial placement')",
                     )
                     .bind(asset.id)
                     .bind(loc)
+                    .bind(actor_id)
                     .execute(pool)
                     .await?;
                 }
@@ -735,6 +768,26 @@ fn csv_err(e: csv::Error) -> AppError {
     AppError::new(StatusCode::BAD_REQUEST, format!("csv error: {e}"))
 }
 
+/// #335: effective import status. An assignee can only pair with ASSIGNED
+/// (an absent/IN_STOCK cell derives ASSIGNED, mirroring single-assign);
+/// ASSIGNED without an assignee and MAINTENANCE/RETIRED with one are
+/// inconsistent rows and are rejected.
+fn resolve_import_status(
+    explicit_status: Option<&str>,
+    has_assignee: bool,
+) -> Result<String, String> {
+    let status = explicit_status.unwrap_or("IN_STOCK");
+    match (status, has_assignee) {
+        ("IN_STOCK", true) | ("ASSIGNED", true) => Ok("ASSIGNED".to_string()),
+        ("ASSIGNED", false) => Err("status ASSIGNED requires an assignee".to_string()),
+        ("MAINTENANCE" | "RETIRED", true) => {
+            Err(format!("status {status} is inconsistent with an assignee"))
+        }
+        ("IN_STOCK" | "MAINTENANCE" | "RETIRED", false) => Ok(status.to_string()),
+        _ => Err(format!("invalid status '{status}'")),
+    }
+}
+
 /// POST /api/v1/assets/import — CSV body with headers:
 /// name, category, serial_number, status?, purchase_date?, warranty_expiry?,
 /// asset_tag?, assigned_to? (user email), specs? (JSON object).
@@ -742,6 +795,7 @@ fn csv_err(e: csv::Error) -> AppError {
 /// are reported per-row — partial success is the contract.
 async fn import_assets(
     State(state): State<AppState>,
+    Extension(actor_id): Extension<Uuid>,
     body: Bytes,
 ) -> Result<Json<ImportResult>, AppError> {
     let text = String::from_utf8_lossy(&body);
@@ -825,9 +879,11 @@ async fn import_assets(
             errs.push("serial_number is required".into());
         }
 
-        let status = get("status").unwrap_or("IN_STOCK").to_uppercase();
-        if !KNOWN_STATUSES.contains(&status.as_str()) {
-            errs.push(format!("invalid status '{status}'"));
+        let explicit_status = get("status").map(|s| s.to_uppercase());
+        if let Some(status) = &explicit_status {
+            if !KNOWN_STATUSES.contains(&status.as_str()) {
+                errs.push(format!("invalid status '{status}'"));
+            }
         }
 
         let parse_date = |v: Option<&str>, field: &str| -> (Option<NaiveDate>, Option<String>) {
@@ -889,6 +945,21 @@ async fn import_assets(
             }
         };
 
+        // #335: derive/reject status-vs-assignee consistency now that the
+        // assignee is resolved (absent/IN_STOCK + assignee → ASSIGNED).
+        let status = match resolve_import_status(
+            explicit_status.as_deref(),
+            assigned_to_user_id.is_some(),
+        ) {
+            Ok(s) => s,
+            Err(msg) => {
+                if !errs.contains(&msg) {
+                    errs.push(msg);
+                }
+                "IN_STOCK".to_string()
+            }
+        };
+
         if !errs.is_empty() {
             failed.push(ImportFailure {
                 row: row_no,
@@ -928,8 +999,9 @@ async fn import_assets(
     if imported > 0 || !failed.is_empty() {
         sqlx::query(
             "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
-             VALUES (NULL, 'ASSET_IMPORT', 'asset', $1, $2)",
+             VALUES ($1, 'ASSET_IMPORT', 'asset', $2, $3)",
         )
+        .bind(actor_id)
         .bind(Uuid::new_v4())
         .bind(json!({ "imported": imported, "failed": failed.len() }))
         .execute(&state.pool)
@@ -1186,7 +1258,15 @@ pub async fn scan_audit(
     .await?
     .ok_or_else(|| AppError::not_found("asset not found"))?;
 
-    log_lifecycle_event(&state.pool, row.0, Some(&row.3), &row.3, Some("QR scan audit")).await?;
+    log_lifecycle_event(
+        &state.pool,
+        row.0,
+        Some(&row.3),
+        &row.3,
+        Some(uid),
+        Some("QR scan audit"),
+    )
+    .await?;
     sqlx::query(
         "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
          VALUES ($1, 'ASSET_SCAN_AUDIT', 'asset', $2, $3)",
@@ -1243,6 +1323,7 @@ fn validate_bulk_ids(ids: &[Uuid]) -> Result<(), AppError> {
 /// PATCH /api/v1/assets/bulk/status — {ids, status} → update all matching rows.
 async fn bulk_update_status(
     State(state): State<AppState>,
+    Extension(actor_id): Extension<Uuid>,
     Json(body): Json<BulkStatusRequest>,
 ) -> Result<Json<BulkResult>, AppError> {
     validate_bulk_ids(&body.ids)?;
@@ -1273,11 +1354,12 @@ async fn bulk_update_status(
     // (from_status reads the pre-change value).
     sqlx::query(
         "INSERT INTO asset_lifecycle_events (asset_id, from_status, to_status, actor_id, note) \
-         SELECT id, status, $2, NULL, 'bulk status change' FROM assets WHERE id = ANY($1) \
+         SELECT id, status, $2, $3, 'bulk status change' FROM assets WHERE id = ANY($1) \
            AND status <> $2",
     )
     .bind(&body.ids)
     .bind(&status)
+    .bind(actor_id)
     .execute(&state.pool)
     .await?;
 
@@ -1292,8 +1374,9 @@ async fn bulk_update_status(
 
     sqlx::query(
         "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
-         VALUES (NULL, 'ASSET_BULK_STATUS', 'asset', $1, $2)",
+         VALUES ($1, 'ASSET_BULK_STATUS', 'asset', $2, $3)",
     )
+    .bind(actor_id)
     .bind(Uuid::new_v4())
     .bind(json!({ "count": updated, "status": status }))
     .execute(&state.pool)
@@ -1305,20 +1388,23 @@ async fn bulk_update_status(
 /// PATCH /api/v1/assets/bulk/assign — {ids, assigned_to_user_id|null} → (un)assign all.
 async fn bulk_assign(
     State(state): State<AppState>,
+    Extension(actor_id): Extension<Uuid>,
     Json(body): Json<BulkAssignRequest>,
 ) -> Result<Json<BulkResult>, AppError> {
     validate_bulk_ids(&body.ids)?;
 
-    // Guard against a dangling FK reference (would otherwise 500).
+    // Guard against a dangling FK reference (would otherwise 500) and
+    // against inactive users (#334 parity with single-assign).
     if let Some(user_id) = body.assigned_to_user_id {
-        let user_exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)")
-            .bind(user_id)
-            .fetch_one(&state.pool)
-            .await?;
+        let user_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND active = TRUE)")
+                .bind(user_id)
+                .fetch_one(&state.pool)
+                .await?;
         if !user_exists {
             return Err(AppError::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
-                "assigned_to_user_id does not reference an existing user",
+                "assigned_to_user_id does not reference an existing active user",
             ));
         }
     }
@@ -1344,11 +1430,12 @@ async fn bulk_assign(
     }
     sqlx::query(
         "INSERT INTO asset_lifecycle_events (asset_id, from_status, to_status, actor_id, note) \
-         SELECT id, status, $2, NULL, 'bulk assignment' FROM assets WHERE id = ANY($1) \
+         SELECT id, status, $2, $3, 'bulk assignment' FROM assets WHERE id = ANY($1) \
            AND status <> $2",
     )
     .bind(&body.ids)
     .bind(target)
+    .bind(actor_id)
     .execute(&state.pool)
     .await?;
 
@@ -1365,8 +1452,9 @@ async fn bulk_assign(
 
     sqlx::query(
         "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
-         VALUES (NULL, 'ASSET_BULK_ASSIGN', 'asset', $1, $2)",
+         VALUES ($1, 'ASSET_BULK_ASSIGN', 'asset', $2, $3)",
     )
+    .bind(actor_id)
     .bind(Uuid::new_v4())
     .bind(json!({ "count": updated, "assigned_to_user_id": body.assigned_to_user_id }))
     .execute(&state.pool)
@@ -1379,6 +1467,7 @@ async fn bulk_assign(
 /// FK safety: ci_relationships CASCADEs, tickets.asset_id SET NULLs.
 async fn bulk_delete(
     State(state): State<AppState>,
+    Extension(actor_id): Extension<Uuid>,
     Json(body): Json<BulkIds>,
 ) -> Result<Json<BulkResult>, AppError> {
     validate_bulk_ids(&body.ids)?;
@@ -1391,8 +1480,9 @@ async fn bulk_delete(
 
     sqlx::query(
         "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
-         VALUES (NULL, 'ASSET_BULK_DELETE', 'asset', $1, $2)",
+         VALUES ($1, 'ASSET_BULK_DELETE', 'asset', $2, $3)",
     )
+    .bind(actor_id)
     .bind(Uuid::new_v4())
     .bind(json!({ "count": deleted }))
     .execute(&state.pool)
@@ -1404,6 +1494,10 @@ async fn bulk_delete(
 #[cfg(test)]
 mod asset_tag_tests {
     use super::*;
+
+    /// Serializes DB tests that allocate auto `AST-` tags against the
+    /// #246 test's exact-tag assertions on the shared scratch DB.
+    static ASSET_TAG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
     // ── Pure derivation (#246) ────────────────────────────────────────────
 
@@ -1480,6 +1574,7 @@ mod asset_tag_tests {
         let Some(pool) = test_pool().await else {
             return;
         };
+        let _tag_guard = ASSET_TAG_LOCK.lock().await;
         let marker = Uuid::new_v4().simple().to_string();
         let serial = |i: u32| format!("SER-246-{marker}-{i}");
 
@@ -1508,6 +1603,7 @@ mod asset_tag_tests {
         let created = insert_asset_with_tag_retry(
             &pool,
             &create_body(format!("created-246-{marker}"), serial(4)),
+            None,
         )
         .await
         .expect("create after non-max delete must succeed");
@@ -1542,5 +1638,280 @@ mod asset_tag_tests {
             .execute(&pool)
             .await
             .expect("cleanup asset-tag test rows");
+    }
+
+    // ── #334/#335 pure derivations ────────────────────────────────────────
+
+    #[test]
+    fn assign_target_status_rejects_retired_assign() {
+        let err = assign_target_status("RETIRED", true).unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(assign_target_status("RETIRED", false).unwrap(), "RETIRED");
+        assert_eq!(assign_target_status("IN_STOCK", true).unwrap(), "ASSIGNED");
+        assert_eq!(assign_target_status("ASSIGNED", false).unwrap(), "IN_STOCK");
+        assert_eq!(assign_target_status("MAINTENANCE", true).unwrap(), "ASSIGNED");
+    }
+
+    #[test]
+    fn import_status_derives_assigned_and_rejects_inconsistent() {
+        let ok_cases: [(Option<&str>, bool, &str); 6] = [
+            (None, true, "ASSIGNED"),
+            (Some("IN_STOCK"), true, "ASSIGNED"),
+            (Some("ASSIGNED"), true, "ASSIGNED"),
+            (None, false, "IN_STOCK"),
+            (Some("MAINTENANCE"), false, "MAINTENANCE"),
+            (Some("RETIRED"), false, "RETIRED"),
+        ];
+        for (explicit, has_assignee, expected) in ok_cases {
+            assert_eq!(
+                resolve_import_status(explicit, has_assignee).unwrap(),
+                expected,
+                "input: explicit={explicit:?} has_assignee={has_assignee}"
+            );
+        }
+        for (explicit, has_assignee) in [
+            (Some("ASSIGNED"), false),
+            (Some("MAINTENANCE"), true),
+            (Some("RETIRED"), true),
+            (Some("BOGUS"), false),
+        ] {
+            assert!(
+                resolve_import_status(explicit, has_assignee).is_err(),
+                "input: explicit={explicit:?} has_assignee={has_assignee} must be rejected"
+            );
+        }
+    }
+
+    // ── #333/#334/#335 DB-backed (TEST_DATABASE_URL, skipped when absent) ─
+
+    fn test_state(pool: &PgPool) -> AppState {
+        AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        }
+    }
+
+    async fn seed_gl_user(pool: &PgPool, marker: &str, label: &str, active: bool) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ($1, $2, 'ADMIN', 'IT', 'test-hash', $3) RETURNING id",
+        )
+        .bind(format!("gl334-{label}-{marker}"))
+        .bind(format!("gl334-{label}-{marker}@example.com"))
+        .bind(active)
+        .fetch_one(pool)
+        .await
+        .expect("seed user")
+    }
+
+    async fn seed_gl_asset(pool: &PgPool, marker: &str, i: u32, status: &str) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO assets (asset_tag, name, category, serial_number, status) \
+             VALUES ($1, $2, 'LAPTOP', $3, $4) RETURNING id",
+        )
+        .bind(format!("GL334-{marker}-{i}"))
+        .bind(format!("asset-334-{marker}-{i}"))
+        .bind(format!("SER-334-{marker}-{i}"))
+        .bind(status)
+        .fetch_one(pool)
+        .await
+        .expect("seed asset")
+    }
+
+    /// #334: single-assign rejects RETIRED assets and inactive users;
+    /// #333: create/assign audit + lifecycle rows carry the actor.
+    #[tokio::test]
+    async fn assign_guards_and_actor_attribution() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        // create_asset below allocates an auto AST- tag: serialize with #246.
+        let _tag_guard = ASSET_TAG_LOCK.lock().await;
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = test_state(&pool);
+        let actor = seed_gl_user(&pool, &marker, "actor", true).await;
+        let target = seed_gl_user(&pool, &marker, "target", true).await;
+        let inactive = seed_gl_user(&pool, &marker, "inactive", false).await;
+        let retired = seed_gl_asset(&pool, &marker, 1, "RETIRED").await;
+        let stock = seed_gl_asset(&pool, &marker, 2, "IN_STOCK").await;
+
+        // RETIRED asset + active user -> 422, no assignee bound.
+        let err = assign_asset(
+            State(state.clone()),
+            Path(retired),
+            Extension(actor),
+            Json(AssignAssetRequest {
+                assigned_to_user_id: Some(target),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        let (status, assignee): (String, Option<Uuid>) =
+            sqlx::query_as("SELECT status, assigned_to_user_id FROM assets WHERE id = $1")
+                .bind(retired)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(status, "RETIRED");
+        assert!(assignee.is_none());
+
+        // IN_STOCK asset + inactive user -> 422, no assignee bound.
+        let err = assign_asset(
+            State(state.clone()),
+            Path(stock),
+            Extension(actor),
+            Json(AssignAssetRequest {
+                assigned_to_user_id: Some(inactive),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        let assignee: Option<Uuid> =
+            sqlx::query_scalar("SELECT assigned_to_user_id FROM assets WHERE id = $1")
+                .bind(stock)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(assignee.is_none());
+
+        // Happy path: attributed audit + lifecycle rows.
+        let Json(updated) = assign_asset(
+            State(state.clone()),
+            Path(stock),
+            Extension(actor),
+            Json(AssignAssetRequest {
+                assigned_to_user_id: Some(target),
+            }),
+        )
+        .await
+        .expect("assign to active user on stock asset");
+        assert_eq!(updated.status, "ASSIGNED");
+        let audit_actor: Option<Uuid> = sqlx::query_scalar(
+            "SELECT actor_id FROM audit_logs WHERE target_id = $1 AND action = 'ASSET_ASSIGN' \
+             ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(stock)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(audit_actor, Some(actor));
+        let lifecycle_actor: Option<Uuid> = sqlx::query_scalar(
+            "SELECT actor_id FROM asset_lifecycle_events WHERE asset_id = $1 \
+             ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(stock)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(lifecycle_actor, Some(actor));
+
+        // Create attribution (#333).
+        let (code, Json(created)) = create_asset(
+            State(state.clone()),
+            Extension(actor),
+            Json(create_body(
+                format!("created-333-{marker}"),
+                format!("SER-334-{marker}-9"),
+            )),
+        )
+        .await
+        .expect("create asset");
+        assert_eq!(code, StatusCode::CREATED);
+        let audit_actor: Option<Uuid> = sqlx::query_scalar(
+            "SELECT actor_id FROM audit_logs WHERE target_id = $1 AND action = 'ASSET_CREATE' \
+             ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(created.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(audit_actor, Some(actor));
+
+        // Cleanup (scratch DB persists across runs).
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = ANY($1)")
+            .bind([retired, stock, created.id])
+            .execute(&pool)
+            .await
+            .expect("cleanup audit");
+        sqlx::query("DELETE FROM assets WHERE serial_number LIKE $1")
+            .bind(format!("SER-334-{marker}-%"))
+            .execute(&pool)
+            .await
+            .expect("cleanup assets");
+        sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("gl334-%-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .expect("cleanup users");
+    }
+
+    /// #335 + #333: a CSV row with an assignee and no status imports as
+    /// ASSIGNED (not IN_STOCK), an ASSIGNED row without assignee fails,
+    /// and the import audit row carries the actor.
+    #[tokio::test]
+    async fn import_derives_assigned_status_and_attributes_audit() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = test_state(&pool);
+        let actor = seed_gl_user(&pool, &marker, "actor", true).await;
+        let target = seed_gl_user(&pool, &marker, "target", true).await;
+        let target_email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+            .bind(target)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+        let serial_ok = format!("SER-335-{marker}-1");
+        let serial_bad = format!("SER-335-{marker}-2");
+        let csv = format!(
+            "name,category,serial_number,assigned_to,status,asset_tag\n\
+             imported-335-{marker},LAPTOP,{serial_ok},{target_email},,GL335-{marker}-1\n\
+             bad-335-{marker},LAPTOP,{serial_bad},,ASSIGNED,GL335-{marker}-2\n"
+        );
+        let Json(result) = import_assets(State(state), Extension(actor), Bytes::from(csv))
+            .await
+            .expect("import");
+        assert_eq!(result.imported, 1);
+        assert_eq!(result.failed.len(), 1);
+
+        let (status, assignee): (String, Option<Uuid>) =
+            sqlx::query_as("SELECT status, assigned_to_user_id FROM assets WHERE serial_number = $1")
+                .bind(&serial_ok)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(status, "ASSIGNED");
+        assert_eq!(assignee, Some(target));
+
+        let audit_actor_exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM audit_logs \
+             WHERE actor_id = $1 AND action = 'ASSET_IMPORT')",
+        )
+        .bind(actor)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(audit_actor_exists);
+
+        sqlx::query("DELETE FROM audit_logs WHERE actor_id = $1 AND action = 'ASSET_IMPORT'")
+            .bind(actor)
+            .execute(&pool)
+            .await
+            .expect("cleanup import audit");
+        sqlx::query("DELETE FROM assets WHERE serial_number LIKE $1")
+            .bind(format!("SER-335-{marker}-%"))
+            .execute(&pool)
+            .await
+            .expect("cleanup imported assets");
+        sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("gl334-%-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .expect("cleanup users");
     }
 }

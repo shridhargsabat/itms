@@ -14,7 +14,7 @@
 //!
 //! Nothing here auto-inserts an asset — every field is a human-reviewed draft.
 
-use axum::extract::{DefaultBodyLimit, Multipart, Path, State};
+use axum::extract::{DefaultBodyLimit, Extension, Multipart, Path, State};
 use axum::http::{header, StatusCode};
 use axum::response::Response;
 use axum::routing::{get, post};
@@ -317,6 +317,7 @@ fn get_str(obj: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
 /// POST /api/v1/assets/parse-invoice — multipart field `file`.
 pub async fn parse_invoice(
     State(state): State<AppState>,
+    Extension(actor_id): Extension<Uuid>,
     mut multipart: Multipart,
 ) -> Result<Json<InvoiceParseResponse>, AppError> {
     let mut file_bytes: Option<Vec<u8>> = None;
@@ -344,8 +345,8 @@ pub async fn parse_invoice(
     }
     let filename = filename.unwrap_or_else(|| "invoice.pdf".to_string());
 
-    // Store the PDF persistently (staging: asset_id NULL). 
-    let document_id = store_pdf(&state, &bytes, &filename).await?;
+    // Store the PDF persistently (staging: asset_id NULL).
+    let document_id = store_pdf(&state, &bytes, &filename, actor_id).await?;
 
     // Pipeline.
     let text = extract_text(&bytes).unwrap_or_default();
@@ -395,7 +396,12 @@ pub async fn parse_invoice(
 // Task 6: document storage, list, download, link-on-create
 // ---------------------------------------------------------------------------
 
-async fn store_pdf(state: &AppState, bytes: &[u8], filename: &str) -> Result<Uuid, AppError> {
+async fn store_pdf(
+    state: &AppState,
+    bytes: &[u8],
+    filename: &str,
+    uploaded_by: Uuid,
+) -> Result<Uuid, AppError> {
     let id = Uuid::new_v4();
     let dir = std::path::Path::new("/app/uploads").join("documents");
     std::fs::create_dir_all(&dir)
@@ -406,12 +412,13 @@ async fn store_pdf(state: &AppState, bytes: &[u8], filename: &str) -> Result<Uui
 
     sqlx::query(
         "INSERT INTO asset_documents (id, asset_id, filename, content_type, size_bytes, storage_path, uploaded_by) \
-         VALUES ($1, NULL, $2, 'application/pdf', $3, $4, NULL)",
+         VALUES ($1, NULL, $2, 'application/pdf', $3, $4, $5)",
     )
     .bind(id)
     .bind(filename)
     .bind(bytes.len() as i64)
     .bind(path.to_string_lossy().to_string())
+    .bind(uploaded_by)
     .execute(&state.pool)
     .await?;
 

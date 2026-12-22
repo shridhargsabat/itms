@@ -3,7 +3,9 @@ use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use super::assets::ASSET_SELECT;
 use crate::models::{Asset, Location, LocationWithCount};
@@ -96,10 +98,11 @@ fn unique_violation(e: &sqlx::Error) -> bool {
     matches!(e, sqlx::Error::Database(db) if db.is_unique_violation())
 }
 
-/// POST /locations (admin)
+/// POST /locations (admin) — writes a LOCATION_CREATED audit row (#333).
 pub async fn create_location(
     State(state): State<super::AppState>,
     Extension(role): Extension<String>,
+    Extension(actor_id): Extension<Uuid>,
     Json(body): Json<LocationInput>,
 ) -> Result<(StatusCode, Json<Location>), AppError> {
     require_admin(&role)?;
@@ -118,13 +121,28 @@ pub async fn create_location(
             AppError::from(e)
         }
     })?;
+    sqlx::query(
+        "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
+         VALUES ($1, 'LOCATION_CREATED', 'location', $2, $3)",
+    )
+    .bind(actor_id)
+    .bind(row.id)
+    .bind(json!({
+        "site": &row.site,
+        "building": &row.building,
+        "floor": &row.floor,
+        "room": &row.room,
+    }))
+    .execute(&state.pool)
+    .await?;
     Ok((StatusCode::CREATED, Json(row)))
 }
 
-/// PUT /locations/{id} (admin)
+/// PUT /locations/{id} (admin) — writes a LOCATION_UPDATED audit row (#333).
 pub async fn update_location(
     State(state): State<super::AppState>,
     Extension(role): Extension<String>,
+    Extension(actor_id): Extension<Uuid>,
     Path(id): Path<uuid::Uuid>,
     Json(body): Json<LocationInput>,
 ) -> Result<Json<Location>, AppError> {
@@ -145,13 +163,29 @@ pub async fn update_location(
         }
     })?
     .ok_or_else(|| AppError::new(StatusCode::NOT_FOUND, "location not found"))?;
+    sqlx::query(
+        "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
+         VALUES ($1, 'LOCATION_UPDATED', 'location', $2, $3)",
+    )
+    .bind(actor_id)
+    .bind(row.id)
+    .bind(json!({
+        "site": &row.site,
+        "building": &row.building,
+        "floor": &row.floor,
+        "room": &row.room,
+    }))
+    .execute(&state.pool)
+    .await?;
     Ok(Json(row))
 }
 
 /// DELETE /locations/{id} (admin) — blocked while assets reference it.
+/// Writes a LOCATION_DELETED audit row (#333).
 pub async fn delete_location(
     State(state): State<super::AppState>,
     Extension(role): Extension<String>,
+    Extension(actor_id): Extension<Uuid>,
     Path(id): Path<uuid::Uuid>,
 ) -> Result<StatusCode, AppError> {
     require_admin(&role)?;
@@ -163,6 +197,13 @@ pub async fn delete_location(
             "location still has assets — move them first",
         ));
     }
+    // Capture the row for the audit diff before it disappears.
+    let existing: Option<Location> = sqlx::query_as::<_, Location>(
+        "SELECT id, site, building, floor, room, created_at FROM locations WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?;
     let deleted = sqlx::query("DELETE FROM locations WHERE id = $1")
         .bind(id)
         .execute(&state.pool)
@@ -170,5 +211,143 @@ pub async fn delete_location(
     if deleted.rows_affected() == 0 {
         return Err(AppError::new(StatusCode::NOT_FOUND, "location not found"));
     }
+    let diff = match &existing {
+        Some(loc) => json!({
+            "site": &loc.site,
+            "building": &loc.building,
+            "floor": &loc.floor,
+            "room": &loc.room,
+        }),
+        None => json!({}),
+    };
+    sqlx::query(
+        "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
+         VALUES ($1, 'LOCATION_DELETED', 'location', $2, $3)",
+    )
+    .bind(actor_id)
+    .bind(id)
+    .bind(diff)
+    .execute(&state.pool)
+    .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod location_audit_tests {
+    use super::*;
+    use crate::db::AppState;
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        match std::env::var("TEST_DATABASE_URL") {
+            Ok(url) => match sqlx::postgres::PgPoolOptions::new()
+                .max_connections(5)
+                .connect(&url)
+                .await
+            {
+                Ok(pool) => {
+                    sqlx::migrate!("./migrations")
+                        .run(&pool)
+                        .await
+                        .expect("test DB migrations must apply");
+                    Some(pool)
+                }
+                Err(e) => {
+                    eprintln!("skipping DB-backed location audit test ({e})");
+                    None
+                }
+            },
+            Err(_) => {
+                eprintln!("skipping DB-backed location audit test (TEST_DATABASE_URL unset)");
+                None
+            }
+        }
+    }
+
+    /// #333: location create/update/delete each write an audit row
+    /// attributed to the acting admin.
+    #[tokio::test]
+    async fn location_mutations_write_attributed_audit_rows() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let actor: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ($1, $2, 'ADMIN', 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(format!("gl333-actor-{marker}"))
+        .bind(format!("gl333-actor-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .expect("seed actor");
+
+        let (code, Json(created)) = create_location(
+            State(state.clone()),
+            Extension("ADMIN".to_string()),
+            Extension(actor),
+            Json(LocationInput {
+                site: Some(format!("GL333-{marker}")),
+                building: Some("B1".to_string()),
+                floor: None,
+                room: None,
+            }),
+        )
+        .await
+        .expect("create location");
+        assert_eq!(code, StatusCode::CREATED);
+
+        let Json(_) = update_location(
+            State(state.clone()),
+            Extension("ADMIN".to_string()),
+            Extension(actor),
+            Path(created.id),
+            Json(LocationInput {
+                site: Some(format!("GL333-{marker}")),
+                building: Some("B1".to_string()),
+                floor: None,
+                room: Some("R2".to_string()),
+            }),
+        )
+        .await
+        .expect("update location");
+
+        let status = delete_location(
+            State(state.clone()),
+            Extension("ADMIN".to_string()),
+            Extension(actor),
+            Path(created.id),
+        )
+        .await
+        .expect("delete location");
+        assert_eq!(status, StatusCode::NO_CONTENT);
+
+        for action in ["LOCATION_CREATED", "LOCATION_UPDATED", "LOCATION_DELETED"] {
+            let audit_actor: Option<Uuid> = sqlx::query_scalar(
+                "SELECT actor_id FROM audit_logs WHERE target_id = $1 AND action = $2 \
+                 ORDER BY created_at DESC LIMIT 1",
+            )
+            .bind(created.id)
+            .bind(action)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(audit_actor, Some(actor), "action: {action}");
+        }
+
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = $1")
+            .bind(created.id)
+            .execute(&pool)
+            .await
+            .expect("cleanup audit");
+        sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("gl333-actor-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .expect("cleanup users");
+    }
 }
