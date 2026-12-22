@@ -618,7 +618,27 @@ pub struct AlertParams {
     pub offset: Option<i64>,
 }
 
-/// Asset tag generation: `SELECT count(*) FROM assets` + 1 → `AST-{:04}`,
+/// Next auto-generated asset tag from the MAX existing `AST-` numeric
+/// suffix (#246): `COUNT(*) + 1` collides on every retry after any non-max
+/// asset is deleted, because the count drops but the max tag stays. The
+/// `COUNT(*)` fallback when no `AST-` tag exists mirrors ticket-number
+/// allocation (`tickets.rs` `allocate_next_ticket_number`).
+fn next_asset_tag(max_suffix: Option<i64>, count: i64) -> String {
+    format!("AST-{:04}", max_suffix.unwrap_or(count) + 1)
+}
+
+/// Allocate the next free asset tag. Recomputed on every call so the retry
+/// loops in create/import never reuse a stale value after a collision.
+async fn allocate_next_asset_tag(pool: &PgPool) -> Result<String, sqlx::Error> {
+    let (max_suffix, count): (Option<i64>, i64) = sqlx::query_as(
+        "SELECT MAX((substring(asset_tag FROM '^AST-([0-9]+)$'))::bigint), COUNT(*) FROM assets",
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(next_asset_tag(max_suffix, count))
+}
+
+/// Asset tag generation: MAX(`AST-` numeric suffix) + 1 → `AST-{:04}`,
 /// retrying on unique-violation races (concurrent creates).
 async fn insert_asset_with_tag_retry(
     pool: &PgPool,
@@ -628,10 +648,7 @@ async fn insert_asset_with_tag_retry(
     let status = body.status.clone().unwrap_or_else(|| "IN_STOCK".to_string());
 
     for attempt in 0..3 {
-        let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM assets")
-            .fetch_one(pool)
-            .await?;
-        let asset_tag = format!("AST-{:04}", count + 1);
+        let asset_tag = allocate_next_asset_tag(pool).await?;
 
         if let Some(location_id) = body.location_id {
             let ok: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM locations WHERE id = $1)")
@@ -923,7 +940,7 @@ async fn import_assets(
 }
 
 /// Insert one imported asset. `custom_tag` is honored verbatim (a collision is
-/// a Row error); when None the AST-{:04} counter is used with retries.
+/// a Row error); when None the next MAX-suffix tag is allocated with retries.
 async fn insert_imported_asset(
     pool: &PgPool,
     name: &str,
@@ -941,13 +958,9 @@ async fn insert_imported_asset(
     for attempt in 0..3 {
         let asset_tag = match &custom_tag {
             Some(t) => t.clone(),
-            None => {
-                let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM assets")
-                    .fetch_one(pool)
-                    .await
-                    .map_err(|e| InsertError::Fatal(e.into()))?;
-                format!("AST-{:04}", count + 1)
-            }
+            None => allocate_next_asset_tag(pool)
+                .await
+                .map_err(|e| InsertError::Fatal(e.into()))?,
         };
         let result = sqlx::query_as::<_, Asset>(&format!(
             "INSERT INTO assets (asset_tag, name, category, serial_number, status, \
@@ -1386,4 +1399,148 @@ async fn bulk_delete(
     .await?;
 
     Ok(Json(BulkResult { updated: deleted }))
+}
+
+#[cfg(test)]
+mod asset_tag_tests {
+    use super::*;
+
+    // ── Pure derivation (#246) ────────────────────────────────────────────
+
+    #[test]
+    fn next_tag_uses_max_suffix_not_count() {
+        // After deleting non-max AST-0002 from {0001, 0002, 0003}: count
+        // drops to 2 (old COUNT+1 → AST-0003, a permanent collision) but
+        // max stays 3, so the next tag must be AST-0004.
+        let cases = [
+            (Some(3), 2, "AST-0004"),
+            (Some(1), 1, "AST-0002"),
+            (Some(9999), 5, "AST-10000"),
+            (None, 0, "AST-0001"),
+            (None, 3, "AST-0004"),
+        ];
+        for (max_suffix, count, expected) in cases {
+            assert_eq!(
+                next_asset_tag(max_suffix, count),
+                expected,
+                "input: max_suffix={max_suffix:?} count={count}"
+            );
+        }
+    }
+
+    // ── DB-backed (TEST_DATABASE_URL, skipped when absent) ───────────────
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        match std::env::var("TEST_DATABASE_URL") {
+            Ok(url) => match sqlx::postgres::PgPoolOptions::new()
+                .max_connections(5)
+                .connect(&url)
+                .await
+            {
+                Ok(pool) => {
+                    sqlx::migrate!("./migrations")
+                        .run(&pool)
+                        .await
+                        .expect("test DB migrations must apply");
+                    Some(pool)
+                }
+                Err(e) => {
+                    eprintln!("skipping DB-backed asset-tag test ({e})");
+                    None
+                }
+            },
+            Err(_) => {
+                eprintln!("skipping DB-backed asset-tag test (TEST_DATABASE_URL unset)");
+                None
+            }
+        }
+    }
+
+    fn create_body(name: String, serial: String) -> CreateAssetRequest {
+        CreateAssetRequest {
+            name,
+            category: "LAPTOP".into(),
+            serial_number: serial,
+            status: None,
+            specs: None,
+            purchase_date: None,
+            warranty_expiry: None,
+            unit_cost: None,
+            expected_eol: None,
+            vendor_id: None,
+            location_id: None,
+        }
+    }
+
+    /// #246: after a non-max asset is deleted, both single-create and
+    /// CSV-import auto-tagging must allocate max+1, not count+1 (which
+    /// collides with the surviving max tag on every retry).
+    #[tokio::test]
+    async fn create_and_import_survive_non_max_delete() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let serial = |i: u32| format!("SER-246-{marker}-{i}");
+
+        // Seed a controlled suffix ladder directly, then delete the
+        // non-max middle row — the exact post-delete state that wedged
+        // COUNT+1 allocation.
+        for (i, tag) in [(1, "AST-900001"), (2, "AST-900002"), (3, "AST-900003")] {
+            sqlx::query(
+                "INSERT INTO assets (asset_tag, name, category, serial_number) \
+                 VALUES ($1, $2, 'LAPTOP', $3)",
+            )
+            .bind(tag)
+            .bind(format!("asset-246-{marker}-{i}"))
+            .bind(serial(i))
+            .execute(&pool)
+            .await
+            .expect("seed asset");
+        }
+        sqlx::query("DELETE FROM assets WHERE asset_tag = 'AST-900002' AND serial_number = $1")
+            .bind(serial(2))
+            .execute(&pool)
+            .await
+            .expect("delete non-max asset");
+
+        // Single create via the retry helper.
+        let created = insert_asset_with_tag_retry(
+            &pool,
+            &create_body(format!("created-246-{marker}"), serial(4)),
+        )
+        .await
+        .expect("create after non-max delete must succeed");
+        assert_eq!(created.asset_tag, "AST-900004");
+
+        // CSV-import auto-tag path (custom_tag = None).
+        let imported = match insert_imported_asset(
+            &pool,
+            &format!("imported-246-{marker}"),
+            "LAPTOP",
+            &serial(5),
+            "IN_STOCK",
+            None,
+            &json!({}),
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+        .await
+        {
+            Ok(asset) => asset,
+            Err(InsertError::Row(msg)) => panic!("import row error: {msg}"),
+            Err(InsertError::Fatal(e)) => panic!("import fatal error: {e:?}"),
+        };
+        assert_eq!(imported.asset_tag, "AST-900005");
+
+        // Cleanup: scratch DB persists across runs.
+        sqlx::query("DELETE FROM assets WHERE serial_number LIKE $1")
+            .bind(format!("SER-246-{marker}-%"))
+            .execute(&pool)
+            .await
+            .expect("cleanup asset-tag test rows");
+    }
 }
