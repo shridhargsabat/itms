@@ -81,6 +81,23 @@ describe('ConsoleShell', () => {
     expect(screen.getByLabelText('Uptime unavailable').textContent).toBe('—');
     // Strip values come from the metrics query (open=7, breaches=0).
     expect(strip.textContent).toContain('7');
+    // high_priority_count is HIGH-priority tickets (all statuses) — label and
+    // drill-down must say exactly that, not "SLA RISK" / open tickets.
+    expect(strip.textContent).not.toContain('SLA RISK');
+    const highLink = screen.getByRole('link', { name: /HIGH PRIORITY/ });
+    expect(highLink.textContent).toContain('1');
+    expect(highLink.getAttribute('href')).toBe('/tickets?priority=HIGH');
+    // Healthy known state: dot is neither unknown nor degraded.
+    expect(strip.querySelector('.con-dot')?.className).not.toContain('unknown');
+  });
+
+  it('unknown (loading) state shows a neutral dot, not the green healthy dot', async () => {
+    mockMetrics.mockReturnValue(new Promise(() => {}));
+    renderShell();
+    const strip = await screen.findByLabelText('System status');
+    await waitFor(() => expect(strip.textContent).toContain('STATUS'));
+    expect(strip.textContent).toContain('—');
+    expect(strip.querySelector('.con-dot')?.className).toContain('unknown');
   });
 
   it('hides admin-only routes for non-admins', async () => {
