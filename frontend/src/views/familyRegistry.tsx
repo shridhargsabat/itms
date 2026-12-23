@@ -100,6 +100,11 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     REQUESTS: lazy(() => import('@/console/ConsoleRequests')),
     CMDB: lazy(() => import('@/console/ConsoleCMDB')),
     MASTERS: lazy(() => import('@/console/ConsoleMasters')),
+    SETTINGS: lazy(() => import('@/console/ConsoleSettings')),
+    ACCOUNT: lazy(() => import('@/console/ConsoleAccount')),
+    NOTIFICATIONS: lazy(() => import('@/console/ConsoleNotifications')),
+    ONBOARDING: lazy(() => import('@/console/ConsoleOnboarding')),
+    AUDIT: lazy(() => import('@/console/ConsoleAuditLog')),
   },
 };
 

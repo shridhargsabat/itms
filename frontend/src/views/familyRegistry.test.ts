@@ -20,7 +20,7 @@ describe('family view registry', () => {
 
   it('calm overrides P1/P2-A/P2-B/P2-C routes and falls back to glass elsewhere; console overrides dashboard/assets/tickets (P3-A) + licenses/warranty/labels/requests/cmdb/masters (P3-B) and falls back elsewhere', () => {
     const calmRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'ONBOARDING', 'REQUESTS', 'SETTINGS', 'TICKETS', 'WARRANTY'];
-    const consoleRoutes = ['ASSETS', 'CMDB', 'DASHBOARD', 'LABELS', 'LICENSES', 'MASTERS', 'REQUESTS', 'TICKETS', 'WARRANTY'];
+    const consoleRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'ONBOARDING', 'REQUESTS', 'SETTINGS', 'TICKETS', 'WARRANTY'];
     expect(Object.keys(FAMILY_VIEWS.calm).sort()).toEqual(calmRoutes);
     expect(Object.keys(FAMILY_VIEWS.console).sort()).toEqual(consoleRoutes);
     ROUTES.forEach((r) => {
