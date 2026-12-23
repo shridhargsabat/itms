@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { FAMILY_VIEWS, GLASS_VIEWS, resolveFamilyView, type RouteKey } from './familyRegistry';
+
+const ROUTES = Object.keys(GLASS_VIEWS) as RouteKey[];
+
+describe('family view registry', () => {
+  it('registers every routed view exactly once', () => {
+    expect(ROUTES).toHaveLength(22);
+    expect(new Set(ROUTES).size).toBe(ROUTES.length);
+    expect(ROUTES).toContain('DASHBOARD');
+    expect(ROUTES).toContain('ASSETS');
+    expect(ROUTES).toContain('TICKETS');
+    expect(ROUTES).toContain('NOT_FOUND');
+    expect(ROUTES).toContain('LOGIN');
+  });
+
+  it('glass family resolves to the glass view for every route', () => {
+    ROUTES.forEach((r) => expect(resolveFamilyView(r, 'glass')).toBe(GLASS_VIEWS[r]));
+  });
+
+  it('calm and console fall back to glass while no override is registered', () => {
+    expect(Object.keys(FAMILY_VIEWS.calm)).toHaveLength(0);
+    expect(Object.keys(FAMILY_VIEWS.console)).toHaveLength(0);
+    ROUTES.forEach((r) => {
+      expect(resolveFamilyView(r, 'calm')).toBe(GLASS_VIEWS[r]);
+      expect(resolveFamilyView(r, 'console')).toBe(GLASS_VIEWS[r]);
+    });
+  });
+
+  it('unknown families fall back to glass instead of throwing', () => {
+    ROUTES.forEach((r) => {
+      expect(resolveFamilyView(r, 'banana')).toBe(GLASS_VIEWS[r]);
+      expect(resolveFamilyView(r, '')).toBe(GLASS_VIEWS[r]);
+      expect(resolveFamilyView(r, undefined)).toBe(GLASS_VIEWS[r]);
+      expect(resolveFamilyView(r, null)).toBe(GLASS_VIEWS[r]);
+    });
+  });
+
+  it('keeps component identity stable per route (no remount across families yet)', () => {
+    // All families currently resolve to the same component object, so a
+    // theme switch re-renders FamilyView without remounting the view.
+    expect(resolveFamilyView('DASHBOARD', 'calm')).toBe(resolveFamilyView('DASHBOARD', 'glass'));
+    expect(resolveFamilyView('TICKETS', 'console')).toBe(resolveFamilyView('TICKETS', 'glass'));
+  });
+});

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   FileText,
+  Gauge,
+  Leaf,
   Moon,
   Palette,
   Shell,
@@ -29,16 +31,19 @@ const MODE_ICONS: Record<ThemeMode, typeof Sun> = {
   terminal: SquareTerminal,
   clarity: Sun,
   'clarity-dark': Moon,
+  'calm-light': Leaf,
+  'ops-console': Gauge,
 };
 
-const GROUPS: Array<{ heading: 'New' | 'Classic'; modes: RegistryMeta[] }> = [
+const GROUPS: Array<{ heading: 'Design' | 'New' | 'Classic'; modes: RegistryMeta[] }> = [
+  { heading: 'Design', modes: Object.values(THEME_REGISTRY).filter((m) => m.group === 'design') },
   { heading: 'New', modes: Object.values(THEME_REGISTRY).filter((m) => m.group === 'new') },
   { heading: 'Classic', modes: Object.values(THEME_REGISTRY).filter((m) => m.group === 'classic') },
 ];
 
 /**
  * Pre-auth theme menu for /login.
- * Tiny fixed-corner chip so visitors can browse all 12 skins without
+ * Tiny fixed-corner chip so visitors can browse all 14 skins without
  * logging in. Mirrors the accessible dropdown pattern in ThemeToggle,
  * but applies via setThemeModeLocal ONLY — never any network call
  * pre-auth. Styling is theme-agnostic (fixed dark chip) so it stays

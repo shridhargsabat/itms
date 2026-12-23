@@ -5,7 +5,7 @@ import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource/space-grotesk/500.css';
 import '@fontsource/space-grotesk/700.css';
-import { lazy, StrictMode, Suspense } from 'react';
+import { StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
@@ -18,28 +18,10 @@ import { RequireAuth } from '@/components/RequireAuth';
 import { initGlobalErrorReporting } from '@/lib/errorBeacon';
 // Route-level code splitting: each view is its own chunk, loaded on first
 // navigation (Vite emits per-lazy-import chunks + a vendor chunk below).
-const PasswordFlow = lazy(() => import('@/views/PasswordFlow'));
-const Account = lazy(() => import('@/views/Account'));
-const KnowledgeBase = lazy(() => import('@/views/KnowledgeBase'));
-const Reports = lazy(() => import('@/views/Reports'));
-const Scan = lazy(() => import('@/views/Scan'));
-const Labels = lazy(() => import('@/views/Labels'));
-const Dashboard = lazy(() => import('@/views/Dashboard'));
-const Assets = lazy(() => import('@/views/Assets'));
-const Tickets = lazy(() => import('@/views/Tickets'));
-const CMDB = lazy(() => import('@/views/CMDB'));
-const AuditLog = lazy(() => import('@/views/AuditLog'));
-const Masters = lazy(() => import('@/views/Masters'));
-const Settings = lazy(() => import('@/views/Settings'));
-const OAuthCallback = lazy(() => import('@/views/OAuthCallback'));
-const Offline = lazy(() => import('@/views/Offline'));
-const Login = lazy(() => import('@/views/Login'));
-const WarrantyView = lazy(() => import('@/views/Warranty'));
-const Onboarding = lazy(() => import('@/views/Onboarding'));
-const Notifications = lazy(() => import('@/views/Notifications'));
-const Requests = lazy(() => import('@/views/Requests'));
-const Licenses = lazy(() => import('@/views/Licenses'));
-const NotFound = lazy(() => import('@/views/NotFound'));
+// Views resolve through the per-family registry (views/familyRegistry.tsx):
+// glass renders today's lazy imports; calm/console fall back to them until
+// their own view for a route lands.
+import { FamilyView } from '@/views/familyRegistry';
 import { captureInstallPrompt, initSwUpdateHandling } from '@/lib/pwa';
 import { reloadOnceForStaleBundle } from '@/lib/chunkRecovery';
 
@@ -84,11 +66,11 @@ createRoot(document.getElementById('root')!).render(
         <Suspense fallback={<RouteFallback />}>
           <RouteErrorBoundary>
             <Routes>
-              <Route path="/login" element={<Login />} />
-                <Route path="/forgot-password" element={<PasswordFlow />} />
-                <Route path="/reset-password" element={<PasswordFlow />} />
+              <Route path="/login" element={<FamilyView name="LOGIN" />} />
+                <Route path="/forgot-password" element={<FamilyView name="PASSWORD_FLOW" />} />
+                <Route path="/reset-password" element={<FamilyView name="PASSWORD_FLOW" />} />
                 {/* #53: SSO landing — must be OUTSIDE RequireAuth (token arrives in the URL) */}
-                <Route path="/oauth/callback" element={<OAuthCallback />} />
+                <Route path="/oauth/callback" element={<FamilyView name="OAUTH_CALLBACK" />} />
               <Route
                 element={
                   <RequireAuth>
@@ -96,25 +78,25 @@ createRoot(document.getElementById('root')!).render(
                   </RequireAuth>
                 }
               >
-                <Route path="/" element={<Dashboard />} />
-                <Route path="/assets" element={<Assets />} />
-                <Route path="/warranty" element={<WarrantyView />} />
-                <Route path="/onboarding" element={<Onboarding />} />
-                <Route path="/notifications" element={<Notifications />} />
-                <Route path="/requests" element={<Requests />} />
-                <Route path="/licenses" element={<Licenses />} />
-                <Route path="/tickets" element={<Tickets />} />
-                <Route path="/cmdb" element={<CMDB />} />
-                <Route path="/audit" element={<AuditLog />} />
-                <Route path="/masters" element={<Masters />} />
-                <Route path="/settings" element={<Settings />} />
-                <Route path="/offline" element={<Offline />} />
-                <Route path="/account" element={<Account />} />
-                <Route path="/kb" element={<KnowledgeBase />} />
-                <Route path="/reports" element={<Reports />} />
-                <Route path="/scan" element={<Scan />} />
-                <Route path="/labels" element={<Labels />} />
-                <Route path="*" element={<NotFound />} />
+                <Route path="/" element={<FamilyView name="DASHBOARD" />} />
+                <Route path="/assets" element={<FamilyView name="ASSETS" />} />
+                <Route path="/warranty" element={<FamilyView name="WARRANTY" />} />
+                <Route path="/onboarding" element={<FamilyView name="ONBOARDING" />} />
+                <Route path="/notifications" element={<FamilyView name="NOTIFICATIONS" />} />
+                <Route path="/requests" element={<FamilyView name="REQUESTS" />} />
+                <Route path="/licenses" element={<FamilyView name="LICENSES" />} />
+                <Route path="/tickets" element={<FamilyView name="TICKETS" />} />
+                <Route path="/cmdb" element={<FamilyView name="CMDB" />} />
+                <Route path="/audit" element={<FamilyView name="AUDIT" />} />
+                <Route path="/masters" element={<FamilyView name="MASTERS" />} />
+                <Route path="/settings" element={<FamilyView name="SETTINGS" />} />
+                <Route path="/offline" element={<FamilyView name="OFFLINE" />} />
+                <Route path="/account" element={<FamilyView name="ACCOUNT" />} />
+                <Route path="/kb" element={<FamilyView name="KB" />} />
+                <Route path="/reports" element={<FamilyView name="REPORTS" />} />
+                <Route path="/scan" element={<FamilyView name="SCAN" />} />
+                <Route path="/labels" element={<FamilyView name="LABELS" />} />
+                <Route path="*" element={<FamilyView name="NOT_FOUND" />} />
               </Route>
             </Routes>
           </RouteErrorBoundary>

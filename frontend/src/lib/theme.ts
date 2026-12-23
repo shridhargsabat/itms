@@ -1,6 +1,6 @@
 /**
  * Theme manager: delegates to the registry (theme-registry.ts), the single
- * source of truth for all 10 theme modes. Default is paper.
+ * source of truth for all 14 theme modes. Default is light.
  *
  * Two sources, one goal:
  * - localStorage ('itms_theme') is the fast-path cache — FOUC script +
@@ -15,9 +15,10 @@
  * family (light, ledgerly-light, paper, shell) never does.
  */
 import { setThemePref } from '@/api/client';
-import { DEFAULT_THEME, THEME_REGISTRY, type ThemeMode } from '@/lib/theme-registry';
+import { DEFAULT_THEME, THEME_REGISTRY, familyForTheme, type ThemeFamily, type ThemeMode } from '@/lib/theme-registry';
 
-export type { ThemeMode } from '@/lib/theme-registry';
+export type { ThemeFamily, ThemeMode } from '@/lib/theme-registry';
+export { isThemeFamily } from '@/lib/theme-registry';
 
 const KEY = 'itms_theme';
 const mq = () => window.matchMedia('(prefers-color-scheme: dark)');
@@ -49,6 +50,15 @@ export function getResolvedTheme(): Exclude<ThemeMode, 'system'> {
   return mode;
 }
 
+/**
+ * Current design family for view resolution. Unknown stored values already
+ * fell back to DEFAULT_THEME in getThemeMode(), so this always returns a
+ * real family ('glass' for every pre-redesign mode).
+ */
+export function getThemeFamily(): ThemeFamily {
+  return familyForTheme(getResolvedTheme());
+}
+
 export function applyTheme() {
   const resolved = getResolvedTheme();
   const root = document.documentElement;
@@ -58,6 +68,9 @@ export function applyTheme() {
   root.classList.remove(...ALL_THEME_CLASSES);
   const classes = THEME_REGISTRY[resolved].classes;
   if (classes.length > 0) root.classList.add(...classes);
+  // Family axis: family-scoped CSS + the per-family view registry key off
+  // data-family. Mirrored by the pre-paint script in public/theme-init.js.
+  root.setAttribute('data-family', familyForTheme(resolved));
   // meta theme-color follows the resolved theme (PWA chrome)
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
