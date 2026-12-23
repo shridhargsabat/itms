@@ -92,6 +92,10 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     KB: lazy(() => import('@/calm/CalmKnowledgeBase')),
     REPORTS: lazy(() => import('@/calm/CalmReports')),
     SCAN: lazy(() => import('@/calm/CalmScan')),
+    PASSWORD_FLOW: lazy(() => import('@/calm/CalmPasswordFlow')),
+    OAUTH_CALLBACK: lazy(() => import('@/calm/CalmOAuthCallback')),
+    OFFLINE: lazy(() => import('@/calm/CalmOffline')),
+    NOT_FOUND: lazy(() => import('@/calm/CalmNotFound')),
   },
   console: {},
 };
