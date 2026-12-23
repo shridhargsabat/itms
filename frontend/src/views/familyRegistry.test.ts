@@ -18,17 +18,22 @@ describe('family view registry', () => {
     ROUTES.forEach((r) => expect(resolveFamilyView(r, 'glass')).toBe(GLASS_VIEWS[r]));
   });
 
-  it('calm overrides dashboard/assets/tickets (P1) + licenses/warranty/labels/requests (P2-A) + cmdb/masters/settings (P2-B) + account/notifications/onboarding/audit (P2-C) + password-flow/oauth-callback/offline/not-found (P2-E) and falls back to glass elsewhere; console still empty', () => {
+  it('calm overrides P1/P2-A/P2-B/P2-C/P2-E routes and falls back to glass elsewhere; console overrides dashboard/assets/tickets (P3-A) and falls back elsewhere', () => {
     const calmRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REQUESTS', 'SETTINGS', 'TICKETS', 'WARRANTY'];
+    const consoleRoutes = ['ASSETS', 'DASHBOARD', 'TICKETS'];
     expect(Object.keys(FAMILY_VIEWS.calm).sort()).toEqual(calmRoutes);
-    expect(Object.keys(FAMILY_VIEWS.console)).toHaveLength(0);
+    expect(Object.keys(FAMILY_VIEWS.console).sort()).toEqual(consoleRoutes);
     ROUTES.forEach((r) => {
       if (!calmRoutes.includes(r)) {
         expect(resolveFamilyView(r, 'calm')).toBe(GLASS_VIEWS[r]);
       } else {
         expect(resolveFamilyView(r, 'calm')).not.toBe(GLASS_VIEWS[r]);
       }
-      expect(resolveFamilyView(r, 'console')).toBe(GLASS_VIEWS[r]);
+      if (!consoleRoutes.includes(r)) {
+        expect(resolveFamilyView(r, 'console')).toBe(GLASS_VIEWS[r]);
+      } else {
+        expect(resolveFamilyView(r, 'console')).not.toBe(GLASS_VIEWS[r]);
+      }
     });
   });
 
@@ -45,7 +50,8 @@ describe('family view registry', () => {
     // P1: calm overrides DASHBOARD/ASSETS/TICKETS; unoverridden routes still
     // resolve to the same component object in every family (no remount).
     expect(resolveFamilyView('DASHBOARD', 'calm')).not.toBe(resolveFamilyView('DASHBOARD', 'glass'));
-    expect(resolveFamilyView('TICKETS', 'console')).toBe(resolveFamilyView('TICKETS', 'glass'));
+    expect(resolveFamilyView('DASHBOARD', 'console')).not.toBe(resolveFamilyView('DASHBOARD', 'glass'));
+    expect(resolveFamilyView('REPORTS', 'console')).toBe(resolveFamilyView('REPORTS', 'glass'));
     expect(resolveFamilyView('REPORTS', 'calm')).toBe(resolveFamilyView('REPORTS', 'glass'));
   });
 });
