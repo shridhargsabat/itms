@@ -42,7 +42,7 @@ export function isThemeFamily(v: unknown): v is ThemeFamily {
   return typeof v === 'string' && (THEME_FAMILIES as readonly string[]).includes(v);
 }
 
-export type SkinName = 'legacy' | 'paper' | 'console' | 'bold' | 'shell' | 'terminal' | 'clarity';
+export type SkinName = 'legacy' | 'paper' | 'console' | 'bold' | 'shell' | 'terminal' | 'clarity' | 'calm';
 
 export interface ThemeMeta {
   value: ThemeMode;
@@ -191,9 +191,9 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     skin: 'clarity',
     glass: false,
   },
-  // Design-family entries (P0): existing skin token sets as the base — no new
-  // skin yet, so the look is today's clarity/console tokens; only the family
-  // axis (data-family + view registry) differs. See naming note above.
+  // Design-family entries (P0): existing skin token sets as the base; only
+  // the family axis (data-family + view registry) differed at P0. Calm now
+  // owns its login skin (P2-E); ops-console still rides the console skin.
   'calm-light': {
     value: 'calm-light',
     label: 'Calm',
@@ -202,7 +202,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     dark: false,
     classes: ['theme-clarity'],
     themeColor: '#f7f7f5',
-    skin: 'clarity',
+    skin: 'calm',
     glass: false,
   },
   'ops-console': {

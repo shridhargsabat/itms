@@ -18,8 +18,8 @@ describe('family view registry', () => {
     ROUTES.forEach((r) => expect(resolveFamilyView(r, 'glass')).toBe(GLASS_VIEWS[r]));
   });
 
-  it('calm overrides P1/P2-A/P2-B/P2-C routes and falls back to glass elsewhere; console overrides dashboard/assets/tickets (P3-A) and falls back elsewhere', () => {
-    const calmRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'ONBOARDING', 'REQUESTS', 'SETTINGS', 'TICKETS', 'WARRANTY'];
+  it('calm overrides dashboard/assets/tickets (P1) + licenses/warranty/labels/requests (P2-A) + cmdb/masters/settings (P2-B) + account/notifications/onboarding/audit (P2-C) + password-flow/oauth-callback/offline/not-found (P2-E) and falls back to glass elsewhere; console overrides dashboard/assets/tickets (P3-A) and falls back elsewhere', () => {
+    const calmRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REQUESTS', 'SETTINGS', 'TICKETS', 'WARRANTY'];
     const consoleRoutes = ['ASSETS', 'DASHBOARD', 'TICKETS'];
     expect(Object.keys(FAMILY_VIEWS.calm).sort()).toEqual(calmRoutes);
     expect(Object.keys(FAMILY_VIEWS.console).sort()).toEqual(consoleRoutes);

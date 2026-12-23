@@ -29,4 +29,17 @@ describe('calm.css P1 polish invariants', () => {
     expect(css).toMatch(/\.calm-card \{[^}]*width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;/);
     expect(css).toMatch(/\.calm-main \{[^}]*box-sizing: border-box;/);
   });
+
+  it('scopes the P2-E pre-auth/center rules under the calm family (no unscoped .calm-*)', () => {
+    expect(css).toContain('[data-family="calm"] .calm-authshell {');
+    expect(css).toContain('[data-family="calm"] .calm-authcard {');
+    expect(css).toContain('[data-family="calm"] .calm-center {');
+    expect(css).toContain('[data-family="calm"] .calm-login-sso {');
+    // Every P2-E selector line starts with the family scope (or a keyframes/
+    // media wrapper), never a bare .calm-* rule that would leak into glass.
+    const p2e = css.slice(css.indexOf('P2-E additions'));
+    expect(p2e).not.toMatch(/(^|\n)\.(calm|liquid)-/);
+    // Status pills keep nowrap; only detail chips wrap (unchanged by P2-E).
+    expect(css).toMatch(/\.calm-pill \{[^}]*white-space: nowrap;/);
+  });
 });
