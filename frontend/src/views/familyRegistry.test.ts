@@ -18,8 +18,8 @@ describe('family view registry', () => {
     ROUTES.forEach((r) => expect(resolveFamilyView(r, 'glass')).toBe(GLASS_VIEWS[r]));
   });
 
-  it('calm overrides dashboard/assets/tickets (P1) + licenses/warranty/labels/requests (P2-A) + cmdb/masters/settings (P2-B) + account/notifications/onboarding/audit (P2-C) and falls back to glass elsewhere; console still empty', () => {
-    const calmRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'ONBOARDING', 'REQUESTS', 'SETTINGS', 'TICKETS', 'WARRANTY'];
+  it('calm overrides dashboard/assets/tickets (P1) + licenses/warranty/labels/requests (P2-A) + cmdb/masters/settings (P2-B) + account/notifications/onboarding/audit (P2-C) + kb/reports/scan (P2-D) and falls back to glass elsewhere; console still empty', () => {
+    const calmRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'ONBOARDING', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY'];
     expect(Object.keys(FAMILY_VIEWS.calm).sort()).toEqual(calmRoutes);
     expect(Object.keys(FAMILY_VIEWS.console)).toHaveLength(0);
     ROUTES.forEach((r) => {
@@ -46,6 +46,8 @@ describe('family view registry', () => {
     // resolve to the same component object in every family (no remount).
     expect(resolveFamilyView('DASHBOARD', 'calm')).not.toBe(resolveFamilyView('DASHBOARD', 'glass'));
     expect(resolveFamilyView('TICKETS', 'console')).toBe(resolveFamilyView('TICKETS', 'glass'));
-    expect(resolveFamilyView('REPORTS', 'calm')).toBe(resolveFamilyView('REPORTS', 'glass'));
+    // OFFLINE has no calm override in any phase (P2-C took AUDIT, P2-D took
+    // KB/REPORTS/SCAN), so it still keeps the glass component identity.
+    expect(resolveFamilyView('OFFLINE', 'calm')).toBe(resolveFamilyView('OFFLINE', 'glass'));
   });
 });

@@ -211,3 +211,18 @@ html[data-family="calm"] {
   [data-family="calm"] .calm-tbl-audit .calm-action-pill { max-width: 100%; }
   [data-family="calm"] .calm-cell-label { display: inline; color: var(--calm-muted); font-size: 11px; font-weight: 600; }
 }
+/* P2-D additions — every rule scoped under [data-family="calm"]. */
+/* KB body previews are free text inside table cells (.calm-tbl td is nowrap
+   for short values): wrap + clamp to 2 lines instead of forcing page width. */
+[data-family="calm"] .calm-kb-body { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 440px; margin-top: 2px; font-size: 12px; }
+[data-family="calm"] .calm-scan-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (min-width: 1024px) { [data-family="calm"] .calm-scan-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+[data-family="calm"] .calm-scan-cam { position: relative; overflow: hidden; border-radius: var(--calm-radius-panel); border: 1px solid var(--calm-line); background: var(--calm-ink); min-width: 0; }
+[data-family="calm"] .calm-scan-video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--calm-ink); }
+[data-family="calm"] .calm-scan-frame { pointer-events: none; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+[data-family="calm"] .calm-scan-frame-box { width: 160px; height: 160px; max-width: 60%; border: 2px dashed var(--calm-accent); border-radius: 16px; display: flex; align-items: center; justify-content: center; color: var(--calm-accent); }
+[data-family="calm"] .calm-scan-off { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(23, 26, 28, 0.74); padding: 24px; text-align: center; color: #fff; box-sizing: border-box; }
+[data-family="calm"] .calm-scan-chip { position: absolute; left: 12px; bottom: 12px; border-radius: 8px; background: rgba(23, 26, 28, 0.65); padding: 4px 10px; font-size: 11px; color: #fff; }
+[data-family="calm"] .calm-scan-flash { display: flex; gap: 8px; align-items: flex-start; border-radius: var(--calm-radius-panel); padding: 12px 16px; font-size: 13px; border: 1px solid var(--calm-line); }
+[data-family="calm"] .calm-scan-flash.ok { background: var(--calm-accent-soft); color: var(--calm-accent-deep); }
+[data-family="calm"] .calm-scan-flash.bad { background: var(--calm-warn-bg); color: var(--calm-warn); }
