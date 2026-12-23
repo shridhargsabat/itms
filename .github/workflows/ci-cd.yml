@@ -190,8 +190,8 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "🚀 Deploying ITMS to $VPS_USER@$VPS_HOST ..."
-          ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
-            "$VPS_USER@$VPS_HOST" "GHCR_TOKEN='$GHCR_TOKEN' bash -s" <<'EOF'
+          SCRIPT=$(mktemp)
+          cat > "$SCRIPT" <<'EOF'
           set -eu
           # The deploy checkout lives at /root/itms with `origin` pointed at
           # GitHub; the script resets it to main, builds + pushes both images
@@ -200,6 +200,18 @@ jobs:
           CODE_DIR=/root/itms REGISTRY=ghcr.io PUSH_USER=shridhargsabat \
             REGISTRY_TOKEN="$GHCR_TOKEN" sh scripts/build-deploy.sh
           EOF
+          ok=0
+          for attempt in 1 2 3; do
+            if ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
+                   -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+                   "$VPS_USER@$VPS_HOST" "GHCR_TOKEN='$GHCR_TOKEN' bash -s" < "$SCRIPT"; then
+              ok=1; break
+            fi
+            echo "⚠️ deploy ssh attempt $attempt failed; retrying in 15s"
+            if [ "$attempt" != "3" ]; then sleep 15; fi
+          done
+          rm -f "$SCRIPT"
+          [ "$ok" = 1 ] || { echo "❌ deploy failed after 3 attempts"; exit 1; }
           echo "✅ ITMS deploy complete!"
 
       - name: Backend freshness probe (non-blocking)
@@ -209,6 +221,15 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_HOST: ${{ secrets.VPS_HOST }}
         run: |
-          ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 \
-            "$VPS_USER@$VPS_HOST" \
-            "docker inspect itms-backend --format 'backend running image: {{.Config.Image}}' 2>/dev/null || echo 'itms-backend not found'; docker inspect itms-frontend --format 'frontend running image: {{.Config.Image}}' 2>/dev/null || echo 'itms-frontend not found'"
+          ok=0
+          for attempt in 1 2 3; do
+            if ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
+                   -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+                   "$VPS_USER@$VPS_HOST" \
+                   "docker inspect itms-backend --format 'backend running image: {{.Config.Image}}' 2>/dev/null || echo 'itms-backend not found'; docker inspect itms-frontend --format 'frontend running image: {{.Config.Image}}' 2>/dev/null || echo 'itms-frontend not found'"; then
+              ok=1; break
+            fi
+            echo "⚠️ freshness probe ssh attempt $attempt failed; retrying in 15s"
+            if [ "$attempt" != "3" ]; then sleep 15; fi
+          done
+          [ "$ok" = 1 ] || { echo "❌ freshness probe failed after 3 attempts"; exit 1; }
