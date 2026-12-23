@@ -715,7 +715,7 @@ export default function Tickets() {
   const kanbanTruncated = view === 'kanban' && (data?.total ?? 0) > rows.length;
 
   return (
-    <div className="space-y-5">
+    <div className="glass-refined space-y-5">
       <PageHeader
         title="Tickets"
         description={
