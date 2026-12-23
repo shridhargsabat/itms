@@ -41,10 +41,19 @@ const Requests = lazy(() => import('@/views/Requests'));
 const Licenses = lazy(() => import('@/views/Licenses'));
 const NotFound = lazy(() => import('@/views/NotFound'));
 import { captureInstallPrompt, initSwUpdateHandling } from '@/lib/pwa';
+import { reloadOnceForStaleBundle } from '@/lib/chunkRecovery';
 
 captureInstallPrompt();
 initSwUpdateHandling();
 initGlobalErrorReporting();
+// Vite fires `vite:preloadError` when a preloaded/lazily imported chunk
+// fails (e.g. an old-bundle hash 404s after a deploy swapped the precache).
+// Suppress Vite's own handling and reload at most once per window instead
+// of surfacing a dead chunk in Suspense.
+window.addEventListener('vite:preloadError', (e) => {
+  e.preventDefault();
+  reloadOnceForStaleBundle();
+});
 
 const queryClient = new QueryClient({
   defaultOptions: {
