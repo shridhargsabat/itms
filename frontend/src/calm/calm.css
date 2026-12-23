@@ -178,3 +178,36 @@ html[data-family="calm"] {
 [data-family="calm"] .calm-switchwrap:focus-visible { outline: 2px solid var(--calm-accent); outline-offset: 2px; border-radius: 99px; }
 [data-family="calm"] .calm-secret-eye { position: absolute; top: 0; right: 0; height: 100%; width: 40px; display: flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 0 var(--calm-radius-control) var(--calm-radius-control) 0; color: var(--calm-muted); cursor: pointer; }
 [data-family="calm"] .calm-secret-eye:focus-visible { outline: 2px solid var(--calm-accent); outline-offset: -2px; }
+/* P2-C additions — every rule scoped under [data-family="calm"]. */
+[data-family="calm"] .calm-confirm-ok { border: 1px solid var(--calm-line); background: var(--calm-accent-soft); color: var(--calm-accent-deep); border-radius: var(--calm-radius-panel); padding: 10px 14px; font-size: 13px; font-weight: 600; margin: 0; }
+[data-family="calm"] .calm-notif-row { display: flex; align-items: flex-start; gap: 12px; background: var(--calm-surface); border: 1px solid var(--calm-line); border-radius: var(--calm-radius-panel); padding: 12px 14px; cursor: pointer; min-width: 0; box-sizing: border-box; width: 100%; }
+[data-family="calm"] .calm-notif-row.is-unread { border-color: var(--calm-accent); }
+[data-family="calm"] .calm-notif-row.is-read { opacity: 0.75; }
+[data-family="calm"] .calm-notif-row:hover { background: var(--calm-hover); }
+[data-family="calm"] .calm-notif-row:focus-visible { outline: 2px solid var(--calm-accent); outline-offset: 2px; }
+[data-family="calm"] .calm-notif-icon { font-size: 18px; line-height: 1.4; flex-shrink: 0; }
+[data-family="calm"] .calm-notif-title { display: block; font-size: 14px; font-weight: 600; color: var(--calm-ink); overflow-wrap: anywhere; }
+[data-family="calm"] .calm-notif-body { display: block; margin-top: 2px; font-size: 12px; line-height: 1.55; color: var(--calm-body); overflow-wrap: anywhere; }
+[data-family="calm"] .calm-notif-date { display: block; margin-top: 4px; font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--calm-muted); }
+[data-family="calm"] .calm-notif-dot { margin-top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--calm-accent); flex-shrink: 0; }
+[data-family="calm"] .calm-diff { margin: 0; max-height: 288px; overflow: auto; background: var(--calm-hover); border: 1px solid var(--calm-line-soft); border-radius: 8px; padding: 12px; font-family: "JetBrains Mono", monospace; font-size: 12px; line-height: 1.6; color: var(--calm-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-family="calm"] .calm-task-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+[data-family="calm"] .calm-task-cat { flex: 0 1 160px; min-width: 0; }
+[data-family="calm"] .calm-task-item { display: flex; align-items: flex-start; gap: 10px; background: var(--calm-hover); border: 1px solid var(--calm-line-soft); border-radius: var(--calm-radius-panel); padding: 12px; min-width: 0; box-sizing: border-box; }
+[data-family="calm"] .calm-task-circle { display: block; width: 20px; height: 20px; border-radius: 50%; border: 2px solid currentColor; }
+@media (max-width: 639px) { [data-family="calm"] .calm-hideable-email { display: none; } }
+/* Audit table: below 900px the 760px min-width table's content propagates to
+   the root scroller (page-level horizontal scroll at 375/390) and fluid
+   columns squeeze unreadably, so rows stack as labelled blocks (every column
+   still present; sort headers return at ≥901px where the table fits). */
+[data-family="calm"] .calm-action-pill { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+[data-family="calm"] .calm-cell-label { display: none; }
+@media (max-width: 900px) {
+  [data-family="calm"] .calm-tbl-audit { min-width: 0; }
+  [data-family="calm"] .calm-tbl-audit thead { display: none; }
+  [data-family="calm"] .calm-tbl-audit tbody tr { display: block; padding: 10px 14px; border-bottom: 1px solid var(--calm-line-soft); }
+  [data-family="calm"] .calm-tbl-audit tbody tr:last-child { border-bottom: 0; }
+  [data-family="calm"] .calm-tbl-audit td { display: block; white-space: normal; overflow-wrap: anywhere; border-bottom: 0; padding: 3px 0; }
+  [data-family="calm"] .calm-tbl-audit .calm-action-pill { max-width: 100%; }
+  [data-family="calm"] .calm-cell-label { display: inline; color: var(--calm-muted); font-size: 11px; font-weight: 600; }
+}
