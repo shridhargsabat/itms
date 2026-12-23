@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Download, FileUp, PackageSearch, Search, X } from 'lucide-react';
 import {
-  assignAsset, bulkDeleteAssets, exportAssetsCsv, getCachedUser, getMasters, importAssetsCsv,
+  assignAsset, assetDocumentUrl, bulkDeleteAssets, exportAssetsCsv, getCachedUser, getMasters, importAssetsCsv,
   listAssetDocuments, listAssets, listLocations, listUsers, updateAsset,
 } from '@/api/client';
 import type { ImportResult } from '@/api/client';
@@ -15,6 +15,10 @@ import Select from '@/components/Select';
 import { formatDateOnly } from '@/lib/utils';
 
 const PAGE_SIZE = 20;
+
+/** Mirror of the glass AssetSpecModal focus-trap selector (#340). */
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function statusPill(s: string): { label: string; cls: string } {
   const label = s.replace(/_/g, ' ');
@@ -34,6 +38,9 @@ function CalmAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void
   const [specVal, setSpecVal] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const drawerRef = useRef<HTMLDivElement>(null);
+  // #342-class guard: while any mutation is pending, dismissal (Escape,
+  // scrim, X) is blocked so a save can't be orphaned by closing mid-flight.
+  const pendingRef = useRef(false);
 
   useEffect(() => {
     setAssignUserId(asset.assigned_to_user_id ?? '');
@@ -41,11 +48,46 @@ function CalmAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void
     setConfirmDelete(false);
   }, [asset.id, asset.assigned_to_user_id, asset.name, asset.status, asset.category, asset.serial_number]);
 
+  // Focus trap + restore (#340 pattern): initial focus lands inside the
+  // drawer, Tab cycles within it (unless a Select listbox owns the keys),
+  // and closing returns focus to the row that opened it. Escape respects
+  // the pending guard above.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const container = drawerRef.current;
+    if (container && !document.querySelector('[role="listbox"]')) {
+      (container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? container).focus();
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (!pendingRef.current) onClose();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      if (document.querySelector('[role="listbox"]')) return;
+      const scope = drawerRef.current;
+      if (!scope) return;
+      const items = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+      if (items.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey && (active === first || !scope.contains(active))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (active === last || !scope.contains(active))) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
     window.addEventListener('keydown', onKey);
-    drawerRef.current?.querySelector<HTMLElement>('button, input, select, a[href]')?.focus();
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      previouslyFocused?.focus();
+    };
   }, [onClose]);
 
   const usersQ = useQuery({ queryKey: ['users'], queryFn: () => listUsers({ limit: 1000 }), enabled: isAdmin });
@@ -71,13 +113,16 @@ function CalmAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void
     onSuccess: () => { refresh(); onClose(); },
   });
   const err = assignM.error ?? editM.error ?? deleteM.error;
+  const pending = assignM.isPending || editM.isPending || deleteM.isPending;
+  pendingRef.current = pending;
+  const tryClose = () => { if (!pendingRef.current) onClose(); };
 
   const specs = Object.entries(asset.specs ?? {});
   const pill = statusPill(asset.status);
 
   return createPortal(
     <>
-      <div className="calm-drawer-scrim" onClick={onClose} aria-hidden="true" />
+      <div className="calm-drawer-scrim" onClick={tryClose} aria-hidden="true" />
       <div ref={drawerRef} role="dialog" aria-modal="true" aria-label={`Asset ${asset.asset_tag}`} className="calm-drawer">
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
           <div style={{ minWidth: 0, flex: 1 }}>
@@ -85,7 +130,7 @@ function CalmAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void
             <h2 style={{ fontSize: 19, fontWeight: 700, letterSpacing: '-0.02em', marginTop: 2 }}>{asset.name}</h2>
             <span className={`calm-pill ${pill.cls}`} style={{ display: 'inline-block', marginTop: 6 }}>{pill.label}</span>
           </div>
-          <button type="button" className="calm-iconbtn" onClick={onClose} aria-label="Close asset details"><X className="h-5 w-5" aria-hidden="true" /></button>
+          <button type="button" className="calm-iconbtn" disabled={pending} onClick={tryClose} aria-label="Close asset details"><X className="h-5 w-5" aria-hidden="true" /></button>
         </div>
 
         {err && <div role="alert" className="calm-alert" style={{ marginTop: 14 }}>{err instanceof Error ? err.message : 'Something went wrong.'}</div>}
@@ -111,7 +156,19 @@ function CalmAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void
         {docsQ.isError && <p className="calm-mut" style={{ fontSize: 13 }}>Couldn&apos;t load documents.</p>}
         {!docsQ.isLoading && !docsQ.isError && (docsQ.data ?? []).length === 0 && <p className="calm-mut" style={{ fontSize: 13 }}>No documents attached.</p>}
         {(docsQ.data ?? []).map((d) => (
-          <div key={d.id} className="calm-fact"><span className="fk">{d.filename}</span><span className="fv calm-mut">{formatDateOnly(d.created_at)}</span></div>
+          <div key={d.id} className="calm-fact">
+            <span className="fk" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.filename}</span>
+            <span className="fv" style={{ display: 'flex', gap: 10, alignItems: 'baseline', flexShrink: 0 }}>
+              <span className="calm-mut">{formatDateOnly(d.created_at)}</span>
+              <a
+                href={assetDocumentUrl(asset.id, d.id)}
+                download={d.filename}
+                style={{ color: 'var(--calm-accent)', fontWeight: 600, textDecoration: 'none' }}
+              >
+                Download
+              </a>
+            </span>
+          </div>
         ))}
 
         {isAdmin && (
@@ -121,6 +178,7 @@ function CalmAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void
               <div style={{ flex: 1, minWidth: 0 }}>
                 <Select
                   ariaLabel="Assignee"
+                  disabled={assignM.isPending}
                   value={assignUserId}
                   onChange={setAssignUserId}
                   options={[
@@ -143,17 +201,17 @@ function CalmAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void
               style={{ display: 'grid', gap: 8 }}
             >
               <label style={{ fontSize: 12, color: 'var(--calm-muted)' }}>Name
-                <input className="calm-input" style={{ marginTop: 4 }} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
+                <input className="calm-input" style={{ marginTop: 4 }} value={form.name} disabled={editM.isPending} onChange={(e) => setForm({ ...form, name: e.target.value })} required />
               </label>
               <label style={{ fontSize: 12, color: 'var(--calm-muted)' }}>Serial number
-                <input className="calm-input" style={{ marginTop: 4 }} value={form.serial_number} onChange={(e) => setForm({ ...form, serial_number: e.target.value })} />
+                <input className="calm-input" style={{ marginTop: 4 }} value={form.serial_number} disabled={editM.isPending} onChange={(e) => setForm({ ...form, serial_number: e.target.value })} />
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <span><span style={{ fontSize: 12, color: 'var(--calm-muted)', display: 'block', marginBottom: 4 }}>Status</span>
-                  <Select ariaLabel="Asset status" value={form.status} onChange={(v) => setForm({ ...form, status: v as Asset['status'] })} options={ASSET_STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))} />
+                  <Select ariaLabel="Asset status" disabled={editM.isPending} value={form.status} onChange={(v) => setForm({ ...form, status: v as Asset['status'] })} options={ASSET_STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))} />
                 </span>
                 <span><span style={{ fontSize: 12, color: 'var(--calm-muted)', display: 'block', marginBottom: 4 }}>Category</span>
-                  <Select ariaLabel="Asset category" value={form.category} onChange={(v) => setForm({ ...form, category: v as Asset['category'] })} options={categoryOptions.length ? categoryOptions : [{ value: form.category, label: form.category.replace(/_/g, ' ') }]} />
+                  <Select ariaLabel="Asset category" disabled={editM.isPending} value={form.category} onChange={(v) => setForm({ ...form, category: v as Asset['category'] })} options={categoryOptions.length ? categoryOptions : [{ value: form.category, label: form.category.replace(/_/g, ' ') }]} />
                 </span>
               </div>
               <button type="submit" className="calm-btn primary" disabled={editM.isPending}>{editM.isPending ? 'Saving…' : 'Save changes'}</button>
@@ -168,8 +226,8 @@ function CalmAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void
               }}
               style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}
             >
-              <input className="calm-input" style={{ flex: '1 1 120px', width: 'auto' }} placeholder="Key (e.g. RAM)" aria-label="Spec key" value={specKey} onChange={(e) => setSpecKey(e.target.value)} />
-              <input className="calm-input" style={{ flex: '1 1 120px', width: 'auto' }} placeholder="Value (e.g. 16GB)" aria-label="Spec value" value={specVal} onChange={(e) => setSpecVal(e.target.value)} />
+              <input className="calm-input" style={{ flex: '1 1 120px', width: 'auto' }} placeholder="Key (e.g. RAM)" aria-label="Spec key" disabled={editM.isPending} value={specKey} onChange={(e) => setSpecKey(e.target.value)} />
+              <input className="calm-input" style={{ flex: '1 1 120px', width: 'auto' }} placeholder="Value (e.g. 16GB)" aria-label="Spec value" disabled={editM.isPending} value={specVal} onChange={(e) => setSpecVal(e.target.value)} />
               <button type="submit" className="calm-btn" disabled={editM.isPending}>Add spec</button>
             </form>
 
@@ -203,6 +261,21 @@ export default function CalmAssets() {
   const isAdmin = getCachedUser()?.role === 'ADMIN';
 
   const search = params.get('search') ?? '';
+  // Search input is local and debounced (~300ms) into the URL param so
+  // typing doesn't fire a list query per keystroke.
+  const [searchInput, setSearchInput] = useState(search);
+  useEffect(() => { setSearchInput(search); }, [search]);
+  useEffect(() => {
+    if (searchInput === search) return;
+    const t = setTimeout(() => {
+      setParams((prev) => {
+        const next = new URLSearchParams(prev);
+        if (searchInput) next.set('search', searchInput); else next.delete('search');
+        return next;
+      }, { replace: true });
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchInput, search, setParams]);
   const category = params.get('category') ?? '';
   const status = params.get('status') ?? '';
   const location = params.get('location') ?? '';
@@ -295,7 +368,7 @@ export default function CalmAssets() {
       <div className="calm-filters">
         <form role="search" onSubmit={(e) => e.preventDefault()} className="calm-fsearch">
           <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <input type="search" aria-label="Search assets" placeholder="Search assets…" value={search} onChange={(e) => update('search', e.target.value)} />
+          <input type="search" aria-label="Search assets" placeholder="Search assets…" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
         </form>
         <Select ariaLabel="Category" value={category} onChange={(v) => update('category', v)} options={[{ value: '', label: 'All Categories' }, ...categoryOptions]} />
         <Select ariaLabel="Status" value={status} onChange={(v) => update('status', v)} options={[{ value: '', label: 'All Statuses' }, ...ASSET_STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))]} />
@@ -327,7 +400,7 @@ export default function CalmAssets() {
             <table className="calm-tbl">
               <caption className="sr-only">Assets</caption>
               <thead>
-                <tr><th>Tag</th><th>Name</th><th>Category</th><th>Status</th><th>Assignee</th><th>Location</th><th>Updated</th></tr>
+                <tr><th scope="col">Tag</th><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">Location</th><th scope="col">Updated</th></tr>
               </thead>
               <tbody>
                 {isLoading && [0, 1, 2, 3].map((i) => (
@@ -336,7 +409,18 @@ export default function CalmAssets() {
                 {(data?.items ?? []).map((a) => {
                   const pill = statusPill(a.status);
                   return (
-                    <tr key={a.id} className={selected?.id === a.id ? 'sel' : undefined} onClick={() => setSelected(a)}>
+                    <tr
+                      key={a.id}
+                      className={selected?.id === a.id ? 'sel' : undefined}
+                      tabIndex={0}
+                      onClick={() => setSelected(a)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelected(a);
+                        }
+                      }}
+                    >
                       <td><span className="calm-tag">{a.asset_tag}</span></td>
                       <td style={{ fontWeight: 550, color: 'var(--calm-ink)' }}>{a.name}</td>
                       <td>{a.category.replace(/_/g, ' ')}</td>

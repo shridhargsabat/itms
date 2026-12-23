@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { LogOut } from 'lucide-react';
+import { LogOut, UserRound } from 'lucide-react';
 import { clearSession, getCachedUser, getDashboardMetrics, logout } from '@/api/client';
 import { visibleNavGroups } from '@/lib/nav';
 import { applyTheme, watchSystemTheme } from '@/lib/theme';
@@ -54,6 +54,9 @@ export default function CalmShell() {
         <span className="calm-mut" style={{ fontSize: 11 }}>build {__BUILD_SHA__}</span>
         <span style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 2 }}>
           <NotificationsBell />
+          <NavLink to="/account" aria-label="Account settings" className="calm-iconbtn">
+            <UserRound className="h-5 w-5" aria-hidden="true" />
+          </NavLink>
           <ThemeToggle className="calm-iconbtn" />
           <button type="button" onClick={() => void signOut()} aria-label="Sign out" className="calm-iconbtn">
             <LogOut className="h-5 w-5" aria-hidden="true" />
@@ -96,15 +99,21 @@ export default function CalmShell() {
 
         <div className="calm-sidefoot">
           <div style={{ display: 'flex', alignItems: 'center', gap: 9, padding: '0 2px 10px' }}>
-            <span className="calm-av" aria-hidden="true">{initials}</span>
-            <span style={{ minWidth: 0, flex: 1, lineHeight: 1.25 }}>
-              <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--calm-ink)', fontWeight: 600 }}>
-                {user?.name ?? user?.email ?? 'Account'}
+            <NavLink
+              to="/account"
+              aria-label="Account settings"
+              style={{ display: 'flex', alignItems: 'center', gap: 9, minWidth: 0, flex: 1, textDecoration: 'none', borderRadius: 7 }}
+            >
+              <span className="calm-av" aria-hidden="true">{initials}</span>
+              <span style={{ minWidth: 0, flex: 1, lineHeight: 1.25 }}>
+                <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--calm-ink)', fontWeight: 600 }}>
+                  {user?.name ?? user?.email ?? 'Account'}
+                </span>
+                <span style={{ display: 'block', fontSize: 11, color: 'var(--calm-muted)' }}>
+                  {user?.role ?? ''} · build {__BUILD_SHA__}
+                </span>
               </span>
-              <span style={{ display: 'block', fontSize: 11, color: 'var(--calm-muted)' }}>
-                {user?.role ?? ''} · build {__BUILD_SHA__}
-              </span>
-            </span>
+            </NavLink>
             <button type="button" onClick={() => void signOut()} aria-label="Sign out" title="Sign out" className="calm-iconbtn">
               <LogOut className="h-5 w-5" aria-hidden="true" />
             </button>

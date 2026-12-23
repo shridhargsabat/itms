@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,16 +14,17 @@ const ASSET = {
   location_name: 'HQ / Floor 2', vendor_name: 'Dell',
 };
 
-const { mockList } = vi.hoisted(() => ({ mockList: vi.fn() }));
+const { mockList, mockUpdate, mockDocs } = vi.hoisted(() => ({ mockList: vi.fn(), mockUpdate: vi.fn(), mockDocs: vi.fn() }));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
   return {
     ...mod,
     listAssets: (...a: unknown[]) => mockList(...a),
+    updateAsset: (...a: unknown[]) => mockUpdate(...a),
     getMasters: () => Promise.resolve({ asset_category: [{ id: 'c1', family: 'asset_category', code: 'LAPTOP', label: 'Laptop', sort_order: 1, active: true, created_at: '' }], location: [], status: [], department: [] }),
     listLocations: () => Promise.resolve([]),
     listUsers: () => Promise.resolve({ items: [], total: 0 }),
-    listAssetDocuments: () => Promise.resolve([]),
+    listAssetDocuments: (...a: unknown[]) => mockDocs(...a),
   };
 });
 
@@ -41,6 +42,8 @@ function renderAssets() {
 beforeEach(() => {
   localStorage.setItem('itms_user', JSON.stringify({ id: 'u1', email: 'a@x.com', name: 'A', role: 'ADMIN', department: 'IT' }));
   mockList.mockResolvedValue({ items: [ASSET], total: 1 });
+  mockDocs.mockResolvedValue([]);
+  mockUpdate.mockResolvedValue(ASSET);
 });
 
 describe('CalmAssets', () => {
@@ -78,5 +81,66 @@ describe('CalmAssets', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('boom-list');
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
+  it('headers carry scope="col"', async () => {
+    const { container } = renderAssets();
+    await screen.findByText('AST-0001');
+    const ths = container.querySelectorAll('thead th');
+    expect(ths.length).toBeGreaterThan(0);
+    ths.forEach((th) => expect(th.getAttribute('scope')).toBe('col'));
+  });
+
+  it('keyboard Enter on a focused row opens the drawer and Escape restores focus to the row', async () => {
+    renderAssets();
+    const row = (await screen.findByText('Dell Latitude')).closest('tr') as HTMLElement;
+    expect(row.tabIndex).toBe(0);
+    row.focus();
+    fireEvent.keyDown(row, { key: 'Enter' });
+    const dialog = await screen.findByRole('dialog', { name: /Asset AST-0001/ });
+    // Focus moved inside the drawer.
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(row);
+  });
+
+  it('Tab on the last focusable element cycles back to the first (focus trap)', async () => {
+    renderAssets();
+    fireEvent.click(await screen.findByText('Dell Latitude'));
+    const dialog = await screen.findByRole('dialog', { name: /Asset AST-0001/ });
+    const focusables = Array.from(dialog.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ));
+    expect(focusables.length).toBeGreaterThan(1);
+    const last = focusables[focusables.length - 1];
+    last.focus();
+    fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(focusables[0]);
+  });
+
+  it('Escape/scrim/X cannot dismiss the drawer while a save is pending', async () => {
+    mockUpdate.mockReturnValue(new Promise(() => {})); // never settles
+    renderAssets();
+    fireEvent.click(await screen.findByText('Dell Latitude'));
+    const dialog = await screen.findByRole('dialog', { name: /Asset AST-0001/ });
+    const saveBtn = await screen.findByRole('button', { name: 'Save changes' });
+    fireEvent.submit(saveBtn.closest('form') as HTMLElement);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Saving…' })).toBeTruthy());
+    expect((screen.getByRole('button', { name: 'Close asset details' }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    const scrim = document.querySelector('.calm-drawer-scrim') as HTMLElement;
+    fireEvent.click(scrim);
+    expect(screen.getByRole('dialog', { name: /Asset AST-0001/ })).toBe(dialog);
+  });
+
+  it('renders a Download anchor per document', async () => {
+    mockDocs.mockResolvedValue([{ id: 'd1', asset_id: 'as1', filename: 'invoice.pdf', created_at: '2026-02-01T00:00:00Z' }]);
+    renderAssets();
+    fireEvent.click(await screen.findByText('Dell Latitude'));
+    await screen.findByRole('dialog', { name: /Asset AST-0001/ });
+    const link = await screen.findByRole('link', { name: 'Download' });
+    expect(link.getAttribute('href')).toContain('/assets/as1/documents/d1/download');
   });
 });

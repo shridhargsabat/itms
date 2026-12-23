@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,9 +33,9 @@ vi.mock('@/api/client', async (importOriginal) => {
   };
 });
 
-function renderTickets() {
+function renderTickets(path = '/tickets') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}><MemoryRouter><CalmTickets /></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[path]}><CalmTickets /></MemoryRouter></QueryClientProvider>);
 }
 
 beforeEach(() => {
@@ -66,5 +66,32 @@ describe('CalmTickets (mobile)', () => {
     mockList.mockResolvedValue({ items: [], total: 0 });
     renderTickets();
     expect(await screen.findByText('No tickets found')).toBeTruthy();
+  });
+
+  it('CLOSED ticket is read-only for edit/comments but status (reopen) stays enabled', async () => {
+    mockGet.mockResolvedValue({ ...TICKET, status: 'CLOSED' });
+    renderTickets('/tickets?open=t1');
+    const titleInput = await screen.findByDisplayValue('Laptop will not boot');
+    expect((titleInput as HTMLInputElement).disabled).toBe(true);
+    const descInput = screen.getByDisplayValue('Black screen on power on.');
+    expect((descInput as HTMLTextAreaElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Priority' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByPlaceholderText('Write a comment…') as HTMLTextAreaElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Post comment' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/This ticket is closed/)).toBeTruthy();
+    // Status control remains live so CLOSED→OPEN reopen is possible.
+    expect((screen.getByRole('button', { name: 'Ticket status' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Update status' })).toBeTruthy();
+  });
+
+  it('shows "showing X of N" and Load more grows the limit when total exceeds the page', async () => {
+    mockList.mockResolvedValue({ items: [TICKET], total: 75 });
+    renderTickets();
+    expect(await screen.findByText('Showing 1 of 75 tickets')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await waitFor(() => {
+      expect(mockList.mock.calls.some((c) => (c[0] as { limit?: number }).limit === 100)).toBe(true);
+    });
   });
 });

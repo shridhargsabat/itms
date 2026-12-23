@@ -64,6 +64,13 @@ describe('CalmShell', () => {
     expect(screen.getAllByLabelText(/Notifications/).length).toBeGreaterThan(0);
   });
 
+  it('links the user footer (and mobile topbar) to /account', async () => {
+    renderShell();
+    const links = await screen.findAllByRole('link', { name: 'Account settings' });
+    expect(links.length).toBeGreaterThan(0);
+    links.forEach((l) => expect(l.getAttribute('href')).toBe('/account'));
+  });
+
   it('hides admin-only routes for non-admins', async () => {
     localStorage.setItem('itms_user', JSON.stringify({ id: 'u2', email: 'e@x.com', name: 'Emp', role: 'EMPLOYEE', department: 'IT' }));
     renderShell();

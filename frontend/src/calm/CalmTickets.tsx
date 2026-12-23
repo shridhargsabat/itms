@@ -90,6 +90,10 @@ function CalmTicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
 
   const t = ticketQ.data;
   const err = statusM.error ?? saveM.error ?? commentM.error;
+  // #319: a CLOSED ticket is read-only for edits/comments, but the status
+  // control stays live so it can be reopened (CLOSED→OPEN).
+  const isClosed = t?.status === 'CLOSED';
+  const editDisabled = isClosed || saveM.isPending;
 
   return (
     <div>
@@ -128,7 +132,7 @@ function CalmTicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <Select
-                ariaLabel="Ticket status" value={status} onChange={setStatus}
+                ariaLabel="Ticket status" value={status} disabled={statusM.isPending} onChange={setStatus}
                 options={[t.status, ...(ALLOWED_TICKET_TRANSITIONS[t.status] ?? [])].map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))}
               />
             </div>
@@ -140,21 +144,27 @@ function CalmTicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
             </button>
           </div>
 
+          {isClosed && (
+            <p role="note" className="calm-mut" style={{ fontSize: 13, marginTop: 14 }}>
+              This ticket is closed. Reopen it above to make changes or add comments.
+            </p>
+          )}
+
           <h2 style={{ fontSize: 14, fontWeight: 650, marginTop: 22, marginBottom: 8 }}>Edit ticket</h2>
           <form
-            onSubmit={(e) => { e.preventDefault(); saveM.mutate(); }}
+            onSubmit={(e) => { e.preventDefault(); if (!editDisabled) saveM.mutate(); }}
             style={{ display: 'grid', gap: 8 }}
           >
             <label style={{ fontSize: 12, color: 'var(--calm-muted)' }}>Title
-              <input className="calm-input" style={{ marginTop: 4 }} value={title} onChange={(e) => setTitle(e.target.value)} required />
+              <input className="calm-input" style={{ marginTop: 4 }} value={title} disabled={editDisabled} onChange={(e) => setTitle(e.target.value)} required />
             </label>
             <label style={{ fontSize: 12, color: 'var(--calm-muted)' }}>Description
-              <textarea className="calm-input" style={{ marginTop: 4, minHeight: 90 }} value={desc} onChange={(e) => setDesc(e.target.value)} />
+              <textarea className="calm-input" style={{ marginTop: 4, minHeight: 90 }} value={desc} disabled={editDisabled} onChange={(e) => setDesc(e.target.value)} />
             </label>
             <span><span style={{ fontSize: 12, color: 'var(--calm-muted)', display: 'block', marginBottom: 4 }}>Priority</span>
-              <Select ariaLabel="Priority" value={priority} onChange={setPriority} options={PRIORITIES.map((p) => ({ value: p, label: p }))} />
+              <Select ariaLabel="Priority" value={priority} disabled={editDisabled} onChange={setPriority} options={PRIORITIES.map((p) => ({ value: p, label: p }))} />
             </span>
-            <button type="submit" className="calm-btn primary" disabled={saveM.isPending}>{saveM.isPending ? 'Saving…' : 'Save changes'}</button>
+            <button type="submit" className="calm-btn primary" disabled={editDisabled}>{saveM.isPending ? 'Saving…' : 'Save changes'}</button>
           </form>
 
           <h2 style={{ fontSize: 14, fontWeight: 650, marginTop: 24, marginBottom: 8 }}>Comments</h2>
@@ -170,13 +180,13 @@ function CalmTicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
             </div>
           ))}
           <form
-            onSubmit={(e) => { e.preventDefault(); if (body.trim()) commentM.mutate(); }}
+            onSubmit={(e) => { e.preventDefault(); if (body.trim() && !isClosed && !commentM.isPending) commentM.mutate(); }}
             style={{ display: 'grid', gap: 8, marginTop: 14 }}
           >
             <label style={{ fontSize: 12, color: 'var(--calm-muted)' }}>Add a comment
-              <textarea className="calm-input" style={{ marginTop: 4, minHeight: 72 }} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write a comment…" />
+              <textarea className="calm-input" style={{ marginTop: 4, minHeight: 72 }} value={body} disabled={isClosed || commentM.isPending} onChange={(e) => setBody(e.target.value)} placeholder="Write a comment…" />
             </label>
-            <button type="submit" className="calm-btn primary" disabled={commentM.isPending || !body.trim()}>
+            <button type="submit" className="calm-btn primary" disabled={commentM.isPending || isClosed || !body.trim()}>
               {commentM.isPending ? 'Posting…' : 'Post comment'}
             </button>
           </form>
@@ -189,12 +199,23 @@ function CalmTicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
 function CalmTicketsMobile() {
   const [params] = useSearchParams();
   const [chip, setChip] = useState<string | undefined>(() => params.get('status') ?? undefined);
+  const [searchInput, setSearchInput] = useState('');
+  // Debounce search ~300ms before it drives the query.
   const [search, setSearch] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setSearch(searchInput), 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
   const [openId, setOpenId] = useState<string | null>(() => params.get('open'));
+  // Explicit paging: the header shows the full total, so grow the page
+  // size with a Load more control instead of silently capping at 50.
+  const PAGE = 50;
+  const [pageSize, setPageSize] = useState(PAGE);
+  useEffect(() => { setPageSize(PAGE); }, [chip, search]);
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['tickets', { status: chip, search }],
-    queryFn: () => listTickets({ status: chip, search: search || undefined, limit: 50 }),
+    queryKey: ['tickets', { status: chip, search, limit: pageSize }],
+    queryFn: () => listTickets({ status: chip, search: search || undefined, limit: pageSize }),
     enabled: !openId,
   });
 
@@ -212,7 +233,7 @@ function CalmTicketsMobile() {
 
       <form role="search" onSubmit={(e) => e.preventDefault()} className="calm-fsearch" style={{ marginBottom: 12 }}>
         <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <input type="search" aria-label="Search tickets" placeholder="Search tickets…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input type="search" aria-label="Search tickets" placeholder="Search tickets…" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
       </form>
 
       <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6, marginBottom: 10 }} role="group" aria-label="Filter by status">
@@ -265,6 +286,20 @@ function CalmTicketsMobile() {
           );
         })}
       </div>
+
+      {data && data.total > items.length && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}>
+          <span className="calm-mut" style={{ fontSize: 12.5 }}>
+            Showing {items.length} of {data.total} tickets
+          </span>
+          <button
+            type="button" className="calm-btn" style={{ marginLeft: 'auto' }}
+            disabled={isLoading} onClick={() => setPageSize((n) => n + PAGE)}
+          >
+            Load more
+          </button>
+        </div>
+      )}
     </div>
   );
 }
