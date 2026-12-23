@@ -134,3 +134,67 @@ describe('P4-A refined glass contrast (>= 4.5:1 worst case)', () => {
     },
   );
 });
+
+describe('P4-B refined glass — Licenses, Warranty, Labels, Requests, CMDB, Masters', () => {
+  const blockB = css.slice(css.indexOf('P4-B: refined glass'));
+
+  it('keeps a non-empty block scoped under both guard chains (R9)', () => {
+    expect(blockB.length).toBeGreaterThan(500);
+    expect(blockB).not.toMatch(/(?<!\()\.(theme|ledgerly)-[a-z-]+/);
+    expect(blockB).toContain(`${LIGHT_GUARD} .glass-refined input:not([type="checkbox"]):not([type="radio"])`);
+    expect(blockB).toContain(`${DARK_GUARD} .glass-refined .glass-dense`);
+    expect(blockB).toContain(`${LIGHT_GUARD} .glass-refined thead th`);
+    // Reuses the P4-A tokens (contrast pinned above); no new text colours.
+    expect(blockB).not.toMatch(/--glass-refined-[a-z-]+:\s*#/);
+    expect(blockB).toContain('background: var(--glass-refined-panel)');
+  });
+
+  it('mirrors the reduced-transparency guard after the P4-B .glass-dense rule', () => {
+    const reduceStart = blockB.lastIndexOf('@media (prefers-reduced-transparency: reduce)');
+    expect(reduceStart).toBeGreaterThan(-1);
+    // The mirror must sit after the P4-B rules it overrides (glass-dense
+    // sets background/backdrop-filter at guard-chain specificity).
+    expect(reduceStart).toBeGreaterThan(blockB.indexOf('.glass-refined .glass-dense'));
+    const mirror = blockB.slice(reduceStart);
+    expect(mirror).toContain(`${LIGHT_GUARD} .glass-refined .glass-dense`);
+    expect(mirror).toContain(`${DARK_GUARD} .glass-refined .glass-dense`);
+    expect(mirror).toContain('backdrop-filter: none !important');
+    expect(mirror).toContain('background: var(--t-surface); box-shadow: none;');
+  });
+
+  it('wires the marker into all six glass views and their portalled Modal content', () => {
+    const roots: Record<string, string> = {
+      Licenses: 'glass-refined flex flex-col gap-4',
+      Warranty: 'glass-refined space-y-6',
+      Labels: 'glass-refined mx-auto max-w-5xl space-y-5',
+      Requests: 'glass-refined flex flex-col gap-4',
+      CMDB: 'glass-refined space-y-5',
+      Masters: 'glass-refined space-y-5',
+    };
+    for (const [view, marker] of Object.entries(roots)) {
+      const src = readFileSync(resolve(here, `../views/${view}.tsx`), 'utf8');
+      expect(src, view).toContain(marker);
+    }
+    // Modal.tsx portals to <body>, so each form/detail surface carries its
+    // own marker: Licenses detail+form, Requests form, Masters user/vendor/
+    // location/detail, Labels single+batch print.
+    const modalMarkers: Record<string, number> = { Licenses: 3, Requests: 2, Masters: 5, Labels: 3 };
+    for (const [view, min] of Object.entries(modalMarkers)) {
+      const src = readFileSync(resolve(here, `../views/${view}.tsx`), 'utf8');
+      const count = src.split('glass-refined ').length - 1;
+      expect(count, view).toBeGreaterThanOrEqual(min);
+    }
+    // Calm/Console views never carry the glass marker.
+    for (const file of ['calm/CalmLicenses.tsx', 'console/ConsoleLicenses.tsx', 'calm/CalmMasters.tsx', 'console/ConsoleMasters.tsx']) {
+      const src = readFileSync(resolve(here, `../${file}`), 'utf8');
+      expect(src, file).not.toContain('glass-refined');
+    }
+  });
+
+  it('keeps Requests free-text detail chips wrapping (no nowrap on free text)', () => {
+    const src = readFileSync(resolve(here, '../views/Requests.tsx'), 'utf8');
+    expect(src).toContain('max-w-full rounded-md bg-elevated');
+    expect(src).toContain('[overflow-wrap:anywhere]');
+    expect(src).not.toContain('bg-elevated px-2 py-1 text-[10px] text-secondary">');
+  });
+});

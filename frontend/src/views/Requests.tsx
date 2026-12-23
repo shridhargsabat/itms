@@ -119,7 +119,7 @@ export default function Requests() {
   ];
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="glass-refined flex flex-col gap-4">
       <PageHeader
         title="Service Requests"
         description="Raise a structured IT request instead of a corridor / WhatsApp ask."
@@ -335,7 +335,7 @@ function RequestCard({
           {Object.entries(r.details as Record<string, unknown>)
             .filter(([, v]) => formatDetailValue(v) !== '')
             .map(([k, v]) => (
-              <span key={k} className="rounded-md bg-elevated px-2 py-1 text-[10px] text-secondary">
+              <span key={k} className="max-w-full rounded-md bg-elevated px-2 py-1 text-[10px] text-secondary [overflow-wrap:anywhere]">
                 <span className="font-medium capitalize">{k.replace(/_/g, ' ')}:</span> {formatDetailValue(v)}
               </span>
             ))}
@@ -502,7 +502,7 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
           names serialize on submit. */}
       <form
         aria-label="New service request"
-        className="flex flex-col gap-4"
+        className="glass-refined flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           submit();

@@ -1583,12 +1583,59 @@ dialog.modal-dialog::backdrop {
   outline-offset: 2px;
 }
 
+/* ---------- P4-B: refined glass — Licenses, Warranty, Labels, Requests,
+   CMDB, Masters (appended) ----------
+   Same dir-b discipline as P4-A, extended to the six P4-B views through
+   the shared .glass-refined marker (view roots + portalled Modal content
+   roots in those views). Guard chains copied verbatim from P4-A above, so
+   calm/console and every non-liquid theme render byte-for-byte unchanged;
+   tokens (--glass-refined-*) are the P4-A ones, whose solid-ink contrast
+   (>= 4.5:1 worst case) is pinned in glass-refined.test.ts. Behaviour,
+   focus rings (inputCls rings stay untouched) and print rules unchanged:
+   this block only retunes control radius, dense-tile material, table
+   header type and the hover lift on interactive cards. */
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined input:not([type="checkbox"]):not([type="radio"]),
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined textarea,
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined button[aria-haspopup="listbox"],
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined input:not([type="checkbox"]):not([type="radio"]),
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined textarea,
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined button[aria-haspopup="listbox"] {
+  border-radius: 12px;
+}
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .glass-dense,
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .glass-dense {
+  background: var(--glass-refined-panel);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+  border: 1px solid var(--glass-refined-panel-edge);
+  border-radius: 12px;
+}
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined thead th,
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined thead th {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  letter-spacing: 0.04em;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined button.glass-card,
+  :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined a.glass-card,
+  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined button.glass-card,
+  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined a.glass-card {
+    transition: transform 160ms ease, box-shadow 160ms ease;
+  }
+  :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined button.glass-card:hover,
+  :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined a.glass-card:hover,
+  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined button.glass-card:hover,
+  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined a.glass-card:hover {
+    transform: translateY(-1px);
+  }
+}
+
 /* P4-A reduced-transparency mirror: the P4-A rules above carry
    guard-chain specificity and would outrank the low-specificity
    guard near the top of this file on background/box-shadow, so
    the same guard chains are restated here - after the P4-A block,
    at equal specificity - to force the opaque surface under
-   prefers-reduced-transparency. Covers every P4-A selector that
+   prefers-reduced-transparency. Covers every P4-A and P4-B selector that
    sets background, box-shadow or backdrop-filter. */
 @media (prefers-reduced-transparency: reduce) {
   :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined-shell aside.glass-chrome,
@@ -1606,7 +1653,9 @@ dialog.modal-dialog::backdrop {
   :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .liquid-glass-subcard,
   .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .liquid-glass-subcard,
   :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.animate-slide-in-right,
-  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.animate-slide-in-right {
+  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.animate-slide-in-right,
+  :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .glass-dense,
+  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .glass-dense {
     -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
     background: var(--t-surface); box-shadow: none;
   }

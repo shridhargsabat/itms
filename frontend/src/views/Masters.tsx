@@ -116,7 +116,7 @@ export default function Masters() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="glass-refined space-y-5">
       <PageHeader
         title="Masters"
         description="Users and lookup data powering every dropdown."
@@ -402,7 +402,7 @@ function UsersTab() {
       {formOpen && (
         <Modal title={editing ? 'Edit User' : 'New User'} onClose={() => setFormOpen(false)}>
           <form
-            className="space-y-4"
+            className="glass-refined space-y-4"
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
@@ -951,7 +951,7 @@ function VendorsTab() {
       {open && (
         <Modal title={editing ? 'Edit vendor' : 'Add vendor'} onClose={() => setOpen(false)}>
           <form
-            className="space-y-3"
+            className="glass-refined space-y-3"
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
@@ -1242,7 +1242,7 @@ function LocationsTab() {
 
       {open && (
         <Modal title={editing ? 'Edit location' : 'Add location'} onClose={() => setOpen(false)}>
-          <div className="space-y-3 p-4">
+          <div className="glass-refined space-y-3 p-4">
             {(['site', 'building', 'floor', 'room'] as const).map((k) => (
               <label key={k} className="block">
                 <span className={labelCls}>{k}</span>
@@ -1273,7 +1273,7 @@ function LocationsTab() {
 
       {detail && (
         <Modal title={fmtLocation(detail) || 'Location'} onClose={() => setDetail(null)}>
-          <div className="space-y-3 p-4">
+          <div className="glass-refined space-y-3 p-4">
             <p className="text-xs text-secondary">{detail.asset_count} asset{detail.asset_count === 1 ? '' : 's'} at this location</p>
             <div className="max-h-80 space-y-1 overflow-y-auto">
               {detailAssets.isError && (

@@ -218,7 +218,7 @@ export default function Labels() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
+    <div className="glass-refined mx-auto max-w-5xl space-y-5">
       <PageHeader
         title="QR Labels"
         description="Pick assets and print an A4 label sheet (38×21 mm, 3×8 grid), or start an audit run for the factory floor (target: 5% monthly, 100% annual, <3% ghost)."
@@ -317,7 +317,7 @@ export default function Labels() {
 
       {printAsset && (
         <Modal title={`Print label — ${printAsset.asset_tag}`} onClose={closePrint}>
-          <div className="flex flex-col items-center gap-4">
+          <div className="glass-refined flex flex-col items-center gap-4">
             <LabelPrinter.Root stage={printStage}>
               <LabelPrinter.Machine>
                 <LabelPrinter.Header>
@@ -365,7 +365,7 @@ export default function Labels() {
 
       {printBatch && printBatch.length > 0 && (
         <Modal title={`Print labels — ${printBatch.length} assets`} onClose={closeBatch}>
-          <div className="flex flex-col items-center gap-4">
+          <div className="glass-refined flex flex-col items-center gap-4">
             <LabelPrinter.Root stage={batchStage}>
               <LabelPrinter.Machine>
                 <LabelPrinter.Header>
