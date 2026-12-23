@@ -198,6 +198,7 @@ export default function CalmCMDB() {
                     <div key={a.asset_id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0 8px 10px', marginLeft: a.depth * 18, borderBottom: '1px solid var(--calm-line-soft)', minWidth: 0 }}>
                       <span className="calm-tag" style={{ flexShrink: 0 }}>{a.asset_tag}</span>
                       <span style={{ color: 'var(--calm-ink)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.name}</span>
+                      <span className="calm-mut" style={{ fontSize: 11, flexShrink: 0 }}>{formatEnum(a.category)}</span>
                       <span className="calm-pill neutral" style={{ marginLeft: 'auto', flexShrink: 0 }}>depth {a.depth}</span>
                     </div>
                   ))

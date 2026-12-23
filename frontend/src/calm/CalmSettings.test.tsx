@@ -72,6 +72,16 @@ describe('CalmSettings', () => {
     await waitFor(() => expect(h.getOAuthAdmin).toHaveBeenCalledTimes(2));
   });
 
+  it('eye and copy buttons freeze while a save is pending', async () => {
+    h.updateOAuthAdmin.mockReturnValue(new Promise(() => {}));
+    renderSettings();
+    await screen.findByLabelText('OAuth Client ID');
+    fireEvent.click(screen.getByRole('button', { name: 'Save configuration' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Saving…' })).toBeTruthy());
+    expect((screen.getByRole('button', { name: 'Show secret' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Copy redirect URI' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('show/hide secret toggle flips the input type without losing the value', async () => {
     renderSettings();
     const secret = await screen.findByLabelText('OAuth Client Secret') as HTMLInputElement;

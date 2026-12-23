@@ -154,13 +154,49 @@ describe('CalmMasters (admin)', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
   });
 
-  it('vendors tab empty state and locations row keyboard guard', async () => {
+  it('vendors tab empty state', async () => {
     renderMasters();
     await screen.findByText('Ada Lovelace');
     fireEvent.click(screen.getByRole('tab', { name: /Vendors/ }));
     expect(await screen.findByText('No vendors yet')).toBeTruthy();
+  });
+
+  it('a rejected disable toggle shows an inline alert above the table (not swallowed)', async () => {
+    h.updateUser.mockRejectedValue(new Error('Cannot disable: last admin'));
+    renderMasters();
+    await screen.findByText('Ada Lovelace');
+    fireEvent.click(screen.getByRole('button', { name: 'Disable Ada Lovelace' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Cannot disable: last admin');
+    expect(h.updateUser.mock.calls[0][0]).toBe('u2');
+    expect(h.updateUser.mock.calls[0][1]).toMatchObject({ active: false });
+  });
+
+  it('locations row keyboard guard: Enter on the inner Edit button edits (no detail), Enter on the row opens detail', async () => {
+    h.listLocations.mockResolvedValue([
+      { id: 'l1', site: 'Main Plant', building: 'Factory A', floor: 'Floor 2', room: 'Server Room', asset_count: 3, created_at: '' },
+    ]);
+    renderMasters();
+    await screen.findByText('Ada Lovelace');
     fireEvent.click(screen.getByRole('tab', { name: /Locations/ }));
-    expect(await screen.findByText('No locations yet')).toBeTruthy();
+    const rowText = await screen.findByText(/Main Plant \/ Factory A/);
+    const row = rowText.closest('tr') as HTMLElement;
+    expect(row).toBeTruthy();
+
+    // Enter originating on the inner Edit button runs the button (opens the
+    // edit modal), not the row handler (which would open the detail modal).
+    const editBtn = screen.getByRole('button', { name: /Edit Main Plant/ });
+    fireEvent.keyDown(editBtn, { key: 'Enter' });
+    expect(screen.queryByRole('dialog', { name: /Main Plant \/ Factory A/ })).toBeNull();
+    fireEvent.click(editBtn);
+    expect(await screen.findByRole('dialog', { name: 'Edit location' })).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit location' })).toBeNull());
+
+    // Enter on the row itself (target = row) opens the detail modal.
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(await screen.findByRole('dialog', { name: /Main Plant \/ Factory A/ })).toBeTruthy();
   });
 });
 

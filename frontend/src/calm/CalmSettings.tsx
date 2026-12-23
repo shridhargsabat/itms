@@ -190,7 +190,7 @@ export default function CalmSettings() {
                 type={showSecret ? 'text' : 'password'} autoComplete="new-password"
               />
               <button
-                type="button" onClick={() => setShowSecret((v) => !v)}
+                type="button" disabled={save.isPending} onClick={() => setShowSecret((v) => !v)}
                 aria-pressed={showSecret}
                 aria-label={showSecret ? 'Hide secret' : 'Show secret'}
                 title={showSecret ? 'Hide secret' : 'Show secret'}
@@ -226,7 +226,7 @@ export default function CalmSettings() {
                 className="calm-input calm-mono" style={{ fontSize: 11, color: 'var(--calm-accent-deep)' }}
               />
               <button
-                type="button" onClick={() => void copyRedirectUri(redirectUri)}
+                type="button" disabled={save.isPending} onClick={() => void copyRedirectUri(redirectUri)}
                 aria-label="Copy redirect URI" title="Copy redirect URI"
                 className="calm-btn" style={{ flexShrink: 0 }}
               >

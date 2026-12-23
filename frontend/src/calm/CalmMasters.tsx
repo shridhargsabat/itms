@@ -112,6 +112,7 @@ function UsersTab() {
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; email?: string; password?: string }>({});
   const [confirmToggle, setConfirmToggle] = useState<string | null>(null);
+  const [toggleError, setToggleError] = useState<string | null>(null);
   const { page, pageSize, setPage, reset, offset } = useServerPagination(20);
 
   const search = params.get('search') ?? '';
@@ -120,19 +121,21 @@ function UsersTab() {
   const sort = params.get('sort') ?? null;
   const order = (params.get('order') as 'asc' | 'desc' | null) ?? null;
 
-  // Debounce search ~300ms before it hits the URL/query (P2-B).
+  // Debounce search ~300ms into the URL param (functional setParams, same
+  // approved pattern as CalmAssets) so typing doesn't fire a query per keystroke.
   const [searchInput, setSearchInput] = useState(search);
+  useEffect(() => { setSearchInput(search); }, [search]);
   useEffect(() => {
+    if (searchInput === search) return;
     const t = window.setTimeout(() => {
-      if (searchInput !== search) {
-        const next = new URLSearchParams(params);
+      setParams((prev) => {
+        const next = new URLSearchParams(prev);
         if (searchInput) next.set('search', searchInput); else next.delete('search');
-        setParams(next, { replace: true });
-      }
+        return next;
+      }, { replace: true });
     }, 300);
     return () => window.clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchInput]);
+  }, [searchInput, search, setParams]);
 
   const users = useQuery({
     queryKey: ['users', { search, role, department }, page, pageSize, sort, order],
@@ -164,7 +167,13 @@ function UsersTab() {
     setForm({ name: u.name, email: u.email, role: u.role, department: u.department, password: '' });
     setFormError(null); setFieldErrors({}); setFormOpen(true);
   };
-  const toggleActive = (u: UserRecord) => mutation.mutate({ id: u.id, body: { active: !u.active } });
+  const toggleActive = (u: UserRecord) => {
+    setToggleError(null);
+    mutation.mutate(
+      { id: u.id, body: { active: !u.active } },
+      { onError: (e: Error) => { setToggleError(e.message); setConfirmToggle(null); } },
+    );
+  };
 
   const updateParam = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -216,7 +225,7 @@ function UsersTab() {
         </button>
       </div>
 
-      {mutation.isError && editing === null && formError === null && null}
+      {toggleError && <div role="alert" className="calm-alert">{toggleError}</div>}
       {users.isError ? (
         <LoadError title="Couldn't load users" error={users.error} onRetry={() => void users.refetch()} />
       ) : !users.isLoading && rows.length === 0 ? (
