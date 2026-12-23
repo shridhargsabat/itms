@@ -123,6 +123,10 @@ export default function CalmKnowledgeBase() {
 
   const articleActions = (a: KbArticle) => {
     if (confirmDelArticle === a.id) {
+      // Mutex: when this article's reader drawer is open it owns the only
+      // Confirm/No pair — suppress the row (list / deep-link card) pair so
+      // exactly one confirm set exists in the DOM.
+      if (reading?.id === a.id) return null;
       return (
         <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           <span style={{ fontSize: 12 }}>Delete {a.title}?</span>
@@ -135,6 +139,7 @@ export default function CalmKnowledgeBase() {
           </button>
           <button
             type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }}
+            disabled={delArticle.isPending}
             onClick={() => setConfirmDelArticle(null)}
           >
             No
@@ -147,6 +152,7 @@ export default function CalmKnowledgeBase() {
         {isStaff && (
           <button
             type="button" className="calm-iconbtn" aria-label={`Edit ${a.title}`} title="Edit"
+            disabled={delArticle.isPending}
             onClick={() => openEdit(a)}
           >
             <Pencil className="h-4 w-4" aria-hidden="true" />
@@ -156,6 +162,7 @@ export default function CalmKnowledgeBase() {
           <button
             type="button" className="calm-iconbtn" style={{ color: 'var(--calm-bad)' }}
             aria-label={`Delete ${a.title}`} title="Delete"
+            disabled={delArticle.isPending}
             onClick={() => setConfirmDelArticle(a.id)}
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -239,7 +246,9 @@ export default function CalmKnowledgeBase() {
             </form>
           </div>
 
-          {delArticle.isError && (
+          {/* While the reader drawer is open the delete error renders inside
+              it (visible); this list alert covers row-initiated deletes. */}
+          {delArticle.isError && !reading && (
             <div role="alert" className="calm-alert" style={{ marginBottom: 12 }}>
               Couldn&apos;t delete article{delArticle.error instanceof Error ? ` — ${delArticle.error.message}` : ''}
               <button type="button" className="calm-btn" style={{ marginLeft: 10 }} onClick={() => delArticle.reset()}>Dismiss</button>
@@ -437,7 +446,7 @@ export default function CalmKnowledgeBase() {
                           >
                             {delCanned.isPending ? 'Deleting…' : 'Confirm'}
                           </button>
-                          <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }} onClick={() => setConfirmDelCanned(null)}>
+                          <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }} disabled={delCanned.isPending} onClick={() => setConfirmDelCanned(null)}>
                             No
                           </button>
                         </span>
@@ -445,6 +454,7 @@ export default function CalmKnowledgeBase() {
                         <button
                           type="button" className="calm-iconbtn" style={{ color: 'var(--calm-bad)' }}
                           aria-label={`Delete ${c.title}`} title="Delete"
+                          disabled={delCanned.isPending}
                           onClick={() => setConfirmDelCanned(c.id)}
                         >
                           <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -472,13 +482,19 @@ export default function CalmKnowledgeBase() {
           <p className="calm-mut" style={{ fontSize: 12, marginTop: 10 }}>
             {reading.updated_by_name ?? '—'} · {formatDate(reading.updated_at)}
           </p>
+          {delArticle.isError && (
+            <div role="alert" className="calm-alert" style={{ marginTop: 12 }}>
+              Couldn&apos;t delete article{delArticle.error instanceof Error ? ` — ${delArticle.error.message}` : ''}
+              <button type="button" className="calm-btn" style={{ marginLeft: 10 }} onClick={() => delArticle.reset()}>Dismiss</button>
+            </div>
+          )}
           <div style={{ marginTop: 12, fontSize: 13.5, lineHeight: 1.6, color: 'var(--calm-body)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
             {reading.body}
           </div>
           {(isStaff || isAdmin) && (
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 20, alignItems: 'center' }}>
               {isStaff && (
-                <button type="button" className="calm-btn" onClick={() => openEdit(reading)}>
+                <button type="button" className="calm-btn" disabled={delArticle.isPending} onClick={() => openEdit(reading)}>
                   <Pencil className="h-4 w-4" aria-hidden="true" /> Edit article
                 </button>
               )}
@@ -492,7 +508,7 @@ export default function CalmKnowledgeBase() {
                   >
                     {delArticle.isPending ? 'Deleting…' : 'Confirm'}
                   </button>
-                  <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }} onClick={() => setConfirmDelArticle(null)}>
+                  <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }} disabled={delArticle.isPending} onClick={() => setConfirmDelArticle(null)}>
                     No
                   </button>
                 </>
@@ -500,6 +516,7 @@ export default function CalmKnowledgeBase() {
                 <button
                   type="button" className="calm-btn danger"
                   aria-label={`Delete ${reading.title}`}
+                  disabled={delArticle.isPending}
                   onClick={() => setConfirmDelArticle(reading.id)}
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" /> Delete article

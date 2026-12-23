@@ -183,6 +183,55 @@ describe('CalmKnowledgeBase articles', () => {
     expect(alert.textContent).toContain('HTTP 500: delete failed');
   });
 
+  it('a delete failed from the reader drawer shows the alert inside the drawer', async () => {
+    h.deleteKbArticle.mockRejectedValue(new Error('HTTP 500: drawer delete failed'));
+    renderKb();
+    const title = await screen.findByText('VPN reset steps');
+    fireEvent.keyDown(title.closest('tr') as HTMLElement, { key: 'Enter' });
+    const drawer = await screen.findByRole('dialog', { name: 'VPN reset steps' });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Delete VPN reset steps' }));
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Confirm' }));
+    const alert = await within(drawer).findByRole('alert');
+    expect(alert.textContent).toContain('HTTP 500: drawer delete failed');
+    expect(drawer.contains(alert)).toBe(true);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it('drawer open leaves exactly one Confirm/No set and freezes buttons while delete is pending', async () => {
+    h.deleteKbArticle.mockReturnValue(new Promise(() => {}));
+    renderKb();
+    const title = await screen.findByText('VPN reset steps');
+    fireEvent.keyDown(title.closest('tr') as HTMLElement, { key: 'Enter' });
+    const drawer = await screen.findByRole('dialog', { name: 'VPN reset steps' });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Delete VPN reset steps' }));
+    // Row pair for this article is suppressed: only the drawer's pair exists.
+    expect(screen.getAllByRole('button', { name: 'Confirm' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'No' })).toHaveLength(1);
+    expect(within(drawer).getByRole('button', { name: 'Confirm' })).toBeTruthy();
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(within(drawer).getByRole('button', { name: 'Deleting…' })).toBeTruthy());
+    expect(within(drawer).getByRole('button', { name: 'Deleting…' })).toBeDisabled();
+    expect(within(drawer).getByRole('button', { name: 'No' })).toBeDisabled();
+    expect(within(drawer).getByRole('button', { name: /Edit article/ })).toBeDisabled();
+    expect(screen.queryAllByRole('button', { name: 'Confirm' })).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: 'No' })).toHaveLength(1);
+  });
+
+  it('row delete pending freezes No/Confirm and other rows\' Edit/Delete icons', async () => {
+    const OTHER = article({ id: 'kb-2', title: 'Other article' });
+    h.listKbArticles.mockResolvedValue({ items: [ON_PAGE, OTHER], total: 2 });
+    h.deleteKbArticle.mockReturnValue(new Promise(() => {}));
+    renderKb();
+    await screen.findByText('VPN reset steps');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete VPN reset steps' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Deleting…' })).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Deleting…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'No' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Edit Other article' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete Other article' })).toBeDisabled();
+  });
+
   it('empty state and error+Retry states', async () => {
     h.listKbArticles.mockResolvedValueOnce({ items: [], total: 0 });
     renderKb();
