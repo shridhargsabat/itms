@@ -12,8 +12,10 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { LoaderCircle } from 'lucide-react';
 import './index.css';
 import '@/calm/calm.css';
+import '@/console/console.css';
 import Layout from '@/components/Layout';
 import CalmShell from '@/calm/CalmShell';
+import ConsoleShell from '@/console/ConsoleShell';
 import OfflineBanner from '@/components/OfflineBanner';
 import RouteErrorBoundary from '@/components/RouteErrorBoundary';
 import { RequireAuth } from '@/components/RequireAuth';
@@ -48,10 +50,12 @@ const queryClient = new QueryClient({
   },
 });
 
-/** Authed shell: calm family gets CalmShell, every other family keeps the glass Layout. */
+/** Authed shell: calm gets CalmShell, console gets ConsoleShell, glass keeps Layout. */
 function AppShell() {
   const family = useThemeFamily();
-  return family === 'calm' ? <CalmShell /> : <Layout />;
+  if (family === 'calm') return <CalmShell />;
+  if (family === 'console') return <ConsoleShell />;
+  return <Layout />;
 }
 
 /** Shown while a lazy route chunk downloads (first visit to a view). */

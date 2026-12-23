@@ -97,7 +97,11 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     OFFLINE: lazy(() => import('@/calm/CalmOffline')),
     NOT_FOUND: lazy(() => import('@/calm/CalmNotFound')),
   },
-  console: {},
+  console: {
+    DASHBOARD: lazy(() => import('@/console/ConsoleDashboard')),
+    ASSETS: lazy(() => import('@/console/ConsoleAssets')),
+    TICKETS: lazy(() => import('@/console/ConsoleTickets')),
+  },
 };
 
 /**
