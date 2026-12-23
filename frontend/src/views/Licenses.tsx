@@ -124,7 +124,7 @@ export default function Licenses() {
   const alertCount = expired.length + expiring.length;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="glass-refined flex flex-col gap-4">
       <PageHeader
         title="Software Licenses"
         description="Seat register — track what you pay for vs what you use."
@@ -432,7 +432,7 @@ function LicenseDetailModal({
 
   return (
     <Modal onClose={onClose} title={lic.name}>
-      <div className="flex flex-col gap-4">
+      <div className="glass-refined flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-2 text-xs">
           <div className="rounded-lg glass-dense p-2.5">
             <p className="text-xs uppercase text-muted">Vendor</p>
@@ -606,7 +606,7 @@ function LicenseFormModal({ license, onClose, onSaved }: { license: License | nu
 
   return (
     <Modal onClose={onClose} title={license ? 'Edit License' : 'Register License'}>
-      <div className="flex flex-col gap-3.5">
+      <div className="glass-refined flex flex-col gap-3.5">
         <label className="flex flex-col gap-1" htmlFor="license-name">
           <span className={labelCls}>Software name *</span>
           <input name="license-name"

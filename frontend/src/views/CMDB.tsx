@@ -106,7 +106,7 @@ export default function CMDB() {
   const selected = selectedId ? nodeById.get(selectedId) : undefined;
 
   return (
-    <div className="space-y-5">
+    <div className="glass-refined space-y-5">
       <PageHeader
         title="CMDB"
         description="Configuration items and dependency impact analysis."

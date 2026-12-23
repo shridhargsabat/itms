@@ -204,7 +204,7 @@ export default function WarrantyView() {
   const open = (tag: string) => nav(`/assets?search=${encodeURIComponent(tag)}`);
 
   return (
-    <div className="space-y-6">
+    <div className="glass-refined space-y-6">
       <PageHeader
         title="Warranty Alerts"
         description={`${expiredData.length + expiringData.length} asset${alertsCount(expiredData, expiringData) === 1 ? '' : 's'} with a warranty expiring in the next 90 days (or already expired).`}
