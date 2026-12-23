@@ -1,0 +1,114 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import ConsoleAccount from './ConsoleAccount';
+import * as api from '@/api/client';
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+vi.mock('@/api/client', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/api/client')>();
+  return { ...mod, changePassword: vi.fn() };
+});
+
+beforeEach(() => {
+  localStorage.setItem(
+    'itms_user',
+    JSON.stringify({ id: 'u-1', email: 'emp@itms.local', name: 'Emp Name', role: 'EMPLOYEE', department: 'IT' }),
+  );
+});
+
+function renderAccount() {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ConsoleAccount />
+    </QueryClientProvider>,
+  );
+}
+
+function setInput(id: string, value: string) {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`missing input #${id}`);
+  fireEvent.change(el, { target: { value } });
+}
+
+describe('ConsoleAccount', () => {
+  it('shows the cached profile and per-field errors with focus-first-invalid on empty submit', async () => {
+    renderAccount();
+    expect(screen.getByText('Emp Name')).toBeTruthy();
+    expect(screen.getByText('emp@itms.local')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /^change password$/i }));
+    expect(await screen.findByText('Current password is required')).toBeTruthy();
+    expect(screen.getByText('New password is required')).toBeTruthy();
+    expect(screen.getByText('Please confirm your new password.')).toBeTruthy();
+    expect(api.changePassword).not.toHaveBeenCalled();
+    expect(document.getElementById('con-account-current')).toHaveFocus();
+  });
+
+  it('confirm mismatch is a live alert while typing', async () => {
+    renderAccount();
+    await screen.findByRole('button', { name: /^change password$/i });
+    setInput('con-account-new', 'password123');
+    setInput('con-account-confirm', 'password12');
+    expect(await screen.findByText('Passwords do not match.')).toBeTruthy();
+    expect(screen.getByText('Passwords do not match.').getAttribute('role')).toBe('alert');
+  });
+
+  it('valid submit calls changePassword with the glass payload and confirms', async () => {
+    vi.mocked(api.changePassword).mockResolvedValue({ ok: true });
+    renderAccount();
+    await screen.findByRole('button', { name: /^change password$/i });
+    setInput('con-account-current', 'oldpassword');
+    setInput('con-account-new', 'password123');
+    setInput('con-account-confirm', 'password123');
+    fireEvent.click(screen.getByRole('button', { name: /^change password$/i }));
+    await waitFor(() => expect(api.changePassword).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.changePassword).mock.calls[0][0]).toEqual({
+      current_password: 'oldpassword',
+      new_password: 'password123',
+    });
+    expect(await screen.findByText('Password updated.')).toBeTruthy();
+    expect((document.getElementById('con-account-new') as HTMLInputElement).value).toBe('');
+  });
+
+  it('server 422 surfaces inline as role=alert', async () => {
+    vi.mocked(api.changePassword).mockRejectedValue(new Error('Current password is incorrect'));
+    renderAccount();
+    await screen.findByRole('button', { name: /^change password$/i });
+    setInput('con-account-current', 'wrong');
+    setInput('con-account-new', 'password123');
+    setInput('con-account-confirm', 'password123');
+    fireEvent.click(screen.getByRole('button', { name: /^change password$/i }));
+    const alert = await screen.findByText('Current password is incorrect');
+    expect(alert.getAttribute('role')).toBe('alert');
+  });
+
+  it('inputs and eye toggles freeze while the save is pending', async () => {
+    vi.mocked(api.changePassword).mockReturnValue(new Promise(() => {}));
+    renderAccount();
+    await screen.findByRole('button', { name: /^change password$/i });
+    setInput('con-account-current', 'oldpassword');
+    setInput('con-account-new', 'password123');
+    setInput('con-account-confirm', 'password123');
+    fireEvent.click(screen.getByRole('button', { name: /^change password$/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^changing/i })).toBeTruthy());
+    expect((document.getElementById('con-account-current') as HTMLInputElement).disabled).toBe(true);
+    expect((document.getElementById('con-account-new') as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Show new password' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Show current password' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('eye toggle flips type without losing the value', async () => {
+    renderAccount();
+    await screen.findByRole('button', { name: /^change password$/i });
+    setInput('con-account-new', 'password123');
+    fireEvent.click(screen.getByRole('button', { name: 'Show new password' }));
+    const input = document.getElementById('con-account-new') as HTMLInputElement;
+    expect(input.type).toBe('text');
+    expect(input.value).toBe('password123');
+  });
+});
