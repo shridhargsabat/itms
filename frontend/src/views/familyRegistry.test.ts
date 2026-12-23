@@ -18,8 +18,8 @@ describe('family view registry', () => {
     ROUTES.forEach((r) => expect(resolveFamilyView(r, 'glass')).toBe(GLASS_VIEWS[r]));
   });
 
-  it('calm overrides dashboard/assets/tickets (P1) + licenses/warranty/labels/requests (P2-A) + cmdb/masters/settings (P2-B) + account/notifications/onboarding/audit (P2-C) + password-flow/oauth-callback/offline/not-found (P2-E) and falls back to glass elsewhere; console overrides dashboard/assets/tickets (P3-A) + licenses/warranty/labels/requests/cmdb/masters (P3-B) + settings/account/notifications/onboarding/audit (P3-C) and falls back elsewhere', () => {
-    const calmRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REQUESTS', 'SETTINGS', 'TICKETS', 'WARRANTY'];
+  it('calm overrides dashboard/assets/tickets (P1) + licenses/warranty/labels/requests (P2-A) + cmdb/masters/settings (P2-B) + account/notifications/onboarding/audit (P2-C) + kb/reports/scan (P2-D) + password-flow/oauth-callback/offline/not-found (P2-E) and falls back to glass elsewhere; console overrides dashboard/assets/tickets (P3-A) + licenses/warranty/labels/requests/cmdb/masters (P3-B) + settings/account/notifications/onboarding/audit (P3-C) and falls back elsewhere', () => {
+    const calmRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY'];
     const consoleRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'ONBOARDING', 'REQUESTS', 'SETTINGS', 'TICKETS', 'WARRANTY'];
     expect(Object.keys(FAMILY_VIEWS.calm).sort()).toEqual(calmRoutes);
     expect(Object.keys(FAMILY_VIEWS.console).sort()).toEqual(consoleRoutes);
@@ -51,7 +51,11 @@ describe('family view registry', () => {
     // resolve to the same component object in every family (no remount).
     expect(resolveFamilyView('DASHBOARD', 'calm')).not.toBe(resolveFamilyView('DASHBOARD', 'glass'));
     expect(resolveFamilyView('DASHBOARD', 'console')).not.toBe(resolveFamilyView('DASHBOARD', 'glass'));
+    expect(resolveFamilyView('TICKETS', 'console')).not.toBe(resolveFamilyView('TICKETS', 'glass'));
     expect(resolveFamilyView('REPORTS', 'console')).toBe(resolveFamilyView('REPORTS', 'glass'));
-    expect(resolveFamilyView('REPORTS', 'calm')).toBe(resolveFamilyView('REPORTS', 'glass'));
+    // LOGIN has no calm registry override in any phase (P2-E took
+    // PASSWORD_FLOW/OAUTH_CALLBACK/OFFLINE/NOT_FOUND; the Calm login is a
+    // skin, not a FamilyView), so it keeps the glass component identity.
+    expect(resolveFamilyView('LOGIN', 'calm')).toBe(resolveFamilyView('LOGIN', 'glass'));
   });
 });
