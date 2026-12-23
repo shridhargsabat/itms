@@ -1,0 +1,1009 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
+import { ClipboardList, Database, Pencil, Plus, Save, ShieldAlert, Trash2, UserPlus, Users } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { useServerPagination } from '@/lib/usePagination';
+import { AssetStatusBadge } from '@/components/TicketBadge';
+import Select from '@/components/Select';
+import { FieldError, errProps } from '@/components/FieldError';
+import {
+  createClaim, createLocation, createMasterOption, createTemplate, createUser, createVendor,
+  deleteClaim, deleteLocation, deleteMasterOption, deleteTemplate, deleteVendor,
+  getCachedUser, getMasters, listClaims, listLocationAssets, listLocations, listTemplates,
+  listUsers, listVendors, updateLocation, updateMasterOption, updateTemplate, updateUser, updateVendor,
+} from '@/api/client';
+import type {
+  LocationWithCount, LookupOption, MasterFamily, TicketTemplate, UserRecord, Vendor, VendorInput,
+} from '@/api/types';
+import { TICKET_TYPES } from '@/api/types';
+import { CalmModal } from './CalmDialog';
+
+/** Calm Masters — full parity with glass views/Masters.tsx: Users, Vendors
+ *  (+claims), Locations, the 5 lookup families, and Ticket Templates.
+ *  Admin-only (glass EmptyState gate preserved verbatim). No native confirm. */
+
+const TABS: { id: MasterFamily | 'users' | 'templates' | 'vendors' | 'locations'; label: string }[] = [
+  { id: 'users', label: 'Users' },
+  { id: 'vendors', label: 'Vendors' },
+  { id: 'locations', label: 'Locations' },
+  { id: 'department', label: 'Departments' },
+  { id: 'asset_category', label: 'Asset Categories' },
+  { id: 'ticket_type', label: 'Ticket Types' },
+  { id: 'ticket_priority', label: 'Priorities' },
+  { id: 'ticket_status', label: 'Statuses' },
+  { id: 'templates', label: 'Ticket Templates' },
+];
+type TabId = (typeof TABS)[number]['id'];
+const ROLES = ['ADMIN', 'AGENT', 'EMPLOYEE'];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function LoadError({ title, error, onRetry, compact = false }: { title: string; error: unknown; onRetry: () => void; compact?: boolean }) {
+  return (
+    <div role="alert" className="calm-panel calm-empty" style={{ padding: compact ? '20px 16px' : undefined }}>
+      <p style={{ fontWeight: 600, color: 'var(--calm-ink)' }}>{title}</p>
+      <p style={{ margin: '6px 0 12px' }}>{error instanceof Error ? error.message : 'Something went wrong while fetching this data.'}</p>
+      <button type="button" className="calm-btn" onClick={onRetry}>Retry</button>
+    </div>
+  );
+}
+
+function AdminOnly() {
+  return (
+    <div className="calm-panel calm-empty">
+      <ShieldAlert className="h-8 w-8" style={{ margin: '0 auto 8px' }} aria-hidden="true" />
+      <p style={{ fontWeight: 600, color: 'var(--calm-ink)' }}>Admins only</p>
+      <p style={{ marginTop: 6 }}>Only administrators can manage users and master data.</p>
+    </div>
+  );
+}
+
+export default function CalmMasters() {
+  const me = getCachedUser();
+  const [tab, setTab] = useState<TabId>('users');
+  const masters = useQuery({ queryKey: ['masters'], queryFn: getMasters, staleTime: 30_000 });
+
+  if (me?.role !== 'ADMIN') {
+    return (
+      <div>
+        <div className="calm-top"><div><h1>Masters</h1><p>Users and lookup data powering every dropdown.</p></div></div>
+        <AdminOnly />
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="calm-top">
+        <div><h1>Masters</h1><p>Users and lookup data powering every dropdown.</p></div>
+      </div>
+      <div className="calm-tabs" role="tablist" aria-label="Master data" style={{ marginBottom: 16 }}>
+        {TABS.map((t) => (
+          <button
+            key={t.id} type="button" role="tab" aria-selected={tab === t.id}
+            className={cn('calm-chip', tab === t.id && 'on')}
+            onClick={() => setTab(t.id)}
+          >
+            {t.id === 'users' ? <Users className="h-4 w-4" aria-hidden="true" /> : <Database className="h-4 w-4" aria-hidden="true" />}
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'users' ? <UsersTab /> : tab === 'vendors' ? <VendorsTab /> : tab === 'locations' ? <LocationsTab />
+        : tab === 'templates' ? <TemplatesTab /> : (
+          <LookupTab
+            family={tab} options={masters.data?.[tab] ?? []} loading={masters.isLoading}
+            isError={masters.isError} error={masters.error} onRetry={() => void masters.refetch()}
+          />
+        )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Users
+
+function UsersTab() {
+  const qc = useQueryClient();
+  const [params, setParams] = useSearchParams();
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<UserRecord | null>(null);
+  const [form, setForm] = useState({ name: '', email: '', role: 'EMPLOYEE', department: 'IT', password: '' });
+  const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; email?: string; password?: string }>({});
+  const [confirmToggle, setConfirmToggle] = useState<string | null>(null);
+  const [toggleError, setToggleError] = useState<string | null>(null);
+  const { page, pageSize, setPage, reset, offset } = useServerPagination(20);
+
+  const search = params.get('search') ?? '';
+  const role = params.get('role') ?? '';
+  const department = params.get('department') ?? '';
+  const sort = params.get('sort') ?? null;
+  const order = (params.get('order') as 'asc' | 'desc' | null) ?? null;
+
+  // Debounce search ~300ms into the URL param (functional setParams, same
+  // approved pattern as CalmAssets) so typing doesn't fire a query per keystroke.
+  const [searchInput, setSearchInput] = useState(search);
+  useEffect(() => { setSearchInput(search); }, [search]);
+  useEffect(() => {
+    if (searchInput === search) return;
+    const t = window.setTimeout(() => {
+      setParams((prev) => {
+        const next = new URLSearchParams(prev);
+        if (searchInput) next.set('search', searchInput); else next.delete('search');
+        return next;
+      }, { replace: true });
+    }, 300);
+    return () => window.clearTimeout(t);
+  }, [searchInput, search, setParams]);
+
+  const users = useQuery({
+    queryKey: ['users', { search, role, department }, page, pageSize, sort, order],
+    queryFn: () => listUsers({
+      search: search || undefined, role: role || undefined, department: department || undefined,
+      limit: pageSize, offset, sort: sort ?? undefined, order: order ?? undefined,
+    }),
+  });
+  useEffect(() => { reset(); }, [search, role, department, sort, order]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const masters = useQuery({ queryKey: ['masters'], queryFn: getMasters, staleTime: 30_000 });
+  const departments = masters.data?.department ?? [];
+  const activeDepts = useMemo(() => departments.filter((d) => d.active), [departments]);
+
+  const mutation = useMutation({
+    mutationFn: (input: { id?: string; body: Record<string, unknown> }) =>
+      input.id ? updateUser(input.id, input.body) : createUser(input.body as never),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['users'] }); setFormOpen(false); setEditing(null); setConfirmToggle(null); },
+    onError: (e: Error) => setFormError(e.message),
+  });
+
+  const openCreate = () => {
+    setEditing(null);
+    setForm({ name: '', email: '', role: 'EMPLOYEE', department: departments[0]?.code ?? 'IT', password: '' });
+    setFormError(null); setFieldErrors({}); setFormOpen(true);
+  };
+  const openEdit = (u: UserRecord) => {
+    setEditing(u);
+    setForm({ name: u.name, email: u.email, role: u.role, department: u.department, password: '' });
+    setFormError(null); setFieldErrors({}); setFormOpen(true);
+  };
+  const toggleActive = (u: UserRecord) => {
+    setToggleError(null);
+    mutation.mutate(
+      { id: u.id, body: { active: !u.active } },
+      { onError: (e: Error) => { setToggleError(e.message); setConfirmToggle(null); } },
+    );
+  };
+
+  const updateParam = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value); else next.delete(key);
+    setParams(next, { replace: true });
+  };
+
+  const toggleSort = (key: string) => {
+    const next = new URLSearchParams(params);
+    if (sort === key) {
+      if (order === 'asc') next.set('order', 'desc');
+      else { next.delete('sort'); next.delete('order'); }
+    } else { next.set('sort', key); next.set('order', 'asc'); }
+    setParams(next, { replace: true });
+  };
+  const sortTh = (key: string, label: string) => (
+    <th scope="col" aria-sort={sort === key ? (order === 'desc' ? 'descending' : 'ascending') : undefined}>
+      <button type="button" className="calm-sortbtn" onClick={() => toggleSort(key)} aria-label={`Sort by ${label}`}>
+        {label}{sort === key ? (order === 'desc' ? ' ↓' : ' ↑') : ''}
+      </button>
+    </th>
+  );
+
+  const rows = users.data?.items ?? [];
+  const total = users.data?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+
+  return (
+    <div>
+      <div className="calm-filters">
+        <form role="search" onSubmit={(e) => e.preventDefault()} style={{ flex: '1 1 200px', minWidth: 0 }}>
+          <label className="calm-fsearch">
+            <span className="sr-only">Search users</span>
+            <input name="search" type="search" inputMode="search" aria-label="Search users"
+              placeholder="Search name or email…" value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)} />
+          </label>
+        </form>
+        <span style={{ flex: '1 1 130px', minWidth: 0 }}>
+          <Select ariaLabel="Filter by role" value={role} onChange={(v) => updateParam('role', v)}
+            options={[{ value: '', label: 'All Roles' }, ...ROLES.map((r) => ({ value: r, label: r }))]} />
+        </span>
+        <span style={{ flex: '1 1 150px', minWidth: 0 }}>
+          <Select ariaLabel="Filter by department" value={department} onChange={(v) => updateParam('department', v)}
+            options={[{ value: '', label: 'All Departments' }, ...activeDepts.map((d) => ({ value: d.code, label: d.label }))]} />
+        </span>
+        <button type="button" className="calm-btn primary" style={{ marginLeft: 'auto' }} onClick={openCreate}>
+          <Plus className="h-4 w-4" aria-hidden="true" /> New User
+        </button>
+      </div>
+
+      {toggleError && <div role="alert" className="calm-alert">{toggleError}</div>}
+      {users.isError ? (
+        <LoadError title="Couldn't load users" error={users.error} onRetry={() => void users.refetch()} />
+      ) : !users.isLoading && rows.length === 0 ? (
+        <div className="calm-panel calm-empty">
+          <Users className="h-8 w-8" style={{ margin: '0 auto 8px' }} aria-hidden="true" />
+          <p style={{ fontWeight: 600, color: 'var(--calm-ink)' }}>No users</p>
+          <p style={{ marginTop: 6 }}>No users match the filters.</p>
+        </div>
+      ) : (
+        <div className="calm-tblwrap">
+          <div className="calm-tblscroll">
+            <table className="calm-tbl" style={{ minWidth: 640 }}>
+              <caption className="sr-only">Users</caption>
+              <thead><tr>{sortTh('name', 'Name')}{sortTh('role', 'Role')}{sortTh('department', 'Department')}<th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+              <tbody>
+                {users.isLoading && [0, 1, 2].map((i) => <tr key={i}><td colSpan={5}><div className="calm-skel" style={{ width: '60%' }} /></td></tr>)}
+                {rows.map((u) => {
+                  const seedAdmin = u.email === 'admin@itms.local';
+                  const confirming = confirmToggle === u.id;
+                  return (
+                    <tr key={u.id}>
+                      <td>
+                        <span style={{ fontWeight: 550, color: 'var(--calm-ink)' }}>{u.name}</span>
+                        <span className="calm-mut" style={{ display: 'block', fontSize: 12 }}>{u.email}</span>
+                      </td>
+                      <td><span className={cn('calm-pill', u.role === 'ADMIN' ? 'ok' : 'neutral')}>{u.role}</span></td>
+                      <td>{u.department}</td>
+                      <td>
+                        <span className="calm-pill" style={{ background: u.active ? 'var(--calm-accent-soft)' : 'var(--calm-hover)', color: u.active ? 'var(--calm-accent-deep)' : 'var(--calm-muted)' }}>
+                          {u.active ? 'Active' : 'Disabled'}
+                        </span>
+                      </td>
+                      <td>
+                        <span style={{ display: 'inline-flex', gap: 4 }} onClick={(e) => e.stopPropagation()}>
+                          <button type="button" className="calm-iconbtn" aria-label={`Edit ${u.name}`} title="Edit" onClick={() => openEdit(u)}>
+                            <Pencil className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                          {confirming ? (
+                            <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                              <span style={{ fontSize: 12 }}>{u.active ? 'Disable?' : 'Enable?'}</span>
+                              <button type="button" className="calm-btn danger" style={{ minHeight: 32, padding: '4px 10px' }} disabled={mutation.isPending} onClick={() => toggleActive(u)}>
+                                {mutation.isPending ? 'Saving…' : 'Confirm'}
+                              </button>
+                              <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }} onClick={() => setConfirmToggle(null)}>No</button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button" className="calm-iconbtn"
+                              aria-label={`${u.active ? 'Disable' : 'Enable'} ${u.name}`}
+                              title={seedAdmin ? 'Seed admin cannot be disabled' : u.active ? 'Disable' : 'Enable'}
+                              disabled={seedAdmin}
+                              onClick={() => setConfirmToggle(u.id)}
+                            >
+                              {u.active ? <Trash2 className="h-4 w-4" aria-hidden="true" /> : <UserPlus className="h-4 w-4" aria-hidden="true" />}
+                            </button>
+                          )}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="calm-pager">
+            <span>{total.toLocaleString()} users · page {page} of {pages}</span>
+            <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+              <button type="button" className="calm-pgb" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</button>
+              <button type="button" className="calm-pgb" disabled={page >= pages} onClick={() => setPage((p) => Math.min(pages, p + 1))}>Next</button>
+            </span>
+          </div>
+        </div>
+      )}
+
+      {formOpen && (
+        <CalmModal label={editing ? 'Edit User' : 'New User'} onClose={() => setFormOpen(false)} pending={mutation.isPending}>
+          <form
+            style={{ display: 'grid', gap: 14 }} noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              setFormError(null);
+              const errs: { name?: string; email?: string; password?: string } = {};
+              if (!form.name.trim()) errs.name = 'Full name is required';
+              if (!form.email.trim()) errs.email = 'Email is required';
+              else if (!EMAIL_RE.test(form.email.trim())) errs.email = 'Enter a valid email address';
+              if (!editing) {
+                if (!form.password) errs.password = 'Password is required';
+                else if (form.password.length < 8) errs.password = 'Password must be at least 8 characters';
+              } else if (form.password && form.password.length < 8) errs.password = 'Password must be at least 8 characters';
+              setFieldErrors(errs);
+              const first = (['name', 'email', 'password'] as const).find((k) => errs[k]);
+              if (first) { document.getElementById(`calm-user-${first}`)?.focus(); return; }
+              mutation.mutate({
+                id: editing?.id,
+                body: editing
+                  ? { name: form.name, email: form.email, role: form.role, department: form.department, ...(form.password ? { password: form.password } : {}) }
+                  : form,
+              });
+            }}
+          >
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+              <label className="calm-field" htmlFor="calm-user-name">
+                Full name *
+                <input id="calm-user-name" name="full-name" className="calm-input" aria-required="true"
+                  value={form.name} disabled={mutation.isPending}
+                  onChange={(e) => { setForm({ ...form, name: e.target.value }); if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined })); }}
+                  {...errProps('calm-user-name', fieldErrors.name)} />
+                <FieldError id="calm-user-name-error" error={fieldErrors.name} />
+              </label>
+              <label className="calm-field" htmlFor="calm-user-email">
+                Email *
+                <input id="calm-user-email" name="email" type="email" className="calm-input" aria-required="true"
+                  value={form.email} disabled={mutation.isPending}
+                  onChange={(e) => { setForm({ ...form, email: e.target.value }); if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined })); }}
+                  {...errProps('calm-user-email', fieldErrors.email)} />
+                <FieldError id="calm-user-email-error" error={fieldErrors.email} />
+              </label>
+              <span className="calm-field">Role
+                <Select ariaLabel="Role" value={form.role} disabled={mutation.isPending} onChange={(v) => setForm({ ...form, role: v })}
+                  options={ROLES.map((r) => ({ value: r, label: r }))} />
+              </span>
+              <span className="calm-field">Department
+                <Select ariaLabel="Department" value={form.department} disabled={mutation.isPending} onChange={(v) => setForm({ ...form, department: v })}
+                  options={activeDepts.map((d) => ({ value: d.code, label: d.label }))} />
+              </span>
+            </div>
+            <label className="calm-field" htmlFor="calm-user-password">
+              {editing ? 'New password (leave blank to keep)' : 'Password *'}
+              <input id="calm-user-password" name="new-password" type="password" className="calm-input"
+                aria-required={!editing}
+                placeholder={editing ? 'Leave blank to keep current password' : 'At least 8 characters'}
+                value={form.password} disabled={mutation.isPending}
+                onChange={(e) => { setForm({ ...form, password: e.target.value }); if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined })); }}
+                {...errProps('calm-user-password', fieldErrors.password)} />
+              <FieldError id="calm-user-password-error" error={fieldErrors.password} />
+            </label>
+            {formError && <p role="alert" className="calm-fielderr">{formError}</p>}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="calm-btn" disabled={mutation.isPending} onClick={() => setFormOpen(false)}>Cancel</button>
+              <button type="submit" className="calm-btn primary" disabled={mutation.isPending}>
+                {mutation.isPending ? 'Saving…' : editing ? 'Save changes' : 'Create user'}
+              </button>
+            </div>
+          </form>
+        </CalmModal>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Lookup families
+
+const NEW_LABEL_PLACEHOLDERS: Record<MasterFamily, string> = {
+  department: 'e.g. Finance', asset_category: 'e.g. Monitor', ticket_type: 'e.g. Access Request',
+  ticket_priority: 'e.g. Blocker', ticket_status: 'e.g. Pending Vendor',
+};
+
+function LookupTab({ family, options, loading, isError, error, onRetry }: {
+  family: MasterFamily; options: LookupOption[]; loading: boolean; isError: boolean; error: unknown; onRetry: () => void;
+}) {
+  const qc = useQueryClient();
+  const [drafts, setDrafts] = useState<Record<string, { label: string; sort_order: number }>>({});
+  const [newRow, setNewRow] = useState({ code: '', label: '', sort_order: 0 });
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const invalidate = () => void qc.invalidateQueries({ queryKey: ['masters'] });
+
+  const saveMut = useMutation({
+    mutationFn: (o: { id: string; body: { label?: string; sort_order?: number; active?: boolean } }) => updateMasterOption(o.id, o.body),
+    onSuccess: () => { invalidate(); setDrafts({}); },
+  });
+  const createMut = useMutation({
+    mutationFn: () => createMasterOption({ family, code: newRow.code.trim().toUpperCase(), label: newRow.label.trim(), sort_order: newRow.sort_order }),
+    onSuccess: () => { invalidate(); setNewRow({ code: '', label: '', sort_order: 0 }); },
+  });
+  const delMut = useMutation({ mutationFn: (id: string) => deleteMasterOption(id), onSuccess: invalidate });
+  const pending = saveMut.isPending || createMut.isPending || delMut.isPending;
+
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      {(saveMut.isError || delMut.isError) && (
+        <div role="alert" className="calm-alert">
+          Couldn&apos;t save option{(saveMut.error ?? delMut.error) instanceof Error ? ` — ${(saveMut.error ?? delMut.error as Error).message}` : ''}
+        </div>
+      )}
+      {isError ? (
+        <LoadError title="Couldn't load options" error={error} onRetry={onRetry} />
+      ) : !loading && options.length === 0 ? (
+        <div className="calm-panel calm-empty">
+          <Database className="h-8 w-8" style={{ margin: '0 auto 8px' }} aria-hidden="true" />
+          <p style={{ fontWeight: 600, color: 'var(--calm-ink)' }}>No options yet</p>
+          <p style={{ marginTop: 6 }}>Add the first option below to populate this dropdown.</p>
+        </div>
+      ) : (
+        <div className="calm-tblwrap">
+          <div className="calm-tblscroll">
+            <table className="calm-tbl" style={{ minWidth: 620 }}>
+              <caption className="sr-only">{family} options</caption>
+              <thead><tr>
+                <th scope="col">Label</th><th scope="col">Code</th><th scope="col">Order</th><th scope="col">Active</th><th scope="col">Actions</th>
+              </tr></thead>
+              <tbody>
+                {loading && <tr><td colSpan={5}><div className="calm-skel" style={{ width: '60%' }} /></td></tr>}
+                {options.map((o) => {
+                  const d = drafts[o.id] ?? { label: o.label, sort_order: o.sort_order };
+                  const dirty = d.label !== o.label || d.sort_order !== o.sort_order;
+                  return (
+                    <tr key={o.id}>
+                      <td>
+                        <label className="sr-only" htmlFor={`lookup-label-${o.id}`}>Label for {o.code}</label>
+                        <input id={`lookup-label-${o.id}`} name="option-label" className="calm-input" style={{ minWidth: 140 }}
+                          value={d.label} disabled={pending}
+                          onChange={(e) => setDrafts((prev) => ({ ...prev, [o.id]: { ...d, label: e.target.value } }))} />
+                      </td>
+                      <td><span className="calm-tag">{o.code}</span></td>
+                      <td>
+                        <label className="sr-only" htmlFor={`lookup-order-${o.id}`}>Sort order for {o.code}</label>
+                        <input id={`lookup-order-${o.id}`} name="option-sort-order" className="calm-input" type="number"
+                          value={d.sort_order} disabled={pending} style={{ width: 72 }}
+                          onChange={(e) => setDrafts((prev) => ({ ...prev, [o.id]: { ...d, sort_order: Number(e.target.value) } }))} />
+                      </td>
+                      <td>
+                        <button type="button" role="switch" aria-checked={o.active}
+                          aria-label={o.active ? 'Deactivate' : 'Activate'} disabled={pending}
+                          className="calm-switchwrap"
+                          onClick={() => saveMut.mutate({ id: o.id, body: { active: !o.active } })}>
+                          <span className={cn('calm-switch', o.active && 'on')} aria-hidden="true"><span className="calm-switch-knob" /></span>
+                        </button>
+                      </td>
+                      <td>
+                        <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                          <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }}
+                            disabled={!dirty || pending} onClick={() => saveMut.mutate({ id: o.id, body: d })}>
+                            <Save className="h-3.5 w-3.5" aria-hidden="true" /> Save
+                          </button>
+                          {confirmDelete === o.id ? (
+                            <>
+                              <button type="button" className="calm-btn danger" style={{ minHeight: 32, padding: '4px 10px' }} disabled={pending}
+                                onClick={() => { delMut.mutate(o.id); setConfirmDelete(null); }}>Sure?</button>
+                              <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }} onClick={() => setConfirmDelete(null)}>No</button>
+                            </>
+                          ) : (
+                            <button type="button" className="calm-iconbtn" aria-label={`Delete ${o.label}`} title="Delete" disabled={pending}
+                              onClick={() => { setConfirmDelete(o.id); window.setTimeout(() => setConfirmDelete((c) => (c === o.id ? null : c)), 3000); }}>
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          )}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      <form
+        className="calm-panel"
+        style={{ padding: 14, display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end', borderStyle: 'dashed' }}
+        onSubmit={(e) => { e.preventDefault(); if (newRow.label.trim() && newRow.code.trim() && !pending) createMut.mutate(); }}
+      >
+        <label className="calm-field" htmlFor="calm-new-label">New label
+          <input id="calm-new-label" name="new-label" className="calm-input" style={{ width: 200 }}
+            placeholder={NEW_LABEL_PLACEHOLDERS[family]} value={newRow.label} disabled={pending}
+            onChange={(e) => setNewRow({ ...newRow, label: e.target.value })} />
+        </label>
+        <label className="calm-field" htmlFor="calm-new-code">Code
+          <input id="calm-new-code" name="new-code" className="calm-input calm-mono" style={{ width: 160 }}
+            value={newRow.code} disabled={pending} placeholder="UPPER_SNAKE"
+            onChange={(e) => setNewRow({ ...newRow, code: e.target.value })} />
+        </label>
+        <label className="calm-field" htmlFor="calm-new-order">Order
+          <input id="calm-new-order" name="new-sort-order" className="calm-input" type="number" style={{ width: 80 }}
+            value={newRow.sort_order} disabled={pending}
+            onChange={(e) => setNewRow({ ...newRow, sort_order: Number(e.target.value) })} />
+        </label>
+        <button type="submit" className="calm-btn primary" disabled={!newRow.label.trim() || !newRow.code.trim() || pending}>
+          <Plus className="h-4 w-4" aria-hidden="true" /> {createMut.isPending ? 'Adding…' : 'Add option'}
+        </button>
+        {createMut.isError && <p role="alert" className="calm-fielderr" style={{ width: '100%' }}>{(createMut.error as Error).message}</p>}
+      </form>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Templates
+
+function TemplatesTab() {
+  const qc = useQueryClient();
+  const [name, setName] = useState('');
+  const [tt, setTt] = useState('INCIDENT');
+  const [prio, setPrio] = useState('MEDIUM');
+  const [desc, setDesc] = useState('');
+  const [editing, setEditing] = useState<TicketTemplate | null>(null);
+  const templates = useQuery({ queryKey: ['templates'], queryFn: () => listTemplates() });
+
+  const create = useMutation({
+    mutationFn: () => createTemplate({ name, ticket_type: tt, priority: prio, description: desc }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['templates'] }); setName(''); setDesc(''); },
+  });
+  const save = useMutation({
+    mutationFn: () => updateTemplate(editing!.id, { name, ticket_type: tt, priority: prio, description: desc, active: editing?.active }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['templates'] }); setEditing(null); setName(''); setDesc(''); },
+  });
+  const del = useMutation({ mutationFn: (id: string) => deleteTemplate(id), onSuccess: () => void qc.invalidateQueries({ queryKey: ['templates'] }) });
+  const toggle = useMutation({
+    mutationFn: (t: TicketTemplate) => updateTemplate(t.id, { active: !t.active }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ['templates'] }),
+  });
+  const pending = create.isPending || save.isPending;
+  const startEdit = (t: TicketTemplate) => { setEditing(t); setName(t.name); setTt(t.ticket_type); setPrio(t.priority); setDesc(t.description); };
+  const resetForm = () => { setEditing(null); setName(''); setDesc(''); setTt('INCIDENT'); setPrio('MEDIUM'); };
+
+  return (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <form className="calm-panel" style={{ padding: 16 }} noValidate
+        onSubmit={(e) => { e.preventDefault(); if (!name.trim() || pending) return; (editing ? save : create).mutate(); }}>
+        <h2 style={{ fontSize: 14, fontWeight: 650 }}>{editing ? 'Edit template' : 'New template'}</h2>
+        <p className="calm-mut" style={{ fontSize: 12, marginTop: 2 }}>Standard intakes — requesters pick these in the New Ticket form.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginTop: 12 }}>
+          <label className="calm-field" htmlFor="calm-template-name">Name *
+            <input id="calm-template-name" name="template-name" className="calm-input" value={name} disabled={pending}
+              onChange={(e) => setName(e.target.value)} placeholder="New-hire setup" />
+          </label>
+          <span className="calm-field">Type
+            <Select ariaLabel="Template type" value={tt} disabled={pending} onChange={(v) => setTt(v)}
+              options={TICKET_TYPES.map((x) => ({ value: x, label: x.replace('_', ' ') }))} />
+          </span>
+          <span className="calm-field">Priority
+            <Select ariaLabel="Template priority" value={prio} disabled={pending} onChange={(v) => setPrio(v)}
+              options={['LOW', 'MEDIUM', 'HIGH', 'URGENT'].map((x) => ({ value: x, label: x }))} />
+          </span>
+        </div>
+        <label className="calm-field" htmlFor="calm-template-desc" style={{ marginTop: 12 }}>Prefill description
+          <textarea id="calm-template-desc" name="template-description" className="calm-input" value={desc} disabled={pending}
+            onChange={(e) => setDesc(e.target.value)} placeholder="Steps/details the requester should provide…" />
+        </label>
+        {(create.isError || save.isError) && <p role="alert" className="calm-fielderr" style={{ marginTop: 8 }}>{((create.error ?? save.error) as Error).message}</p>}
+        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+          <button type="submit" className="calm-btn primary" disabled={!name.trim() || pending}>
+            {pending ? 'Saving…' : editing ? 'Save changes' : 'Create template'}
+          </button>
+          {editing && <button type="button" className="calm-btn" disabled={pending} onClick={resetForm}>Cancel</button>}
+        </div>
+      </form>
+
+      {templates.isError ? (
+        <LoadError title="Couldn't load templates" error={templates.error} onRetry={() => void templates.refetch()} />
+      ) : templates.isLoading ? (
+        <div className="calm-panel" style={{ padding: 16 }}><div className="calm-skel" style={{ height: 48 }} /></div>
+      ) : templates.data?.length === 0 ? (
+        <div className="calm-panel calm-empty">
+          <ClipboardList className="h-8 w-8" style={{ margin: '0 auto 8px' }} aria-hidden="true" />
+          <p style={{ fontWeight: 600, color: 'var(--calm-ink)' }}>No templates yet</p>
+          <p style={{ marginTop: 6 }}>Create a template above to give requesters a guided starting point.</p>
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gap: 10 }}>
+          {templates.data?.map((t) => (
+            <div key={t.id} className="calm-panel" style={{ padding: '12px 14px', opacity: t.active ? 1 : 0.6 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                <ClipboardList className="h-4 w-4" aria-hidden="true" />
+                <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--calm-ink)' }}>{t.name}</span>
+                <span className="calm-pill ok">{t.ticket_type}</span>
+                <span className="calm-pill neutral">{t.priority}</span>
+                {!t.active && <span className="calm-mut" style={{ fontSize: 11 }}>inactive</span>}
+                <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+                  <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }} disabled={toggle.isPending}
+                    onClick={() => toggle.mutate(t)}>{t.active ? 'Deactivate' : 'Activate'}</button>
+                  <button type="button" className="calm-iconbtn" aria-label={`Edit ${t.name}`} title="Edit" onClick={() => startEdit(t)}>
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  <button type="button" className="calm-iconbtn" aria-label={`Delete ${t.name}`} title="Delete" disabled={del.isPending} onClick={() => del.mutate(t.id)}>
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </span>
+              </div>
+              {t.description && <p className="calm-mut" style={{ marginTop: 6, fontSize: 12, whiteSpace: 'pre-wrap' }}>{t.description}</p>}
+              <p className="calm-mut" style={{ marginTop: 4, fontSize: 10 }}>by {t.created_by_name ?? '—'}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Vendors
+
+function normalizeVendor(f: VendorInput): VendorInput {
+  return {
+    name: f.name,
+    contact_name: f.contact_name?.trim() ? f.contact_name.trim() : null,
+    contact_email: f.contact_email?.trim() ? f.contact_email.trim() : null,
+    contact_phone: f.contact_phone?.trim() ? f.contact_phone.trim() : null,
+    support_link: f.support_link?.trim() ? f.support_link.trim() : null,
+    amc_expiry: f.amc_expiry || null,
+  };
+}
+
+function VendorClaims({ vendorId }: { vendorId: string }) {
+  const qc = useQueryClient();
+  const claims = useQuery({ queryKey: ['claims', vendorId], queryFn: () => listClaims({ vendor_id: vendorId }) });
+  const [adding, setAdding] = useState(false);
+  const [issue, setIssue] = useState('');
+  const [outcome, setOutcome] = useState('');
+  const [replacement, setReplacement] = useState(false);
+  const add = useMutation({
+    mutationFn: () => createClaim({ vendor_id: vendorId, issue, outcome: outcome || null, replacement }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['claims', vendorId] }); setAdding(false); setIssue(''); setOutcome(''); setReplacement(false); },
+  });
+  const remove = useMutation({ mutationFn: (id: string) => deleteClaim(id), onSuccess: () => void qc.invalidateQueries({ queryKey: ['claims', vendorId] }) });
+
+  return (
+    <div style={{ borderTop: '1px solid var(--calm-line)', padding: '12px 16px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+        <span style={{ fontSize: 11, fontWeight: 650 }}>Claim / repair log</span>
+        <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px', fontSize: 11 }} onClick={() => setAdding(!adding)}>
+          {adding ? 'Cancel' : '+ Add claim'}
+        </button>
+      </div>
+      {adding && (
+        <form style={{ display: 'grid', gap: 8, marginBottom: 12 }} onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
+          <label className="calm-field">Issue
+            <textarea name="issue" required className="calm-input" rows={2} value={issue} disabled={add.isPending}
+              onChange={(e) => setIssue(e.target.value)} placeholder="Issue / fault (e.g. 'Power port dead — sent for RMA')" />
+          </label>
+          <label className="calm-field">Outcome (optional)
+            <input name="outcome" className="calm-input" value={outcome} disabled={add.isPending}
+              onChange={(e) => setOutcome(e.target.value)} placeholder="e.g. 'Motherboard replaced'" />
+          </label>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
+            <input name="replacement-unit" type="checkbox" className="calm-checkbox" checked={replacement} disabled={add.isPending}
+              onChange={(e) => setReplacement(e.target.checked)} /> Replacement unit provided
+          </label>
+          {add.isError && <p role="alert" className="calm-fielderr">{(add.error as Error).message}</p>}
+          <span><button type="submit" className="calm-btn primary" disabled={add.isPending || !issue.trim()}>
+            {add.isPending ? 'Saving…' : 'Log claim'}</button></span>
+        </form>
+      )}
+      {claims.isError ? (
+        <LoadError title="Couldn't load claims" error={claims.error} onRetry={() => void claims.refetch()} compact />
+      ) : claims.isLoading ? (
+        <div className="calm-skel" style={{ height: 28 }} />
+      ) : claims.data?.length === 0 ? (
+        <p className="calm-mut" style={{ fontSize: 11 }}>No claims logged yet.</p>
+      ) : (
+        <div style={{ display: 'grid', gap: 6 }}>
+          {claims.data?.map((c) => (
+            <div key={c.id} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, background: 'var(--calm-hover)', borderRadius: 8, padding: '8px 12px' }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 12 }}>{c.issue}</div>
+                <div className="calm-mut" style={{ fontSize: 11, marginTop: 2 }}>
+                  {[c.asset_tag ?? c.asset_name, c.ticket_number, c.outcome].filter(Boolean).join(' · ') || '—'}{c.replacement ? ' · replacement' : ''}
+                </div>
+              </div>
+              <button type="button" className="calm-iconbtn" style={{ flexShrink: 0 }} aria-label="Delete claim" title="Delete claim"
+                disabled={remove.isPending} onClick={() => remove.mutate(c.id)}>
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ConfirmDelete({ label, pending, onConfirm }: { label: string; pending: boolean; onConfirm: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  if (!confirming) {
+    return (
+      <button type="button" className="calm-btn danger" style={{ minHeight: 32, padding: '4px 10px', fontSize: 12 }} onClick={() => setConfirming(true)}>
+        Delete
+      </button>
+    );
+  }
+  return (
+    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 11 }}>
+      <span className="calm-mut">Delete “{label}”?</span>
+      <button type="button" className="calm-btn danger" style={{ minHeight: 32, padding: '4px 10px' }} disabled={pending}
+        onClick={() => { setConfirming(false); onConfirm(); }}>Yes</button>
+      <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }} onClick={() => setConfirming(false)}>No</button>
+    </span>
+  );
+}
+
+function VendorsTab() {
+  const qc = useQueryClient();
+  const me = getCachedUser();
+  const isAdmin = me?.role === 'ADMIN';
+  const vendors = useQuery({ queryKey: ['vendors'], queryFn: () => listVendors() });
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Vendor | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const [form, setForm] = useState<VendorInput>({ name: '', contact_name: '', contact_email: '', contact_phone: '', support_link: '', amc_expiry: '' });
+  const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; contact_email?: string }>({});
+
+  const save = useMutation({
+    mutationFn: (v: { id?: string; input: VendorInput }) => (v.id ? updateVendor(v.id, normalizeVendor(v.input)) : createVendor(normalizeVendor(v.input))),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['vendors'] }); setOpen(false); setEditing(null);
+      setForm({ name: '', contact_name: '', contact_email: '', contact_phone: '', support_link: '', amc_expiry: '' });
+    },
+    onError: (e: Error) => setError(e.message),
+  });
+  const remove = useMutation({ mutationFn: (id: string) => deleteVendor(id), onSuccess: () => void qc.invalidateQueries({ queryKey: ['vendors'] }) });
+
+  const amcBadge = (v: Vendor) => {
+    if (!v.amc_expiry) return null;
+    const days = Math.round((new Date(v.amc_expiry).getTime() - Date.now()) / 86400000);
+    const cls = days < 0 ? 'bad' : days <= 60 ? 'risk' : 'ok';
+    return <span className={cn('calm-pill', cls)}>{days < 0 ? `AMC expired ${-days}d ago` : `AMC ${days}d`}</span>;
+  };
+  const startEdit = (v: Vendor) => {
+    setEditing(v);
+    setForm({ name: v.name, contact_name: v.contact_name ?? '', contact_email: v.contact_email ?? '', contact_phone: v.contact_phone ?? '', support_link: v.support_link ?? '', amc_expiry: v.amc_expiry ?? '' });
+    setError(''); setFieldErrors({}); setOpen(true);
+  };
+  const openCreate = () => {
+    setEditing(null); setForm({ name: '', contact_name: '', contact_email: '', contact_phone: '', support_link: '', amc_expiry: '' });
+    setError(''); setFieldErrors({}); setOpen(true);
+  };
+
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <p className="calm-mut" style={{ fontSize: 12 }}>Vendor records + AMC dates — asset detail shows the vendor and its claim/repair log</p>
+        <button type="button" className="calm-btn primary" onClick={openCreate}>
+          <Plus className="h-4 w-4" aria-hidden="true" /> Add vendor
+        </button>
+      </div>
+      {vendors.isError ? (
+        <LoadError title="Couldn't load vendors" error={vendors.error} onRetry={() => void vendors.refetch()} />
+      ) : vendors.isLoading ? (
+        <div className="calm-panel" style={{ padding: 16 }}><div className="calm-skel" style={{ height: 48 }} /></div>
+      ) : vendors.data?.length === 0 ? (
+        <div className="calm-panel calm-empty">
+          <Database className="h-8 w-8" style={{ margin: '0 auto 8px' }} aria-hidden="true" />
+          <p style={{ fontWeight: 600, color: 'var(--calm-ink)' }}>No vendors yet</p>
+          <p style={{ marginTop: 6 }}>Add your first vendor to track AMC dates and claim history.</p>
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gap: 10 }}>
+          {vendors.data?.map((v) => (
+            <div key={v.id} className="calm-panel">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 12 }}>
+                <button type="button" style={{ minWidth: 0, flex: 1, textAlign: 'left', background: 'none', border: 0, font: 'inherit', cursor: 'pointer' }}
+                  aria-expanded={expanded === v.id} aria-label={`${v.name} ${expanded === v.id ? 'claims' : 'details'}`}
+                  onClick={() => setExpanded(expanded === v.id ? null : v.id)}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--calm-ink)' }}>{v.name}</span>
+                    {amcBadge(v)}
+                  </span>
+                  <span className="calm-mut" style={{ display: 'block', marginTop: 2, fontSize: 11 }}>
+                    {[v.contact_name, v.contact_email, v.contact_phone].filter(Boolean).join(' · ') || 'no contact info'}
+                  </span>
+                </button>
+                <span style={{ display: 'flex', flexShrink: 0, alignItems: 'center', gap: 4 }}>
+                  <button type="button" className="calm-iconbtn" aria-label={`Edit ${v.name}`} title="Edit" onClick={() => startEdit(v)}>
+                    <Pencil className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                  {isAdmin && <ConfirmDelete label={v.name} pending={remove.isPending} onConfirm={() => remove.mutate(v.id)} />}
+                </span>
+              </div>
+              {expanded === v.id && <VendorClaims vendorId={v.id} />}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {open && (
+        <CalmModal label={editing ? 'Edit vendor' : 'Add vendor'} onClose={() => setOpen(false)} pending={save.isPending}>
+          <form style={{ display: 'grid', gap: 12 }} noValidate
+            onSubmit={(e) => {
+              e.preventDefault(); setError('');
+              const errs: { name?: string; contact_email?: string } = {};
+              if (!form.name.trim()) errs.name = 'Name is required';
+              const contactEmail = (form.contact_email ?? '').trim();
+              if (contactEmail && !EMAIL_RE.test(contactEmail)) errs.contact_email = 'Enter a valid email address';
+              setFieldErrors(errs);
+              if (errs.name) { document.getElementById('calm-vendor-name')?.focus(); return; }
+              if (errs.contact_email) { document.getElementById('calm-vendor-contact-email')?.focus(); return; }
+              save.mutate(editing ? { id: editing.id, input: form } : { input: form });
+            }}>
+            <label className="calm-field" htmlFor="calm-vendor-name">Name *
+              <input id="calm-vendor-name" name="vendor-name" className="calm-input" aria-required="true"
+                value={form.name} disabled={save.isPending}
+                onChange={(e) => { setForm({ ...form, name: e.target.value }); if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined })); }}
+                {...errProps('calm-vendor-name', fieldErrors.name)} />
+              <FieldError id="calm-vendor-name-error" error={fieldErrors.name} />
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
+              <label className="calm-field">Contact name
+                <input name="contact-name" className="calm-input" value={form.contact_name ?? ''} disabled={save.isPending}
+                  onChange={(e) => setForm({ ...form, contact_name: e.target.value })} />
+              </label>
+              <label className="calm-field" htmlFor="calm-vendor-contact-email">Contact email
+                <input id="calm-vendor-contact-email" name="contact-email" type="email" className="calm-input"
+                  value={form.contact_email ?? ''} disabled={save.isPending}
+                  onChange={(e) => { setForm({ ...form, contact_email: e.target.value }); if (fieldErrors.contact_email) setFieldErrors((p) => ({ ...p, contact_email: undefined })); }}
+                  {...errProps('calm-vendor-contact-email', fieldErrors.contact_email)} />
+                <FieldError id="calm-vendor-contact-email-error" error={fieldErrors.contact_email} />
+              </label>
+              <label className="calm-field">Contact phone
+                <input name="contact-phone" className="calm-input" value={form.contact_phone ?? ''} disabled={save.isPending}
+                  onChange={(e) => setForm({ ...form, contact_phone: e.target.value })} />
+              </label>
+              <label className="calm-field">Support link
+                <input name="support-link" className="calm-input" value={form.support_link ?? ''} disabled={save.isPending}
+                  onChange={(e) => setForm({ ...form, support_link: e.target.value })} />
+              </label>
+            </div>
+            <label className="calm-field">AMC / renewal date
+              <input name="amc-expiry" type="date" className="calm-input" value={form.amc_expiry ?? ''} disabled={save.isPending}
+                onChange={(e) => setForm({ ...form, amc_expiry: e.target.value })} />
+            </label>
+            {error && <p role="alert" className="calm-fielderr">{error}</p>}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="calm-btn" disabled={save.isPending} onClick={() => setOpen(false)}>Cancel</button>
+              <button type="submit" className="calm-btn primary" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</button>
+            </div>
+          </form>
+        </CalmModal>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Locations
+
+interface LocationForm { site: string; building: string; floor: string; room: string }
+const EMPTY_LOCATION: LocationForm = { site: '', building: '', floor: '', room: '' };
+function fmtLocation(l: { site: string; building: string; floor: string; room: string }): string {
+  return [l.site, l.building, l.floor, l.room].filter(Boolean).join(' / ');
+}
+
+function LocationsTab() {
+  const [searchInput, setSearchInput] = useState('');
+  const [search, setSearch] = useState('');
+  useEffect(() => {
+    const t = window.setTimeout(() => setSearch(searchInput), 300);
+    return () => window.clearTimeout(t);
+  }, [searchInput]);
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<LocationWithCount | null>(null);
+  const [form, setForm] = useState<LocationForm>(EMPTY_LOCATION);
+  const [error, setError] = useState('');
+  const [detail, setDetail] = useState<LocationWithCount | null>(null);
+
+  const qc = useQueryClient();
+  const locations = useQuery({ queryKey: ['locations', search], queryFn: () => listLocations(search || undefined) });
+  const detailAssets = useQuery({
+    queryKey: ['location-assets', detail?.id],
+    queryFn: () => (detail ? listLocationAssets(detail.id) : Promise.resolve([])),
+    enabled: !!detail,
+  });
+  const save = useMutation({
+    mutationFn: (v: { id?: string; input: LocationForm }) => (v.id ? updateLocation(v.id, v.input) : createLocation(v.input)),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['locations'] }); setOpen(false); setEditing(null); setForm(EMPTY_LOCATION); },
+    onError: (e: Error) => setError(e.message),
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => deleteLocation(id),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['locations'] }); if (detail?.id) setDetail(null); },
+    onError: (e: Error) => setError(e.message),
+  });
+  const rows = locations.data ?? [];
+
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      <div className="calm-filters">
+        <form role="search" onSubmit={(e) => e.preventDefault()} style={{ flex: '1 1 220px', minWidth: 0 }}>
+          <label className="calm-fsearch">
+            <span className="sr-only">Search locations</span>
+            <input name="search" type="search" inputMode="search" aria-label="Search locations"
+              value={searchInput} onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search site / building / floor / room…" />
+          </label>
+        </form>
+        <button type="button" className="calm-btn primary" style={{ marginLeft: 'auto' }}
+          onClick={() => { setEditing(null); setForm(EMPTY_LOCATION); setError(''); setOpen(true); }}>
+          <Plus className="h-4 w-4" aria-hidden="true" /> Add location
+        </button>
+      </div>
+
+      {error && <p role="alert" className="calm-alert">{error}</p>}
+
+      {locations.isError ? (
+        <LoadError title="Couldn't load locations" error={locations.error} onRetry={() => void locations.refetch()} />
+      ) : !locations.isLoading && rows.length === 0 ? (
+        <div className="calm-panel calm-empty">
+          <p style={{ fontWeight: 600, color: 'var(--calm-ink)' }}>No locations yet</p>
+          <p style={{ marginTop: 6 }}>Add your first site, building, floor, or room to start tracking where assets live.</p>
+        </div>
+      ) : (
+        <div className="calm-tblwrap">
+          <div className="calm-tblscroll">
+            <table className="calm-tbl" style={{ minWidth: 520 }}>
+              <caption className="sr-only">Locations</caption>
+              <thead><tr><th scope="col">Location path</th><th scope="col">Assets</th><th scope="col">Actions</th></tr></thead>
+              <tbody>
+                {locations.isLoading && <tr><td colSpan={3}><div className="calm-skel" style={{ width: '60%' }} /></td></tr>}
+                {rows.map((l) => (
+                  <tr
+                    key={l.id} tabIndex={0}
+                    onClick={() => setDetail(l)}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDetail(l); }
+                    }}
+                  >
+                    <td><span style={{ color: 'var(--calm-accent-deep)', fontWeight: 600 }}>{fmtLocation(l) || '—'}</span></td>
+                    <td style={{ fontVariantNumeric: 'tabular-nums' }}>{l.asset_count}</td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                        <button type="button" className="calm-iconbtn" aria-label={`Edit ${fmtLocation(l) || 'location'}`} title="Edit"
+                          onClick={() => { setEditing(l); setForm({ site: l.site, building: l.building, floor: l.floor, room: l.room }); setError(''); setOpen(true); }}>
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <ConfirmDelete label={fmtLocation(l)} pending={remove.isPending} onConfirm={() => remove.mutate(l.id)} />
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {open && (
+        <CalmModal label={editing ? 'Edit location' : 'Add location'} onClose={() => setOpen(false)} pending={save.isPending}>
+          <div style={{ display: 'grid', gap: 12 }}>
+            {(['site', 'building', 'floor', 'room'] as const).map((k) => (
+              <label key={k} className="calm-field" htmlFor={`calm-location-${k}`}>{k}
+                <input id={`calm-location-${k}`} name={k} className="calm-input" value={form[k]} disabled={save.isPending}
+                  onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))}
+                  placeholder={`e.g. ${k === 'site' ? 'Main Plant' : k === 'building' ? 'Factory A' : k === 'floor' ? 'Floor 2' : 'Server Room'}`} />
+              </label>
+            ))}
+            {save.isError && <p role="alert" className="calm-fielderr">{(save.error as Error).message}</p>}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="calm-btn" disabled={save.isPending} onClick={() => setOpen(false)}>Cancel</button>
+              <button type="button" className="calm-btn primary"
+                disabled={save.isPending || (!form.site && !form.building && !form.floor && !form.room)}
+                onClick={() => save.mutate(editing ? { id: editing.id, input: form } : { input: form })}>
+                {save.isPending ? 'Saving…' : editing ? 'Save' : 'Create'}
+              </button>
+            </div>
+          </div>
+        </CalmModal>
+      )}
+
+      {detail && (
+        <CalmModal label={fmtLocation(detail) || 'Location'} onClose={() => setDetail(null)}>
+          <div style={{ display: 'grid', gap: 12 }}>
+            <p style={{ fontSize: 12 }}>{detail.asset_count} asset{detail.asset_count === 1 ? '' : 's'} at this location</p>
+            <div style={{ display: 'grid', gap: 4, maxHeight: 320, overflowY: 'auto' }}>
+              {detailAssets.isError ? (
+                <LoadError title="Couldn't load location assets" error={detailAssets.error} onRetry={() => void detailAssets.refetch()} compact />
+              ) : detailAssets.isLoading ? (
+                <p className="calm-mut" style={{ fontSize: 12 }}>Loading…</p>
+              ) : detailAssets.data?.length === 0 ? (
+                <p className="calm-mut" style={{ fontSize: 12 }}>No assets at this location.</p>
+              ) : detailAssets.data?.map((a) => (
+                <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'var(--calm-hover)', borderRadius: 8, padding: '8px 12px', fontSize: 12, minWidth: 0 }}>
+                  <span className="calm-tag">{a.asset_tag}</span>
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.name}</span>
+                  <span style={{ marginLeft: 'auto' }}><AssetStatusBadge status={a.status} /></span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </CalmModal>
+      )}
+    </div>
+  );
+}

@@ -161,3 +161,20 @@ html[data-family="calm"] {
    forcing the page wide on mobile (base .calm-pill nowrap stays for status).
    ancestors get min-width:0 in markup so the grid/flex can shrink. */
 [data-family="calm"] .calm-detail-chip { white-space: normal; max-width: 100%; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+/* P2-B additions — every rule scoped under [data-family="calm"]. */
+[data-family="calm"] .calm-cmdb-grid { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
+@media (min-width: 1024px) { [data-family="calm"] .calm-cmdb-grid { grid-template-columns: 480px 1fr; } }
+[data-family="calm"] .calm-sortbtn { background: none; border: 0; font: inherit; color: inherit; cursor: pointer; padding: 0; font-weight: 600; }
+[data-family="calm"] .calm-sortbtn:focus-visible { outline: 2px solid var(--calm-accent); outline-offset: 2px; border-radius: 4px; }
+[data-family="calm"] .calm-relbtn { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; text-align: left; background: var(--calm-surface); border: 1px solid var(--calm-line); border-radius: var(--calm-radius-control); padding: 10px 12px; font: inherit; font-size: 12px; cursor: pointer; min-width: 0; }
+[data-family="calm"] .calm-relbtn:hover { border-color: var(--calm-accent); }
+[data-family="calm"] .calm-switchwrap { display: inline-flex; align-items: center; cursor: pointer; background: none; border: 0; padding: 2px; }
+[data-family="calm"] .calm-switch-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+[data-family="calm"] .calm-switch-input:focus-visible + .calm-switch { outline: 2px solid var(--calm-accent); outline-offset: 2px; }
+[data-family="calm"] .calm-switch { position: relative; width: 44px; height: 24px; border-radius: 99px; background: #dde0da; transition: background 150ms ease; flex-shrink: 0; }
+[data-family="calm"] .calm-switch.on { background: var(--calm-accent); }
+[data-family="calm"] .calm-switch-knob { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 150ms ease; }
+[data-family="calm"] .calm-switch.on .calm-switch-knob { transform: translateX(20px); }
+[data-family="calm"] .calm-switchwrap:focus-visible { outline: 2px solid var(--calm-accent); outline-offset: 2px; border-radius: 99px; }
+[data-family="calm"] .calm-secret-eye { position: absolute; top: 0; right: 0; height: 100%; width: 40px; display: flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 0 var(--calm-radius-control) var(--calm-radius-control) 0; color: var(--calm-muted); cursor: pointer; }
+[data-family="calm"] .calm-secret-eye:focus-visible { outline: 2px solid var(--calm-accent); outline-offset: -2px; }
