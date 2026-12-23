@@ -16,7 +16,7 @@ const block = css.slice(css.indexOf('P4-A: refined glass'));
 const LIGHT_GUARD =
   ':root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light)';
 const DARK_GUARD =
-  '.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity-dark):not(.ledgerly-dark)';
+  '.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark)';
 
 function token(name: string, occurrence = 0): string {
   const matches = [...block.matchAll(new RegExp(`${name}:\\s*(#[0-9A-Fa-f]{6})`, 'g'))];
@@ -64,6 +64,37 @@ describe('P4-A refined glass scope', () => {
     expect(block).toContain('border-radius: 20px');
     expect(block).toContain('background: var(--glass-refined-solid)');
     expect(block).toContain('backdrop-filter: none');
+  });
+
+  it('aligns every dark chain to the verbatim form (with :not(.theme-clarity))', () => {
+    expect(block).not.toContain(
+      '.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity-dark):not(.ledgerly-dark)',
+    );
+    expect(block).toContain(DARK_GUARD);
+  });
+
+  it('mirrors the reduced-transparency guard after the P4-A block for every background/shadow selector', () => {
+    const reduceStart = block.lastIndexOf('@media (prefers-reduced-transparency: reduce)');
+    expect(reduceStart).toBeGreaterThan(-1);
+    // The mirror must sit after the P4-A rules it overrides.
+    expect(reduceStart).toBeGreaterThan(block.indexOf(':focus-visible'));
+    const mirror = block.slice(reduceStart);
+    const suffixes = [
+      '.glass-refined-shell aside.glass-chrome',
+      '.glass-refined-shell header.glass-chrome',
+      '.glass-refined-shell aside nav a[aria-current="page"]',
+      '.glass-refined .glass-card',
+      '.glass-refined .glass-chrome',
+      '.glass-refined .liquid-glass-panel',
+      '.glass-refined .liquid-glass-subcard',
+      '.modal-panel.animate-slide-in-right',
+    ];
+    for (const suffix of suffixes) {
+      expect(mirror, suffix).toContain(`${LIGHT_GUARD} ${suffix}`);
+      expect(mirror, suffix).toContain(`${DARK_GUARD} ${suffix}`);
+    }
+    expect(mirror).toContain('backdrop-filter: none !important');
+    expect(mirror).toContain('background: var(--t-surface); box-shadow: none;');
   });
 
   it('marker classes are wired in the glass views only', () => {
