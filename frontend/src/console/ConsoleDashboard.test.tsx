@@ -64,13 +64,16 @@ describe('ConsoleDashboard', () => {
     expect(screen.getByText('15 in stock')).toBeTruthy();
   });
 
-  it('SLA queue sorts open tickets by time left (earliest due first, no-SLA last)', async () => {
+  it('SLA queue asks the server to sort by sla_due_at and renders in server order', async () => {
     const mk = (id: string, num: string, title: string, sla: string | null) => ({
       id, ticket_number: num, title, description: '', ticket_type: 'INCIDENT', priority: 'HIGH',
       status: 'OPEN', sla_due_at: sla, sla_escalated_at: null, requester_id: 'u9', requester_name: 'Ravi',
       assignee_id: null, assignee_name: null, asset_id: null, asset_tag: null, asset_name: null,
       created_at: '2026-12-23T09:00:00Z', updated_at: '2026-12-23T09:00:00Z',
     });
+    // Fixtures arrive in server order with SLA dates OUT of chronological
+    // order: if the client re-sorted, Breaching would jump first. Rendering
+    // must preserve the server order verbatim (limit is enforced server-side).
     mockListTickets.mockResolvedValue({
       items: [
         mk('q1', 'INC-0101', 'Far future ticket', '2999-01-01T00:00:00Z'),
@@ -81,9 +84,12 @@ describe('ConsoleDashboard', () => {
     renderDash();
     expect(await screen.findByText('SLA queue')).toBeTruthy();
     await screen.findByText('Breaching ticket');
+    expect(mockListTickets).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'OPEN', sort: 'sla_due_at', order: 'asc', limit: 8,
+    }));
     const text = document.body.textContent ?? '';
-    expect(text.indexOf('Breaching ticket')).toBeLessThan(text.indexOf('Far future ticket'));
-    expect(text.indexOf('Far future ticket')).toBeLessThan(text.indexOf('No SLA ticket'));
+    expect(text.indexOf('Far future ticket')).toBeLessThan(text.indexOf('Breaching ticket'));
+    expect(text.indexOf('Breaching ticket')).toBeLessThan(text.indexOf('No SLA ticket'));
     expect(screen.getByText(/Overdue/)).toBeTruthy();
   });
 

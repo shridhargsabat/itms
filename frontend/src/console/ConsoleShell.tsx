@@ -26,7 +26,7 @@ export function SystemStrip() {
   const { data: m } = useQuery({ queryKey: ['metrics'], queryFn: getDashboardMetrics, staleTime: 60_000 });
   const breaches = m?.overdue_tickets ?? 0;
   const status = !m ? '—' : breaches > 0 ? 'DEGRADED' : 'OK';
-  const dotCls = !m ? '' : breaches > 0 ? 'red' : breaches === 0 && (m?.high_priority_count ?? 0) > 0 ? 'amber' : '';
+  const dotCls = !m ? 'unknown' : breaches > 0 ? 'red' : breaches === 0 && (m?.high_priority_count ?? 0) > 0 ? 'amber' : '';
   const val = (n: number | undefined) => (n === undefined ? '—' : n.toLocaleString());
   return (
     <div className="con-strip" aria-label="System status">
@@ -40,8 +40,8 @@ export function SystemStrip() {
       <Link className="con-strip-item" to="/tickets?status=OPEN">
         QUEUE <b>{val(m?.open_tickets)}</b>
       </Link>
-      <Link className="con-strip-item" to="/tickets?status=OPEN">
-        SLA RISK <b>{val(m?.high_priority_count)}</b>
+      <Link className="con-strip-item" to="/tickets?priority=HIGH">
+        HIGH PRIORITY <b>{val(m?.high_priority_count)}</b>
       </Link>
       <Link className="con-strip-item" to="/tickets?overdue=true">
         BREACHES <b>{val(m?.overdue_tickets)}</b>

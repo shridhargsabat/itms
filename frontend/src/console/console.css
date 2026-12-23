@@ -50,6 +50,7 @@ html[data-family="console"] {
 [data-family="console"] .con-strip .con-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--con-ok); flex: 0 0 auto; }
 [data-family="console"] .con-strip .con-dot.amber { background: var(--con-warn); }
 [data-family="console"] .con-strip .con-dot.red { background: var(--con-bad); }
+[data-family="console"] .con-strip .con-dot.unknown { background: var(--con-muted); }
 [data-family="console"] .con-side { width: 196px; flex: 0 0 196px; background: var(--con-panel-2); border-right: 1px solid #1c2836; padding: 14px 10px; flex-direction: column; gap: 2px; position: fixed; inset: 0 auto 0 0; height: 100dvh; z-index: 40; display: none; }
 @media (min-width: 1024px) { [data-family="console"] .con-side { display: flex; } }
 [data-family="console"] .con-brand { display: flex; gap: 9px; align-items: center; padding: 4px 8px 14px; }
