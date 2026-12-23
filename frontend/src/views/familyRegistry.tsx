@@ -74,7 +74,11 @@ export const GLASS_VIEWS: Record<RouteKey, ViewComponent> = {
  * Partial by design: a missing route falls back to the glass view above.
  */
 export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<RouteKey, ViewComponent>>> = {
-  calm: {},
+  calm: {
+    DASHBOARD: lazy(() => import('@/calm/CalmDashboard')),
+    ASSETS: lazy(() => import('@/calm/CalmAssets')),
+    TICKETS: lazy(() => import('@/calm/CalmTickets')),
+  },
   console: {},
 };
 
