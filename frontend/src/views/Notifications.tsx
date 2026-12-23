@@ -53,7 +53,7 @@ export default function Notifications() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="glass-refined mx-auto max-w-2xl">
       <PageHeader
         title="Notifications"
         description={`${unread.data?.unread ?? 0} unread · in-app + email mirror`}
@@ -92,7 +92,7 @@ export default function Notifications() {
             onClick={() => open(n)}
             className={cn(
               'flex items-start gap-3 rounded-xl p-3 text-left transition-colors',
-              n.read_at ? 'glass-card opacity-75' : 'glass-card border-accent/40 bg-accent/10 hover:bg-accent/15',
+              n.read_at ? 'glass-card opacity-75' : 'notif-unread glass-card border-accent/40 bg-accent/10 hover:bg-accent/15',
             )}
           >
             <span className="mt-0.5 text-lg">{KIND_ICON[n.kind] ?? '🔔'}</span>

@@ -186,7 +186,7 @@ export default function AuditLog() {
       header: 'Time',
       sortable: true,
       render: (e) => (
-        <span className="whitespace-nowrap text-xs text-secondary">{formatDate(e.created_at)}</span>
+        <span className="whitespace-nowrap font-mono text-xs text-secondary">{formatDate(e.created_at)}</span>
       ),
     },
     {
@@ -239,7 +239,7 @@ export default function AuditLog() {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="glass-refined space-y-5">
       <PageHeader
         title="Audit Log"
         description={`${total} event${total === 1 ? '' : 's'} — click a row to inspect the diff.`}

@@ -62,7 +62,7 @@ export default function Reports() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
+    <div className="glass-refined mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
       <PageHeader
         title="Reports"
         description="Repeat-incident detection — tickets grouped by title + asset to surface recurring issues (no problem records, just insight)."

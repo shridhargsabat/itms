@@ -1630,12 +1630,50 @@ dialog.modal-dialog::backdrop {
   }
 }
 
-/* P4-A reduced-transparency mirror: the P4-A rules above carry
+/* ---------- P4-C: refined glass — Settings, Account, Notifications,
+   Onboarding, Audit Log, KnowledgeBase, Reports, Scan (appended) ----------
+   Same dir-b discipline as P4-A/P4-B, extended to the eight P4-C views
+   through the shared .glass-refined marker (view roots + portalled
+   Onboarding Modal content roots). Guard chains copied verbatim from the
+   P4-A token block, so calm/console and every non-liquid theme render
+   byte-for-byte unchanged, and no new text colour is introduced (the
+   P4-A ink tokens, contrast-pinned >= 4.5:1, are reused).
+   KB article/forms carry .kb-readable-panel: like the P4-A slide-over
+   drawers they stay SOLID (no backdrop blur under body text) so long
+   article text reads over the colour field. Unread notification rows
+   (.notif-unread) keep an accent edge + active shadow on top of the
+   P4-A panel material; the unread dot and primary title are unchanged.
+   The single trailing mirrored reduced-transparency guard after
+   the P4-A/P4-B/P4-C blocks is required, not decorative: the full
+   guard chains above outrank the low-specificity
+   legacy guard for background/box-shadow (only its backdrop-filter is
+   !important), so without that trailing mirror the translucent panel
+   would survive reduced transparency. Same selector list, later in
+   the file, equal specificity — it wins. That one trailing block
+   (below, extended with .kb-readable-panel and .notif-unread) is the
+   only prefers-reduced-transparency mirror after the glass blocks.
+   Print stays covered by the existing
+   !important print guard for the tier classes. */
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .kb-readable-panel,
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .kb-readable-panel {
+  background: var(--glass-refined-solid);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid var(--glass-refined-drawer-edge);
+  border-radius: 20px;
+  box-shadow: var(--glass-refined-shadow);
+}
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .notif-unread,
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .notif-unread {
+  border-color: var(--glass-refined-accent);
+  box-shadow: var(--glass-refined-active-shadow);
+}
+/* Single trailing reduced-transparency mirror (P4-A/P4-B/P4-C): the P4-A rules above carry
    guard-chain specificity and would outrank the low-specificity
    guard near the top of this file on background/box-shadow, so
-   the same guard chains are restated here - after the P4-A block,
+   the same guard chains are restated here - after the P4-A/P4-B/P4-C blocks,
    at equal specificity - to force the opaque surface under
-   prefers-reduced-transparency. Covers every P4-A and P4-B selector that
+   prefers-reduced-transparency. Covers every P4-A, P4-B and P4-C selector that
    sets background, box-shadow or backdrop-filter. */
 @media (prefers-reduced-transparency: reduce) {
   :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined-shell aside.glass-chrome,
@@ -1655,7 +1693,11 @@ dialog.modal-dialog::backdrop {
   :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.animate-slide-in-right,
   .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.animate-slide-in-right,
   :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .glass-dense,
-  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .glass-dense {
+  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .glass-dense,
+  :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .kb-readable-panel,
+  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .kb-readable-panel,
+  :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .notif-unread,
+  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .notif-unread {
     -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
     background: var(--t-surface); box-shadow: none;
   }
