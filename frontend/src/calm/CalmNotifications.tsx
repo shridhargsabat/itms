@@ -111,7 +111,7 @@ export default function CalmNotifications() {
               <span className="calm-notif-body">{n.body}</span>
               <span className="calm-notif-date">{formatDate(n.created_at)}</span>
             </span>
-            {!n.read_at && <span className="calm-notif-dot" aria-label="Unread" />}
+            {!n.read_at && <span className="calm-notif-dot" role="img" aria-label="Unread" />}
           </div>
         ))}
       </div>

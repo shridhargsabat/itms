@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -151,5 +151,52 @@ describe('CalmOnboarding', () => {
     renderOnboarding('/onboarding?tab=OFFBOARDING');
     expect(await screen.findByText('No leaver events yet')).toBeTruthy();
     expect(screen.getByText('Leaver checklist — recover assets, revoke access, flag data wipe.')).toBeTruthy();
+  });
+
+  // P2-C gate regression (stacked Detail+Edit CalmModals, red on a7657ed):
+  // mutex — only one dialog mounts, so Tab cannot escape into the Detail
+  // dialog's Close button and Escape cannot dismiss the underlying detail.
+  it('opening Edit unmounts Detail: Tab from the last Edit field cycles within Edit only', async () => {
+    renderOnboarding();
+    fireEvent.click(await screen.findByTestId('onboarding-card'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Edit event' });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+
+    const focusables = Array.from(dialog.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ));
+    expect(focusables.length).toBeGreaterThan(1);
+    const last = focusables[focusables.length - 1];
+    last.focus();
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(last, { key: 'Tab' });
+    expect(document.activeElement).toBe(focusables[0]);
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it('Escape during an in-flight Edit save keeps Edit open and returns to Detail after save', async () => {
+    let resolveSave: (v: OnboardingEvent) => void = () => {};
+    h.updateOnboardingEvent.mockImplementation(
+      () => new Promise<OnboardingEvent>((res) => { resolveSave = res; }),
+    );
+    renderOnboarding();
+    fireEvent.click(await screen.findByTestId('onboarding-card'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    await screen.findByRole('dialog', { name: 'Edit event' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('button', { name: /Saving/ })).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    // Pending blocks dismissal: Edit stays open, Detail was not dismissed.
+    expect(screen.getByRole('button', { name: /Saving/ })).toBeTruthy();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+
+    await act(async () => { resolveSave({ ...EV }); });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
+    expect(await screen.findByRole('button', { name: 'Done' })).toBeTruthy();
   });
 });

@@ -272,7 +272,11 @@ export default function CalmOnboarding() {
         />
       )}
 
-      {selectedId && (
+      {/* Mutex (P2-C gate): Detail and Edit never mount together — two stacked
+          CalmModals put the lower dialog's focusables in the upper trap's tab
+          order and let Escape kill both. Opening Edit unmounts Detail (its id
+          stays in selectedId); closing/saving Edit remounts Detail. */}
+      {selectedId && !editingEventId && (
         <EventDetailModal
           detail={detail.data}
           isLoading={detail.isLoading}
