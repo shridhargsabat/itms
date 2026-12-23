@@ -168,7 +168,7 @@ export default function Onboarding() {
   const offCount = eventsOff.data?.items.length ?? 0;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="glass-refined flex flex-col gap-4">
       <PageHeader
         title="Onboarding / Offboarding"
         description={
@@ -417,7 +417,7 @@ function CreateEventModal({
 
   return (
     <Modal onClose={onClose} title={`New ${type === 'ONBOARDING' ? 'Joiner' : 'Leaver'} Event`}>
-      <div className="flex flex-col gap-4">
+      <div className="glass-refined flex flex-col gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1" htmlFor="onboard-name">
             <span className={labelCls}>
@@ -562,7 +562,7 @@ function EventDetailModal({
 
   return (
     <Modal onClose={onClose} title={ev.person_name}>
-      <div className="flex flex-col gap-4">
+      <div className="glass-refined flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <span className={cn('rounded-md border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide', TYPE_STYLE[ev.event_type])}>
             {ev.event_type}
@@ -757,7 +757,7 @@ function EditEventModal({
 
   return (
     <Modal onClose={onClose} title="Edit event">
-      <div className="flex flex-col gap-4">
+      <div className="glass-refined flex flex-col gap-4">
         <label className="flex flex-col gap-1" htmlFor="edit-event-name">
           <span className={labelCls}>
             Full name <span aria-hidden="true" className="text-red-400">*</span>

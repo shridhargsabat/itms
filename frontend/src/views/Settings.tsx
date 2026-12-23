@@ -65,12 +65,12 @@ export default function Settings() {
     onError: (e: Error) => setError(e.message),
   });
 
-  if (isLoading) return <div className="p-8 text-sm text-secondary">Loading settings…</div>;
+  if (isLoading) return <div className="glass-refined p-8 text-sm text-secondary">Loading settings…</div>;
   // R3-FE-01: never render the form on a failed load — `data ?? defaults`
   // would present (and Save) a phantom disabled/empty config over the real one.
   if (isError || !data) {
     return (
-      <div className="mx-auto max-w-2xl space-y-4 p-8">
+      <div className="glass-refined mx-auto max-w-2xl space-y-4 p-8">
         <p className="text-sm text-secondary">Couldn&apos;t load the SSO configuration.</p>
         <button
           type="button"
@@ -109,7 +109,7 @@ export default function Settings() {
   };
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
+    <div className="glass-refined mx-auto max-w-2xl space-y-6">
       <PageHeader
         title="Settings"
         description="Appearance + Google SSO — configured here, no server edits needed."

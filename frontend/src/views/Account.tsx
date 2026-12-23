@@ -44,7 +44,7 @@ export default function Account() {
     setErrors((e) => (e[key] ? { ...e, [key]: undefined } : e));
 
   return (
-    <div className="mx-auto w-full max-w-md">
+    <div className="glass-refined mx-auto w-full max-w-md">
       <PageHeader
         title="Account"
         description="Update your sign-in password."

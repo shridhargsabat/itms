@@ -100,7 +100,7 @@ export default function KnowledgeBase() {
   // target so the highlighted article looks identical wherever it renders.
   const articleCard = (a: KbArticle) => (
     <div key={a.id} className={cn(
-      'rounded-xl border border-edge bg-surface p-4',
+      'kb-readable-panel rounded-xl border border-edge bg-surface p-4',
       a.id === openId && 'border-accent ring-1 ring-accent/30',
     )}>
       <div className="flex items-start gap-3">
@@ -142,7 +142,7 @@ export default function KnowledgeBase() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6">
+    <div className="glass-refined mx-auto max-w-6xl px-4 py-6">
       <PageHeader
         title="Knowledge Base"
         description="Solutions by ticket type · canned responses for agents"
@@ -270,7 +270,7 @@ export default function KnowledgeBase() {
         ) : (
           <div className="space-y-2">
             {canned.data?.map((c) => (
-              <div key={c.id} className="rounded-xl border border-edge bg-surface p-4">
+              <div key={c.id} className="kb-readable-panel rounded-xl border border-edge bg-surface p-4">
                 <div className="flex items-start gap-3">
                   <Zap className="mt-0.5 h-4 w-4 shrink-0 text-secondary" />
                   <div className="min-w-0 flex-1">
@@ -344,7 +344,7 @@ function ArticleForm({ article, onClose }: { article: KbArticle | null; onClose:
   });
 
   return (
-    <div className="mt-4 rounded-xl border border-edge bg-surface p-4">
+    <div className="mt-4 kb-readable-panel rounded-xl border border-edge bg-surface p-4">
       <h2 className="text-sm font-bold text-primary">{article ? 'Edit article' : 'New article'}</h2>
       <div className="mt-3 space-y-3">
         <label className="flex flex-col gap-1">
@@ -415,7 +415,7 @@ function CannedForm({ onDone }: { onDone: () => void }) {
   });
 
   return (
-    <div className="mt-4 rounded-xl border border-edge bg-surface p-4">
+    <div className="mt-4 kb-readable-panel rounded-xl border border-edge bg-surface p-4">
       <h2 className="text-sm font-bold text-primary">New canned response</h2>
       <div className="mt-3 space-y-3">
         <div className="flex flex-col">

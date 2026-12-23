@@ -218,7 +218,7 @@ export default function Scan() {
   const pct = expected > 0 ? Math.round((found / expected) * 100) : 0;
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 lg:max-w-5xl">
+    <div className="glass-refined mx-auto max-w-2xl space-y-5 lg:max-w-5xl">
       <PageHeader
         title="Scan Audit"
         description="Point the camera at an ITMS label. Each scan records an audit entry on the asset; the run tally reconciles found vs expected."
@@ -322,14 +322,14 @@ export default function Scan() {
         ) : ended ? (
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
             <div className="rounded-lg glass-dense p-3">
-              <div className="text-xl font-semibold tabular-nums text-emerald-400">{pct}%</div>
+              <div className="text-xl font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{pct}%</div>
               <div className="text-[10px] text-muted">found</div>
             </div>
             <div className="rounded-lg glass-dense p-3">
               <div className="text-xl font-semibold tabular-nums">{found}</div>
               <div className="text-[10px] text-muted">of {expected} expected</div>
             </div>
-            <div className={`rounded-lg glass-dense p-3 ${missing > 0 ? 'border-amber-500/40 text-amber-400' : 'border-emerald-500/40 text-emerald-400'}`}>
+            <div className={`rounded-lg glass-dense p-3 ${missing > 0 ? 'border-amber-500/40 text-amber-700 dark:text-amber-400' : 'border-emerald-500/40 text-emerald-700 dark:text-emerald-400'}`}>
               <div className="text-xl font-semibold tabular-nums">{missing}</div>
               <div className="text-[10px] text-muted">missing ({missing > 0 ? 'investigate ghosts' : 'all present'})</div>
             </div>

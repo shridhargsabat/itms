@@ -198,3 +198,119 @@ describe('P4-B refined glass — Licenses, Warranty, Labels, Requests, CMDB, Mas
     expect(src).not.toContain('bg-elevated px-2 py-1 text-[10px] text-secondary">');
   });
 });
+
+describe('P4-C refined glass — Settings, Account, Notifications, Onboarding, Audit Log, KB, Reports, Scan', () => {
+  const blockC = css.slice(css.indexOf('P4-C: refined glass'));
+  // P4-C copies the P4-A TOKEN-block guard chains verbatim (the dark chain
+  // there also carries :not(.theme-clarity), unlike the shorter chain the
+  // P4-A/B view rules use).
+  const LIGHT_GUARD_C = LIGHT_GUARD;
+  const DARK_GUARD_C =
+    '.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark)';
+
+  it('keeps a non-empty block scoped under both guard chains (R9), no new text colours', () => {
+    expect(blockC.length).toBeGreaterThan(500);
+    expect(blockC).not.toMatch(/(?<!\()\.(theme|ledgerly)-[a-z-]+/);
+    expect(blockC).toContain(`${LIGHT_GUARD_C} .glass-refined .kb-readable-panel`);
+    expect(blockC).toContain(`${DARK_GUARD_C} .glass-refined .notif-unread`);
+    // Reuses the P4-A tokens (contrast pinned above); no new text colours.
+    expect(blockC).not.toMatch(/--glass-refined-[a-z-]+:\s*#/);
+  });
+
+  it('keeps KB surfaces solid (no blur under article text) and unread rows accented', () => {
+    expect(blockC).toContain('background: var(--glass-refined-solid)');
+    expect(blockC).toContain('backdrop-filter: none');
+    expect(blockC).toContain('border-color: var(--glass-refined-accent)');
+    expect(blockC).toContain('box-shadow: var(--glass-refined-active-shadow)');
+  });
+
+  it('mirrors the reduced-transparency guard after the translucent rules (equal specificity, later wins)', () => {
+    const mediaAt = blockC.indexOf('@media (prefers-reduced-transparency: reduce)');
+    expect(mediaAt).toBeGreaterThan(blockC.indexOf('.kb-readable-panel'));
+    const guard = blockC.slice(mediaAt);
+    expect(guard).toContain(`${LIGHT_GUARD_C} .glass-refined .glass-card`);
+    expect(guard).toContain(`${DARK_GUARD_C} .glass-refined .kb-readable-panel`);
+    expect(guard).toContain('background: var(--t-surface)');
+    expect(guard).toContain('box-shadow: none');
+  });
+
+  it('keeps exactly one trailing reduce mirror after all glass blocks, covering P4-A/P4-B/P4-C selectors', () => {
+    // One trailing mirror only: a second @media block after the P4-A
+    // marker would split coverage and let whichever block comes first
+    // lose to the later P4-C rules it does not restate.
+    const tail = css.slice(css.indexOf('P4-A: refined glass'));
+    expect(tail.split('\n@media (prefers-reduced-transparency: reduce) {').length - 1).toBe(1);
+    expect(blockC.split('\n@media (prefers-reduced-transparency: reduce) {').length - 1).toBe(1);
+    const mirrorAt = tail.lastIndexOf('\n@media (prefers-reduced-transparency: reduce) {');
+    const mirror = tail.slice(mirrorAt);
+    // The single mirror sits after every P4-B/P4-C rule that sets
+    // background/box-shadow/backdrop-filter (fails if P4-C CSS reverted).
+    expect(mirrorAt).toBeGreaterThan(tail.indexOf('.glass-refined .kb-readable-panel'));
+    expect(mirrorAt).toBeGreaterThan(tail.indexOf('.glass-refined .notif-unread'));
+    expect(mirrorAt).toBeGreaterThan(tail.indexOf('.glass-refined .glass-dense'));
+    for (const suffix of [
+      '.glass-refined-shell aside.glass-chrome',
+      '.glass-refined-shell header.glass-chrome',
+      '.glass-refined-shell aside nav a[aria-current="page"]',
+      '.glass-refined .glass-card',
+      '.glass-refined .glass-chrome',
+      '.glass-refined .liquid-glass-panel',
+      '.glass-refined .liquid-glass-subcard',
+      '.modal-panel.animate-slide-in-right',
+      '.glass-refined .glass-dense',
+      '.glass-refined .kb-readable-panel',
+      '.glass-refined .notif-unread',
+    ]) {
+      expect(mirror, suffix).toContain(`${LIGHT_GUARD_C} ${suffix}`);
+      expect(mirror, suffix).toContain(`${DARK_GUARD_C} ${suffix}`);
+    }
+    expect(mirror).toContain('backdrop-filter: none !important');
+    expect(mirror).toContain('background: var(--t-surface); box-shadow: none;');
+  });
+
+  it('wires the marker into all eight glass views and the portalled Onboarding modals', () => {
+    const roots: Record<string, string> = {
+      Settings: 'glass-refined mx-auto max-w-2xl space-y-6',
+      Account: 'glass-refined mx-auto w-full max-w-md',
+      Notifications: 'glass-refined mx-auto max-w-2xl',
+      Onboarding: 'glass-refined flex flex-col gap-4',
+      AuditLog: 'glass-refined space-y-5',
+      KnowledgeBase: 'glass-refined mx-auto max-w-6xl px-4 py-6',
+      Reports: 'glass-refined mx-auto max-w-5xl space-y-5 p-4 sm:p-6',
+      Scan: 'glass-refined mx-auto max-w-2xl space-y-5 lg:max-w-5xl',
+    };
+    for (const [view, marker] of Object.entries(roots)) {
+      const src = readFileSync(resolve(here, `../views/${view}.tsx`), 'utf8');
+      expect(src, view).toContain(marker);
+    }
+    // Modal.tsx portals to <body>: Create/Detail/Edit roots carry their own
+    // marker (root + 3 modal roots = 4 in Onboarding).
+    const onboarding = readFileSync(resolve(here, '../views/Onboarding.tsx'), 'utf8');
+    expect(onboarding.split('glass-refined ').length - 1).toBeGreaterThanOrEqual(4);
+    // KB: article card, canned card and both inline forms are solid panels.
+    const kb = readFileSync(resolve(here, '../views/KnowledgeBase.tsx'), 'utf8');
+    expect(kb.split('kb-readable-panel').length - 1).toBeGreaterThanOrEqual(4);
+    // Notifications unread rows + Audit mono timestamps + Scan AA tally pairs.
+    const notif = readFileSync(resolve(here, '../views/Notifications.tsx'), 'utf8');
+    expect(notif).toContain('notif-unread glass-card');
+    const audit = readFileSync(resolve(here, '../views/AuditLog.tsx'), 'utf8');
+    expect(audit).toContain('whitespace-nowrap font-mono text-xs text-secondary');
+    const scan = readFileSync(resolve(here, '../views/Scan.tsx'), 'utf8');
+    expect(scan).toContain('text-emerald-700 dark:text-emerald-400');
+    expect(scan).toContain('text-amber-700 dark:text-amber-400');
+    // Calm/Console views never carry the glass marker.
+    for (const file of [
+      'calm/CalmSettings.tsx', 'console/ConsoleSettings.tsx',
+      'calm/CalmAccount.tsx', 'console/ConsoleAccount.tsx',
+      'calm/CalmNotifications.tsx', 'console/ConsoleNotifications.tsx',
+      'calm/CalmOnboarding.tsx', 'console/ConsoleOnboarding.tsx',
+      'calm/CalmAuditLog.tsx', 'console/ConsoleAuditLog.tsx',
+      'calm/CalmKnowledgeBase.tsx', 'console/ConsoleKnowledgeBase.tsx',
+      'calm/CalmReports.tsx', 'console/ConsoleReports.tsx',
+      'calm/CalmScan.tsx', 'console/ConsoleScan.tsx',
+    ]) {
+      const src = readFileSync(resolve(here, `../${file}`), 'utf8');
+      expect(src, file).not.toContain('glass-refined');
+    }
+  });
+});
