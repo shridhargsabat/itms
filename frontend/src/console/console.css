@@ -183,6 +183,39 @@ html[data-family="console"] {
 [data-family="console"] .con-switch.on .con-switch-knob { transform: translateX(20px); }
 [data-family="console"] .con-switchwrap:focus-visible { outline: 2px solid var(--con-sky); outline-offset: 2px; border-radius: 99px; }
 @media (prefers-reduced-motion: reduce) { [data-family="console"] .con-switch, [data-family="console"] .con-switch-knob { transition: none; } }
+/* P3-C additions (Settings/Account/Notifications/Onboarding/Audit): secret-eye
+   toggles, notification rows, diff blocks, task rows, audit stacked rows. */
+[data-family="console"] .con-secret-eye { position: absolute; top: 0; right: 0; height: 100%; width: 40px; display: flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 0 var(--con-radius-control) var(--con-radius-control) 0; color: var(--con-muted); cursor: pointer; }
+[data-family="console"] .con-secret-eye:disabled { opacity: 0.5; cursor: not-allowed; }
+[data-family="console"] .con-secret-eye:focus-visible { outline: 2px solid var(--con-sky); outline-offset: -2px; }
+[data-family="console"] .con-confirm-ok { border: 1px solid var(--con-line); background: var(--con-accent-soft); color: var(--con-accent-hover); border-radius: var(--con-radius-panel); padding: 10px 14px; font-size: 13px; font-weight: 600; margin: 0; }
+[data-family="console"] .con-notif-row { display: flex; align-items: flex-start; gap: 12px; background: var(--con-panel); border: 1px solid var(--con-line); border-radius: var(--con-radius-panel); padding: 12px 14px; cursor: pointer; min-width: 0; box-sizing: border-box; width: 100%; }
+[data-family="console"] .con-notif-row.is-unread { border-color: var(--con-accent); }
+[data-family="console"] .con-notif-row.is-read { opacity: 0.75; }
+[data-family="console"] .con-notif-row:hover { background: var(--con-hover); }
+[data-family="console"] .con-notif-row:focus-visible { outline: 2px solid var(--con-sky); outline-offset: 2px; }
+[data-family="console"] .con-notif-icon { font-size: 18px; line-height: 1.4; flex-shrink: 0; }
+[data-family="console"] .con-notif-title { display: block; font-size: 14px; font-weight: 600; color: var(--con-ink); overflow-wrap: anywhere; }
+[data-family="console"] .con-notif-body { display: block; margin-top: 2px; font-size: 12px; line-height: 1.55; color: var(--con-body); overflow-wrap: anywhere; }
+[data-family="console"] .con-notif-date { display: block; margin-top: 4px; font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--con-muted); }
+[data-family="console"] .con-notif-dot { margin-top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--con-accent); flex-shrink: 0; }
+[data-family="console"] .con-diff { margin: 0; max-height: 288px; overflow: auto; background: var(--con-hover); border: 1px solid var(--con-line-soft); border-radius: 8px; padding: 12px; font-family: "JetBrains Mono", monospace; font-size: 12px; line-height: 1.6; color: var(--con-body); white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-family="console"] .con-task-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+[data-family="console"] .con-task-cat { flex: 0 1 160px; min-width: 0; }
+[data-family="console"] .con-task-item { display: flex; align-items: flex-start; gap: 10px; background: var(--con-hover); border: 1px solid var(--con-line-soft); border-radius: var(--con-radius-panel); padding: 12px; min-width: 0; box-sizing: border-box; }
+[data-family="console"] .con-task-circle { display: block; width: 20px; height: 20px; border-radius: 50%; border: 2px solid currentColor; }
+@media (max-width: 639px) { [data-family="console"] .con-hideable-email { display: none; } }
+[data-family="console"] .con-action-pill { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+[data-family="console"] .con-cell-label { display: none; }
+@media (max-width: 900px) {
+  [data-family="console"] .con-tbl-audit { min-width: 0; }
+  [data-family="console"] .con-tbl-audit thead { display: none; }
+  [data-family="console"] .con-tbl-audit tbody tr { display: block; padding: 10px 14px; border-bottom: 1px solid var(--con-line-soft); }
+  [data-family="console"] .con-tbl-audit tbody tr:last-child { border-bottom: 0; }
+  [data-family="console"] .con-tbl-audit td { display: block; white-space: normal; overflow-wrap: anywhere; border-bottom: 0; padding: 3px 0; }
+  [data-family="console"] .con-tbl-audit .con-action-pill { max-width: 100%; }
+  [data-family="console"] .con-cell-label { display: inline; color: var(--con-muted); font-size: 11px; font-weight: 600; }
+}
 /* P3-D (KB, Reports, Scan, pre-auth/edge pages): article body clamp, scan
    camera chrome, auth shell, centered edge pages, spinner — all scoped. */
 [data-family="console"] .con-kb-body { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 440px; margin-top: 2px; font-size: 12px; }

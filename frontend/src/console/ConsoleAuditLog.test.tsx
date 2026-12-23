@@ -1,0 +1,117 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import ConsoleAuditLog from './ConsoleAuditLog';
+import * as api from '@/api/client';
+import type { AuditLogEntry } from '@/api/types';
+
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+if (!window.ResizeObserver) {
+  window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+}
+window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
+const ENTRIES: AuditLogEntry[] = [
+  {
+    id: 'log-1', actor_id: 'u-admin', actor_name: 'admin', action: 'ASSET_CREATED',
+    target_type: 'asset', target_id: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890',
+    diff: { status: 'ASSIGNED' }, created_at: '2026-11-24T10:00:00Z',
+  },
+  {
+    id: 'log-2', actor_id: null, actor_name: 'system scheduled', action: 'TICKET_DELETED',
+    target_type: 'ticket', target_id: 'f1e2d3c4-b5a6-7890-abcd-ef0987654321',
+    diff: { priority: 'HIGH' }, created_at: '2026-11-20T08:00:00Z',
+  },
+];
+
+vi.mock('@/api/client', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/api/client')>();
+  return { ...mod, getAuditLog: vi.fn() };
+});
+
+beforeEach(() => {
+  vi.mocked(api.getAuditLog).mockResolvedValue({ items: ENTRIES, total: ENTRIES.length });
+});
+
+function renderAudit() {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ConsoleAuditLog />
+    </QueryClientProvider>,
+  );
+}
+
+describe('ConsoleAuditLog', () => {
+  it('renders rows with scope=col headers and the destructive action treatment', async () => {
+    renderAudit();
+    expect(await screen.findByText('ASSET_CREATED')).toBeTruthy();
+    expect(screen.getByText('admin')).toBeTruthy();
+    expect(screen.getByText('TICKET_DELETED')).toBeTruthy();
+    const headers = screen.getAllByRole('columnheader');
+    expect(headers.length).toBeGreaterThanOrEqual(5);
+    headers.forEach((h) => expect(h.getAttribute('scope')).toBe('col'));
+    expect(screen.getByText(/2 events/)).toBeTruthy();
+  });
+
+  it('row Enter (real keydown on the row) expands the diff; collapse on second Enter', async () => {
+    renderAudit();
+    await screen.findByText('ASSET_CREATED');
+    const row = screen.getByText('ASSET_CREATED').closest('tr') as HTMLElement;
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(await screen.findByText(/ASSIGNED/)).toBeTruthy();
+    fireEvent.keyDown(row, { key: 'Enter' });
+    await waitFor(() => expect(screen.queryByText(/"status"/)).toBeNull());
+  });
+
+  it('keydown on the inner copy button does not expand the row (target guard)', async () => {
+    renderAudit();
+    await screen.findByText('ASSET_CREATED');
+    const copyBtn = screen.getAllByRole('button', { name: 'Copy target ID' })[0];
+    fireEvent.keyDown(copyBtn, { key: 'Enter' });
+    expect(screen.queryByText(/"status": "ASSIGNED"/)).toBeNull();
+  });
+
+  it('actor search debounces ~300ms then narrows the rows; clear restores', async () => {
+    renderAudit();
+    await screen.findByText('ASSET_CREATED');
+    fireEvent.change(screen.getByLabelText('Actor'), { target: { value: 'system' } });
+    // Before the debounce lands both rows are still there.
+    expect(screen.getByText('ASSET_CREATED')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('ASSET_CREATED')).toBeNull(), { timeout: 3000 });
+    expect(screen.getByText('system scheduled')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(await screen.findByText('ASSET_CREATED')).toBeTruthy();
+  });
+
+  it('filtered-to-zero shows the filters empty message', async () => {
+    renderAudit();
+    await screen.findByText('ASSET_CREATED');
+    fireEvent.change(screen.getByLabelText('Actor'), { target: { value: 'nobody-matches-this' } });
+    expect(await screen.findByText('No audit entries match the current filters.', {}, { timeout: 3000 })).toBeTruthy();
+  });
+
+  it('empty state with no entries at all', async () => {
+    vi.mocked(api.getAuditLog).mockResolvedValue({ items: [], total: 0 });
+    renderAudit();
+    expect(await screen.findByText('No audit entries yet')).toBeTruthy();
+  });
+
+  it('error state offers Retry', async () => {
+    vi.mocked(api.getAuditLog).mockRejectedValue(new Error('boom-audit'));
+    renderAudit();
+    expect(await screen.findByText('Couldn’t load the audit log.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(vi.mocked(api.getAuditLog).mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it('sort header sends server sort params', async () => {
+    renderAudit();
+    await screen.findByText('ASSET_CREATED');
+    vi.mocked(api.getAuditLog).mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Time' }));
+    await waitFor(() => {
+      const hit = vi.mocked(api.getAuditLog).mock.calls.some((c) => c[0]?.sort === 'created_at');
+      expect(hit).toBe(true);
+    });
+  });
+});
