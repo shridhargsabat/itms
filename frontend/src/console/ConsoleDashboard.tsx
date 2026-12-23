@@ -41,17 +41,13 @@ export default function ConsoleDashboard() {
   const attentionError = isAdmin ? overdue.error : highOpen.error;
   const attentionRetry = isAdmin ? () => void overdue.refetch() : () => void highOpen.refetch();
 
-  // SLA countdown queue: open tickets sorted by time-left (earliest SLA due
-  // first, no-SLA tickets last).
+  // SLA countdown queue: the server sorts by sla_due_at ASC NULLS LAST
+  // (backend tickets.rs), so the earliest breach is first even past the
+  // limit — a client-side sort of a default-ordered page would miss it.
   const queue = useQuery({
-    queryKey: ['con-sla-queue'], queryFn: () => listTickets({ status: 'OPEN', limit: 50 }), refetchInterval: 60_000,
+    queryKey: ['con-sla-queue'], queryFn: () => listTickets({ status: 'OPEN', sort: 'sla_due_at', order: 'asc', limit: 8 }), refetchInterval: 60_000,
   });
-  const queueRows = [...(queue.data?.items ?? [])].sort((a, b) => {
-    if (!a.sla_due_at && !b.sla_due_at) return 0;
-    if (!a.sla_due_at) return 1;
-    if (!b.sla_due_at) return -1;
-    return new Date(a.sla_due_at).getTime() - new Date(b.sla_due_at).getTime();
-  }).slice(0, 8);
+  const queueRows = queue.data?.items ?? [];
 
   const m = metrics.data;
   const high = m?.tickets_by_priority.find((b) => b.key === 'HIGH')?.count ?? 0;
