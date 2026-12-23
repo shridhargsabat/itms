@@ -187,7 +187,7 @@ export default function Dashboard() {
   });
 
   return (
-    <div className="space-y-6">
+    <div className="glass-refined space-y-6">
       {/* Sticky floating toolbar: Day/Night toggle + actions stay visible
           while scrolling (phones resumed mid-page reported them as 'missing'
           when they were scrolled above the fold). Sticky offsets preserved

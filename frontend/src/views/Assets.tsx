@@ -256,7 +256,7 @@ export default function Assets() {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="glass-refined space-y-5">
       <PageHeader
         title="Assets"
         description={`${data?.total ?? 0} asset${data?.total === 1 ? '' : 's'} in the registry`}

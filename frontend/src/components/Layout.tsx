@@ -133,7 +133,7 @@ export default function Layout() {
   }, [location.pathname]);
 
   return (
-    <div className="min-h-screen">
+    <div className="glass-refined-shell min-h-screen">
       <AnimatedBackground />
       <LiquidGlassFilterBank />
       <UpdateToast />
