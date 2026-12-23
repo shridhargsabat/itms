@@ -21,9 +21,25 @@
   --calm-radius-panel: 10px;
   --calm-radius-control: 8px;
 }
+/* P1 polish: shared accent tokens resolve to the Calm teal inside the calm
+   family, so shared components (Button primary, links, focus rings, Select
+   checks, BottomNav active) match .calm-btn.primary instead of the glass
+   indigo. html[...] (0,1,1) outranks the :root/.dark/.theme-* token blocks
+   (0,1,0); the glass family (data-family="glass") never matches this. */
+html[data-family="calm"] {
+  --t-accent: #0f6b5c;
+  --t-accent-strong: #0b5548;
+  --t-on-accent: #ffffff;
+}
+/* AddAssetButton carries .liquid-glass-btn-primary, whose glass gradient is
+   hard-coded in index.css and ignores --t-accent — re-skin it (and only it,
+   inside calm) to the flat teal primary. calm.css loads after index.css and
+   (0,2,0) beats the base rule. */
+[data-family="calm"] .liquid-glass-btn-primary { background: var(--calm-accent); color: #fff; border-radius: var(--calm-radius-control); box-shadow: none; }
+[data-family="calm"] .liquid-glass-btn-primary:hover { background: #0b5548; filter: none; }
 [data-family="calm"] body { background: var(--calm-paper); }
 [data-family="calm"] .calm-root { background: var(--calm-paper); color: var(--calm-ink); font-family: Inter, system-ui, sans-serif; }
-[data-family="calm"] .calm-main { flex: 1; min-width: 0; padding: 16px 20px 96px; max-width: 1280px; margin: 0 auto; width: 100%; }
+[data-family="calm"] .calm-main { flex: 1; min-width: 0; box-sizing: border-box; padding: 16px 20px 96px; max-width: 1280px; margin: 0 auto; width: 100%; }
 @media (min-width: 1024px) { [data-family="calm"] .calm-main { margin-left: 232px; margin-right: 0; width: calc(100% - 232px); padding: 16px 32px 32px; } }
 [data-family="calm"] .calm-side { width: 232px; flex: 0 0 232px; background: var(--calm-surface); border-right: 1px solid #e6e6e1; padding: 18px 14px; flex-direction: column; gap: 2px; position: fixed; inset: 0 auto 0 0; height: 100dvh; z-index: 40; display: none; }
 @media (min-width: 1024px) { [data-family="calm"] .calm-side { display: flex; } }
@@ -82,11 +98,11 @@
 [data-family="calm"] .calm-catrow b { text-align: right; font-variant-numeric: tabular-nums; }
 [data-family="calm"] .calm-panel { background: var(--calm-surface); border: 1px solid var(--calm-line); border-radius: var(--calm-radius-panel); }
 [data-family="calm"] .calm-filters { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
-[data-family="calm"] .calm-fsearch { display: flex; align-items: center; gap: 8px; background: var(--calm-surface); border: 1px solid #dde0da; border-radius: var(--calm-radius-control); padding: 8px 11px; font-size: 13px; color: var(--calm-muted); width: 100%; }
+[data-family="calm"] .calm-fsearch { display: flex; align-items: center; gap: 8px; background: var(--calm-surface); border: 1px solid #dde0da; border-radius: var(--calm-radius-control); padding: 8px 11px; font-size: 13px; color: var(--calm-muted); width: 100%; box-sizing: border-box; }
 @media (min-width: 640px) { [data-family="calm"] .calm-fsearch { width: 280px; } }
 [data-family="calm"] .calm-fsearch input { border: 0; outline: 0; font: inherit; width: 100%; background: transparent; color: var(--calm-ink); font-size: 16px; }
 @media (min-width: 640px) { [data-family="calm"] .calm-fsearch input { font-size: 13px; } }
-[data-family="calm"] .calm-input { background: var(--calm-surface); border: 1px solid #dde0da; border-radius: var(--calm-radius-control); padding: 8px 11px; font-size: 16px; color: var(--calm-ink); width: 100%; }
+[data-family="calm"] .calm-input { background: var(--calm-surface); border: 1px solid #dde0da; border-radius: var(--calm-radius-control); padding: 8px 11px; font-size: 16px; color: var(--calm-ink); width: 100%; box-sizing: border-box; }
 @media (min-width: 640px) { [data-family="calm"] .calm-input { font-size: 13px; } }
 [data-family="calm"] .calm-tblwrap { background: var(--calm-surface); border: 1px solid var(--calm-line); border-radius: var(--calm-radius-panel); overflow: hidden; }
 [data-family="calm"] .calm-tblscroll { overflow-x: auto; }
@@ -111,7 +127,11 @@
 [data-family="calm"] .calm-fact .fv { color: var(--calm-ink); font-weight: 550; text-align: right; min-width: 0; }
 [data-family="calm"] .calm-chip { border: 1px solid #dde0da; background: #fff; border-radius: 99px; padding: 7px 13px; font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--calm-body); min-height: 36px; white-space: nowrap; }
 [data-family="calm"] .calm-chip.on { background: var(--calm-accent); border-color: var(--calm-accent); color: #fff; }
-[data-family="calm"] .calm-card { background: var(--calm-surface); border: 1px solid var(--calm-line); border-radius: var(--calm-radius-panel); padding: 14px 16px; width: 100%; text-align: left; cursor: pointer; font: inherit; color: var(--calm-ink); }
+/* min-width:0 + max-width:100% + border-box: as a grid item the card must
+   shrink below its content's min-content (the nowrap ellipsis title) or it
+   forces the page wider than the padded .calm-main content box (390px:
+   scrollWidth 587 locally / 394 live). */
+[data-family="calm"] .calm-card { background: var(--calm-surface); border: 1px solid var(--calm-line); border-radius: var(--calm-radius-panel); padding: 14px 16px; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; text-align: left; cursor: pointer; font: inherit; color: var(--calm-ink); }
 [data-family="calm"] .calm-alert { border: 1px solid #f0c9c4; background: var(--calm-bad-bg); color: var(--calm-bad); border-radius: var(--calm-radius-panel); padding: 12px 16px; font-size: 13px; }
 [data-family="calm"] .calm-empty { padding: 40px 20px; text-align: center; color: var(--calm-muted); }
 [data-family="calm"] .calm-skel { height: 14px; border-radius: 4px; background: #ecece7; animation: calm-pulse 1.2s ease-in-out infinite; }
