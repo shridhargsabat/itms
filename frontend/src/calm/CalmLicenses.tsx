@@ -217,6 +217,11 @@ export default function CalmLicenses() {
                       className={selected?.id === l.id ? 'sel' : undefined}
                       onClick={() => setSelected(l)}
                       onKeyDown={(e) => {
+                        // Row keys only act on the row itself: keydown from an
+                        // inner Edit/Delete/Confirm button bubbles here, and
+                        // preventDefault() would cancel that button's
+                        // activation and open the drawer instead.
+                        if (e.target !== e.currentTarget) return;
                         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(l); }
                       }}
                     >

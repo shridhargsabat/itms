@@ -146,7 +146,7 @@ export default function CalmRequests() {
           </button>
         </div>
       ) : (
-        <div style={{ display: 'grid', gap: 12 }}>
+        <div style={{ display: 'grid', gap: 12, minWidth: 0 }}>
           {list.map((r) => (
             <RequestCard
               key={r.id}
@@ -190,7 +190,7 @@ function RequestCard({
   const [confirmReject, setConfirmReject] = useState(false);
   const details = Object.entries(r.details || {}).filter(([, v]) => formatDetailValue(v) !== '');
   return (
-    <article className="calm-panel" style={{ padding: '14px 16px' }} aria-label={`Request ${r.request_number}`}>
+    <article className="calm-panel" style={{ padding: '14px 16px', minWidth: 0, maxWidth: '100%' }} aria-label={`Request ${r.request_number}`}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
         <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
           <span className="calm-mono calm-mut">{r.request_number}</span>
@@ -254,9 +254,9 @@ function RequestCard({
       </div>
 
       {details.length > 0 && (
-        <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--calm-line-soft)', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--calm-line-soft)', display: 'flex', gap: 6, flexWrap: 'wrap', minWidth: 0 }}>
           {details.map(([k, v]) => (
-            <span key={k} className="calm-pill neutral">
+            <span key={k} className="calm-pill neutral calm-detail-chip">
               <span style={{ fontWeight: 600, textTransform: 'capitalize' }}>{k.replace(/_/g, ' ')}:</span> {formatDetailValue(v)}
             </span>
           ))}

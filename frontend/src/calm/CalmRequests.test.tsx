@@ -1,4 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,6 +76,28 @@ describe('CalmRequests (employee)', () => {
     expect(screen.queryByRole('button', { name: 'Approvals' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull();
     expect(screen.getByRole('button', { name: /Cancel/ })).toBeTruthy();
+  });
+
+  it('long free-text detail chips carry the wrapping class; status/priority pills do not', async () => {
+    const long = 'x'.repeat(200);
+    h.getRequests.mockResolvedValue({ items: [{ ...REQ, details: { justification: long } }], total: 1 });
+    const { container } = renderRequests();
+    expect(await screen.findByText('Need a laptop')).toBeTruthy();
+    const pills = Array.from(container.querySelectorAll('.calm-pill'));
+    const detailChip = pills.find((el) => el.textContent?.startsWith('justification:'));
+    expect(detailChip).toBeTruthy();
+    expect(detailChip!.classList.contains('calm-detail-chip')).toBe(true);
+    expect(detailChip!.textContent).toContain(long);
+    // Status and priority pills keep the base nowrap pill (no wrap class).
+    for (const label of ['SUBMITTED', 'HIGH']) {
+      const pill = pills.find((el) => el.textContent === label);
+      expect(pill, label).toBeTruthy();
+      expect(pill!.classList.contains('calm-detail-chip')).toBe(false);
+    }
+    // calm.css: base pill stays nowrap; only the detail-chip override wraps.
+    const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), './calm.css'), 'utf8');
+    expect(css).toMatch(/\.calm-pill \{[^}]*white-space: nowrap;/);
+    expect(css).toMatch(/\[data-family="calm"\] \.calm-detail-chip \{[^}]*white-space: normal;[^}]*max-width: 100%;[^}]*overflow-wrap: anywhere;/);
   });
 
   it('cancelling a submitted request calls updateRequest with CANCELLED', async () => {

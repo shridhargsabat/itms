@@ -109,6 +109,28 @@ describe('CalmLicenses', () => {
     expect(document.activeElement).toBe(row);
   });
 
+  it('Enter on the inner Edit button opens the edit dialog, not the drawer (row keydown guard)', async () => {
+    renderLicenses();
+    const editBtn = await screen.findByRole('button', { name: 'Edit Microsoft 365' });
+    editBtn.focus();
+    // Browsers synthesize a click from an unprevented Enter keydown on a
+    // button; jsdom does not. fireEvent returns false when the event was
+    // default-prevented, so dispatch the click only when a browser would.
+    // (On the pre-fix code the row handler prevented default and opened the
+    // drawer, so this click never fires and both asserts below fail.)
+    const notPrevented = fireEvent.keyDown(editBtn, { key: 'Enter' });
+    if (notPrevented) fireEvent.click(editBtn);
+    expect(await screen.findByRole('dialog', { name: 'Edit License' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: /License Microsoft 365/ })).toBeNull();
+    // Enter on the row itself still opens the drawer.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit License' })).toBeNull());
+    const row = screen.getByText('Microsoft 365').closest('tr') as HTMLElement;
+    row.focus();
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(await screen.findByRole('dialog', { name: /License Microsoft 365/ })).toBeTruthy();
+  });
+
   it('assigns a seat through the drawer and calls the API with license + user ids', async () => {
     renderLicenses();
     fireEvent.click(await screen.findByText('Microsoft 365'));

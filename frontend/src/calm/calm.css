@@ -156,3 +156,8 @@ html[data-family="calm"] {
 [data-family="calm"] .calm-tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 [data-family="calm"] .calm-checkbox { width: 20px; height: 20px; accent-color: var(--calm-accent); cursor: pointer; }
 [data-family="calm"] textarea.calm-input { font-family: inherit; }
+/* Requests detail chips carry free-text (textarea) answers, unlike short
+   status pills: let them wrap inside the flex-wrap details row instead of
+   forcing the page wide on mobile (base .calm-pill nowrap stays for status).
+   ancestors get min-width:0 in markup so the grid/flex can shrink. */
+[data-family="calm"] .calm-detail-chip { white-space: normal; max-width: 100%; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
