@@ -33,6 +33,18 @@ const READ: Notification = {
   read_at: '2026-01-16T00:00:00Z',
 };
 
+// Paginated fixtures: 25 rows unfiltered (>1 page at 20/page), 21 unread
+// (>1 page) — the server-side unread filter must page through ALL of them,
+// not just the loaded slice.
+const ALL: Notification[] = [
+  UNREAD, READ,
+  ...Array.from({ length: 23 }, (_, i) => ({ ...READ, id: `r${i + 3}`, title: `Read ${i + 3}` })),
+];
+const ALL_UNREAD: Notification[] = [
+  UNREAD,
+  ...Array.from({ length: 20 }, (_, i) => ({ ...UNREAD, id: `u${i + 2}`, title: `Unread ${i + 2}` })),
+];
+
 function renderConsole() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const invalidate = vi.spyOn(qc, 'invalidateQueries');
@@ -51,7 +63,12 @@ function renderConsole() {
 }
 
 beforeEach(() => {
-  vi.mocked(api.getNotifications).mockResolvedValue({ items: [UNREAD, READ], total: 2 });
+  vi.mocked(api.getNotifications).mockImplementation(async (params) => {
+    const all = params?.unread ? ALL_UNREAD : ALL;
+    const offset = params?.offset ?? 0;
+    const limit = params?.limit ?? 20;
+    return { items: all.slice(offset, offset + limit), total: all.length };
+  });
   vi.mocked(api.getUnreadCount).mockResolvedValue({ unread: 1 });
   vi.mocked(api.markNotificationRead).mockResolvedValue(undefined);
   vi.mocked(api.markAllNotificationsRead).mockResolvedValue(undefined);
@@ -100,14 +117,43 @@ describe('ConsoleNotifications', () => {
     expect(alert.getAttribute('role')).toBe('alert');
   });
 
+  it('Unread only is server-side: unread=true param, page reset, truthful footer totals', async () => {
+    renderConsole();
+    expect(await screen.findByText('Old notification')).toBeTruthy();
+    expect(screen.getByText('Showing 1–20 of 25')).toBeTruthy();
+    // Move to page 2 first so the reset is observable.
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(screen.getByText('Showing 21–25 of 25')).toBeTruthy());
+    const beforeCalls = vi.mocked(api.getNotifications).mock.calls.map((c) => c[0]);
+    expect(beforeCalls.some((p) => p?.offset === 20)).toBe(true);
+    expect(beforeCalls.some((p) => p?.unread === true)).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Unread only' }));
+    // Server totals under the filter (21 unread), back on page 1 — unread
+    // rows from BEYOND the unfiltered page 1 are now reachable.
+    await waitFor(() => expect(screen.getByText('Showing 1–20 of 21')).toBeTruthy());
+    const calls = vi.mocked(api.getNotifications).mock.calls.map((c) => c[0]);
+    expect(calls.some((p) => p?.unread === true && p.offset === 0)).toBe(true);
+    expect(calls.some((p) => p?.unread === true && p.offset === 20)).toBe(false);
+    expect(screen.getByText('Ticket assigned to you')).toBeTruthy();
+    expect(screen.queryByText('Old notification')).toBeNull();
+
+    // Toggling back refetches unfiltered page 1 with the unfiltered total.
+    fireEvent.click(screen.getByRole('button', { name: 'Unread only' }));
+    await waitFor(() => expect(screen.getByText('Showing 1–20 of 25')).toBeTruthy());
+    expect(screen.getByText('Old notification')).toBeTruthy();
+  });
+
   it('Unread only filter hides read rows and toggles back', async () => {
     renderConsole();
     expect(await screen.findByText('Old notification')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Unread only' }));
-    expect(screen.queryByText('Old notification')).toBeNull();
-    expect(screen.getByText('Ticket assigned to you')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.queryByText('Old notification')).toBeNull();
+      expect(screen.getByText('Ticket assigned to you')).toBeTruthy();
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Unread only' }));
-    expect(screen.getByText('Old notification')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('Old notification')).toBeTruthy());
   });
 
   it('empty state when there are no notifications', async () => {

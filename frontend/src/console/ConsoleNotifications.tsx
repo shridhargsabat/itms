@@ -25,14 +25,14 @@ const KIND_ICON: Record<string, string> = {
 export default function ConsoleNotifications() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { page, pageSize, setPage, setPageSize, offset } = useServerPagination(20);
+  const { page, pageSize, setPage, setPageSize, offset, reset } = useServerPagination(20);
+  const [unreadOnly, setUnreadOnly] = useState(false);
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['notifications', page, pageSize],
-    queryFn: () => getNotifications({ limit: pageSize, offset }),
+    queryKey: ['notifications', page, pageSize, unreadOnly],
+    queryFn: () => getNotifications({ limit: pageSize, offset, unread: unreadOnly || undefined }),
   });
   const unread = useQuery({ queryKey: ['unread-count'], queryFn: getUnreadCount });
-  const [unreadOnly, setUnreadOnly] = useState(false);
-  const items = (data?.items ?? []).filter((n) => !unreadOnly || !n.read_at);
+  const items = data?.items ?? [];
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['notifications'] });
     qc.invalidateQueries({ queryKey: ['unread-count'] });
@@ -61,7 +61,7 @@ export default function ConsoleNotifications() {
           type="button"
           className={`con-chip${unreadOnly ? ' on' : ''}`}
           aria-pressed={unreadOnly}
-          onClick={() => setUnreadOnly((v) => !v)}
+          onClick={() => { setUnreadOnly((v) => !v); reset(); }}
           style={{ marginLeft: 'auto' }}
         >
           Unread only
@@ -96,7 +96,7 @@ export default function ConsoleNotifications() {
       {!isLoading && !isError && items.length === 0 && (
         <div className="con-panel con-empty">
           <BellRing className="h-8 w-8" style={{ margin: '0 auto 8px' }} aria-hidden="true" />
-          <p style={{ fontWeight: 600, color: 'var(--con-ink)' }}>{unreadOnly ? 'No unread notifications on this page' : 'No notifications yet'}</p>
+          <p style={{ fontWeight: 600, color: 'var(--con-ink)' }}>{unreadOnly ? 'No unread notifications' : 'No notifications yet'}</p>
           <p style={{ marginTop: 6 }}>{unreadOnly ? 'All caught up here — turn off Unread only to see everything.' : 'Ticket assignments, status changes, and comments will appear here.'}</p>
         </div>
       )}
