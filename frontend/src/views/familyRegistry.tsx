@@ -85,6 +85,10 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     CMDB: lazy(() => import('@/calm/CalmCMDB')),
     MASTERS: lazy(() => import('@/calm/CalmMasters')),
     SETTINGS: lazy(() => import('@/calm/CalmSettings')),
+    ACCOUNT: lazy(() => import('@/calm/CalmAccount')),
+    NOTIFICATIONS: lazy(() => import('@/calm/CalmNotifications')),
+    ONBOARDING: lazy(() => import('@/calm/CalmOnboarding')),
+    AUDIT: lazy(() => import('@/calm/CalmAuditLog')),
   },
   console: {},
 };
