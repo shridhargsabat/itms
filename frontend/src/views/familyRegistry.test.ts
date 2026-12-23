@@ -18,12 +18,15 @@ describe('family view registry', () => {
     ROUTES.forEach((r) => expect(resolveFamilyView(r, 'glass')).toBe(GLASS_VIEWS[r]));
   });
 
-  it('calm overrides dashboard/assets/tickets (P1) and falls back to glass elsewhere; console still empty', () => {
-    expect(Object.keys(FAMILY_VIEWS.calm).sort()).toEqual(['ASSETS', 'DASHBOARD', 'TICKETS']);
+  it('calm overrides dashboard/assets/tickets (P1) + licenses/warranty/labels/requests (P2-A) and falls back to glass elsewhere; console still empty', () => {
+    const calmRoutes = ['ASSETS', 'DASHBOARD', 'LABELS', 'LICENSES', 'REQUESTS', 'TICKETS', 'WARRANTY'];
+    expect(Object.keys(FAMILY_VIEWS.calm).sort()).toEqual(calmRoutes);
     expect(Object.keys(FAMILY_VIEWS.console)).toHaveLength(0);
     ROUTES.forEach((r) => {
-      if (!['ASSETS', 'DASHBOARD', 'TICKETS'].includes(r)) {
+      if (!calmRoutes.includes(r)) {
         expect(resolveFamilyView(r, 'calm')).toBe(GLASS_VIEWS[r]);
+      } else {
+        expect(resolveFamilyView(r, 'calm')).not.toBe(GLASS_VIEWS[r]);
       }
       expect(resolveFamilyView(r, 'console')).toBe(GLASS_VIEWS[r]);
     });
