@@ -112,6 +112,13 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     NOTIFICATIONS: lazy(() => import('@/console/ConsoleNotifications')),
     ONBOARDING: lazy(() => import('@/console/ConsoleOnboarding')),
     AUDIT: lazy(() => import('@/console/ConsoleAuditLog')),
+    KB: lazy(() => import('@/console/ConsoleKnowledgeBase')),
+    REPORTS: lazy(() => import('@/console/ConsoleReports')),
+    SCAN: lazy(() => import('@/console/ConsoleScan')),
+    PASSWORD_FLOW: lazy(() => import('@/console/ConsolePasswordFlow')),
+    OAUTH_CALLBACK: lazy(() => import('@/console/ConsoleOAuthCallback')),
+    OFFLINE: lazy(() => import('@/console/ConsoleOffline')),
+    NOT_FOUND: lazy(() => import('@/console/ConsoleNotFound')),
   },
 };
 
