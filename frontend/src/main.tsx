@@ -11,7 +11,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { LoaderCircle } from 'lucide-react';
 import './index.css';
+import '@/calm/calm.css';
 import Layout from '@/components/Layout';
+import CalmShell from '@/calm/CalmShell';
 import OfflineBanner from '@/components/OfflineBanner';
 import RouteErrorBoundary from '@/components/RouteErrorBoundary';
 import { RequireAuth } from '@/components/RequireAuth';
@@ -21,7 +23,7 @@ import { initGlobalErrorReporting } from '@/lib/errorBeacon';
 // Views resolve through the per-family registry (views/familyRegistry.tsx):
 // glass renders today's lazy imports; calm/console fall back to them until
 // their own view for a route lands.
-import { FamilyView } from '@/views/familyRegistry';
+import { FamilyView, useThemeFamily } from '@/views/familyRegistry';
 import { captureInstallPrompt, initSwUpdateHandling } from '@/lib/pwa';
 import { reloadOnceForStaleBundle } from '@/lib/chunkRecovery';
 
@@ -45,6 +47,12 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+/** Authed shell: calm family gets CalmShell, every other family keeps the glass Layout. */
+function AppShell() {
+  const family = useThemeFamily();
+  return family === 'calm' ? <CalmShell /> : <Layout />;
+}
 
 /** Shown while a lazy route chunk downloads (first visit to a view). */
 function RouteFallback() {
@@ -74,7 +82,7 @@ createRoot(document.getElementById('root')!).render(
               <Route
                 element={
                   <RequireAuth>
-                    <Layout />
+                    <AppShell />
                   </RequireAuth>
                 }
               >

@@ -18,11 +18,13 @@ describe('family view registry', () => {
     ROUTES.forEach((r) => expect(resolveFamilyView(r, 'glass')).toBe(GLASS_VIEWS[r]));
   });
 
-  it('calm and console fall back to glass while no override is registered', () => {
-    expect(Object.keys(FAMILY_VIEWS.calm)).toHaveLength(0);
+  it('calm overrides dashboard/assets/tickets (P1) and falls back to glass elsewhere; console still empty', () => {
+    expect(Object.keys(FAMILY_VIEWS.calm).sort()).toEqual(['ASSETS', 'DASHBOARD', 'TICKETS']);
     expect(Object.keys(FAMILY_VIEWS.console)).toHaveLength(0);
     ROUTES.forEach((r) => {
-      expect(resolveFamilyView(r, 'calm')).toBe(GLASS_VIEWS[r]);
+      if (!['ASSETS', 'DASHBOARD', 'TICKETS'].includes(r)) {
+        expect(resolveFamilyView(r, 'calm')).toBe(GLASS_VIEWS[r]);
+      }
       expect(resolveFamilyView(r, 'console')).toBe(GLASS_VIEWS[r]);
     });
   });
@@ -36,10 +38,11 @@ describe('family view registry', () => {
     });
   });
 
-  it('keeps component identity stable per route (no remount across families yet)', () => {
-    // All families currently resolve to the same component object, so a
-    // theme switch re-renders FamilyView without remounting the view.
-    expect(resolveFamilyView('DASHBOARD', 'calm')).toBe(resolveFamilyView('DASHBOARD', 'glass'));
+  it('routes without a family override keep component identity across families', () => {
+    // P1: calm overrides DASHBOARD/ASSETS/TICKETS; unoverridden routes still
+    // resolve to the same component object in every family (no remount).
+    expect(resolveFamilyView('DASHBOARD', 'calm')).not.toBe(resolveFamilyView('DASHBOARD', 'glass'));
     expect(resolveFamilyView('TICKETS', 'console')).toBe(resolveFamilyView('TICKETS', 'glass'));
+    expect(resolveFamilyView('REPORTS', 'calm')).toBe(resolveFamilyView('REPORTS', 'glass'));
   });
 });

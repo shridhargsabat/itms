@@ -1,0 +1,283 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
+import { ArrowLeft, LoaderCircle, Search } from 'lucide-react';
+import {
+  createTicketComment, getTicket, getTicketComments, listTickets, patchTicketStatus, updateTicket,
+} from '@/api/client';
+import { ALLOWED_TICKET_TRANSITIONS, PRIORITIES } from '@/api/types';
+import type { Ticket, TicketStatus } from '@/api/types';
+import Select from '@/components/Select';
+import { formatDate } from '@/lib/utils';
+
+const GlassTickets = lazy(() => import('@/views/Tickets'));
+
+function useIsMobile(): boolean {
+  const [mobile, setMobile] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 640px)').matches
+      : false,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 640px)');
+    const on = () => setMobile(mq.matches);
+    on();
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return mobile;
+}
+
+function prioPill(p: string): string {
+  if (p === 'URGENT' || p === 'HIGH') return 'bad';
+  if (p === 'MEDIUM') return 'risk';
+  return 'neutral';
+}
+function slaText(t: Ticket): { text: string; cls: string } {
+  if (!t.sla_due_at || t.status === 'RESOLVED' || t.status === 'CLOSED') return t.sla_due_at ? { text: formatDate(t.sla_due_at), cls: 'neutral' } : { text: 'No SLA', cls: 'neutral' };
+  const ms = new Date(t.sla_due_at).getTime() - Date.now();
+  const abs = Math.abs(ms);
+  const span = abs >= 86_400_000 ? `${Math.floor(abs / 86_400_000)}d` : abs >= 3_600_000 ? `${Math.floor(abs / 3_600_000)}h` : `${Math.max(1, Math.floor(abs / 60_000))}m`;
+  if (ms < 0) return { text: `Overdue ${span}`, cls: 'bad' };
+  if (ms < 24 * 3_600_000) return { text: `${span} left`, cls: 'risk' };
+  return { text: `${span} left`, cls: 'ok' };
+}
+
+const CHIPS: Array<{ label: string; status?: string }> = [
+  { label: 'All' },
+  { label: 'Open', status: 'OPEN' },
+  { label: 'In Progress', status: 'IN_PROGRESS' },
+  { label: 'Resolved', status: 'RESOLVED' },
+  { label: 'Closed', status: 'CLOSED' },
+];
+
+function CalmTicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
+  const qc = useQueryClient();
+  const ticketQ = useQuery({ queryKey: ['ticket', id], queryFn: () => getTicket(id) });
+  const commentsQ = useQuery({ queryKey: ['ticket-comments', id], queryFn: () => getTicketComments(id), enabled: !!ticketQ.data });
+  const [body, setBody] = useState('');
+  const [title, setTitle] = useState('');
+  const [desc, setDesc] = useState('');
+  const [status, setStatus] = useState('');
+  const [priority, setPriority] = useState('');
+
+  useEffect(() => {
+    if (ticketQ.data) {
+      setTitle(ticketQ.data.title);
+      setDesc(ticketQ.data.description);
+      setStatus(ticketQ.data.status);
+      setPriority(ticketQ.data.priority);
+    }
+  }, [ticketQ.data]);
+
+  const invalidate = () => {
+    qc.invalidateQueries({ queryKey: ['tickets'] });
+    qc.invalidateQueries({ queryKey: ['ticket', id] });
+    qc.invalidateQueries({ queryKey: ['metrics'] });
+  };
+  const statusM = useMutation({
+    mutationFn: (st: TicketStatus) => patchTicketStatus(id, st),
+    onSuccess: invalidate,
+  });
+  const saveM = useMutation({
+    mutationFn: () => updateTicket(id, { title, description: desc, priority: priority as Ticket['priority'] }),
+    onSuccess: invalidate,
+  });
+  const commentM = useMutation({
+    mutationFn: () => createTicketComment(id, { body: body.trim() }),
+    onSuccess: () => { setBody(''); qc.invalidateQueries({ queryKey: ['ticket-comments', id] }); },
+  });
+
+  const t = ticketQ.data;
+  const err = statusM.error ?? saveM.error ?? commentM.error;
+
+  return (
+    <div>
+      <button type="button" className="calm-btn" onClick={onBack} style={{ marginBottom: 14 }}>
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> All tickets
+      </button>
+      {ticketQ.isLoading && <div className="calm-skel" style={{ width: '60%' }} aria-label="Loading" />}
+      {!!ticketQ.isError && (
+        <div role="alert" className="calm-alert">
+          Couldn&apos;t load this ticket.{ticketQ.error instanceof Error ? ` — ${ticketQ.error.message}` : ''}{' '}
+          <button type="button" className="calm-btn" onClick={() => void ticketQ.refetch()}>Retry</button>
+        </div>
+      )}
+      {t && (
+        <>
+          <span className="calm-tag">{t.ticket_number}</span>
+          <h1 style={{ fontSize: 21, fontWeight: 700, letterSpacing: '-0.02em', margin: '4px 0 10px' }}>{t.title}</h1>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+            <span className={`calm-pill ${prioPill(t.priority)}`}>{t.priority}</span>
+            <span className="calm-pill neutral">{t.status.replace(/_/g, ' ')}</span>
+            <span className={`calm-pill ${slaText(t).cls}`}>{slaText(t).text}</span>
+          </div>
+          {t.description && <p style={{ fontSize: 14, lineHeight: 1.55, color: 'var(--calm-body)', whiteSpace: 'pre-wrap' }}>{t.description}</p>}
+
+          <div style={{ marginTop: 16 }}>
+            <div className="calm-fact"><span className="fk">Requester</span><span className="fv">{t.requester_name}</span></div>
+            <div className="calm-fact"><span className="fk">Assignee</span><span className="fv">{t.assignee_name ?? 'Unassigned'}</span></div>
+            <div className="calm-fact"><span className="fk">Asset</span><span className="fv">{t.asset_tag ?? '—'}</span></div>
+            <div className="calm-fact"><span className="fk">Type</span><span className="fv">{t.ticket_type.replace(/_/g, ' ')}</span></div>
+            <div className="calm-fact"><span className="fk">Created</span><span className="fv">{formatDate(t.created_at)}</span></div>
+          </div>
+
+          {err && <div role="alert" className="calm-alert" style={{ marginTop: 14 }}>{err instanceof Error ? err.message : 'Something went wrong.'}</div>}
+
+          <h2 style={{ fontSize: 14, fontWeight: 650, marginTop: 22, marginBottom: 8 }}>Change status</h2>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Select
+                ariaLabel="Ticket status" value={status} onChange={setStatus}
+                options={[t.status, ...(ALLOWED_TICKET_TRANSITIONS[t.status] ?? [])].map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))}
+              />
+            </div>
+            <button
+              type="button" className="calm-btn primary" disabled={statusM.isPending || status === t.status}
+              onClick={() => statusM.mutate(status as TicketStatus)}
+            >
+              {statusM.isPending ? 'Saving…' : 'Update status'}
+            </button>
+          </div>
+
+          <h2 style={{ fontSize: 14, fontWeight: 650, marginTop: 22, marginBottom: 8 }}>Edit ticket</h2>
+          <form
+            onSubmit={(e) => { e.preventDefault(); saveM.mutate(); }}
+            style={{ display: 'grid', gap: 8 }}
+          >
+            <label style={{ fontSize: 12, color: 'var(--calm-muted)' }}>Title
+              <input className="calm-input" style={{ marginTop: 4 }} value={title} onChange={(e) => setTitle(e.target.value)} required />
+            </label>
+            <label style={{ fontSize: 12, color: 'var(--calm-muted)' }}>Description
+              <textarea className="calm-input" style={{ marginTop: 4, minHeight: 90 }} value={desc} onChange={(e) => setDesc(e.target.value)} />
+            </label>
+            <span><span style={{ fontSize: 12, color: 'var(--calm-muted)', display: 'block', marginBottom: 4 }}>Priority</span>
+              <Select ariaLabel="Priority" value={priority} onChange={setPriority} options={PRIORITIES.map((p) => ({ value: p, label: p }))} />
+            </span>
+            <button type="submit" className="calm-btn primary" disabled={saveM.isPending}>{saveM.isPending ? 'Saving…' : 'Save changes'}</button>
+          </form>
+
+          <h2 style={{ fontSize: 14, fontWeight: 650, marginTop: 24, marginBottom: 8 }}>Comments</h2>
+          {commentsQ.isLoading && <p className="calm-mut" style={{ fontSize: 13 }}>Loading comments…</p>}
+          {commentsQ.isError && <p role="alert" className="calm-mut" style={{ fontSize: 13 }}>Couldn&apos;t load comments.</p>}
+          {!commentsQ.isLoading && !commentsQ.isError && (commentsQ.data ?? []).length === 0 && (
+            <p className="calm-mut" style={{ fontSize: 13 }}>No comments yet.</p>
+          )}
+          {(commentsQ.data ?? []).map((c) => (
+            <div key={c.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--calm-line-soft)' }}>
+              <div style={{ fontSize: 12, color: 'var(--calm-muted)' }}>{c.author_name ?? 'Unknown'} · {formatDate(c.created_at)}</div>
+              <p style={{ fontSize: 13.5, marginTop: 3, color: 'var(--calm-body)', whiteSpace: 'pre-wrap' }}>{c.body}</p>
+            </div>
+          ))}
+          <form
+            onSubmit={(e) => { e.preventDefault(); if (body.trim()) commentM.mutate(); }}
+            style={{ display: 'grid', gap: 8, marginTop: 14 }}
+          >
+            <label style={{ fontSize: 12, color: 'var(--calm-muted)' }}>Add a comment
+              <textarea className="calm-input" style={{ marginTop: 4, minHeight: 72 }} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write a comment…" />
+            </label>
+            <button type="submit" className="calm-btn primary" disabled={commentM.isPending || !body.trim()}>
+              {commentM.isPending ? 'Posting…' : 'Post comment'}
+            </button>
+          </form>
+        </>
+      )}
+    </div>
+  );
+}
+
+function CalmTicketsMobile() {
+  const [params] = useSearchParams();
+  const [chip, setChip] = useState<string | undefined>(() => params.get('status') ?? undefined);
+  const [search, setSearch] = useState('');
+  const [openId, setOpenId] = useState<string | null>(() => params.get('open'));
+
+  const { data, isLoading, isError, error, refetch } = useQuery({
+    queryKey: ['tickets', { status: chip, search }],
+    queryFn: () => listTickets({ status: chip, search: search || undefined, limit: 50 }),
+    enabled: !openId,
+  });
+
+  if (openId) return <CalmTicketDetail id={openId} onBack={() => setOpenId(null)} />;
+
+  const items = data?.items ?? [];
+  return (
+    <div>
+      <div className="calm-top">
+        <div>
+          <h1>Tickets</h1>
+          <p>{data ? `${data.total} ticket${data.total === 1 ? '' : 's'}` : 'Service desk'}</p>
+        </div>
+      </div>
+
+      <form role="search" onSubmit={(e) => e.preventDefault()} className="calm-fsearch" style={{ marginBottom: 12 }}>
+        <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <input type="search" aria-label="Search tickets" placeholder="Search tickets…" value={search} onChange={(e) => setSearch(e.target.value)} />
+      </form>
+
+      <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6, marginBottom: 10 }} role="group" aria-label="Filter by status">
+        {CHIPS.map((c) => (
+          <button
+            key={c.label} type="button"
+            className={`calm-chip${chip === c.status ? ' on' : ''}`}
+            aria-pressed={chip === c.status}
+            onClick={() => setChip(c.status)}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+
+      {isLoading && (
+        <div aria-label="Loading">
+          {[0, 1, 2].map((i) => <div key={i} className="calm-skel" style={{ margin: '10px 0' }} />)}
+        </div>
+      )}
+      {!!isError && (
+        <div role="alert" className="calm-alert">
+          Couldn&apos;t load tickets.{error instanceof Error ? ` — ${error.message}` : ''}{' '}
+          <button type="button" className="calm-btn" onClick={() => void refetch()}>Retry</button>
+        </div>
+      )}
+      {!isLoading && !isError && items.length === 0 && (
+        <div className="calm-panel calm-empty">
+          <p style={{ fontWeight: 600, color: 'var(--calm-ink)' }}>No tickets found</p>
+          <p style={{ marginTop: 6 }}>Try a different filter or search.</p>
+        </div>
+      )}
+
+      <div style={{ display: 'grid', gap: 10 }}>
+        {items.map((t) => {
+          const sla = slaText(t);
+          return (
+            <button key={t.id} type="button" className="calm-card" onClick={() => setOpenId(t.id)}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span className="calm-tag">{t.ticket_number}</span>
+                <span className={`calm-pill ${prioPill(t.priority)}`}>{t.priority}</span>
+                <span className="calm-pill neutral">{t.status.replace(/_/g, ' ')}</span>
+                <span className={`calm-pill ${sla.cls}`} style={{ marginLeft: 'auto' }}>{sla.text}</span>
+              </div>
+              <div style={{ fontWeight: 600, fontSize: 15, marginTop: 8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</div>
+              <div className="calm-mut" style={{ fontSize: 12.5, marginTop: 4 }}>
+                {t.requester_name} · {formatDate(t.created_at)}{t.assignee_name ? ` · ${t.assignee_name}` : ''}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Calm tickets: mobile cards ≤640px (P1 scope); desktop keeps the glass view until P2. */
+export default function CalmTickets() {
+  const mobile = useIsMobile();
+  if (!mobile) {
+    return (
+      <Suspense fallback={<div className="flex items-center justify-center py-16" role="status" aria-label="Loading page"><LoaderCircle className="h-6 w-6 animate-spin" aria-hidden="true" /></div>}>
+        <GlassTickets />
+      </Suspense>
+    );
+  }
+  return <CalmTicketsMobile />;
+}
