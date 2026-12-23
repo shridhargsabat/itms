@@ -32,7 +32,7 @@ fn validate_money(field: &str, v: Option<f64>) -> Result<(), AppError> {
     if let Some(v) = v {
         if invalid_money(v) {
             return Err(AppError::new(
-                StatusCode::BAD_REQUEST,
+                StatusCode::UNPROCESSABLE_ENTITY,
                 format!("{field} must be >= 0"),
             ));
         }
@@ -221,19 +221,19 @@ async fn create_license(
     let pool = &state.pool;
     let name = body.name.trim();
     if name.is_empty() {
-        return Err(AppError::new(StatusCode::BAD_REQUEST, "name is required"));
+        return Err(AppError::new(StatusCode::UNPROCESSABLE_ENTITY, "name is required"));
     }
     let lt = body.license_type.trim().to_uppercase();
     if !matches!(lt.as_str(), "SUBSCRIPTION" | "PERPETUAL" | "OPEN_SOURCE") {
         return Err(AppError::new(
-            StatusCode::BAD_REQUEST,
+            StatusCode::UNPROCESSABLE_ENTITY,
             "license_type must be SUBSCRIPTION, PERPETUAL or OPEN_SOURCE",
         ));
     }
     if body.seats_total < 0 {
-        return Err(AppError::new(StatusCode::BAD_REQUEST, "seats_total must be >= 0"));
+        return Err(AppError::new(StatusCode::UNPROCESSABLE_ENTITY, "seats_total must be >= 0"));
     }
-    // GL-INV-BE-07 (#346): negative money on create → 400.
+    // GL-INV-BE-07 (#346): negative money on create → 422.
     validate_money("cost_per_seat", body.cost_per_seat)?;
     validate_money("cost_total", body.cost_total)?;
     validate_money("renewal_cost", body.renewal_cost)?;
@@ -299,13 +299,13 @@ async fn update_license(
         .await?;
         if seats < used as i32 {
             return Err(AppError::new(
-                StatusCode::BAD_REQUEST,
+                StatusCode::UNPROCESSABLE_ENTITY,
                 format!("cannot reduce seats below {used} assigned"),
             ));
         }
     }
 
-    // GL-INV-BE-07 (#346): negative money on update → 400 (null = clear, ok).
+    // GL-INV-BE-07 (#346): negative money on update → 422 (null = clear, ok).
     validate_money("cost_per_seat", body.cost_per_seat.flatten())?;
     validate_money("cost_total", body.cost_total.flatten())?;
     validate_money("renewal_cost", body.renewal_cost.flatten())?;
@@ -534,8 +534,69 @@ mod r3_p1_regression_tests {
         assert!(validate_money("cost_total", Some(0.0)).is_ok());
         assert!(validate_money("cost_total", None).is_ok());
         let err = validate_money("cost_total", Some(-5.0)).unwrap_err();
-        assert_eq!(err.status, StatusCode::BAD_REQUEST);
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert!(err.message.contains("cost_total must be >= 0"));
+    }
+
+    fn lazy_state() -> AppState {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect_lazy("postgres://localhost/itms_unit_test")
+            .expect("lazy pool URL must parse");
+        AppState { pool, login_attempts: Default::default(), opencode_api_key: None }
+    }
+
+    fn base_create() -> CreateLicenseRequest {
+        CreateLicenseRequest {
+            name: "ok license".to_string(),
+            vendor: None,
+            license_type: "SUBSCRIPTION".to_string(),
+            seats_total: 5,
+            cost_per_seat: None,
+            cost_total: None,
+            currency: "INR".to_string(),
+            expiry_date: None,
+            renewal_cost: None,
+            notes: None,
+        }
+    }
+
+    /// QA check-5 deviation (GOLIVE_RECHECK.md): license body validation
+    /// must be 422 (matches assets), message text unchanged. Create
+    /// validation runs before any DB work, so a lazy pool suffices.
+    #[tokio::test]
+    async fn create_license_body_validation_is_422() {
+        let mut body = base_create();
+        body.name = "  ".to_string();
+        let err = create_license(State(lazy_state()), Extension(Uuid::new_v4()), Json(body))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "name is required");
+
+        let mut body = base_create();
+        body.license_type = "BOGUS".to_string();
+        let err = create_license(State(lazy_state()), Extension(Uuid::new_v4()), Json(body))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "license_type must be SUBSCRIPTION, PERPETUAL or OPEN_SOURCE");
+
+        let mut body = base_create();
+        body.seats_total = -1;
+        let err = create_license(State(lazy_state()), Extension(Uuid::new_v4()), Json(body))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "seats_total must be >= 0");
+
+        let mut body = base_create();
+        body.cost_per_seat = Some(-5.0);
+        let err = create_license(State(lazy_state()), Extension(Uuid::new_v4()), Json(body))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "cost_per_seat must be >= 0");
     }
 
     const DEFAULT_TEST_DB_URL: &str = "postgres://itms:itms@localhost:5432/itms_test";
@@ -707,6 +768,99 @@ mod r3_p1_regression_tests {
             .expect("cleanup licenses");
         sqlx::query("DELETE FROM users WHERE email LIKE $1")
             .bind(format!("be05-%-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .expect("cleanup users");
+    }
+
+    fn base_update() -> UpdateLicenseRequest {
+        UpdateLicenseRequest {
+            name: None,
+            vendor: None,
+            license_type: None,
+            seats_total: None,
+            cost_per_seat: None,
+            cost_total: None,
+            currency: None,
+            expiry_date: None,
+            renewal_cost: None,
+            notes: None,
+            active: None,
+        }
+    }
+
+    /// QA check-5 deviation: update body validation (negative money,
+    /// seats below assigned) must be 422, message text unchanged.
+    /// DB-backed (skipped when no test DB): update checks existence first.
+    #[tokio::test]
+    async fn update_license_body_validation_is_422() {
+        let Some(pool) = test_pool().await else { return };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let actor: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash) \
+             VALUES ($1, $2, 'ADMIN', 'IT', 'test-hash') RETURNING id",
+        )
+        .bind(format!("lic422-actor-{marker}"))
+        .bind(format!("lic422-actor-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let target: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash) \
+             VALUES ($1, $2, 'EMPLOYEE', 'IT', 'test-hash') RETURNING id",
+        )
+        .bind(format!("lic422-target-{marker}"))
+        .bind(format!("lic422-target-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let lic: Uuid = sqlx::query_scalar(
+            "INSERT INTO licenses (name, seats_total, active) VALUES ($1, 1, TRUE) RETURNING id",
+        )
+        .bind(format!("lic422 license {marker}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO license_allocations (license_id, user_id) VALUES ($1, $2)")
+            .bind(lic)
+            .bind(target)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let mut body = base_update();
+        body.cost_per_seat = Some(Some(-5.0));
+        let err = update_license(State(state.clone()), Extension(actor), Path(lic), Json(body))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "cost_per_seat must be >= 0");
+
+        let mut body = base_update();
+        body.seats_total = Some(0);
+        let err = update_license(State(state), Extension(actor), Path(lic), Json(body))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "cannot reduce seats below 1 assigned");
+
+        sqlx::query("DELETE FROM license_allocations WHERE license_id = $1")
+            .bind(lic)
+            .execute(&pool)
+            .await
+            .expect("cleanup allocations");
+        sqlx::query("DELETE FROM licenses WHERE id = $1")
+            .bind(lic)
+            .execute(&pool)
+            .await
+            .expect("cleanup license");
+        sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("lic422-%-{marker}@example.com"))
             .execute(&pool)
             .await
             .expect("cleanup users");
