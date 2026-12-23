@@ -25,7 +25,7 @@ describe('theme registry', () => {
     expect(calm.dark).toBe(false);
     expect(calm.classes).toEqual(['theme-clarity']);
     expect(calm.themeColor).toBe('#f7f7f5');
-    expect(calm.skin).toBe('clarity');
+    expect(calm.skin).toBe('calm');
     expect(calm.glass).toBe(false);
     const ops = THEME_REGISTRY['ops-console'];
     expect(ops.label).toBe('Console (Ops)');
@@ -72,6 +72,8 @@ describe('theme registry', () => {
     expect(skinForTheme('terminal')).toBe('terminal');
     expect(skinForTheme('clarity')).toBe('clarity');
     expect(skinForTheme('clarity-dark')).toBe('clarity');
+    expect(skinForTheme('calm-light')).toBe('calm');
+    expect(skinForTheme('ops-console')).toBe('console');
     expect(skinForTheme('light')).toBe('legacy');
     expect(skinForTheme('ledgerly')).toBe('legacy');
     expect(skinForTheme('system')).toBe('legacy');

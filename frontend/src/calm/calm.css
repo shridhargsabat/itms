@@ -211,3 +211,44 @@ html[data-family="calm"] {
   [data-family="calm"] .calm-tbl-audit .calm-action-pill { max-width: 100%; }
   [data-family="calm"] .calm-cell-label { display: inline; color: var(--calm-muted); font-size: 11px; font-weight: 600; }
 }
+/* P2-E additions — pre-auth pages (password flow, OAuth callback, login skin)
+   and the in-shell center pages (offline, not-found). Every rule scoped
+   under [data-family="calm"]; the login skin only renders for calm-light,
+   which sets that attribute, so its rules live here too. */
+/* Pre-auth shell: paper page, ruled card centered, mobile-first padding so a
+   full-width control row never overflows a 375px viewport. */
+[data-family="calm"] .calm-authshell { min-height: 100dvh; display: flex; align-items: center; justify-content: center; background: var(--calm-paper); padding: 16px; box-sizing: border-box; }
+[data-family="calm"] .calm-authwrap { width: 100%; max-width: 400px; min-width: 0; box-sizing: border-box; }
+[data-family="calm"] .calm-authcard { padding: 24px; box-sizing: border-box; }
+[data-family="calm"] .calm-authcenter { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+[data-family="calm"] .calm-auth-title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--calm-ink); margin: 0; }
+[data-family="calm"] .calm-auth-sub { font-size: 13px; color: var(--calm-muted); margin: 4px 0 0; overflow-wrap: anywhere; }
+[data-family="calm"] .calm-authcenter .calm-auth-sub { margin-top: 0; }
+[data-family="calm"] .calm-auth-emphasis { font-weight: 600; color: var(--calm-ink); }
+[data-family="calm"] .calm-authform { display: flex; flex-direction: column; gap: 16px; margin-top: 20px; }
+[data-family="calm"] .calm-auth-link { color: var(--calm-accent); font-size: 13px; font-weight: 600; text-decoration: none; display: inline-block; }
+[data-family="calm"] .calm-auth-link:hover { text-decoration: underline; }
+[data-family="calm"] .calm-auth-cta { text-decoration: none; justify-content: center; width: 100%; box-sizing: border-box; margin-top: 8px; }
+[data-family="calm"] .calm-spin { width: 28px; height: 28px; color: var(--calm-accent); animation: calm-spin 1s linear infinite; }
+@keyframes calm-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { [data-family="calm"] .calm-spin { animation: none; } }
+/* In-shell center pages (offline / not-found): no shell chrome of their own. */
+[data-family="calm"] .calm-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 48px 20px; text-align: center; min-height: 60vh; box-sizing: border-box; min-width: 0; }
+[data-family="calm"] .calm-center-icon { width: 64px; height: 64px; border-radius: var(--calm-radius-panel); display: grid; place-items: center; }
+[data-family="calm"] .calm-center-icon.warn { background: var(--calm-warn-bg); color: var(--calm-warn); }
+[data-family="calm"] .calm-center-icon.accent { background: var(--calm-accent-soft); color: var(--calm-accent); }
+[data-family="calm"] .calm-center h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--calm-ink); margin: 0; }
+[data-family="calm"] .calm-center p { max-width: 384px; font-size: 14px; color: var(--calm-body); margin: 0; overflow-wrap: anywhere; }
+[data-family="calm"] .calm-center-cta { text-decoration: none; margin-top: 8px; }
+[data-family="calm"] a.calm-btn { text-decoration: none; }
+/* Calm login skin extras (same auth card, skin-owned rows). */
+[data-family="calm"] .calm-login-wordmark { margin: 0 0 16px; text-align: center; font-size: 12px; font-weight: 700; letter-spacing: 0.2em; color: var(--calm-muted); }
+[data-family="calm"] .calm-login-alert { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+[data-family="calm"] .calm-login-pwwrap { position: relative; display: block; }
+[data-family="calm"] .calm-login-pwinput { padding-right: 44px; }
+[data-family="calm"] .calm-login-forgotrow { display: flex; justify-content: flex-end; margin-top: -8px; }
+[data-family="calm"] .calm-login-forgot { font-weight: 600; }
+[data-family="calm"] .calm-notice { background: var(--calm-warn-bg); color: var(--calm-warn); border: 1px solid var(--calm-line); border-radius: var(--calm-radius-control); padding: 10px 14px; font-size: 13px; margin: 16px 0 0; }
+[data-family="calm"] .calm-login-divider { display: flex; align-items: center; gap: 8px; color: var(--calm-muted); font-size: 11px; margin: 16px 0; }
+[data-family="calm"] .calm-login-dividerline { flex: 1; height: 1px; background: var(--calm-line); }
+[data-family="calm"] .calm-login-sso { width: 100%; justify-content: center; box-sizing: border-box; min-height: 40px; }
