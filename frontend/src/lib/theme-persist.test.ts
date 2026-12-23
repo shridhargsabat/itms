@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setThemePref } from '@/api/client';
 import {
   consumeLoginThemeChoice,
+  getThemeFamily,
   getThemeMode,
   hydrateThemeFromUser,
   markLoginThemeChoice,
+  setThemeMode,
   setThemeModeLocal,
   syncThemeAfterLogin,
 } from '@/lib/theme';
@@ -80,5 +82,50 @@ describe('login theme persistence', () => {
     setThemeModeLocal('dark');
     hydrateThemeFromUser({ theme: 'console' });
     expect(getThemeMode()).toBe('console');
+  });
+});
+
+describe('design-family axis', () => {
+  it('calm-light sets data-family=calm with the clarity base classes and round-trips', () => {
+    setThemeModeLocal('calm-light');
+    expect(getThemeMode()).toBe('calm-light');
+    expect(getThemeFamily()).toBe('calm');
+    expect(document.documentElement.getAttribute('data-family')).toBe('calm');
+    expect(document.documentElement.classList.contains('theme-clarity')).toBe(true);
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+  });
+
+  it('ops-console sets data-family=console with dark + console classes', () => {
+    setThemeModeLocal('ops-console');
+    expect(getThemeMode()).toBe('ops-console');
+    expect(getThemeFamily()).toBe('console');
+    expect(document.documentElement.getAttribute('data-family')).toBe('console');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(document.documentElement.classList.contains('theme-console')).toBe(true);
+  });
+
+  it('existing modes keep data-family=glass (zero visual change by default)', () => {
+    setThemeModeLocal('light');
+    expect(getThemeFamily()).toBe('glass');
+    expect(document.documentElement.getAttribute('data-family')).toBe('glass');
+  });
+
+  it('unknown stored values resolve to the glass default family', () => {
+    localStorage.setItem('itms_theme', 'banana');
+    expect(getThemeMode()).toBe('light');
+    expect(getThemeFamily()).toBe('glass');
+  });
+
+  it('server hydration round-trips a design-family pref', () => {
+    hydrateThemeFromUser({ theme: 'ops-console' });
+    expect(getThemeMode()).toBe('ops-console');
+    expect(getThemeFamily()).toBe('console');
+    expect(document.documentElement.getAttribute('data-family')).toBe('console');
+  });
+
+  it('setThemeMode pushes the design-family value to the server pref', () => {
+    setThemeMode('calm-light');
+    expect(vi.mocked(setThemePref)).toHaveBeenCalledWith('calm-light');
+    expect(localStorage.getItem('itms_theme')).toBe('calm-light');
   });
 });

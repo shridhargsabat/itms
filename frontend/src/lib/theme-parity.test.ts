@@ -43,12 +43,22 @@ describe('fouc parity', () => {
     // 'banana') must not land in the unthemed else branch either.
     expect(initJs).toContain(`=== -1) m = 'light'`);
   });
+  it('sets data-family per theme before first paint (design-family axis)', () => {
+    // Mirrors THEME_REGISTRY.family: glass everywhere except the two design
+    // entries, whose branches must also carry their base skin classes/colors.
+    expect(initJs).toContain(`setAttribute('data-family', fam)`);
+    expect(initJs).toContain(`var fam = 'glass'`);
+    expect(initJs).toContain(`m === 'calm-light'`);
+    expect(initJs).toContain(`fam = 'calm'`);
+    expect(initJs).toContain(`m === 'ops-console'`);
+    expect(initJs).toContain(`fam = 'console'`);
+  });
   it('sets meta theme-color per theme before first paint', () => {
     // PWA chrome must match the theme from the first paint, not stay
     // static #ffffff until React mounts.
     expect(initJs).toContain(`meta[name="theme-color"]`);
     expect(initJs).toContain(`setAttribute('content'`);
-    ['#f6f5f1', '#09090b', '#0d0716', '#0a0f0d', '#141311', '#020617', '#f6f7f9', '#0b0d10'].forEach((c) =>
+    ['#f6f5f1', '#09090b', '#0d0716', '#0a0f0d', '#141311', '#020617', '#f6f7f9', '#0b0d10', '#f7f7f5', '#0b0f14'].forEach((c) =>
       expect(initJs).toContain(c));
     // The meta tag must precede the script — the script queries it during parse.
     expect(html).toContain('<script src="/theme-init.js"></script>');

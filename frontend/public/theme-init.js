@@ -8,10 +8,13 @@
         try {
           var m = localStorage.getItem('itms_theme') || 'light';
           // Unknown strings fall through to the light branch (same as missing).
-          var known = ['paper', 'console', 'bold', 'shell', 'terminal', 'clarity', 'clarity-dark', 'ledgerly', 'ledgerly-light', 'light', 'dark', 'system'];
+          var known = ['paper', 'console', 'bold', 'shell', 'terminal', 'clarity', 'clarity-dark', 'ledgerly', 'ledgerly-light', 'light', 'dark', 'system', 'calm-light', 'ops-console'];
           if (known.indexOf(m) === -1) m = 'light';
           var d = document.documentElement;
           var c = '#ffffff';
+          // Design-family axis (mirrors THEME_REGISTRY.family): every
+          // pre-redesign mode is 'glass'; only the two design entries differ.
+          var fam = 'glass';
           if (m === 'paper') {
             d.classList.add('theme-paper');
             c = '#f6f5f1';
@@ -39,6 +42,14 @@
           } else if (m === 'ledgerly-light') {
             d.classList.add('ledgerly-light'); // light only — never .dark
             c = '#f6f5f1';
+          } else if (m === 'calm-light') {
+            d.classList.add('theme-clarity');
+            c = '#f7f7f5';
+            fam = 'calm';
+          } else if (m === 'ops-console') {
+            d.classList.add('dark', 'theme-console');
+            c = '#0b0f14';
+            fam = 'console';
           } else {
             var dark =
               m === 'dark' ||
@@ -51,5 +62,6 @@
           // as THEME_REGISTRY.themeColor; React re-affirms on mount).
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute('content', c);
+          d.setAttribute('data-family', fam);
         } catch (e) {}
       })();

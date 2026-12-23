@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, FileText, Moon, Palette, Shell, Sparkles, SquareTerminal, Sun, Terminal, Zap } from 'lucide-react';
+import { Check, FileText, Gauge, Leaf, Moon, Palette, Shell, Sparkles, SquareTerminal, Sun, Terminal, Zap } from 'lucide-react';
 import Modal from '@/components/Modal';
 import { Button } from '@/components/Button';
 import { cn } from '@/lib/utils';
@@ -112,6 +112,22 @@ export const THEMES: ThemeMeta[] = [
     wrapperClass: 'dark theme-clarity-dark',
     glass: false,
   },
+  {
+    value: 'calm-light',
+    label: 'Calm',
+    description: 'Calm enterprise design family — flat, ruled, quiet. Currently paints with the Clarity light tokens while the Calm views land.',
+    icon: Leaf,
+    wrapperClass: 'theme-clarity',
+    glass: false,
+  },
+  {
+    value: 'ops-console',
+    label: 'Console (Ops)',
+    description: 'Operator console design family — dark-first, dense, system-strip layout. Currently paints with the Console tokens while the Console views land.',
+    icon: Gauge,
+    wrapperClass: 'dark theme-console',
+    glass: false,
+  },
 ];
 
 /**
@@ -197,7 +213,9 @@ export default function ThemeManager({
 
   const NEW_ORDER: ThemeMode[] = ['paper', 'console', 'bold', 'shell', 'terminal', 'clarity', 'clarity-dark'];
   const CLASSIC_ORDER: ThemeMode[] = ['light', 'dark', 'system', 'ledgerly-light', 'ledgerly'];
+  const DESIGN_ORDER: ThemeMode[] = ['calm-light', 'ops-console'];
   const sections = [
+    { heading: 'Design', values: DESIGN_ORDER },
     { heading: 'New', values: NEW_ORDER },
     { heading: 'Classic', values: CLASSIC_ORDER },
   ];

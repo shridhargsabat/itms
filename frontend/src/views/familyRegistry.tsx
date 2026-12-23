@@ -1,0 +1,114 @@
+import { lazy, useEffect, useState, type ComponentType, type LazyExoticComponent } from 'react';
+import { getThemeFamily, onThemeChanged } from '@/lib/theme';
+import { isThemeFamily, type ThemeFamily } from '@/lib/theme-registry';
+
+/**
+ * Per-family view registry (redesign P0).
+ *
+ * Each route key resolves through the current design family: a family that
+ * has built its own view for that route wins, otherwise today's view (the
+ * `GLASS_VIEWS` lazy import, unchanged from the pre-family main.tsx) renders.
+ * With no overrides registered yet, every family renders the glass views —
+ * byte-identical behaviour. P1+ registers a family view by adding one entry:
+ *
+ *   calm: { DASHBOARD: lazy(() => import('@/views/calm/Dashboard')) }
+ *
+ * Static maps only (no dynamic require): the type checker proves every key
+ * and every registered override exists.
+ */
+export type RouteKey =
+  | 'DASHBOARD'
+  | 'ASSETS'
+  | 'WARRANTY'
+  | 'ONBOARDING'
+  | 'NOTIFICATIONS'
+  | 'REQUESTS'
+  | 'LICENSES'
+  | 'TICKETS'
+  | 'CMDB'
+  | 'AUDIT'
+  | 'MASTERS'
+  | 'SETTINGS'
+  | 'OFFLINE'
+  | 'ACCOUNT'
+  | 'KB'
+  | 'REPORTS'
+  | 'SCAN'
+  | 'LABELS'
+  | 'NOT_FOUND'
+  | 'LOGIN'
+  | 'PASSWORD_FLOW'
+  | 'OAUTH_CALLBACK';
+
+/** All routed views take no props (see views/*.tsx default exports). */
+export type ViewComponent = LazyExoticComponent<ComponentType<object>>;
+
+/** Today's views — the fallback for every family and route. */
+export const GLASS_VIEWS: Record<RouteKey, ViewComponent> = {
+  DASHBOARD: lazy(() => import('@/views/Dashboard')),
+  ASSETS: lazy(() => import('@/views/Assets')),
+  WARRANTY: lazy(() => import('@/views/Warranty')),
+  ONBOARDING: lazy(() => import('@/views/Onboarding')),
+  NOTIFICATIONS: lazy(() => import('@/views/Notifications')),
+  REQUESTS: lazy(() => import('@/views/Requests')),
+  LICENSES: lazy(() => import('@/views/Licenses')),
+  TICKETS: lazy(() => import('@/views/Tickets')),
+  CMDB: lazy(() => import('@/views/CMDB')),
+  AUDIT: lazy(() => import('@/views/AuditLog')),
+  MASTERS: lazy(() => import('@/views/Masters')),
+  SETTINGS: lazy(() => import('@/views/Settings')),
+  OFFLINE: lazy(() => import('@/views/Offline')),
+  ACCOUNT: lazy(() => import('@/views/Account')),
+  KB: lazy(() => import('@/views/KnowledgeBase')),
+  REPORTS: lazy(() => import('@/views/Reports')),
+  SCAN: lazy(() => import('@/views/Scan')),
+  LABELS: lazy(() => import('@/views/Labels')),
+  NOT_FOUND: lazy(() => import('@/views/NotFound')),
+  LOGIN: lazy(() => import('@/views/Login')),
+  PASSWORD_FLOW: lazy(() => import('@/views/PasswordFlow')),
+  OAUTH_CALLBACK: lazy(() => import('@/views/OAuthCallback')),
+};
+
+/**
+ * Per-family overrides, filled in as each family lands (P1 calm, P3 console).
+ * Partial by design: a missing route falls back to the glass view above.
+ */
+export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<RouteKey, ViewComponent>>> = {
+  calm: {},
+  console: {},
+};
+
+/**
+ * Resolve the view component for a route + family. Unknown families and
+ * routes without a family override fall back to today's glass view, so a
+ * partial family can never break a route.
+ */
+export function resolveFamilyView(name: RouteKey, family: unknown): ViewComponent {
+  const fam: ThemeFamily = isThemeFamily(family) ? family : 'glass';
+  if (fam !== 'glass') {
+    return FAMILY_VIEWS[fam][name] ?? GLASS_VIEWS[name];
+  }
+  return GLASS_VIEWS[name];
+}
+
+/** Current family, kept in sync with theme changes from anywhere. */
+export function useThemeFamily(): ThemeFamily {
+  const [family, setFamily] = useState<ThemeFamily>(getThemeFamily);
+  useEffect(() => {
+    setFamily(getThemeFamily());
+    return onThemeChanged(() => setFamily(getThemeFamily()));
+  }, []);
+  return family;
+}
+
+/**
+ * Route element that renders the current family's view for `name`.
+ * Relies on the app-level <Suspense> in main.tsx (same fallback as the
+ * direct lazy routes it replaces). While every family resolves to the same
+ * glass component identity, switching themes never remounts the view.
+ */
+export function FamilyView({ name }: { name: RouteKey }) {
+  const family = useThemeFamily();
+  const View = resolveFamilyView(name, family);
+  return <View />;
+}

@@ -1,11 +1,56 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_THEME, THEME_REGISTRY, skinForTheme, type ThemeMode } from './theme-registry';
+import { DEFAULT_THEME, THEME_REGISTRY, familyForTheme, isThemeFamily, skinForTheme, type ThemeMode } from './theme-registry';
 
-const TEN: ThemeMode[] = ['light','dark','ledgerly','ledgerly-light','system','paper','console','bold','shell','terminal','clarity','clarity-dark'];
+const ALL: ThemeMode[] = ['light','dark','ledgerly','ledgerly-light','system','paper','console','bold','shell','terminal','clarity','clarity-dark','calm-light','ops-console'];
+const GLASS_ONLY: ThemeMode[] = ALL.filter((m) => m !== 'calm-light' && m !== 'ops-console');
 describe('theme registry', () => {
-  it('covers exactly 12 modes with default light', () => {
-    expect(Object.keys(THEME_REGISTRY).sort()).toEqual([...TEN].sort());
+  it('covers exactly 14 modes with default light', () => {
+    expect(Object.keys(THEME_REGISTRY).sort()).toEqual([...ALL].sort());
     expect(DEFAULT_THEME).toBe('light');
+  });
+  it('has no duplicate mode values', () => {
+    const values = Object.values(THEME_REGISTRY).map((m) => m.value);
+    expect(new Set(values).size).toBe(values.length);
+    expect(new Set(ALL).size).toBe(14);
+  });
+  it('assigns the glass family to all 12 pre-redesign modes', () => {
+    GLASS_ONLY.forEach((m) => expect(THEME_REGISTRY[m].family).toBe('glass'));
+    expect(GLASS_ONLY).toHaveLength(12);
+  });
+  it('registers the calm and ops-console design-family modes', () => {
+    const calm = THEME_REGISTRY['calm-light'];
+    expect(calm.label).toBe('Calm');
+    expect(calm.family).toBe('calm');
+    expect(calm.group).toBe('design');
+    expect(calm.dark).toBe(false);
+    expect(calm.classes).toEqual(['theme-clarity']);
+    expect(calm.themeColor).toBe('#f7f7f5');
+    expect(calm.skin).toBe('clarity');
+    expect(calm.glass).toBe(false);
+    const ops = THEME_REGISTRY['ops-console'];
+    expect(ops.label).toBe('Console (Ops)');
+    expect(ops.family).toBe('console');
+    expect(ops.group).toBe('design');
+    expect(ops.dark).toBe(true);
+    expect(ops.classes).toEqual(['dark', 'theme-console']);
+    expect(ops.themeColor).toBe('#0b0f14');
+    expect(ops.skin).toBe('console');
+    expect(ops.glass).toBe(false);
+    // The pre-existing 'console' mode stays glass family — no collision.
+    expect(THEME_REGISTRY.console.family).toBe('glass');
+  });
+  it('resolves families and rejects unknown family strings', () => {
+    expect(familyForTheme('calm-light')).toBe('calm');
+    expect(familyForTheme('ops-console')).toBe('console');
+    expect(familyForTheme('light')).toBe('glass');
+    expect(familyForTheme('system')).toBe('glass');
+    expect(isThemeFamily('calm')).toBe(true);
+    expect(isThemeFamily('console')).toBe(true);
+    expect(isThemeFamily('glass')).toBe(true);
+    expect(isThemeFamily('banana')).toBe(false);
+    expect(isThemeFamily('')).toBe(false);
+    expect(isThemeFamily(undefined)).toBe(false);
+    expect(isThemeFamily(null)).toBe(false);
   });
   it('maps dark families correctly', () => {
     expect(THEME_REGISTRY.console.dark).toBe(true);

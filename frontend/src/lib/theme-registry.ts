@@ -1,9 +1,20 @@
 /**
- * Theme registry: single source of truth for all 12 theme modes.
+ * Theme registry: single source of truth for all 14 theme modes.
  *
  * Consumed by Tasks 2, 6, 12, 13. Legacy entries (group 'classic') copy
  * labels verbatim from ThemeManager.tsx and theme colors from theme.ts —
  * legacy theme code is never restyled, only extended.
+ *
+ * Two axes live here:
+ * - skin (`skin` + `classes`): the CSS token set a mode paints with.
+ * - family (`family`): the design direction (calm | glass | console) that
+ *   selects per-route view components via views/familyRegistry.tsx. All 12
+ *   pre-redesign modes are family 'glass' (today's views, pixel-identical).
+ *
+ * Naming note: the family is called `console`, but a ThemeMode `'console'`
+ * already exists (a glass-family skin), so the console-FAMILY mode value is
+ * `'ops-console'`; likewise the calm-family mode is `'calm-light'` (not
+ * `'calm'`) so mode values never collide with family names.
  */
 
 export type ThemeMode =
@@ -18,14 +29,26 @@ export type ThemeMode =
   | 'shell'
   | 'terminal'
   | 'clarity'
-  | 'clarity-dark';
+  | 'clarity-dark'
+  | 'calm-light'
+  | 'ops-console';
+
+/** Design family axis: which per-family view set a route resolves to. */
+export type ThemeFamily = 'calm' | 'glass' | 'console';
+
+export const THEME_FAMILIES: readonly ThemeFamily[] = ['calm', 'glass', 'console'];
+
+export function isThemeFamily(v: unknown): v is ThemeFamily {
+  return typeof v === 'string' && (THEME_FAMILIES as readonly string[]).includes(v);
+}
 
 export type SkinName = 'legacy' | 'paper' | 'console' | 'bold' | 'shell' | 'terminal' | 'clarity';
 
 export interface ThemeMeta {
   value: ThemeMode;
   label: string;
-  group: 'new' | 'classic';
+  group: 'new' | 'classic' | 'design';
+  family: ThemeFamily;
   dark: boolean;
   classes: string[];
   themeColor: string;
@@ -40,6 +63,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     value: 'light',
     label: 'Liquid Glass Light',
     group: 'classic',
+    family: 'glass',
     dark: false,
     classes: [],
     themeColor: '#ffffff',
@@ -50,6 +74,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     value: 'dark',
     label: 'Liquid Glass Dark',
     group: 'classic',
+    family: 'glass',
     dark: true,
     classes: ['dark'],
     themeColor: '#020617',
@@ -60,6 +85,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     value: 'system',
     label: 'Liquid Glass (Auto)',
     group: 'classic',
+    family: 'glass',
     dark: false,
     classes: [],
     themeColor: '#ffffff',
@@ -70,6 +96,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     value: 'ledgerly-light',
     label: 'Ledgerly Light',
     group: 'classic',
+    family: 'glass',
     dark: false,
     classes: ['ledgerly-light'],
     themeColor: '#f6f5f1',
@@ -80,6 +107,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     value: 'ledgerly',
     label: 'Ledgerly',
     group: 'classic',
+    family: 'glass',
     dark: true,
     classes: ['dark', 'ledgerly-dark'],
     themeColor: '#141311',
@@ -90,6 +118,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     value: 'paper',
     label: 'Paper',
     group: 'new',
+    family: 'glass',
     dark: false,
     classes: ['theme-paper'],
     themeColor: '#f6f5f1',
@@ -100,6 +129,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     value: 'console',
     label: 'Console',
     group: 'new',
+    family: 'glass',
     dark: true,
     classes: ['dark', 'theme-console'],
     themeColor: '#09090b',
@@ -110,6 +140,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     value: 'bold',
     label: 'Bold',
     group: 'new',
+    family: 'glass',
     dark: true,
     classes: ['dark', 'theme-bold'],
     themeColor: '#0d0716',
@@ -120,6 +151,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     value: 'shell',
     label: 'Shell',
     group: 'new',
+    family: 'glass',
     dark: false,
     classes: ['theme-shell'],
     themeColor: '#ffffff',
@@ -130,6 +162,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     value: 'terminal',
     label: 'Terminal',
     group: 'new',
+    family: 'glass',
     dark: true,
     classes: ['dark', 'theme-terminal'],
     themeColor: '#0a0f0d',
@@ -140,6 +173,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     value: 'clarity',
     label: 'Clarity',
     group: 'new',
+    family: 'glass',
     dark: false,
     classes: ['theme-clarity'],
     themeColor: '#f6f7f9',
@@ -150,10 +184,36 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     value: 'clarity-dark',
     label: 'Clarity Dark',
     group: 'new',
+    family: 'glass',
     dark: true,
     classes: ['dark', 'theme-clarity-dark'],
     themeColor: '#0b0d10',
     skin: 'clarity',
+    glass: false,
+  },
+  // Design-family entries (P0): existing skin token sets as the base — no new
+  // skin yet, so the look is today's clarity/console tokens; only the family
+  // axis (data-family + view registry) differs. See naming note above.
+  'calm-light': {
+    value: 'calm-light',
+    label: 'Calm',
+    group: 'design',
+    family: 'calm',
+    dark: false,
+    classes: ['theme-clarity'],
+    themeColor: '#f7f7f5',
+    skin: 'clarity',
+    glass: false,
+  },
+  'ops-console': {
+    value: 'ops-console',
+    label: 'Console (Ops)',
+    group: 'design',
+    family: 'console',
+    dark: true,
+    classes: ['dark', 'theme-console'],
+    themeColor: '#0b0f14',
+    skin: 'console',
     glass: false,
   },
 };
@@ -161,4 +221,9 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
 /** New modes route to their own login skin; legacy modes share the legacy skin. */
 export function skinForTheme(mode: ThemeMode): SkinName {
   return THEME_REGISTRY[mode].skin;
+}
+
+/** Design family for a mode ('system' reports its light placeholder's family). */
+export function familyForTheme(mode: ThemeMode): ThemeFamily {
+  return THEME_REGISTRY[mode].family;
 }

@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Check,
   FileText,
+  Gauge,
+  Leaf,
   Moon,
   Palette,
   Shell,
@@ -37,17 +39,20 @@ const MODE_ICONS: Record<ThemeMode, typeof Sun> = {
   terminal: SquareTerminal,
   clarity: Sun,
   'clarity-dark': Moon,
+  'calm-light': Leaf,
+  'ops-console': Gauge,
 };
 
-const GROUPS: Array<{ heading: 'New' | 'Classic'; modes: RegistryMeta[] }> = [
+const GROUPS: Array<{ heading: 'Design' | 'New' | 'Classic'; modes: RegistryMeta[] }> = [
+  { heading: 'Design', modes: Object.values(THEME_REGISTRY).filter((m) => m.group === 'design') },
   { heading: 'New', modes: Object.values(THEME_REGISTRY).filter((m) => m.group === 'new') },
   { heading: 'Classic', modes: Object.values(THEME_REGISTRY).filter((m) => m.group === 'classic') },
 ];
 
 /**
  * Header/footer theme control (#169, #179, #185).
- * Accessible 12-option dropdown listing every THEME_REGISTRY mode grouped
- * New/Classic. Selecting applies immediately (local fast path + server push
+ * Accessible 14-option dropdown listing every THEME_REGISTRY mode grouped
+ * Design/New/Classic. Selecting applies immediately (local fast path + server push
  * via setThemeMode — these are logged-in surfaces).
  * showLabel renders the current mode name (wide sidebar footer); icon-only
  * everywhere else (header, collapsed rail).
