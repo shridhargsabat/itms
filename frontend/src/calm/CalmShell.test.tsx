@@ -6,10 +6,10 @@ import CalmShell from './CalmShell';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-const { mockMetrics } = vi.hoisted(() => ({ mockMetrics: vi.fn() }));
+const { mockMetrics, mockRoles } = vi.hoisted(() => ({ mockMetrics: vi.fn(), mockRoles: vi.fn() }));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
-  return { ...mod, getDashboardMetrics: (...a: unknown[]) => mockMetrics(...a) };
+  return { ...mod, getDashboardMetrics: (...a: unknown[]) => mockMetrics(...a), getRoles: (...a: unknown[]) => mockRoles(...a) };
 });
 vi.mock('@/components/BottomNav', () => ({ default: () => <nav data-testid="bottom-nav" /> }));
 vi.mock('@/components/NotificationsBell', () => ({ default: () => <button type="button" aria-label="Notifications">bell</button> }));
@@ -18,6 +18,9 @@ vi.mock('@/components/UpdateToast', () => ({ default: () => null }));
 
 beforeEach(() => {
   localStorage.setItem('itms_user', JSON.stringify({ id: 'u1', email: 'a@x.com', name: 'Ada Admin', role: 'ADMIN', department: 'IT' }));
+  mockRoles.mockResolvedValue([
+    { code: 'ADMIN', name: 'Administrator', description: '', tier: 'admin', is_system: true, active: true, user_count: 1 },
+  ]);
   mockMetrics.mockResolvedValue({
     overdue_tickets: 0, asset_count: 42, open_tickets: 7, high_priority_count: 1, in_stock_count: 15,
     warranty_alerts_count: 0, onboarding_overdue: 0, open_requests: 0, license_alerts: 0,
@@ -59,6 +62,7 @@ describe('CalmShell', () => {
     const ticketsLink = await screen.findByRole('link', { name: /Tickets/ });
     await waitFor(() => expect(ticketsLink.textContent).toContain('7'));
     expect(screen.getByText('Ada Admin')).toBeTruthy();
+    expect(screen.getByText(/Administrator/)).toBeTruthy();
     expect(screen.getAllByLabelText('Sign out').length).toBeGreaterThan(0);
     expect(screen.getAllByLabelText('Toggle theme').length).toBeGreaterThan(0);
     expect(screen.getAllByLabelText(/Notifications/).length).toBeGreaterThan(0);

@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { LogOut, UserRound } from 'lucide-react';
-import { clearSession, getCachedUser, getDashboardMetrics, logout } from '@/api/client';
+import { clearSession, getCachedUser, getDashboardMetrics, getRoles, logout } from '@/api/client';
+import { roleLabel } from '@/lib/roleLabel';
 import { visibleNavGroups } from '@/lib/nav';
 import { applyTheme, watchSystemTheme } from '@/lib/theme';
 import BottomNav from '@/components/BottomNav';
@@ -26,6 +27,7 @@ export default function CalmShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const user = getCachedUser();
+  const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   const counts = useNavCounts();
   const groups = visibleNavGroups(user);
   const initials = (user?.name ?? user?.email ?? '?').slice(0, 2).toUpperCase();
@@ -110,7 +112,7 @@ export default function CalmShell() {
                   {user?.name ?? user?.email ?? 'Account'}
                 </span>
                 <span style={{ display: 'block', fontSize: 11, color: 'var(--calm-muted)' }}>
-                  {user?.role ?? ''} · build {__BUILD_SHA__}
+                  {roleLabel(user?.role, roles.data)} · build {__BUILD_SHA__}
                 </span>
               </span>
             </NavLink>

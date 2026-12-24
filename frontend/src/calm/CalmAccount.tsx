@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Eye, EyeOff } from 'lucide-react';
-import { changePassword, getCachedUser } from '@/api/client';
+import { changePassword, getCachedUser, getRoles } from '@/api/client';
+import { roleLabel } from '@/lib/roleLabel';
 import { FieldError, errProps } from '@/components/FieldError';
 
 /** Calm Account — parity with glass views/Account.tsx: cached-user card +
@@ -19,6 +20,7 @@ export default function CalmAccount() {
   const [ok, setOk] = useState(false);
   const [errors, setErrors] = useState<{ cur?: string; pw?: string; pw2?: string }>({});
   const user = getCachedUser();
+  const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   useEffect(() => () => { setCur(''); setPw(''); setPw2(''); }, []);
   const mutation = useMutation({
     mutationFn: () => changePassword({ current_password: cur, new_password: pw }),
@@ -86,7 +88,7 @@ export default function CalmAccount() {
         <section className="calm-panel" aria-label="Profile" style={{ padding: 16, marginBottom: 16, minWidth: 0 }}>
           <p style={{ fontSize: 14, fontWeight: 650, margin: 0, overflowWrap: 'anywhere' }}>{user.name}</p>
           <p className="calm-mut" style={{ marginTop: 2, fontSize: 12, overflowWrap: 'anywhere' }}>{user.email}</p>
-          <p className="calm-mut" style={{ marginTop: 2, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{user.role}</p>
+          <p className="calm-mut" style={{ marginTop: 2, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{roleLabel(user.role, roles.data)}</p>
         </section>
       )}
       <form
