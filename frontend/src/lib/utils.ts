@@ -10,6 +10,11 @@ export const inputCls =
 
 export const labelCls = 'mb-1.5 block text-xs font-medium uppercase tracking-wide text-secondary';
 
+/** R3-FE-38 (#293): service_requests.subject is VARCHAR(255) — the create
+ *  forms cap + validate client-side so an over-long subject surfaces an
+ *  inline FieldError instead of a generic 500 from Postgres. */
+export const SUBJECT_MAX_LENGTH = 255;
+
 export function formatDate(value: string | null): string {
   if (!value) return '—';
   const d = new Date(value);

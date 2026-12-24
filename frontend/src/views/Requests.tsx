@@ -12,7 +12,7 @@ import {
   ThumbsUp,
   XCircle,
 } from 'lucide-react';
-import { cn, inputCls, labelCls } from '@/lib/utils';
+import { SUBJECT_MAX_LENGTH, cn, inputCls, labelCls } from '@/lib/utils';
 import { useOpenRequest } from '@/lib/useOpenRequest';
 import { formatDetailValue } from '@/lib/formatValue';
 import { useServerPagination } from '@/lib/usePagination';
@@ -451,6 +451,8 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
     if (!catalogId) e.catalog = 'Request type is required';
     if (item) {
       if (!subject.trim()) e.subject = 'Subject is required';
+      // R3-FE-38 (#293): VARCHAR(255) — cap client-side instead of a 500.
+      else if (subject.trim().length > SUBJECT_MAX_LENGTH) e.subject = `Subject must be ${SUBJECT_MAX_LENGTH} characters or fewer`;
       for (const f of item.form_fields) {
         if (f.required && !(answers[f.key] || '').trim()) {
           e[`field:${f.key}`] = `${f.label} is required`;
@@ -587,6 +589,7 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
               </span>
               <input name="subject"
                 id="req-subject"
+                maxLength={SUBJECT_MAX_LENGTH}
                 className={inputCls}
                 value={subject}
                 aria-required="true"

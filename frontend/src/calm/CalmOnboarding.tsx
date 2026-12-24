@@ -125,8 +125,11 @@ export default function CalmOnboarding() {
   });
 
   const list = useMemo(() => events.data?.items ?? [], [events.data]);
-  const onCount = eventsOn.data?.items.length ?? 0;
-  const offCount = eventsOff.data?.items.length ?? 0;
+  // R3-FE-39 (#293): tab badges show the server TOTAL per type, not the
+  // current page's items.length (which capped at pageSize and jumped as
+  // the shared offset moved). Total is offset-independent.
+  const onCount = eventsOn.data?.total ?? eventsOn.data?.items.length ?? 0;
+  const offCount = eventsOff.data?.total ?? eventsOff.data?.items.length ?? 0;
 
   const invalidTab = tab !== 'ONBOARDING' && tab !== 'OFFBOARDING';
 

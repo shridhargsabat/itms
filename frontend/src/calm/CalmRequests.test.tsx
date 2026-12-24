@@ -192,6 +192,28 @@ describe('CalmRequests create flow', () => {
     expect(h.createRequest).not.toHaveBeenCalled();
   });
 
+  it('subject over 255 chars shows the cap error and never submits (R3-FE-38)', async () => {
+    renderRequests();
+    fireEvent.click(await screen.findByRole('button', { name: /New Request/ }));
+    await screen.findByRole('dialog', { name: 'New Service Request' });
+    const typeTrigger = screen.getByRole('button', { name: 'Request type' });
+    await waitFor(() => expect((typeTrigger as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(typeTrigger);
+    fireEvent.click(await screen.findByRole('option', { name: /New Laptop Request/ }));
+    const subject = document.getElementById('calm-req-subject') as HTMLInputElement;
+    expect(subject.maxLength).toBe(255);
+    // maxLength only caps typing; a devtools/paste-set value still hits the
+    // submit-time guard (this is what turns the old generic 500 into a
+    // FieldError).
+    fireEvent.change(subject, { target: { value: 'x'.repeat(300) } });
+    fireEvent.change(screen.getByLabelText(/Employee name/), { target: { value: 'Ada' } });
+    fireEvent.click(screen.getByRole('button', { name: /Department/ }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Engineering' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Request' }));
+    expect(await screen.findByText('Subject must be 255 characters or fewer')).toBeTruthy();
+    expect(h.createRequest).not.toHaveBeenCalled();
+  });
+
   it('empty catalog shows a helpful empty state in the create modal', async () => {
     h.getCatalog.mockResolvedValue([]);
     renderRequests();

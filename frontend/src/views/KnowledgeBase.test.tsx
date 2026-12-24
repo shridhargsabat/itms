@@ -193,3 +193,47 @@ describe('KnowledgeBase canned failure (#259)', () => {
     expect(screen.queryByText(/couldn't load canned responses/i)).not.toBeInTheDocument();
   });
 });
+
+describe('KnowledgeBase article/canned submit-time validation (R3-FE-36, #293)', () => {
+  it('empty article submit shows FieldErrors instead of a silent disabled Save', async () => {
+    renderKb('/kb');
+    await screen.findByText('VPN reset steps');
+    fireEvent.click(await screen.findByRole('button', { name: /^new article$/i }));
+    const createBtn = await screen.findByRole('button', { name: 'Create article' });
+    expect(createBtn).not.toBeDisabled();
+    fireEvent.click(createBtn);
+    expect(await screen.findByText('Title is required')).toBeInTheDocument();
+    expect(screen.getByText('Solution is required')).toBeInTheDocument();
+    expect(api.createKbArticle).not.toHaveBeenCalled();
+    expect(document.getElementById('kb-article-title')).toHaveAttribute('aria-invalid', 'true');
+    expect(document.getElementById('kb-article-title')).toHaveAttribute('aria-describedby', 'kb-article-title-error');
+  });
+
+  it('filled article submit saves trimmed values', async () => {
+    vi.mocked(api.createKbArticle).mockResolvedValue(article({ id: 'kb-2', title: 'T' }));
+    renderKb('/kb');
+    await screen.findByText('VPN reset steps');
+    fireEvent.click(await screen.findByRole('button', { name: /^new article$/i }));
+    fireEvent.change(document.getElementById('kb-article-title')!, { target: { value: '  New title  ' } });
+    fireEvent.change(document.getElementById('kb-article-body')!, { target: { value: '  Steps  ' } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Create article' }));
+    await waitFor(() => expect(api.createKbArticle).toHaveBeenCalled());
+    expect(vi.mocked(api.createKbArticle).mock.calls[0][0]).toMatchObject({ title: 'New title', body: 'Steps' });
+  });
+
+  it('empty canned-response submit shows FieldErrors instead of a silent disabled Save', async () => {
+    renderKb('/kb');
+    await screen.findByText('VPN reset steps');
+    // Canned responses live on the canned tab (bottom link on articles tab).
+    fireEvent.click(await screen.findByRole('button', { name: /canned responses for agents/i }));
+    // Header toggle + empty-state action share the label — click the first.
+    const [cannedNew] = await screen.findAllByRole('button', { name: /new canned response/i });
+    fireEvent.click(cannedNew);
+    const saveBtn = await screen.findByRole('button', { name: /^save$/i });
+    expect(saveBtn).not.toBeDisabled();
+    fireEvent.click(saveBtn);
+    expect(await screen.findByText('Title is required')).toBeInTheDocument();
+    expect(screen.getByText('Body is required')).toBeInTheDocument();
+    expect(api.createCanned).not.toHaveBeenCalled();
+  });
+});

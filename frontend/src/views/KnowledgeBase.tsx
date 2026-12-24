@@ -16,6 +16,7 @@ import FilterBar from '@/components/FilterBar';
 import PageHeader from '@/components/PageHeader';
 import PaginationFooter from '@/components/PaginationFooter';
 import { Button } from '@/components/Button';
+import { FieldError, errProps } from '@/components/FieldError';
 import Select from '@/components/Select';
 import type { KbArticle } from '@/api/types';
 import { TICKET_TYPES } from '@/api/types';
@@ -353,11 +354,14 @@ function ArticleForm({ article, onClose }: { article: KbArticle | null; onClose:
   const [title, setTitle] = useState(article?.title ?? '');
   const [body, setBody] = useState(article?.body ?? '');
   const [type, setType] = useState(article?.ticket_type ?? 'INCIDENT');
+  // R3-FE-36 (#293): submit-time FieldErrors (FORM-02 pattern, mirroring the
+  // calm/console/neu ArticleForms) instead of a silently disabled Save.
+  const [errors, setErrors] = useState<{ title?: string; body?: string }>({});
   const mutation = useMutation({
     mutationFn: () =>
       article
-        ? updateKbArticle(article.id, { title, body, ticket_type: type })
-        : createKbArticle({ title, body, ticket_type: type }),
+        ? updateKbArticle(article.id, { title: title.trim(), body: body.trim(), ticket_type: type })
+        : createKbArticle({ title: title.trim(), body: body.trim(), ticket_type: type }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['kb-articles'] });
       // R4-CT-06 delta (#325): refresh the fetched off-page deep-link card
@@ -366,6 +370,15 @@ function ArticleForm({ article, onClose }: { article: KbArticle | null; onClose:
       onClose();
     },
   });
+
+  const submit = () => {
+    const next: { title?: string; body?: string } = {};
+    if (!title.trim()) next.title = 'Title is required';
+    if (!body.trim()) next.body = 'Solution is required';
+    setErrors(next);
+    if (Object.keys(next).length > 0 || mutation.isPending) return;
+    mutation.mutate();
+  };
 
   return (
     <div className="mt-4 kb-readable-panel rounded-xl border border-edge bg-surface p-4">
@@ -390,8 +403,10 @@ function ArticleForm({ article, onClose }: { article: KbArticle | null; onClose:
             placeholder="Title"
             value={title}
             aria-required="true"
+            {...errProps('kb-article-title', errors.title)}
             onChange={(e) => setTitle(e.target.value)}
           />
+          <FieldError id="kb-article-title-error" error={errors.title} />
         </div>
         <div className="flex flex-col">
           <label htmlFor="kb-article-body" className={labelCls}>
@@ -403,18 +418,25 @@ function ArticleForm({ article, onClose }: { article: KbArticle | null; onClose:
             placeholder="Solution / steps…"
             value={body}
             aria-required="true"
+            {...errProps('kb-article-body', errors.body)}
             onChange={(e) => setBody(e.target.value)}
           />
+          <FieldError id="kb-article-body-error" error={errors.body} />
         </div>
+        {mutation.isError && (
+          <p role="alert" className="text-xs text-red-400">
+            {mutation.error instanceof Error ? mutation.error.message : 'Something went wrong while saving the article.'}
+          </p>
+        )}
         <div className="flex justify-end gap-2">
           <Button type="button" onClick={onClose} variant="secondary" size="sm" className="border-edge text-muted">
             Cancel
           </Button>
           <Button
             type="button"
-            disabled={!title.trim() || !body.trim() || mutation.isPending}
+            disabled={mutation.isPending}
             loading={mutation.isPending}
-            onClick={() => mutation.mutate()}
+            onClick={submit}
             variant="primary"
             size="sm"
           >
@@ -430,13 +452,24 @@ function CannedForm({ onDone }: { onDone: () => void }) {
   const qc = useQueryClient();
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  // R3-FE-36 (#293): submit-time FieldErrors instead of a silently disabled Save.
+  const [errors, setErrors] = useState<{ title?: string; body?: string }>({});
   const mutation = useMutation({
-    mutationFn: () => createCanned({ title, body }),
+    mutationFn: () => createCanned({ title: title.trim(), body: body.trim() }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['kb-canned'] });
       setTitle(''); setBody(''); onDone();
     },
   });
+
+  const submit = () => {
+    const next: { title?: string; body?: string } = {};
+    if (!title.trim()) next.title = 'Title is required';
+    if (!body.trim()) next.body = 'Body is required';
+    setErrors(next);
+    if (Object.keys(next).length > 0 || mutation.isPending) return;
+    mutation.mutate();
+  };
 
   return (
     <div className="mt-4 kb-readable-panel rounded-xl border border-edge bg-surface p-4">
@@ -452,8 +485,10 @@ function CannedForm({ onDone }: { onDone: () => void }) {
             placeholder="Title (e.g. Password reset steps)"
             value={title}
             aria-required="true"
+            {...errProps('kb-canned-title', errors.title)}
             onChange={(e) => setTitle(e.target.value)}
           />
+          <FieldError id="kb-canned-title-error" error={errors.title} />
         </div>
         <div className="flex flex-col">
           <label htmlFor="kb-canned-body" className={labelCls}>
@@ -465,18 +500,25 @@ function CannedForm({ onDone }: { onDone: () => void }) {
             placeholder="Template body…"
             value={body}
             aria-required="true"
+            {...errProps('kb-canned-body', errors.body)}
             onChange={(e) => setBody(e.target.value)}
           />
+          <FieldError id="kb-canned-body-error" error={errors.body} />
         </div>
+        {mutation.isError && (
+          <p role="alert" className="text-xs text-red-400">
+            {mutation.error instanceof Error ? mutation.error.message : 'Something went wrong while saving the canned response.'}
+          </p>
+        )}
         <div className="flex justify-end gap-2">
           <Button type="button" onClick={onDone} variant="secondary" size="sm" className="border-edge text-muted">
             Cancel
           </Button>
           <Button
             type="button"
-            disabled={!title.trim() || !body.trim() || mutation.isPending}
+            disabled={mutation.isPending}
             loading={mutation.isPending}
-            onClick={() => mutation.mutate()}
+            onClick={submit}
             variant="primary"
             size="sm"
           >

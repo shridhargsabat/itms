@@ -47,6 +47,9 @@ export default function NeuNotifications() {
     markOne.mutate(n.id);
     if (n.ref_type === 'ticket') navigate(`/tickets?open=${n.ref_id}`);
     else if (n.ref_type === 'service_request') navigate(`/requests?open=${n.ref_id}`);
+    // R3-CT-06 (#294): password-reset/change notifications carry
+    // ref_type 'user' (ref_id = the user) — land on Account, not nowhere.
+    else if (n.ref_type === 'user') navigate('/account');
   };
 
   const unreadCount = unread.data?.unread ?? 0;

@@ -750,6 +750,9 @@ function TemplatesTab() {
   const [prio, setPrio] = useState('MEDIUM');
   const [desc, setDesc] = useState('');
   const [editing, setEditing] = useState<TicketTemplate | null>(null);
+  // R3-FE-37 (#293): submit-time FieldError for Name (mirrors the sibling
+  // Users/Vendors forms) instead of a silently disabled submit button.
+  const [nameError, setNameError] = useState<string | undefined>(undefined);
   // Small master data — intentionally unpaginated (backend stays array-bodied).
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => listTemplates() });
 
@@ -770,7 +773,13 @@ function TemplatesTab() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['templates'] }),
   });
 
-  const startEdit = (t: TicketTemplate) => { setEditing(t); setName(t.name); setTt(t.ticket_type); setPrio(t.priority); setDesc(t.description); };
+  const startEdit = (t: TicketTemplate) => { setEditing(t); setName(t.name); setTt(t.ticket_type); setPrio(t.priority); setDesc(t.description); setNameError(undefined); };
+
+  const submitTemplate = () => {
+    if (!name.trim()) { setNameError('Name is required'); document.getElementById('template-name')?.focus(); return; }
+    if (create.isPending || save.isPending) return;
+    (editing ? save.mutate() : create.mutate());
+  };
 
   return (
     <div className="space-y-4">
@@ -779,8 +788,11 @@ function TemplatesTab() {
         <p className="mt-0.5 text-xs text-muted">Standard intakes — requesters pick these in the New Ticket form.</p>
         <div className="mt-3 grid gap-3 md:grid-cols-4">
           <div className="md:col-span-2">
-            <label className={labelCls}>Name *</label>
-            <input name="template-name" className={inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="New-hire setup" />
+            <label className={labelCls} htmlFor="template-name">Name *</label>
+            <input name="template-name" id="template-name" className={inputCls} value={name} aria-required="true"
+              {...errProps('template-name', nameError)}
+              onChange={(e) => { setName(e.target.value); if (nameError) setNameError(undefined); }} placeholder="New-hire setup" />
+            <FieldError id="template-name-error" error={nameError} />
           </div>
           <div>
             <label className={labelCls}>Type</label>
@@ -801,9 +813,9 @@ function TemplatesTab() {
         <div className="mt-3 flex gap-2">
           <Button
             type="button"
-            disabled={!name.trim() || create.isPending || save.isPending}
+            disabled={create.isPending || save.isPending}
             loading={create.isPending || save.isPending}
-            onClick={() => (editing ? save.mutate() : create.mutate())}
+            onClick={submitTemplate}
             variant="primary"
             size="sm"
             leftIcon={!(create.isPending || save.isPending) ? <Save className="h-3.5 w-3.5" /> : undefined}
@@ -811,7 +823,7 @@ function TemplatesTab() {
             {editing ? 'Save changes' : 'Create template'}
           </Button>
           {editing && (
-            <Button type="button" onClick={() => { setEditing(null); setName(''); setDesc(''); }}
+            <Button type="button" onClick={() => { setEditing(null); setName(''); setDesc(''); setNameError(undefined); }}
               variant="secondary" size="sm" className="border-edge text-muted">Cancel</Button>
           )}
         </div>

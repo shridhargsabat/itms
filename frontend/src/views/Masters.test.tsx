@@ -194,6 +194,17 @@ describe('Masters tab load failures (#276)', () => {
     // Modal stays open on failure so the user can correct and resubmit.
     expect(within(dialog).getByRole('button', { name: /^create$/i })).toBeInTheDocument();
   });
+
+  it('empty template submit shows a Name FieldError instead of a silent disabled button (R3-FE-37)', async () => {
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /ticket templates/i }));
+    const createBtn = await screen.findByRole('button', { name: /create template/i });
+    expect(createBtn).not.toBeDisabled();
+    fireEvent.click(createBtn);
+    expect(await screen.findByText('Name is required')).toBeInTheDocument();
+    expect(document.getElementById('template-name')).toHaveAttribute('aria-invalid', 'true');
+    expect(document.getElementById('template-name')).toHaveAttribute('aria-describedby', 'template-name-error');
+  });
 });
 
 describe('Masters Roles tab + role dropdowns from /api/v1/roles', () => {
