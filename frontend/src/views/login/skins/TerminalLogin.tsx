@@ -30,6 +30,7 @@ export default function TerminalLogin() {
     setPassword,
     flash,
     oauthEnabled,
+    demoEnabled,
     submit,
     onDemoClick,
     loginPending,
@@ -143,9 +144,13 @@ export default function TerminalLogin() {
             </div>
 
             <p className="mt-3 text-xs text-muted">
-              tip: run <b className="font-medium text-amber-400">demo</b> for the
-              showcase account · <b className="font-medium text-amber-400">show</b> toggles
-              echo
+              {demoEnabled && (
+                <>
+                  tip: run <b className="font-medium text-amber-400">demo</b> for the
+                  showcase account ·{' '}
+                </>
+              )}
+              <b className="font-medium text-amber-400">show</b> toggles echo
             </p>
 
             <div className="mt-4 flex flex-wrap gap-[10px]">
@@ -164,21 +169,23 @@ export default function TerminalLogin() {
                   <>./signin.sh ↵</>
                 )}
               </button>
-              <button
-                type="button"
-                onClick={onDemoClick}
-                disabled={demoPending}
-                className={ghost}
-              >
-                {demoPending ? (
-                  <>
-                    <LoaderCircle className="mr-2 inline h-3.5 w-3.5 animate-spin" />
-                    demo…
-                  </>
-                ) : (
-                  <>demo</>
-                )}
-              </button>
+              {demoEnabled && (
+                <button
+                  type="button"
+                  onClick={onDemoClick}
+                  disabled={demoPending}
+                  className={ghost}
+                >
+                  {demoPending ? (
+                    <>
+                      <LoaderCircle className="mr-2 inline h-3.5 w-3.5 animate-spin" />
+                      demo…
+                    </>
+                  ) : (
+                    <>demo</>
+                  )}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}

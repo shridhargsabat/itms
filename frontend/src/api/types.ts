@@ -725,6 +725,8 @@ export interface OAuthStatus {
   enabled: boolean;
   provider: 'google';
   client_id_set: boolean;
+  /** True only when the server has DEMO_LOGIN_ENABLED=true; absent/false = hide the demo affordance. */
+  demo_enabled?: boolean;
 }
 
 export interface OAuthConfig {

@@ -1,7 +1,7 @@
 # ITMS — IT Management System
 
 <p align="center">
-  <a href="https://itms.ai-automation-hub.tech"><img src="https://img.shields.io/badge/●_Live_Demo-online-brightgreen?style=for-the-badge" alt="Live demo online"></a>
+  <a href="https://itms.ai-automation-hub.tech"><img src="https://img.shields.io/badge/●_Live-online-brightgreen?style=for-the-badge" alt="Live deployment online"></a>
   <img src="https://img.shields.io/github/stars/shridhargsabat/itms?style=for-the-badge&label=Stars" alt="GitHub stars">
   <img src="https://img.shields.io/badge/Rust-axum-orange?style=for-the-badge" alt="Rust axum">
   <img src="https://img.shields.io/badge/React-19-blue?style=for-the-badge" alt="React 19">
@@ -18,7 +18,7 @@
   <a href="https://itms.ai-automation-hub.tech">
     <img src="./docs/demo/hero-dashboard.gif" alt="ITMS dashboard animating: KPIs count up over drifting aurora" width="800">
   </a>
-  <br><em>Live demo (seeded data, password <code>demo1234</code>) — <a href="https://itms.ai-automation-hub.tech">itms.ai-automation-hub.tech →</a></em>
+  <br><em>Live deployment — accounts are provisioned by the IT admin; there is no demo login on the production site — <a href="https://itms.ai-automation-hub.tech">itms.ai-automation-hub.tech →</a></em>
 </p>
 
 ## ✨ Liquid Glass — light & dark
@@ -89,7 +89,7 @@ docker compose exec backend /usr/local/bin/seed   # demo data
 
 ## Project management
 
-Issues and milestones live here on GitHub. Live demo: https://itms.ai-automation-hub.tech (seeded demo data, all seeded demo logins use password `demo1234`; staff/SSO credentials are provisioned out-of-band and rotated).
+Issues and milestones live here on GitHub. Live deployment: https://itms.ai-automation-hub.tech (production accounts are provisioned by the IT admin — there is no demo login on the production site; demo login is disabled by default and local dev stacks can enable it with `DEMO_LOGIN_ENABLED=true`).
 
 ## License
 

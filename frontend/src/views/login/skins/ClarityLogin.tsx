@@ -19,6 +19,7 @@ export default function ClarityLogin() {
     setPassword,
     flash,
     oauthEnabled,
+    demoEnabled,
     submit,
     onDemoClick,
     loginPending,
@@ -136,20 +137,24 @@ export default function ClarityLogin() {
             </>
           )}
 
-          <div className="my-4 flex items-center gap-2 text-xs text-muted">
-            <span className="h-px flex-1 bg-edge" />
-            Demo
-            <span className="h-px flex-1 bg-edge" />
-          </div>
-          <Button
-            variant="secondary"
-            fullWidth
-            size="lg"
-            onClick={onDemoClick}
-            loading={demoPending}
-          >
-            Use demo account
-          </Button>
+          {demoEnabled && (
+            <>
+              <div className="my-4 flex items-center gap-2 text-xs text-muted">
+                <span className="h-px flex-1 bg-edge" />
+                Demo
+                <span className="h-px flex-1 bg-edge" />
+              </div>
+              <Button
+                variant="secondary"
+                fullWidth
+                size="lg"
+                onClick={onDemoClick}
+                loading={demoPending}
+              >
+                Use demo account
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </div>

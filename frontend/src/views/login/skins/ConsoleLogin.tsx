@@ -23,6 +23,7 @@ export default function ConsoleLogin() {
     setPassword,
     flash,
     oauthEnabled,
+    demoEnabled,
     submit,
     onDemoClick,
     loginPending,
@@ -186,14 +187,16 @@ export default function ConsoleLogin() {
           )}
 
           <div className="mt-3.5 flex items-center justify-between text-[12.5px]">
-            <button
-              type="button"
-              onClick={onDemoClick}
-              disabled={demoPending}
-              className="text-muted transition-colors hover:text-accent disabled:cursor-wait disabled:opacity-70"
-            >
-              {demoPending ? 'signing in…' : '→ use demo account'}
-            </button>
+            {demoEnabled && (
+              <button
+                type="button"
+                onClick={onDemoClick}
+                disabled={demoPending}
+                className="text-muted transition-colors hover:text-accent disabled:cursor-wait disabled:opacity-70"
+              >
+                {demoPending ? 'signing in…' : '→ use demo account'}
+              </button>
+            )}
             <Link
               to="/forgot-password"
               className="text-muted transition-colors hover:text-accent"

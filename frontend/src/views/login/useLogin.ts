@@ -11,6 +11,7 @@ export interface UseLoginResult {
   setPassword: (v: string) => void;
   flash: string;
   oauthEnabled: boolean;
+  demoEnabled: boolean;
   submit: (e: React.FormEvent) => void;
   onDemoClick: () => void;
   loginPending: boolean;
@@ -83,6 +84,9 @@ export function useLogin(): UseLoginResult {
     setPassword,
     flash,
     oauthEnabled: Boolean(oauth.data?.enabled && oauth.data.client_id_set),
+    // Prod runs DEMO_LOGIN_ENABLED=false (POST /auth/demo 404s there), so the
+    // demo affordance must hide unless the server explicitly enables it.
+    demoEnabled: Boolean(oauth.data?.demo_enabled),
     submit,
     onDemoClick,
     loginPending: mutation.isPending,

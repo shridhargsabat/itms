@@ -9,7 +9,7 @@ import ClarityLogin from './ClarityLogin';
 afterEach(cleanup);
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
-  return { ...mod, getOAuthStatus: () => Promise.resolve({ enabled: true, client_id_set: true }) };
+  return { ...mod, getOAuthStatus: () => Promise.resolve({ enabled: true, client_id_set: true, demo_enabled: true }) };
 });
 const wrap = (ui: React.ReactNode) => render(
   <QueryClientProvider client={new QueryClient()}><MemoryRouter>{ui}</MemoryRouter></QueryClientProvider>);
@@ -21,9 +21,9 @@ describe('skin submit-button accessible names', () => {
     wrap(<PaperLogin />);
     expect(screen.getByRole('button', { name: 'Sign in' })).toHaveAttribute('type', 'submit');
   });
-  it('paper demo is exactly "Use demo account"', () => {
+  it('paper demo is exactly "Use demo account"', async () => {
     wrap(<PaperLogin />);
-    expect(screen.getByRole('button', { name: 'Use demo account' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Use demo account' })).toBeInTheDocument();
   });
   it('console submit is exactly "Authenticate ↵"', () => {
     wrap(<ConsoleLogin />);
@@ -33,8 +33,8 @@ describe('skin submit-button accessible names', () => {
     wrap(<ClarityLogin />);
     expect(screen.getByRole('button', { name: 'Sign in' })).toHaveAttribute('type', 'submit');
   });
-  it('clarity demo is exactly "Use demo account"', () => {
+  it('clarity demo is exactly "Use demo account"', async () => {
     wrap(<ClarityLogin />);
-    expect(screen.getByRole('button', { name: 'Use demo account' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Use demo account' })).toBeInTheDocument();
   });
 });

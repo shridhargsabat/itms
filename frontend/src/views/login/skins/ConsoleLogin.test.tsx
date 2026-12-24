@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import ConsoleLogin from './ConsoleLogin';
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
-  return { ...mod, getOAuthStatus: () => Promise.resolve({ enabled: true, client_id_set: true }) };
+  return { ...mod, getOAuthStatus: () => Promise.resolve({ enabled: true, client_id_set: true, demo_enabled: true }) };
 });
 const wrap = () => render(
   <QueryClientProvider client={new QueryClient()}><MemoryRouter><ConsoleLogin /></MemoryRouter></QueryClientProvider>);
@@ -15,7 +15,7 @@ describe('console skin R1 contract', () => {
     expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/passphrase/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /authenticate/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /demo/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /demo/i })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: /google/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /forgot/i })).toBeInTheDocument();
   });

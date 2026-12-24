@@ -12,7 +12,7 @@ vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
   return {
     ...mod,
-    getOAuthStatus: () => Promise.resolve({ enabled: true, client_id_set: true }),
+    getOAuthStatus: () => Promise.resolve({ enabled: true, client_id_set: true, demo_enabled: true }),
     login: vi.fn(),
     demoLogin: vi.fn(),
   };
@@ -41,7 +41,7 @@ describe('calm login skin', () => {
     // Exact: the show/hide toggle is also labelled "... password".
     expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toHaveAttribute('type', 'submit');
-    expect(screen.getByRole('button', { name: 'Use demo account' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Use demo account' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /forgot/i })).toHaveAttribute('href', '/forgot-password');
     const oauth = await screen.findByRole('link', { name: /google/i });
     expect(oauth).toHaveAttribute('href', '/api/v1/auth/oauth/start');

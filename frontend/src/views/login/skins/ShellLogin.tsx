@@ -26,6 +26,7 @@ export default function ShellLogin() {
     setPassword,
     flash,
     oauthEnabled,
+    demoEnabled,
     submit,
     onDemoClick,
     loginPending,
@@ -267,21 +268,23 @@ export default function ShellLogin() {
                 Google
               </a>
             )}
-            <button
-              type="button"
-              onClick={onDemoClick}
-              disabled={demoPending}
-              className="flex-1 rounded-[9px] border border-edge bg-surface p-3 text-[13.5px] font-medium text-secondary transition hover:bg-input active:scale-[0.985] disabled:cursor-wait disabled:opacity-70"
-            >
-              {demoPending ? (
-                <>
-                  <LoaderCircle className="mr-2 inline h-3.5 w-3.5 animate-spin" />
-                  Signing in…
-                </>
-              ) : (
-                <>✨ Demo</>
-              )}
-            </button>
+            {demoEnabled && (
+              <button
+                type="button"
+                onClick={onDemoClick}
+                disabled={demoPending}
+                className="flex-1 rounded-[9px] border border-edge bg-surface p-3 text-[13.5px] font-medium text-secondary transition hover:bg-input active:scale-[0.985] disabled:cursor-wait disabled:opacity-70"
+              >
+                {demoPending ? (
+                  <>
+                    <LoaderCircle className="mr-2 inline h-3.5 w-3.5 animate-spin" />
+                    Signing in…
+                  </>
+                ) : (
+                  <>✨ Demo</>
+                )}
+              </button>
+            )}
           </div>
 
           <Link
