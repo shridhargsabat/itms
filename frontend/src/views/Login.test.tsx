@@ -65,4 +65,14 @@ describe('login polish (task 18)', () => {
     renderLogin();
     expect((await screen.findByText(/sign in/i)).closest('div')!.innerHTML).not.toMatch(/argon2|build/i);
   });
+
+  it('shows the generic SSO flash for any sso_<reason> error in the URL', async () => {
+    window.history.replaceState({}, '', '/login?error=sso_access_denied');
+    renderLogin();
+    // LegacyLogin renders `flash` as plain text (no role="alert"/"status"),
+    // so assert on the copy itself rather than a role the skin never sets.
+    const alert = await screen.findByText('SSO sign-in failed — try again or use your password.');
+    expect(alert).toHaveTextContent('SSO sign-in failed — try again or use your password.');
+    window.history.replaceState({}, '', '/login');
+  });
 });
