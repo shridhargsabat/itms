@@ -15,6 +15,7 @@ import {
   listUsers, listVendors, updateLocation, updateMasterOption, updateTemplate, updateUser, updateVendor,
 } from '@/api/client';
 import RolesManager from '@/components/RolesManager';
+import VendorCoverage from '@/components/VendorCoverage';
 import type {
   LocationWithCount, LookupOption, MasterFamily, TicketTemplate, UserRecord, Vendor, VendorInput,
 } from '@/api/types';
@@ -737,6 +738,7 @@ function VendorsTab() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Vendor | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [coverageId, setCoverageId] = useState<string | null>(null);
   const [form, setForm] = useState<VendorInput>({ name: '', contact_name: '', contact_email: '', contact_phone: '', support_link: '', amc_expiry: '' });
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; contact_email?: string }>({});
@@ -802,12 +804,16 @@ function VendorsTab() {
                   </span>
                 </button>
                 <span style={{ display: 'flex', flexShrink: 0, alignItems: 'center', gap: 4 }}>
+                  <button type="button" className="con-btn" style={{ minHeight: 32, padding: '4px 10px', fontSize: 11 }}
+                    aria-expanded={coverageId === v.id} aria-label={`Coverage for ${v.name}`}
+                    onClick={() => setCoverageId(coverageId === v.id ? null : v.id)}>Coverage</button>
                   <button type="button" className="con-iconbtn" aria-label={`Edit ${v.name}`} title="Edit" onClick={() => startEdit(v)}>
                     <Pencil className="h-4 w-4" aria-hidden="true" />
                   </button>
                   {isAdmin && <ConfirmDelete label={v.name} pending={remove.isPending} onConfirm={() => remove.mutate(v.id)} />}
                 </span>
               </div>
+              {coverageId === v.id && <VendorCoverage vendorId={v.id} variant="console" />}
               {expanded === v.id && <VendorClaims vendorId={v.id} />}
             </div>
           ))}

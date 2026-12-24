@@ -32,6 +32,7 @@ vi.mock('@/api/client', async (importOriginal) => {
     listUsers: vi.fn(),
     listLocations: vi.fn(),
     listVendors: vi.fn(),
+    getVendorCoverage: vi.fn(),
     listTemplates: vi.fn(),
     listClaims: vi.fn(),
   };
@@ -58,6 +59,20 @@ beforeEach(() => {
   vi.mocked(api.listUsers).mockResolvedValue({ items: [], total: 0 });
   vi.mocked(api.listLocations).mockResolvedValue([]);
   vi.mocked(api.listVendors).mockResolvedValue([]);
+  vi.mocked(api.getVendorCoverage).mockResolvedValue({
+    vendor_id: 'v-1',
+    vendor_name: 'Acme Systems',
+    amc_expiry: '2027-03-31',
+    total_assets: 5,
+    by_category: [{ category: 'LAPTOP', label: 'Laptop', count: 5 }],
+    by_location: [],
+    unassigned_location: 0,
+    by_department: [{ department: 'Engineering', count: 4 }],
+    unassigned_department: 1,
+    claims_total: 1,
+    claims_replacement: 0,
+    active_tickets: 0,
+  });
   vi.mocked(api.listTemplates).mockResolvedValue([]);
   vi.mocked(api.listClaims).mockResolvedValue([]);
 });
@@ -191,5 +206,31 @@ describe('Masters Roles tab + role dropdowns from /api/v1/roles', () => {
     fireEvent.click(filter!);
     expect(await screen.findByRole('option', { name: 'Retired Role' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Ops Lead' })).toBeInTheDocument();
+  });
+});
+
+describe('Masters vendor coverage (glass)', () => {
+  it('Coverage action opens the shared VendorCoverage breakdown for the vendor', async () => {
+    vi.mocked(api.listVendors).mockResolvedValue([
+      {
+        id: 'v-1', name: 'Acme Systems', contact_name: null, contact_email: null, contact_phone: null,
+        support_link: null, amc_expiry: '2027-03-31', created_at: '', updated_at: '',
+      },
+    ]);
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /vendors/i }));
+    expect(await screen.findByText('Acme Systems')).toBeInTheDocument();
+
+    const coverageBtn = screen.getByRole('button', { name: 'Coverage for Acme Systems' });
+    expect(coverageBtn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(coverageBtn);
+
+    expect(await screen.findByRole('heading', { name: 'Asset Categories' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Departments' })).toBeInTheDocument();
+    expect(screen.getByText('Engineering')).toBeInTheDocument();
+    expect(screen.getByText('Unassigned (no assignee)')).toBeInTheDocument();
+    expect(screen.getByText(/Derived from current assets/)).toBeInTheDocument();
+    expect(api.getVendorCoverage).toHaveBeenCalledWith('v-1');
+    expect(coverageBtn).toHaveAttribute('aria-expanded', 'true');
   });
 });
