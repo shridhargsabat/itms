@@ -43,7 +43,7 @@ export function isThemeFamily(v: unknown): v is ThemeFamily {
   return typeof v === 'string' && (THEME_FAMILIES as readonly string[]).includes(v);
 }
 
-export type SkinName = 'legacy' | 'paper' | 'console' | 'bold' | 'shell' | 'terminal' | 'clarity' | 'calm';
+export type SkinName = 'legacy' | 'paper' | 'console' | 'bold' | 'shell' | 'terminal' | 'clarity' | 'calm' | 'neu';
 
 export interface ThemeMeta {
   value: ThemeMode;
@@ -220,9 +220,9 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     skin: 'console',
     glass: false,
   },
-  // Neu family (P6 slice 1): no legacy skin class — neu.css maps the --t-*
-  // tokens under [data-family="neu"]. Login stays the legacy (glass) skin
-  // for this slice (skin: 'legacy'); a Neu login skin is a later slice.
+  // Neu family (P6 slice 1; login skin N7): no legacy skin class — neu.css
+  // maps the --t-* tokens under [data-family="neu"]. Login routes to the
+  // NeuLogin skin (skin: 'neu'), mirroring CalmLogin for calm-light.
   'neu-light': {
     value: 'neu-light',
     label: 'Neu',
@@ -231,7 +231,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     dark: false,
     classes: [],
     themeColor: '#e2e5e8',
-    skin: 'legacy',
+    skin: 'neu',
     glass: false,
   },
 };

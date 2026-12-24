@@ -154,4 +154,20 @@ describe('neu.css scoping', () => {
     const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
     expect(ratio('#b42318', '#fdecea')).toBeGreaterThanOrEqual(4.5);
   });
+
+  it('pins the N7 auth-shell / center-page / login-skin rules', () => {
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-authshell \{[^}]*min-height: 100dvh;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-authwrap \{[^}]*min-width: 0;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-authcard \{[^}]*padding: 24px;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-auth-sub \{[^}]*overflow-wrap: anywhere;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-auth-link \{[^}]*var\(--neu-accent\)/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-spin \{[^}]*var\(--neu-accent\)/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-center \{[^}]*min-width: 0;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-center-icon\.warn \{[^}]*var\(--neu-warn\)/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-center-icon\.accent \{[^}]*var\(--neu-accent-deep\)/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-center p \{[^}]*overflow-wrap: anywhere;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-login-pwinput \{[^}]*padding-right: 44px;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-notice \{[^}]*overflow-wrap: anywhere;/);
+    expect(css).not.toContain('@keyframes');
+  });
 });

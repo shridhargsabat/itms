@@ -1,0 +1,113 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import NeuLogin from './NeuLogin';
+import Login from '@/views/Login';
+import * as api from '@/api/client';
+import { setThemeModeLocal } from '@/lib/theme';
+import { skinForTheme } from '@/lib/theme-registry';
+
+vi.mock('@/api/client', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/api/client')>();
+  return {
+    ...mod,
+    getOAuthStatus: () => Promise.resolve({ enabled: true, client_id_set: true, demo_enabled: true }),
+    login: vi.fn(),
+    demoLogin: vi.fn(),
+  };
+});
+
+// RTL auto-cleanup needs globals (off in this repo), so clean up explicitly.
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  document.documentElement.className = '';
+  document.documentElement.removeAttribute('data-family');
+  vi.restoreAllMocks();
+});
+
+const wrap = (ui: React.ReactNode) =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+describe('neu login skin', () => {
+  it('carries every auth path (email/password, SSO, forgot, demo)', async () => {
+    const { container } = wrap(<NeuLogin />);
+    expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
+    // Exact: the show/hide toggle is also labelled "... password".
+    expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toHaveAttribute('type', 'submit');
+    expect(await screen.findByRole('button', { name: 'Use demo account' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /forgot/i })).toHaveAttribute('href', '/forgot-password');
+    const oauth = await screen.findByRole('link', { name: /google/i });
+    expect(oauth).toHaveAttribute('href', '/api/v1/auth/oauth/start');
+
+    // Neu paper card, no glass/effects from the legacy skin.
+    expect(container.querySelector('.neu-login')).not.toBeNull();
+    expect(container.querySelector('.neu-panel.neu-authcard')).not.toBeNull();
+    expect(container.querySelector('.glass-card')).toBeNull();
+    expect(container.querySelector('.ab-mesh, .ab-blobs, .ab-particles')).toBeNull();
+    expect(container.textContent).not.toMatch(/argon2/i);
+  });
+
+  it('password eye toggles visibility', async () => {
+    wrap(<NeuLogin />);
+    const pw = await screen.findByLabelText(/^password$/i);
+    expect(pw).toHaveAttribute('type', 'password');
+    fireEvent.click(screen.getByRole('button', { name: /show password/i }));
+    expect(pw).toHaveAttribute('type', 'text');
+    fireEvent.click(screen.getByRole('button', { name: /hide password/i }));
+    expect(pw).toHaveAttribute('type', 'password');
+  });
+
+  it('pending freezes the inputs and the password eye toggle, not only submit', async () => {
+    vi.mocked(api.login).mockReturnValue(new Promise(() => {}));
+    wrap(<NeuLogin />);
+    const email = await screen.findByLabelText(/email/i);
+    const pw = screen.getByLabelText(/^password$/i);
+    fireEvent.change(email, { target: { value: 'a@b.c' } });
+    fireEvent.change(pw, { target: { value: 'secret123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    await waitFor(() => expect(api.login).toHaveBeenCalled());
+    expect(email).toBeDisabled();
+    expect(pw).toBeDisabled();
+    expect(screen.getByRole('button', { name: /show password/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+  });
+
+  it('auth failure renders the generic sentence in a role="alert"', async () => {
+    vi.mocked(api.login).mockRejectedValue(new Error('invalid_credentials'));
+    wrap(<NeuLogin />);
+    fireEvent.change(await screen.findByLabelText(/email/i), { target: { value: 'a@b.c' } });
+    fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'wrong' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Invalid email or password.');
+    expect(alert.querySelector('svg')).not.toBeNull();
+  });
+
+  it('skin mapping: neu-light routes to the neu skin, clarity modes unchanged', () => {
+    expect(skinForTheme('neu-light')).toBe('neu');
+    expect(skinForTheme('clarity')).toBe('clarity');
+    expect(skinForTheme('clarity-dark')).toBe('clarity');
+  });
+
+  it('Login routes neu-light to NeuLogin and clarity to ClarityLogin', async () => {
+    setThemeModeLocal('neu-light');
+    const neu = wrap(<Login />);
+    expect(await screen.findByRole('heading', { name: 'Sign in to ITMS' })).toBeInTheDocument();
+    expect(neu.container.querySelector('.neu-login')).not.toBeNull();
+    cleanup();
+
+    setThemeModeLocal('clarity');
+    const clarity = wrap(<Login />);
+    expect(await screen.findByRole('heading', { name: 'Sign in to ITMS' })).toBeInTheDocument();
+    expect(clarity.container.querySelector('.neu-login')).toBeNull();
+  });
+});
