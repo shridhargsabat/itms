@@ -54,6 +54,12 @@ fn oauth_state_clear_cookie() -> String {
     format!("{OAUTH_STATE_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0")
 }
 
+/// Browser-facing SSO failures must land back on the login page with the
+/// generic flash message — never as raw JSON in the window.
+fn sso_failed_redirect(base: &str) -> axum::response::Redirect {
+    axum::response::Redirect::temporary(&format!("{base}/login?error=sso_failed"))
+}
+
 #[derive(Debug, Serialize, sqlx::FromRow)]
 struct OAuthConfigRow {
     enabled: bool,
@@ -209,10 +215,11 @@ pub async fn callback(
     let (code, state_nonce) = match (params.code, params.state) {
         (Some(c), Some(s)) => (c, s),
         _ => {
-            return Err(AppError::new(
-                StatusCode::BAD_REQUEST,
-                "missing code or state in OAuth callback",
-            ))
+            tracing::warn!("oauth callback rejected: missing code or state");
+            return Ok((
+                set_cookie_headers(oauth_state_clear_cookie())?,
+                sso_failed_redirect(&base),
+            ));
         }
     };
 
@@ -220,9 +227,10 @@ pub async fn callback(
     // query state — a CSRF'd callback from another browser has no cookie.
     // Checked BEFORE consuming the DB nonce so failures don't burn the state.
     if cookie_value(&headers, OAUTH_STATE_COOKIE).as_deref() != Some(state_nonce.as_str()) {
-        return Err(AppError::new(
-            StatusCode::BAD_REQUEST,
-            "OAuth state mismatch — please try signing in again",
+        tracing::warn!("oauth callback rejected: state mismatch");
+        return Ok((
+            set_cookie_headers(oauth_state_clear_cookie())?,
+            sso_failed_redirect(&base),
         ));
     }
 
@@ -237,12 +245,20 @@ pub async fn callback(
     .await?
     .rows_affected();
     if consumed == 0 {
-        return Err(AppError::new(StatusCode::BAD_REQUEST, "invalid or expired OAuth state"));
+        tracing::warn!("oauth callback rejected: invalid or expired state");
+        return Ok((
+            set_cookie_headers(oauth_state_clear_cookie())?,
+            sso_failed_redirect(&base),
+        ));
     }
 
     let cfg = load_config(&state.pool).await?;
     if !cfg.enabled || cfg.client_id.trim().is_empty() {
-        return Err(AppError::new(StatusCode::CONFLICT, "Google SSO is not enabled"));
+        tracing::warn!("oauth callback rejected: SSO not enabled");
+        return Ok((
+            set_cookie_headers(oauth_state_clear_cookie())?,
+            sso_failed_redirect(&base),
+        ));
     }
 
     let redirect_uri = format!("{base}/api/v1/auth/oauth/callback");
@@ -251,46 +267,94 @@ pub async fn callback(
         std::env::var("GOOGLE_OAUTH_USERINFO_URL").unwrap_or_else(|_| GOOGLE_USERINFO_URL.to_string());
 
     // exchange the authorization code
-    let client = reqwest::Client::builder()
+    let client = match reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .build()
-        .map_err(|e| AppError::new(StatusCode::BAD_GATEWAY, format!("http client: {e}")))?;
-    let token_resp: TokenResponse = client
-        .post(&token_url)
-        .form(&[
-            ("code", code.as_str()),
-            ("client_id", cfg.client_id.as_str()),
-            ("client_secret", cfg.client_secret.as_str()),
-            ("redirect_uri", redirect_uri.as_str()),
-            ("grant_type", "authorization_code"),
-        ])
-        .send()
-        .await
-        .map_err(|e| AppError::new(StatusCode::BAD_GATEWAY, format!("token exchange failed: {e}")))?
-        .error_for_status()
-        .map_err(|e| AppError::new(StatusCode::BAD_GATEWAY, format!("token exchange rejected: {e}")))?
-        .json()
-        .await
-        .map_err(|e| AppError::new(StatusCode::BAD_GATEWAY, format!("token response parse: {e}")))?;
+    {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!("oauth callback rejected: http client: {e}");
+            return Ok((
+                set_cookie_headers(oauth_state_clear_cookie())?,
+                sso_failed_redirect(&base),
+            ));
+        }
+    };
+    let token_result: Result<TokenResponse, String> = async {
+        let resp = client
+            .post(&token_url)
+            .form(&[
+                ("code", code.as_str()),
+                ("client_id", cfg.client_id.as_str()),
+                ("client_secret", cfg.client_secret.as_str()),
+                ("redirect_uri", redirect_uri.as_str()),
+                ("grant_type", "authorization_code"),
+            ])
+            .send()
+            .await
+            .map_err(|e| format!("token exchange failed: {e}"))?;
+        let resp = resp
+            .error_for_status()
+            .map_err(|e| format!("token exchange rejected: {e}"))?;
+        resp.json()
+            .await
+            .map_err(|e| format!("token response parse: {e}"))
+    }
+    .await;
+    let token_resp = match token_result {
+        Ok(v) => v,
+        Err(e) => {
+            tracing::warn!("oauth callback rejected: {e}");
+            return Ok((
+                set_cookie_headers(oauth_state_clear_cookie())?,
+                sso_failed_redirect(&base),
+            ));
+        }
+    };
 
     // fetch the verified profile
-    let info: UserInfo = client
-        .get(&userinfo_url)
-        .bearer_auth(&token_resp.access_token)
-        .send()
-        .await
-        .map_err(|e| AppError::new(StatusCode::BAD_GATEWAY, format!("userinfo failed: {e}")))?
-        .error_for_status()
-        .map_err(|e| AppError::new(StatusCode::BAD_GATEWAY, format!("userinfo rejected: {e}")))?
-        .json()
-        .await
-        .map_err(|e| AppError::new(StatusCode::BAD_GATEWAY, format!("userinfo parse: {e}")))?;
+    let info_result: Result<UserInfo, String> = async {
+        let resp = client
+            .get(&userinfo_url)
+            .bearer_auth(&token_resp.access_token)
+            .send()
+            .await
+            .map_err(|e| format!("userinfo failed: {e}"))?;
+        let resp = resp
+            .error_for_status()
+            .map_err(|e| format!("userinfo rejected: {e}"))?;
+        resp.json()
+            .await
+            .map_err(|e| format!("userinfo parse: {e}"))
+    }
+    .await;
+    let info = match info_result {
+        Ok(v) => v,
+        Err(e) => {
+            tracing::warn!("oauth callback rejected: {e}");
+            return Ok((
+                set_cookie_headers(oauth_state_clear_cookie())?,
+                sso_failed_redirect(&base),
+            ));
+        }
+    };
 
-    let email = info
-        .email
-        .ok_or_else(|| AppError::new(StatusCode::BAD_GATEWAY, "Google did not return an email"))?;
+    let email = match info.email {
+        Some(e) => e,
+        None => {
+            tracing::warn!("oauth callback rejected: no email from Google");
+            return Ok((
+                set_cookie_headers(oauth_state_clear_cookie())?,
+                sso_failed_redirect(&base),
+            ));
+        }
+    };
     if info.email_verified != Some(true) {
-        return Err(AppError::new(StatusCode::FORBIDDEN, "Google email is not verified"));
+        tracing::warn!("oauth callback rejected: email not verified");
+        return Ok((
+            set_cookie_headers(oauth_state_clear_cookie())?,
+            sso_failed_redirect(&base),
+        ));
     }
     let email = email.trim().to_lowercase();
 
@@ -298,9 +362,10 @@ pub async fn callback(
     if !cfg.allowed_domains.is_empty() {
         let domain = email.rsplit('@').next().unwrap_or("");
         if !cfg.allowed_domains.iter().any(|d| d.eq_ignore_ascii_case(domain)) {
-            return Err(AppError::new(
-                StatusCode::FORBIDDEN,
-                "email domain is not allowed for SSO",
+            tracing::warn!("oauth callback rejected: domain not allowed");
+            return Ok((
+                set_cookie_headers(oauth_state_clear_cookie())?,
+                sso_failed_redirect(&base),
             ));
         }
     }
@@ -315,16 +380,18 @@ pub async fn callback(
     let (id, _, _, _, _, _, active) = match row {
         Some(r) => r,
         None => {
-            return Err(AppError::new(
-                StatusCode::FORBIDDEN,
-                "no ITMS account linked to this Google email — ask an administrator to create one",
-            ))
+            tracing::warn!("oauth callback rejected: no linked account");
+            return Ok((
+                set_cookie_headers(oauth_state_clear_cookie())?,
+                sso_failed_redirect(&base),
+            ));
         }
     };
     if !active {
-        return Err(AppError::new(
-            StatusCode::FORBIDDEN,
-            "account disabled — contact your administrator",
+        tracing::warn!("oauth callback rejected: account disabled");
+        return Ok((
+            set_cookie_headers(oauth_state_clear_cookie())?,
+            sso_failed_redirect(&base),
         ));
     }
 
@@ -646,5 +713,22 @@ mod wave2a_tests {
             assert_eq!(v["client_id_set"], json!(true));
             assert_eq!(v["provider"], json!("google"));
         }
+    }
+}
+
+#[cfg(test)]
+mod sso_redirect_tests {
+    use super::*;
+    use axum::http::header;
+    use axum::response::IntoResponse;
+
+    #[test]
+    fn sso_failed_redirect_lands_on_login_with_generic_flash() {
+        let resp = sso_failed_redirect("https://itms.ai-automation-hub.tech").into_response();
+        assert_eq!(resp.status(), StatusCode::TEMPORARY_REDIRECT);
+        assert_eq!(
+            resp.headers().get(header::LOCATION).unwrap(),
+            "https://itms.ai-automation-hub.tech/login?error=sso_failed"
+        );
     }
 }
