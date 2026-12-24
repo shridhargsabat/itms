@@ -80,7 +80,7 @@ export default function PaperLogin() {
         </div>
         <p className="relative z-[1] max-w-[34em] border-t border-[#f2efe6]/20 pt-5 text-[13.5px] leading-relaxed text-[#b9b29e]">
           “We replaced three spreadsheets and a wiki page with ITMS. Audit
-          season is boring now — in the best way.” — Demo customer, probably
+          season is boring now — in the best way.” — IT admin
         </p>
       </aside>
 
