@@ -30,6 +30,15 @@ describe('calm.css P1 polish invariants', () => {
     expect(css).toMatch(/\.calm-main \{[^}]*box-sizing: border-box;/);
   });
 
+  it('lets the dashboard 2-col grid shrink below min-content (no 390px overflow with data)', () => {
+    // .calm-sec grid items must be min-width:0 or the 1fr track sizes to the
+    // rowline buttons' full (un-ellipsized) ticket-title min-content and the
+    // page scrolls horizontally with data (QA: sw 464 vs cw 390 at 390px).
+    expect(css).toContain('[data-family="calm"] .calm-grid2 > .calm-sec { min-width: 0; }');
+    // Rowline title spans shrink inside their flex row (audit rows included).
+    expect(css).toMatch(/\.calm-rowline \.t \{[^}]*min-width: 0; \}/);
+  });
+
   it('scopes the P2-E pre-auth/center rules under the calm family (no unscoped .calm-*)', () => {
     expect(css).toContain('[data-family="calm"] .calm-authshell {');
     expect(css).toContain('[data-family="calm"] .calm-authcard {');

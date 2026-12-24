@@ -80,12 +80,18 @@ html[data-family="calm"] {
 [data-family="calm"] .calm-metric .d b.warn { color: #b45309; }
 [data-family="calm"] .calm-metric .d b.bad { color: var(--calm-bad); }
 [data-family="calm"] .calm-grid2 { display: grid; grid-template-columns: 1fr; gap: 28px; align-items: start; }
+/* Grid items default to min-width:auto (= min-content), so a .calm-sec whose
+   rowline buttons carry long nowrap-ellipsis titles would size the 1fr track
+   to the full title text and push the page past the viewport at 390px
+   (QA: scrollWidth 464 vs 390 with data; locally 615 with long titles).
+   min-width:0 lets the track stay inside .calm-main and the titles ellipsize. */
+[data-family="calm"] .calm-grid2 > .calm-sec { min-width: 0; }
 @media (min-width: 1024px) { [data-family="calm"] .calm-grid2 { grid-template-columns: 1.65fr 1fr; } }
 [data-family="calm"] .calm-sec h2 { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; margin-bottom: 4px; color: var(--calm-ink); }
 [data-family="calm"] .calm-sec .sub { color: #5f6871; font-size: 12.5px; margin-bottom: 12px; }
 [data-family="calm"] .calm-rowline { display: flex; align-items: center; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--calm-line-soft); width: 100%; text-align: left; background: none; border-top: 0; border-left: 0; border-right: 0; font: inherit; cursor: pointer; min-height: 44px; }
 [data-family="calm"] .calm-rowline:last-child { border-bottom: 0; }
-[data-family="calm"] .calm-rowline .t { font-weight: 600; font-size: 13.5px; color: var(--calm-ink); }
+[data-family="calm"] .calm-rowline .t { font-weight: 600; font-size: 13.5px; color: var(--calm-ink); min-width: 0; }
 [data-family="calm"] .calm-rowline .s { color: #5f6871; font-size: 12.5px; }
 [data-family="calm"] .calm-pill { font-size: 11.5px; font-weight: 600; border-radius: 99px; padding: 3px 9px; white-space: nowrap; }
 [data-family="calm"] .calm-pill.risk { background: var(--calm-warn-bg); color: var(--calm-warn); }
