@@ -22,7 +22,7 @@ export default function PasswordFlow() {
 /** Login-style backdrop mirroring LegacyLogin (bg-base + AnimatedBackground). */
 function AuthShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-base px-4">
+    <div className="glass-refined relative flex min-h-dvh items-center justify-center overflow-hidden bg-base px-4">
       <AnimatedBackground />
       <div className="relative w-full max-w-md">
         {children}

@@ -1668,12 +1668,42 @@ dialog.modal-dialog::backdrop {
   border-color: var(--glass-refined-accent);
   box-shadow: var(--glass-refined-active-shadow);
 }
-/* Single trailing reduced-transparency mirror (P4-A/P4-B/P4-C): the P4-A rules above carry
+/* ---------- P4-D: refined glass — edge/auth views (Login glass skin,
+   PasswordFlow, OAuthCallback, Offline, NotFound) (appended) ----------
+   Same dir-b discipline as P4-A/P4-B/P4-C, extended to the five edge/auth
+   views through the shared .glass-refined marker (LegacyLogin root,
+   PasswordFlow AuthShell root, OAuthCallback root, Offline/NotFound
+   roots). Those markers inherit the P4-A typography/text-token rules,
+   the P4-A .glass-card panel material and the P4-B 12px control radius
+   unchanged; the only new surface is .glass-edge-panel, the centred
+   panel for the three views that previously rendered bare text (OAuth
+   signing-in, Offline, NotFound). It restates the P4-A panel material
+   verbatim (same tokens, one blur, one elevation, 20px radius) so those
+   panels match every other refined-glass surface. No new text colour is
+   introduced: the P4-A ink tokens (contrast >= 4.5:1 worst case, pinned
+   above) are reused for both the light and dark guard chains, so the
+   dark-family values need no separate computation. Guard chains copied
+   verbatim from P4-A above — calm/console and every non-liquid theme
+   render byte-for-byte unchanged (this block only matches under
+   .glass-refined, which only the glass edge views carry). The single
+   trailing mirrored reduced-transparency guard below is extended with
+   .glass-edge-panel: it sets background/box-shadow/backdrop-filter at
+   guard-chain specificity and would otherwise outrank the legacy guard. */
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .glass-edge-panel,
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .glass-edge-panel {
+  background: var(--glass-refined-panel);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  backdrop-filter: blur(18px) saturate(1.25);
+  border: 1px solid var(--glass-refined-panel-edge);
+  border-radius: 20px;
+  box-shadow: var(--glass-refined-shadow);
+}
+/* Single trailing reduced-transparency mirror (P4-A/P4-B/P4-C/P4-D): the P4-A rules above carry
    guard-chain specificity and would outrank the low-specificity
    guard near the top of this file on background/box-shadow, so
    the same guard chains are restated here - after the P4-A/P4-B/P4-C blocks,
    at equal specificity - to force the opaque surface under
-   prefers-reduced-transparency. Covers every P4-A, P4-B and P4-C selector that
+   prefers-reduced-transparency. Covers every P4-A, P4-B, P4-C and P4-D selector that
    sets background, box-shadow or backdrop-filter. */
 @media (prefers-reduced-transparency: reduce) {
   :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined-shell aside.glass-chrome,
@@ -1697,7 +1727,9 @@ dialog.modal-dialog::backdrop {
   :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .kb-readable-panel,
   .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .kb-readable-panel,
   :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .notif-unread,
-  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .notif-unread {
+  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .notif-unread,
+  :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .glass-edge-panel,
+  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .glass-edge-panel {
     -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
     background: var(--t-surface); box-shadow: none;
   }

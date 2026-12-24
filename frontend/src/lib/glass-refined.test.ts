@@ -314,3 +314,65 @@ describe('P4-C refined glass — Settings, Account, Notifications, Onboarding, A
     }
   });
 });
+
+describe('P4-D refined glass — edge/auth views (Login glass skin, PasswordFlow, OAuthCallback, Offline, NotFound)', () => {
+  const blockD = css.slice(css.indexOf('P4-D: refined glass'));
+
+  it('keeps a non-empty block scoped under both guard chains (R9), no new text colours', () => {
+    expect(blockD.length).toBeGreaterThan(500);
+    expect(blockD).not.toMatch(/(?<!\()\.(theme|ledgerly)-[a-z-]+/);
+    expect(blockD).toContain(`${LIGHT_GUARD} .glass-refined .glass-edge-panel`);
+    expect(blockD).toContain(`${DARK_GUARD} .glass-refined .glass-edge-panel`);
+    // Reuses the P4-A tokens (contrast pinned above); no new text colours.
+    expect(blockD).not.toMatch(/--glass-refined-[a-z-]+:\s*#/);
+    expect(blockD).toContain('background: var(--glass-refined-panel)');
+    expect(blockD).toContain('border-radius: 20px');
+    expect(blockD).toContain('box-shadow: var(--glass-refined-shadow)');
+  });
+
+  it('extends the single trailing reduce mirror to cover .glass-edge-panel', () => {
+    const tail = css.slice(css.indexOf('P4-A: refined glass'));
+    expect(tail.split('\n@media (prefers-reduced-transparency: reduce) {').length - 1).toBe(1);
+    expect(blockD.split('\n@media (prefers-reduced-transparency: reduce) {').length - 1).toBe(1);
+    const mirrorAt = tail.lastIndexOf('\n@media (prefers-reduced-transparency: reduce) {');
+    const mirror = tail.slice(mirrorAt);
+    // The mirror must sit after the P4-D panel rule it overrides (fails if
+    // the P4-D CSS or its mirror coverage is reverted).
+    expect(mirrorAt).toBeGreaterThan(tail.indexOf('.glass-refined .glass-edge-panel'));
+    expect(mirror).toContain(`${LIGHT_GUARD} .glass-refined .glass-edge-panel`);
+    expect(mirror).toContain(`${DARK_GUARD} .glass-refined .glass-edge-panel`);
+    expect(mirror).toContain('backdrop-filter: none !important');
+    expect(mirror).toContain('background: var(--t-surface); box-shadow: none;');
+  });
+
+  it('wires the marker into the glass edge/auth views only', () => {
+    const roots: Record<string, string> = {
+      'login/skins/LegacyLogin': 'glass-refined relative flex min-h-dvh',
+      PasswordFlow: 'glass-refined relative flex min-h-dvh',
+      OAuthCallback: 'glass-refined flex min-h-dvh',
+      Offline: 'glass-refined flex min-h-[60vh]',
+      NotFound: 'glass-refined flex min-h-[60vh]',
+    };
+    for (const [view, marker] of Object.entries(roots)) {
+      const src = readFileSync(resolve(here, `../views/${view}.tsx`), 'utf8');
+      expect(src, view).toContain(marker);
+    }
+    // The three views that rendered bare text now carry the refined panel.
+    for (const view of ['OAuthCallback', 'Offline', 'NotFound']) {
+      const src = readFileSync(resolve(here, `../views/${view}.tsx`), 'utf8');
+      expect(src, view).toContain('glass-edge-panel');
+    }
+    // Calm/Console edge views and the Calm login skin never carry the marker.
+    for (const file of [
+      'views/login/skins/CalmLogin.tsx',
+      'calm/CalmPasswordFlow.tsx', 'console/ConsolePasswordFlow.tsx',
+      'calm/CalmOAuthCallback.tsx', 'console/ConsoleOAuthCallback.tsx',
+      'calm/CalmOffline.tsx', 'console/ConsoleOffline.tsx',
+      'calm/CalmNotFound.tsx', 'console/ConsoleNotFound.tsx',
+    ]) {
+      const src = readFileSync(resolve(here, `../${file}`), 'utf8');
+      expect(src, file).not.toContain('glass-refined');
+      expect(src, file).not.toContain('glass-edge-panel');
+    }
+  });
+});

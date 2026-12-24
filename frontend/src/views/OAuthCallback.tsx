@@ -59,8 +59,10 @@ export default function OAuthCallback() {
   }, [navigate, params]);
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-base">
-      <p className="text-sm text-secondary">Signing you in…</p>
+    <div className="glass-refined flex min-h-dvh items-center justify-center bg-base px-4">
+      <div className="glass-edge-panel px-6 py-5 text-center">
+        <p className="text-sm text-secondary">Signing you in…</p>
+      </div>
     </div>
   );
 }
