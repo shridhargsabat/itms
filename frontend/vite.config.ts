@@ -42,6 +42,16 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
+            // R3-CT-08 (#294): CSV exports (assets/tickets /export) must NEVER
+            // be cached as fresh API data — otherwise an offline re-export
+            // silently downloads stale CSV and evicts real list entries.
+            // Workbox is first-match-wins, so this NetworkOnly rule precedes
+            // the api-fresh rule below (which the /export paths also match).
+            urlPattern: /^https?:\/\/[^/]+\/api\/v1\/[^?/]+\/export(\?.*)?$/,
+            handler: 'NetworkOnly',
+            method: 'GET',
+          },
+          {
             // Fresh-first: ALL list/CRUD surfaces — audit log, dashboard
             // metrics, masters, users, assets, tickets, cmdb. Network wins
             // when online; the short cache is only an offline fallback.

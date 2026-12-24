@@ -178,6 +178,18 @@ export class ApiError extends Error {
 }
 
 /**
+ * R3-CT-07 (#294): global query retry policy — retry once for transient
+ * failures, but NEVER after a 401: apiFetch's 401 path already purged the
+ * session and bounced to /login, so a retry only refires one more
+ * unauthenticated request post-purge. Per-query `retry: false` overrides
+ * (RequireAuth's me(), deep-link fetches) still win over this default.
+ */
+export function shouldRetryQuery(failureCount: number, error: unknown): boolean {
+  if (error instanceof ApiError && error.status === 401) return false;
+  return failureCount < 1;
+}
+
+/**
  * Task 6 (UI-05): offline signals for `useOnline`. A real API response
  * succeeding is ground truth for "online" — stronger than a stale window
  * offline event (captive portals, blips). Dispatched only on `res.ok`;

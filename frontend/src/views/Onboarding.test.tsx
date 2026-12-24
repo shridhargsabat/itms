@@ -89,16 +89,16 @@ function makeEvent(overrides: Partial<OnboardingEvent> = {}): OnboardingEvent {
 }
 
 describe('Onboarding badge parity and status copy (task 14)', () => {
-  it('tab badges equal rendered list totals and stay visible when inactive', async () => {
+  it('tab badges show the server total per tab and stay visible when inactive (R3-FE-39)', async () => {
     vi.mocked(api.getOnboardingEvents).mockResolvedValue({
       items: [makeEvent(), makeEvent()],
-      total: 12, // raw query total must NOT drive the badge
+      total: 12, // R3-FE-39 (#293): badge = server total, NOT this page's items.length (2)
     });
     renderOnboarding();
     await screen.findAllByTestId('onboarding-card'); // let both tab queries settle (tabs render before data)
     const tab = await screen.findByRole('tab', { name: /offboarding/i });
     const badgeN = Number(tab.textContent!.match(/\d+/)![0]);
-    expect(screen.getAllByTestId('onboarding-card')).toHaveLength(badgeN); // on matching tab
+    expect(badgeN).toBe(12);
     expect(tab.querySelector('[data-testid="tab-badge"]')).toBeVisible(); // inactive too
   });
 

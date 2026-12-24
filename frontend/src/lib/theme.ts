@@ -11,9 +11,10 @@
  *   from the server value (server wins), and every local change pushes up
  *   best-effort (fire-and-forget; next login re-syncs anyway).
  *
- * `@custom-variant dark` in index.css keys off `.dark`; the dark-family
- * themes (dark, ledgerly, console, bold, terminal) carry it, the light
- * family (light, ledgerly-light, paper, shell) never does.
+ * `@custom-variant dark` in index.css keys off `.dark`; which resolved
+ * modes carry it is the registry's `dark` flag per mode (dark, ledgerly,
+ * console, bold, terminal, clarity-dark, ops-console) — derive from
+ * THEME_REGISTRY rather than enumerating here so this comment cannot drift.
  */
 import { setThemePref } from '@/api/client';
 import { DEFAULT_THEME, THEME_REGISTRY, familyForTheme, type ThemeFamily, type ThemeMode } from '@/lib/theme-registry';
@@ -88,6 +89,12 @@ export function setThemeModeLocal(mode: ThemeMode) {
 
 /** Apply immediately + persist locally + push to the server (best-effort). */
 export function setThemeMode(mode: ThemeMode) {
+  // R3-FE-40 (#293): re-selecting the already-stored mode (e.g. Day/Night
+  // re-click on Dashboard) must not fire a pointless PUT — the local value
+  // already equals the target, so there is nothing to persist or push.
+  // Compared against the raw stored value (not getThemeMode()) so a fresh
+  // client with no stored pref still pushes its first explicit choice.
+  if (localStorage.getItem(KEY) === mode) return;
   setThemeModeLocal(mode);
   // Fire-and-forget: failing here is fine — the next login re-syncs.
   // (apiFetch's 401 path redirects to /login, which is correct when the

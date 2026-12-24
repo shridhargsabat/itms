@@ -106,8 +106,9 @@ export default function Onboarding() {
 
   const { page, pageSize, setPage, setPageSize, reset, offset } = useServerPagination(20);
 
-  // One query per tab (same pagination): each tab badge counts the same
-  // filtered array its list renders — never the raw server total.
+  // One query per tab (same pagination). R3-FE-39 (#293): tab badges use
+  // each query's server `total` (see onCount/offCount below), not the
+  // current page's items.length.
   const eventsOn = useQuery({
     queryKey: ['onboarding', 'ONBOARDING', page, pageSize],
     queryFn: () => getOnboardingEvents({ type: 'ONBOARDING', limit: pageSize, offset }),
@@ -165,8 +166,11 @@ export default function Onboarding() {
   });
 
   const list = useMemo(() => events.data?.items ?? [], [events.data]);
-  const onCount = eventsOn.data?.items.length ?? 0;
-  const offCount = eventsOff.data?.items.length ?? 0;
+  // R3-FE-39 (#293): tab badges show the server TOTAL per type, not the
+  // current page's items.length (which capped at pageSize and jumped as
+  // the shared offset moved). Total is offset-independent.
+  const onCount = eventsOn.data?.total ?? eventsOn.data?.items.length ?? 0;
+  const offCount = eventsOff.data?.total ?? eventsOff.data?.items.length ?? 0;
 
   return (
     <div className="glass-refined flex flex-col gap-4">

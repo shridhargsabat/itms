@@ -15,7 +15,7 @@ import {
 import type {
   CatalogFormField, CatalogItem, RequestPriority, RequestStatus, ServiceRequest,
 } from '@/api/types';
-import { formatDateOnly } from '@/lib/utils';
+import { SUBJECT_MAX_LENGTH, formatDateOnly } from '@/lib/utils';
 import { useOpenRequest } from '@/lib/useOpenRequest';
 import { CalmModal } from './CalmDialog';
 
@@ -343,6 +343,8 @@ function CalmCreateRequest({ onClose, onCreated }: { onClose: () => void; onCrea
     if (!catalogId) errs.catalog = 'Request type is required';
     if (item) {
       if (!subject.trim()) errs.subject = 'Subject is required';
+      // R3-FE-38 (#293): VARCHAR(255) — cap client-side instead of a 500.
+      else if (subject.trim().length > SUBJECT_MAX_LENGTH) errs.subject = `Subject must be ${SUBJECT_MAX_LENGTH} characters or fewer`;
       for (const f of item.form_fields) {
         if (f.required && !(answers[f.key] || '').trim()) errs[`field:${f.key}`] = `${f.label} is required`;
       }
@@ -462,6 +464,7 @@ function CalmCreateRequest({ onClose, onCreated }: { onClose: () => void; onCrea
               Subject *
               <input
                 id="calm-req-subject" name="subject" className="calm-input" value={subject}
+                maxLength={SUBJECT_MAX_LENGTH}
                 aria-required="true" aria-invalid={Boolean(errors.subject)}
                 aria-describedby={errors.subject ? 'calm-req-subject-error' : undefined}
                 disabled={create.isPending} placeholder="Short summary"
