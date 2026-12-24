@@ -4,9 +4,10 @@ import { DEFAULT_THEME, THEME_REGISTRY, familyForTheme, isThemeFamily, skinForTh
 const ALL: ThemeMode[] = ['light','dark','ledgerly','ledgerly-light','system','paper','console','bold','shell','terminal','clarity','clarity-dark','calm-light','ops-console'];
 const GLASS_ONLY: ThemeMode[] = ALL.filter((m) => m !== 'calm-light' && m !== 'ops-console');
 describe('theme registry', () => {
-  it('covers exactly 14 modes with default light', () => {
+  it('covers exactly 14 modes with default calm-light', () => {
     expect(Object.keys(THEME_REGISTRY).sort()).toEqual([...ALL].sort());
-    expect(DEFAULT_THEME).toBe('light');
+    expect(DEFAULT_THEME).toBe('calm-light');
+    expect(familyForTheme(DEFAULT_THEME)).toBe('calm');
   });
   it('has no duplicate mode values', () => {
     const values = Object.values(THEME_REGISTRY).map((m) => m.value);

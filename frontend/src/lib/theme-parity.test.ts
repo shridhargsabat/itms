@@ -19,8 +19,8 @@ describe('fouc parity', () => {
     resolve(dirname(fileURLToPath(import.meta.url)), '../../public/theme-init.js'),
     'utf8',
   );
-  it('defaults to light and maps every slug to its classes', () => {
-    expect(initJs).toContain(`|| 'light'`);
+  it('defaults to calm-light and maps every slug to its classes', () => {
+    expect(initJs).toContain(`|| 'calm-light'`);
     (Object.keys(THEME_REGISTRY) as ThemeMode[]).forEach((m) => {
       if (m === 'light' || m === 'system') return; // default branch covers these
       expect(initJs).toContain(`'${m}'`);
@@ -38,10 +38,11 @@ describe('fouc parity', () => {
     expect(initJs).toContain(`d.classList.add('dark', 'theme-terminal')`);
     expect(initJs).toContain(`d.classList.add('dark', 'theme-clarity-dark')`);
   });
-  it('falls unknown stored values through to the light branch', () => {
-    // Missing values default via `|| 'light'`, but an invalid string (e.g.
-    // 'banana') must not land in the unthemed else branch either.
-    expect(initJs).toContain(`=== -1) m = 'light'`);
+  it('falls unknown stored values through to the calm-light branch', () => {
+    // Missing values default via `|| 'calm-light'`, but an invalid string
+    // (e.g. 'banana') must not land in the unthemed else branch either —
+    // it resolves exactly like getThemeMode()'s DEFAULT_THEME fallback.
+    expect(initJs).toContain(`=== -1) m = 'calm-light'`);
   });
   it('sets data-family per theme before first paint (design-family axis)', () => {
     // Mirrors THEME_REGISTRY.family: glass everywhere except the two design

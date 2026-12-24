@@ -19,7 +19,7 @@ export const THEMES: ThemeMeta[] = [
   {
     value: 'light',
     label: 'Liquid Glass Light',
-    description: 'Apple-style frosted glass, forced light. Bright white surfaces, slate text, indigo accent. The default ITMS look.',
+    description: 'Apple-style frosted glass, forced light. Bright white surfaces, slate text, indigo accent.',
     icon: Sun,
     wrapperClass: 'theme-light',
     glass: true,
