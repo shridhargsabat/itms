@@ -398,7 +398,7 @@ describe('FORM-12 muted placeholders, currency options, cost/password copy (issu
     await screen.findByText('Aarav Gupta');
 
     fireEvent.click(screen.getByRole('button', { name: /new user/i }));
-    const createPw = await screen.findByPlaceholderText('At least 8 characters');
+    const createPw = await screen.findByPlaceholderText('At least 12 characters');
     expect(createPw).toHaveAttribute('id', 'user-password');
 
     fireEvent.click(screen.getByRole('button', { name: /^Cancel$/i }));
@@ -450,7 +450,7 @@ describe('FORM-14 account affordances + PasswordFlow shell (issue 61)', () => {
     expect(await screen.findByText('Emp')).toBeInTheDocument();
     expect(screen.getByText('emp@itms.local')).toBeInTheDocument();
     expect(screen.getByText('EMPLOYEE')).toBeInTheDocument();
-    expect(screen.getByText('At least 8 characters.')).toBeInTheDocument();
+    expect(screen.getByText('At least 12 characters.')).toBeInTheDocument();
 
     const cases: Array<[string, string, string]> = [
       ['Show current password', 'Hide current password', 'account-current'],

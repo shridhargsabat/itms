@@ -74,11 +74,11 @@ describe('PasswordFlow submit validation (FORM-02)', () => {
     fireEvent.change(await screen.findByLabelText(/^new password/i), { target: { value: 'short' } });
     fireEvent.change(screen.getByLabelText(/confirm new password/i), { target: { value: 'short' } });
     fireEvent.click(screen.getByRole('button', { name: /update password/i }));
-    expect(await screen.findByText('Password must be at least 8 characters.')).toBeInTheDocument();
+    expect(await screen.findByText('Password must be at least 12 characters.')).toBeInTheDocument();
     expect(api.resetPassword).not.toHaveBeenCalled();
 
-    fireEvent.change(screen.getByLabelText(/^new password/i), { target: { value: 'password123' } });
-    fireEvent.change(screen.getByLabelText(/confirm new password/i), { target: { value: 'password124' } });
+    fireEvent.change(screen.getByLabelText(/^new password/i), { target: { value: 'password1234' } });
+    fireEvent.change(screen.getByLabelText(/confirm new password/i), { target: { value: 'password1245' } });
     fireEvent.click(screen.getByRole('button', { name: /update password/i }));
     expect(await screen.findByText('Passwords do not match.')).toBeInTheDocument();
     expect(api.resetPassword).not.toHaveBeenCalled();
@@ -87,14 +87,14 @@ describe('PasswordFlow submit validation (FORM-02)', () => {
   it('reset-password valid submit sends token and new password', async () => {
     vi.mocked(api.resetPassword).mockResolvedValue({ ok: true });
     renderAt('/reset-password?token=tok123');
-    fireEvent.change(await screen.findByLabelText(/^new password/i), { target: { value: 'password123' } });
-    fireEvent.change(screen.getByLabelText(/confirm new password/i), { target: { value: 'password123' } });
+    fireEvent.change(await screen.findByLabelText(/^new password/i), { target: { value: 'password1234' } });
+    fireEvent.change(screen.getByLabelText(/confirm new password/i), { target: { value: 'password1234' } });
     fireEvent.click(screen.getByRole('button', { name: /update password/i }));
 
     await waitFor(() => expect(api.resetPassword).toHaveBeenCalledTimes(1));
     expect(vi.mocked(api.resetPassword).mock.calls[0][0]).toEqual({
       token: 'tok123',
-      new_password: 'password123',
+      new_password: 'password1234',
     });
   });
 });

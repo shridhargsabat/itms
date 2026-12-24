@@ -1,7 +1,7 @@
 //! /auth/* routes + the Bearer-token guard used on every protected route.
 
 use axum::extract::{ConnectInfo, Extension, Request, State};
-use axum::http::{header, HeaderMap, StatusCode};
+use axum::http::{header, HeaderMap, Method, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
 use axum::Json;
@@ -247,8 +247,155 @@ pub async fn require_auth(
     next: Next,
 ) -> Result<Response, AppError> {
     let user = current_user(&state.pool, req.headers()).await?;
+    if let Some(src) = auth_source(req.headers()) {
+        req.extensions_mut().insert(src);
+    }
     req.extensions_mut().insert(user.id);
     req.extensions_mut().insert(user.role);
+    Ok(next.run(req).await)
+}
+
+// ---- CSRF Origin check for cookie-authenticated mutations ----
+
+/// How the session was presented, recorded by `require_auth` so downstream
+/// middleware can tell CSRF-able (cookie) callers from API (Bearer) callers.
+/// Classification mirrors `session_token`: a parseable Bearer wins, a
+/// malformed/absent Bearer falls back to the session cookie.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum AuthSource {
+    Bearer,
+    Cookie,
+}
+
+pub(crate) fn auth_source(headers: &HeaderMap) -> Option<AuthSource> {
+    if bearer_token(headers).is_ok() {
+        Some(AuthSource::Bearer)
+    } else if cookie_value(headers, SESSION_COOKIE).is_some() {
+        Some(AuthSource::Cookie)
+    } else {
+        None
+    }
+}
+
+fn is_safe_method(method: &Method) -> bool {
+    matches!(method, &Method::GET | &Method::HEAD | &Method::OPTIONS)
+}
+
+/// Authority expected for this request: `Host` header (nginx sets it from
+/// `$host`, the Vite dev proxy preserves it), else the request URI
+/// authority, else the first `X-Forwarded-Host` entry. Lowercased.
+fn expected_authority(headers: &HeaderMap, uri_authority: Option<&str>) -> Option<String> {
+    let from_header = |name: &str| {
+        headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.split(',').next().unwrap_or("").trim().to_lowercase())
+            .filter(|s| !s.is_empty())
+    };
+    from_header(header::HOST.as_str())
+        .or_else(|| uri_authority.map(|a| a.trim().to_lowercase()).filter(|s| !s.is_empty()))
+        .or_else(|| from_header("x-forwarded-host"))
+}
+
+/// Authority of an Origin/Referer value (`scheme://authority[/path]`),
+/// lowercased, with the scheme's default port stripped so
+/// `https://example.com:443` matches a port-less `Host: example.com`.
+/// `"null"` (sandboxed/file origins) and unparseable values yield `None`.
+fn origin_authority(value: &str) -> Option<String> {
+    let v = value.trim();
+    if v.is_empty() || v == "null" {
+        return None;
+    }
+    let (scheme, rest) = v.split_once("://")?;
+    let authority = rest.split('/').next()?;
+    let authority = authority.rsplit('@').next()?.trim().to_lowercase();
+    if authority.is_empty() {
+        return None;
+    }
+    let default_port = match scheme.to_lowercase().as_str() {
+        "http" => ":80",
+        "https" => ":443",
+        _ => "",
+    };
+    Some(
+        authority
+            .strip_suffix(default_port)
+            .unwrap_or(&authority)
+            .to_string(),
+    )
+}
+
+/// Pure CSRF decision, unit-testable without a request:
+///
+/// - Safe methods (GET/HEAD/OPTIONS) always pass.
+/// - Bearer-auth callers always pass: a cross-site page cannot attach an
+///   `Authorization` header without a CORS preflight, so Bearer is not
+///   CSRF-able — and non-browser clients legitimately omit `Origin`.
+/// - Cookie-auth mutations must carry an `Origin` (falling back to
+///   `Referer`) whose AUTHORITY equals this request's own authority.
+///   Missing Origin+Referer is REJECTED (fail closed): browsers send
+///   `Origin` on every same-origin fetch mutation, so only non-browser
+///   cookie clients are affected — they must send `Origin` or use Bearer.
+/// - Scheme is deliberately NOT compared: nginx overwrites
+///   `X-Forwarded-Proto` with `$scheme` (plain http behind the Traefik TLS
+///   terminator), so the backend cannot trust the forwarded scheme —
+///   while a same-authority scheme difference is not a CSRF vector.
+pub(crate) fn csrf_check(
+    method: &Method,
+    source: Option<AuthSource>,
+    headers: &HeaderMap,
+    uri_authority: Option<&str>,
+) -> Result<(), AppError> {
+    if is_safe_method(method) || source != Some(AuthSource::Cookie) {
+        return Ok(());
+    }
+    let blocked = || AppError::new(StatusCode::FORBIDDEN, "cross-origin request blocked");
+    let origin = headers
+        .get(header::ORIGIN)
+        .or_else(|| headers.get(header::REFERER))
+        .and_then(|v| v.to_str().ok());
+    let Some(origin) = origin else {
+        return Err(blocked());
+    };
+    let (Some(actual), Some(expected)) = (
+        origin_authority(origin),
+        expected_authority(headers, uri_authority),
+    ) else {
+        return Err(blocked());
+    };
+    // Strip the expected authority's default port for the origin's scheme
+    // too, so Host `example.com:443` matches Origin `https://example.com`.
+    let scheme = origin.split_once("://").map(|(s, _)| s.to_lowercase());
+    let default_port = match scheme.as_deref() {
+        Some("http") => ":80",
+        Some("https") => ":443",
+        _ => "",
+    };
+    let expected = expected
+        .strip_suffix(default_port)
+        .unwrap_or(&expected)
+        .to_string();
+    if actual == expected {
+        Ok(())
+    } else {
+        Err(blocked())
+    }
+}
+
+/// Axum middleware: CSRF Origin check. Layered INSIDE `require_auth`
+/// (see `routes::api_router`), so it only sees authenticated requests and
+/// the `AuthSource` extension `require_auth` recorded.
+pub async fn csrf_origin_check(req: Request, next: Next) -> Result<Response, AppError> {
+    let source = req
+        .extensions()
+        .get::<AuthSource>()
+        .copied()
+        .or_else(|| auth_source(req.headers()));
+    let uri_authority = req
+        .uri()
+        .authority()
+        .map(|a| a.as_str().to_string());
+    csrf_check(req.method(), source, req.headers(), uri_authority.as_deref())?;
     Ok(next.run(req).await)
 }
 
@@ -971,5 +1118,236 @@ mod wave2a_tests {
         h.insert(header::AUTHORIZATION, "Basic xyz".parse().unwrap());
         h.insert(header::COOKIE, "itms_session=cookie-tok".parse().unwrap());
         assert_eq!(session_token(&h).ok().unwrap(), "cookie-tok");
+    }
+}
+
+#[cfg(test)]
+mod csrf_tests {
+    use super::*;
+
+    fn headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
+        let mut h = HeaderMap::new();
+        for (k, v) in pairs {
+            h.insert(*k, v.parse().unwrap());
+        }
+        h
+    }
+
+    fn cookie_headers(extra: &[(&'static str, &'static str)]) -> HeaderMap {
+        let mut pairs = vec![("host", "itms.example.com"), ("cookie", "itms_session=tok")];
+        pairs.extend_from_slice(extra);
+        headers(&pairs)
+    }
+
+    #[test]
+    fn auth_source_classifies_bearer_first_then_cookie() {
+        assert_eq!(
+            auth_source(&headers(&[("authorization", "Bearer x"), ("cookie", "itms_session=y")])),
+            Some(AuthSource::Bearer)
+        );
+        assert_eq!(
+            auth_source(&headers(&[("cookie", "itms_session=y")])),
+            Some(AuthSource::Cookie)
+        );
+        // malformed Bearer falls back to cookie (mirrors session_token)
+        assert_eq!(
+            auth_source(&headers(&[("authorization", "Basic xyz"), ("cookie", "itms_session=y")])),
+            Some(AuthSource::Cookie)
+        );
+        assert_eq!(auth_source(&HeaderMap::new()), None);
+    }
+
+    #[test]
+    fn cookie_mutation_with_matching_origin_passes() {
+        let h = cookie_headers(&[("origin", "https://itms.example.com")]);
+        assert!(csrf_check(&Method::POST, Some(AuthSource::Cookie), &h, None).is_ok());
+        // case-insensitive host + explicit default port normalise away
+        let h = cookie_headers(&[("origin", "https://ITMS.example.com:443")]);
+        assert!(csrf_check(&Method::PUT, Some(AuthSource::Cookie), &h, None).is_ok());
+        // dev-style authority with port
+        let h = headers(&[
+            ("host", "localhost:5173"),
+            ("cookie", "itms_session=tok"),
+            ("origin", "http://localhost:5173"),
+        ]);
+        assert!(csrf_check(&Method::PATCH, Some(AuthSource::Cookie), &h, None).is_ok());
+        // Referer fallback when Origin absent
+        let h = cookie_headers(&[("referer", "https://itms.example.com/tickets?page=2")]);
+        assert!(csrf_check(&Method::DELETE, Some(AuthSource::Cookie), &h, None).is_ok());
+    }
+
+    #[test]
+    fn cookie_mutation_with_foreign_or_missing_origin_is_403() {
+        for extra in [
+            vec![("origin", "https://evil.example.com")],
+            vec![("origin", "null")],
+            vec![("origin", "https://itms.example.com.evil.com")],
+            vec![("origin", "https://itms.example.com:8443")],
+            vec![("referer", "https://evil.example.com/attack")],
+            vec![], // strict rule: no Origin and no Referer on cookie mutation
+        ] {
+            let h = cookie_headers(&extra);
+            let err = csrf_check(&Method::POST, Some(AuthSource::Cookie), &h, None).unwrap_err();
+            assert_eq!(err.status, StatusCode::FORBIDDEN, "extra: {extra:?}");
+            assert_eq!(err.message, "cross-origin request blocked");
+        }
+    }
+
+    #[test]
+    fn bearer_and_safe_methods_are_never_blocked() {
+        for (method, source, extra) in [
+            (Method::POST, Some(AuthSource::Bearer), vec![("origin", "https://evil.example.com")]),
+            (Method::POST, Some(AuthSource::Bearer), vec![]),
+            (Method::DELETE, Some(AuthSource::Bearer), vec![]),
+            (Method::GET, Some(AuthSource::Cookie), vec![("origin", "https://evil.example.com")]),
+            (Method::HEAD, Some(AuthSource::Cookie), vec![]),
+            (Method::OPTIONS, Some(AuthSource::Cookie), vec![("origin", "https://evil.example.com")]),
+            (Method::POST, None, vec![]),
+        ] {
+            let h = cookie_headers(&extra);
+            assert!(
+                csrf_check(&method, source, &h, None).is_ok(),
+                "{method:?} {source:?} {extra:?} must pass"
+            );
+        }
+    }
+}
+
+/// DB-backed CSRF proof through the real router stack (require_auth +
+/// csrf_origin_check): cookie mutations are Origin-gated, Bearer is not.
+/// Skips when TEST_DATABASE_URL is unset (CI has no DB), like password.rs.
+#[cfg(test)]
+mod csrf_db_tests {
+    use super::*;
+    use sqlx::postgres::PgPoolOptions;
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL").ok()?;
+        match PgPoolOptions::new().max_connections(3).connect(&url).await {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("csrf_db_tests: skipping — no test DB ({e})");
+                None
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn cookie_mutations_require_same_authority_origin_bearer_does_not() {
+        let Some(pool) = test_pool().await else { return };
+        let uniq = Uuid::new_v4().simple().to_string();
+        let uid: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active, theme) \
+             VALUES ($1, $2, 'EMPLOYEE', 'IT', $3, TRUE, 'light') RETURNING id",
+        )
+        .bind(format!("csrf tester {uniq}"))
+        .bind(format!("csrf-{uniq}@itms.local"))
+        .bind(format!("test-hash-{uniq}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let token = format!("csrf-{uniq}-{}", Uuid::new_v4().simple());
+        sqlx::query(
+            "INSERT INTO sessions (user_id, token_hash, expires_at) \
+             VALUES ($1, $2, NOW() + INTERVAL '1 hour')",
+        )
+        .bind(uid)
+        .bind(hash_token(&token))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let app = crate::routes::api_router(state.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            axum::serve(listener, app.with_state(state).into_make_service())
+                .await
+                .unwrap();
+        });
+
+        async fn theme_of(pool: &sqlx::PgPool, uid: Uuid) -> String {
+            sqlx::query_scalar::<_, String>("SELECT theme FROM users WHERE id = $1")
+                .bind(uid)
+                .fetch_one(pool)
+                .await
+                .unwrap()
+        }
+        let client = reqwest::Client::new();
+        let put_theme = |theme: &str| {
+            client
+                .put(format!("{base}/auth/theme"))
+                .header("cookie", format!("itms_session={token}"))
+                .json(&serde_json::json!({ "theme": theme }))
+        };
+
+        // (b) foreign Origin + cookie → 403, no DB change
+        let res = put_theme("dark")
+            .header("origin", "https://evil.example.com")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::FORBIDDEN);
+        assert!(res.text().await.unwrap().contains("cross-origin request blocked"));
+        assert_eq!(theme_of(&pool, uid).await, "light", "blocked request must not mutate");
+
+        // missing Origin + cookie → 403 (strict rule), no DB change
+        let res = put_theme("dark").send().await.unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::FORBIDDEN);
+        assert_eq!(theme_of(&pool, uid).await, "light");
+
+        // (a) matching Origin + cookie → allowed, mutation lands
+        let res = put_theme("dark")
+            .header("origin", &base)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::OK);
+        assert_eq!(theme_of(&pool, uid).await, "dark");
+
+        // (c) Bearer + foreign/missing Origin → allowed
+        let res = client
+            .put(format!("{base}/auth/theme"))
+            .bearer_auth(&token)
+            .header("origin", "https://evil.example.com")
+            .json(&serde_json::json!({ "theme": "paper" }))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::OK);
+        assert_eq!(theme_of(&pool, uid).await, "paper");
+
+        // (d) GET + cookie + foreign Origin → unaffected
+        let res = client
+            .get(format!("{base}/auth/me"))
+            .header("cookie", format!("itms_session={token}"))
+            .header("origin", "https://evil.example.com")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::OK);
+
+        server.abort();
+        sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+            .bind(uid)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(uid)
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 }

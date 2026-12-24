@@ -124,12 +124,12 @@ describe('Masters forms validation (FORM-02B, FORM-04)', () => {
 
     setInput('user-name', 'New Person');
     setInput('user-email', 'new@itms.local');
-    setInput('user-password', 'password123');
+    setInput('user-password', 'password1234');
     fireEvent.click(screen.getByRole('button', { name: /^create user$/i }));
 
     await waitFor(() => expect(api.createUser).toHaveBeenCalledTimes(1));
     expect(vi.mocked(api.createUser).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ name: 'New Person', email: 'new@itms.local', password: 'password123' }),
+      expect.objectContaining({ name: 'New Person', email: 'new@itms.local', password: 'password1234' }),
     );
   });
 

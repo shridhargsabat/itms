@@ -52,7 +52,7 @@ describe('ConsoleAccount', () => {
   it('confirm mismatch is a live alert while typing', async () => {
     renderAccount();
     await screen.findByRole('button', { name: /^change password$/i });
-    setInput('con-account-new', 'password123');
+    setInput('con-account-new', 'password1234');
     setInput('con-account-confirm', 'password12');
     expect(await screen.findByText('Passwords do not match.')).toBeTruthy();
     expect(screen.getByText('Passwords do not match.').getAttribute('role')).toBe('alert');
@@ -63,13 +63,13 @@ describe('ConsoleAccount', () => {
     renderAccount();
     await screen.findByRole('button', { name: /^change password$/i });
     setInput('con-account-current', 'oldpassword');
-    setInput('con-account-new', 'password123');
-    setInput('con-account-confirm', 'password123');
+    setInput('con-account-new', 'password1234');
+    setInput('con-account-confirm', 'password1234');
     fireEvent.click(screen.getByRole('button', { name: /^change password$/i }));
     await waitFor(() => expect(api.changePassword).toHaveBeenCalledTimes(1));
     expect(vi.mocked(api.changePassword).mock.calls[0][0]).toEqual({
       current_password: 'oldpassword',
-      new_password: 'password123',
+      new_password: 'password1234',
     });
     expect(await screen.findByText('Password updated.')).toBeTruthy();
     expect((document.getElementById('con-account-new') as HTMLInputElement).value).toBe('');
@@ -80,8 +80,8 @@ describe('ConsoleAccount', () => {
     renderAccount();
     await screen.findByRole('button', { name: /^change password$/i });
     setInput('con-account-current', 'wrong');
-    setInput('con-account-new', 'password123');
-    setInput('con-account-confirm', 'password123');
+    setInput('con-account-new', 'password1234');
+    setInput('con-account-confirm', 'password1234');
     fireEvent.click(screen.getByRole('button', { name: /^change password$/i }));
     const alert = await screen.findByText('Current password is incorrect');
     expect(alert.getAttribute('role')).toBe('alert');
@@ -92,8 +92,8 @@ describe('ConsoleAccount', () => {
     renderAccount();
     await screen.findByRole('button', { name: /^change password$/i });
     setInput('con-account-current', 'oldpassword');
-    setInput('con-account-new', 'password123');
-    setInput('con-account-confirm', 'password123');
+    setInput('con-account-new', 'password1234');
+    setInput('con-account-confirm', 'password1234');
     fireEvent.click(screen.getByRole('button', { name: /^change password$/i }));
     await waitFor(() => expect(screen.getByRole('button', { name: /^changing/i })).toBeTruthy());
     expect((document.getElementById('con-account-current') as HTMLInputElement).disabled).toBe(true);
@@ -105,10 +105,10 @@ describe('ConsoleAccount', () => {
   it('eye toggle flips type without losing the value', async () => {
     renderAccount();
     await screen.findByRole('button', { name: /^change password$/i });
-    setInput('con-account-new', 'password123');
+    setInput('con-account-new', 'password1234');
     fireEvent.click(screen.getByRole('button', { name: 'Show new password' }));
     const input = document.getElementById('con-account-new') as HTMLInputElement;
     expect(input.type).toBe('text');
-    expect(input.value).toBe('password123');
+    expect(input.value).toBe('password1234');
   });
 });

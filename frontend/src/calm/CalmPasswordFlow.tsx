@@ -170,7 +170,7 @@ function CalmResetForm({ token, onDone, done }: { token: string; onDone: () => v
     <CalmAuthShell>
       <div className="calm-panel calm-authcard">
         <h1 className="calm-auth-title">Set a new password</h1>
-        <p className="calm-auth-sub">At least 8 characters. Link valid 30 minutes.</p>
+        <p className="calm-auth-sub">At least 12 characters. Link valid 30 minutes.</p>
         <form
           className="calm-authform"
           onSubmit={(e) => {
@@ -179,8 +179,8 @@ function CalmResetForm({ token, onDone, done }: { token: string; onDone: () => v
             const errs: { pw?: string; pw2?: string } = {};
             if (!pw) {
               errs.pw = 'New password is required';
-            } else if (pw.length < 8) {
-              errs.pw = 'Password must be at least 8 characters.';
+            } else if (pw.length < 12) {
+              errs.pw = 'Password must be at least 12 characters.';
             }
             if (!pw2) {
               errs.pw2 = 'Please confirm your new password.';

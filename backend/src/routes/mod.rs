@@ -88,6 +88,10 @@ pub fn api_router(state: AppState) -> Router<AppState> {
         .route("/reports/repeat-incidents", get(reports::repeat_incidents))
         // #53 Google SSO admin config (admin in-handler)
         .route("/admin/oauth", get(oauth::admin_get).put(oauth::admin_put))
+        // CSRF: cookie-auth mutations need a same-authority Origin/Referer.
+        // Layered first so `require_auth` (added last, hence outermost)
+        // runs before it and records the AuthSource it classifies.
+        .route_layer(middleware::from_fn(auth::csrf_origin_check))
         .route_layer(middleware::from_fn_with_state(state.clone(), auth::require_auth));
 
     // intake is PUBLIC (token-gated inside the handler — the email cron has

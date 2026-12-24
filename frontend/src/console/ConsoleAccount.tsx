@@ -99,8 +99,8 @@ export default function ConsoleAccount() {
           if (!cur) errs.cur = 'Current password is required';
           if (!pw) {
             errs.pw = 'New password is required';
-          } else if (pw.length < 8) {
-            errs.pw = 'Password must be at least 8 characters.';
+          } else if (pw.length < 12) {
+            errs.pw = 'Password must be at least 12 characters.';
           }
           if (!pw2) {
             errs.pw2 = 'Please confirm your new password.';
@@ -123,7 +123,7 @@ export default function ConsoleAccount() {
         {passwordField({
           id: 'con-account-new', label: 'New password', name: 'new-password',
           value: pw, show: showPw, eyeName: 'new password', toggle: () => setShowPw((s) => !s), error: errors.pw,
-          hint: 'At least 8 characters.',
+          hint: 'At least 12 characters.',
           onChange: (v) => { setPw(v); clearError('pw'); },
         })}
         {passwordField({

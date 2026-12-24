@@ -59,7 +59,7 @@ describe('Account submit validation (FORM-02)', () => {
     setInput('account-confirm', 'short');
     fireEvent.click(screen.getByRole('button', { name: /^change password$/i }));
 
-    expect(await screen.findByText('Password must be at least 8 characters.')).toBeInTheDocument();
+    expect(await screen.findByText('Password must be at least 12 characters.')).toBeInTheDocument();
     expect(api.changePassword).not.toHaveBeenCalled();
     expect(document.getElementById('account-new')).toHaveFocus();
   });
@@ -67,7 +67,7 @@ describe('Account submit validation (FORM-02)', () => {
   it('confirm mismatch renders as a live FieldError alert while typing', async () => {
     renderAccount();
     await screen.findByRole('button', { name: /^change password$/i });
-    setInput('account-new', 'password123');
+    setInput('account-new', 'password1234');
     setInput('account-confirm', 'password12');
 
     expect(await screen.findByText('Passwords do not match.')).toHaveRole('alert');
@@ -79,14 +79,14 @@ describe('Account submit validation (FORM-02)', () => {
     renderAccount();
     await screen.findByRole('button', { name: /^change password$/i });
     setInput('account-current', 'oldpassword');
-    setInput('account-new', 'password123');
-    setInput('account-confirm', 'password123');
+    setInput('account-new', 'password1234');
+    setInput('account-confirm', 'password1234');
     fireEvent.click(screen.getByRole('button', { name: /^change password$/i }));
 
     await waitFor(() => expect(api.changePassword).toHaveBeenCalledTimes(1));
     expect(vi.mocked(api.changePassword).mock.calls[0][0]).toEqual({
       current_password: 'oldpassword',
-      new_password: 'password123',
+      new_password: 'password1234',
     });
   });
 });

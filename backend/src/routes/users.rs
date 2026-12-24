@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 use crate::auth::hash_password;
 use crate::db::AppState;
+use crate::routes::password::MIN_PASSWORD_LENGTH;
 use crate::routes::AppError;
 
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -185,10 +186,10 @@ async fn create_user(
             "role must be ADMIN, AGENT or EMPLOYEE",
         ));
     }
-    if body.password.len() < 8 {
+    if body.password.len() < MIN_PASSWORD_LENGTH {
         return Err(AppError::new(
             axum::http::StatusCode::BAD_REQUEST,
-            "password must be at least 8 characters",
+            format!("password must be at least {MIN_PASSWORD_LENGTH} characters"),
         ));
     }
     let department = body.department.unwrap_or_else(|| "IT".to_string());
@@ -294,7 +295,7 @@ async fn update_user(
     }
 
     let password_hash = match body.password {
-        Some(ref pw) if pw.len() >= 8 => Some(
+        Some(ref pw) if pw.len() >= MIN_PASSWORD_LENGTH => Some(
             hash_password(pw).map_err(|_| {
                 AppError::new(
                     axum::http::StatusCode::INTERNAL_SERVER_ERROR,
@@ -305,7 +306,7 @@ async fn update_user(
         Some(_) => {
             return Err(AppError::new(
                 axum::http::StatusCode::BAD_REQUEST,
-                "password must be at least 8 characters",
+                format!("password must be at least {MIN_PASSWORD_LENGTH} characters"),
             ))
         }
         None => None,

@@ -313,8 +313,8 @@ function UsersTab() {
               else if (!EMAIL_RE.test(form.email.trim())) errs.email = 'Enter a valid email address';
               if (!editing) {
                 if (!form.password) errs.password = 'Password is required';
-                else if (form.password.length < 8) errs.password = 'Password must be at least 8 characters';
-              } else if (form.password && form.password.length < 8) errs.password = 'Password must be at least 8 characters';
+                else if (form.password.length < 12) errs.password = 'Password must be at least 12 characters';
+              } else if (form.password && form.password.length < 12) errs.password = 'Password must be at least 12 characters';
               setFieldErrors(errs);
               const first = (['name', 'email', 'password'] as const).find((k) => errs[k]);
               if (first) { document.getElementById(`con-user-${first}`)?.focus(); return; }
@@ -356,7 +356,7 @@ function UsersTab() {
               {editing ? 'New password (leave blank to keep)' : 'Password *'}
               <input id="con-user-password" name="new-password" type="password" className="con-input"
                 aria-required={!editing}
-                placeholder={editing ? 'Leave blank to keep current password' : 'At least 8 characters'}
+                placeholder={editing ? 'Leave blank to keep current password' : 'At least 12 characters'}
                 value={form.password} disabled={mutation.isPending}
                 onChange={(e) => { setForm({ ...form, password: e.target.value }); if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined })); }}
                 {...errProps('con-user-password', fieldErrors.password)} />
