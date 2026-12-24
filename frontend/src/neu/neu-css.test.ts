@@ -127,4 +127,13 @@ describe('neu.css scoping', () => {
     expect(winner?.body).toContain('--color-accent: var(--t-accent);');
     expect(winner?.body).toContain('--color-accent-strong: var(--t-accent-strong);');
   });
+
+  it('pins the N5 mobile overflow guards (audit stacking + wrapping notif/task text)', () => {
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-tbl-audit \{[^}]*min-width: 0;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-tbl-audit td \{[^}]*overflow-wrap: anywhere;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-notif-row \{[^}]*min-width: 0;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-notif-title \{[^}]*overflow-wrap: anywhere;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-diff \{[^}]*overflow-wrap: anywhere;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-task-item \{[^}]*min-width: 0;/);
+  });
 });
