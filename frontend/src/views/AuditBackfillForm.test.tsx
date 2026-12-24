@@ -62,6 +62,7 @@ vi.mock('@/api/client', async (importOriginal) => {
     getRequests: vi.fn(),
     getCatalog: vi.fn(),
     getMasters: vi.fn(),
+    getRoles: vi.fn(),
     getOnboardingEvents: vi.fn(),
     getOnboardingDetail: vi.fn(),
     getLicenses: vi.fn(),
@@ -218,6 +219,11 @@ beforeEach(() => {
   vi.mocked(api.getRequests).mockResolvedValue({ items: [], total: 0 });
   vi.mocked(api.getCatalog).mockResolvedValue([LAPTOP, ACCESS]);
   vi.mocked(api.getMasters).mockResolvedValue(MASTERS);
+  vi.mocked(api.getRoles).mockResolvedValue([
+    { code: 'ADMIN', name: 'Administrator', description: '', tier: 'admin', is_system: true, active: true, user_count: 1 },
+    { code: 'AGENT', name: 'IT Support Engineer', description: '', tier: 'staff', is_system: true, active: true, user_count: 2 },
+    { code: 'EMPLOYEE', name: 'Employee', description: '', tier: 'requester', is_system: true, active: true, user_count: 3 },
+  ]);
   vi.mocked(api.getOnboardingEvents).mockResolvedValue({ items: [EV], total: 1 });
   vi.mocked(api.getOnboardingDetail).mockResolvedValue({ event: EV, tasks: [] });
   vi.mocked(api.getLicenses).mockResolvedValue({ items: [LIC], total: 1 });
@@ -449,7 +455,7 @@ describe('FORM-14 account affordances + PasswordFlow shell (issue 61)', () => {
 
     expect(await screen.findByText('Emp')).toBeInTheDocument();
     expect(screen.getByText('emp@itms.local')).toBeInTheDocument();
-    expect(screen.getByText('EMPLOYEE')).toBeInTheDocument();
+    expect(screen.getByText('Employee')).toBeInTheDocument();
     expect(screen.getByText('At least 12 characters.')).toBeInTheDocument();
 
     const cases: Array<[string, string, string]> = [

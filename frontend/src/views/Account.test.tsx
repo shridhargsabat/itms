@@ -15,6 +15,7 @@ vi.mock('@/api/client', async (importOriginal) => {
   return {
     ...mod,
     changePassword: vi.fn(),
+    getRoles: vi.fn(),
   };
 });
 
@@ -23,7 +24,19 @@ beforeEach(() => {
     'itms_user',
     JSON.stringify({ id: 'u-1', email: 'emp@itms.local', name: 'Emp', role: 'EMPLOYEE', department: 'IT' }),
   );
+  vi.mocked(api.getRoles).mockResolvedValue([
+    { code: 'ADMIN', name: 'Administrator', description: '', tier: 'admin', is_system: true, active: true, user_count: 1 },
+    { code: 'AGENT', name: 'IT Support Engineer', description: '', tier: 'staff', is_system: true, active: true, user_count: 2 },
+    { code: 'EMPLOYEE', name: 'Employee', description: '', tier: 'requester', is_system: true, active: true, user_count: 3 },
+  ]);
 });
+
+function setRoleUser(role: string) {
+  localStorage.setItem(
+    'itms_user',
+    JSON.stringify({ id: 'u-1', email: 'agent@itms.local', name: 'Agent', role, department: 'IT' }),
+  );
+}
 
 function renderAccount() {
   render(
@@ -38,6 +51,23 @@ function setInput(id: string, value: string) {
   if (!el) throw new Error(`missing input #${id}`);
   fireEvent.change(el, { target: { value } });
 }
+
+describe('Account role display name', () => {
+  it('shows the API role name (IT Support Engineer) for an AGENT user, not the raw code', async () => {
+    setRoleUser('AGENT');
+    renderAccount();
+    expect(await screen.findByText('IT Support Engineer')).toBeInTheDocument();
+    expect(screen.queryByText('AGENT')).not.toBeInTheDocument();
+  });
+
+  it('falls back to the built-in label while the roles query is still loading', () => {
+    vi.mocked(api.getRoles).mockImplementation(() => new Promise(() => {}));
+    setRoleUser('AGENT');
+    renderAccount();
+    expect(screen.getByText('IT Support Engineer')).toBeInTheDocument();
+    expect(screen.queryByText('AGENT')).not.toBeInTheDocument();
+  });
+});
 
 describe('Account submit validation (FORM-02)', () => {
   it('empty submit shows per-field inline errors, blocks changePassword, and focuses the first field', async () => {

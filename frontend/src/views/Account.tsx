@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Eye, EyeOff } from 'lucide-react';
-import { changePassword, getCachedUser } from '@/api/client';
+import { changePassword, getCachedUser, getRoles } from '@/api/client';
+import { roleLabel } from '@/lib/roleLabel';
 import { inputCls, labelCls } from '@/lib/utils';
 import { Button } from '@/components/Button';
 import { FieldError, errProps } from '@/components/FieldError';
@@ -19,6 +20,7 @@ export default function Account() {
   const [ok, setOk] = useState(false);
   const [errors, setErrors] = useState<{ cur?: string; pw?: string; pw2?: string }>({});
   const user = getCachedUser();
+  const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   // Wave 2-C: onSuccess already clears all three fields; the unmount cleanup
   // pins it for every exit path (navigation mid-typing, etc.).
   useEffect(() => () => { setCur(''); setPw(''); setPw2(''); }, []);
@@ -53,7 +55,7 @@ export default function Account() {
         <div className="mb-4 rounded-xl glass-card p-4">
           <p className="text-sm font-semibold text-primary">{user.name}</p>
           <p className="mt-0.5 text-xs text-secondary">{user.email}</p>
-          <p className="mt-0.5 text-[11px] uppercase tracking-wide text-muted">{user.role}</p>
+          <p className="mt-0.5 text-[11px] uppercase tracking-wide text-muted">{roleLabel(user.role, roles.data)}</p>
         </div>
       )}
       <form

@@ -12,7 +12,7 @@ afterEach(() => {
 
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
-  return { ...mod, changePassword: vi.fn() };
+  return { ...mod, changePassword: vi.fn(), getRoles: vi.fn() };
 });
 
 beforeEach(() => {
@@ -20,6 +20,9 @@ beforeEach(() => {
     'itms_user',
     JSON.stringify({ id: 'u-1', email: 'emp@itms.local', name: 'Emp Name', role: 'EMPLOYEE', department: 'IT' }),
   );
+  vi.mocked(api.getRoles).mockResolvedValue([
+    { code: 'EMPLOYEE', name: 'Employee', description: '', tier: 'requester', is_system: true, active: true, user_count: 3 },
+  ]);
 });
 
 function renderAccount() {
@@ -41,6 +44,7 @@ describe('ConsoleAccount', () => {
     renderAccount();
     expect(screen.getByText('Emp Name')).toBeTruthy();
     expect(screen.getByText('emp@itms.local')).toBeTruthy();
+    expect(screen.getByText('Employee')).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: /^change password$/i }));
     expect(await screen.findByText('Current password is required')).toBeTruthy();
     expect(screen.getByText('New password is required')).toBeTruthy();

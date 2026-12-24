@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { roleLabel } from '@/lib/roleLabel';
 import AnimatedBackground from '@/components/AnimatedBackground';
 import { LiquidGlassFilterBank } from '@/components/LiquidGlass';
 import ThemeToggle from '@/components/ThemeToggle';
@@ -20,7 +22,7 @@ import QuickCapture from '@/components/QuickCapture';
 import UpdateToast from '@/components/UpdateToast';
 import BottomNav from '@/components/BottomNav';
 import NotificationsBell from '@/components/NotificationsBell';
-import { clearSession, getCachedUser, logout } from '@/api/client';
+import { clearSession, getCachedUser, getRoles, logout } from '@/api/client';
 import { hidePopoverEl, useNativePopover } from '@/lib/popover';
 import { usePwaInstallable } from '@/lib/pwa';
 
@@ -45,6 +47,7 @@ export default function Layout() {
   const location = useLocation();
   const navigate = useNavigate();
   const user = getCachedUser();
+  const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   const { installable, promptInstall } = usePwaInstallable();
   const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 
@@ -246,7 +249,7 @@ export default function Layout() {
                     </span>
                     {user?.role && (
                       <span className="block truncate text-[11px] font-normal text-muted">
-                        {user.role}
+                        {roleLabel(user.role, roles.data)}
                       </span>
                     )}
                   </span>

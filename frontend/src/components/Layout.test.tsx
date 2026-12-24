@@ -1,8 +1,9 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Layout from './Layout';
+import * as api from '@/api/client';
 
 afterEach(() => {
   cleanup();
@@ -16,11 +17,19 @@ vi.mock('@/api/client', async (importOriginal) => {
     ...mod,
     getUnreadCount: () => Promise.resolve({ unread: 0 }),
     getNotifications: () => Promise.resolve({ items: [], total: 0 }),
+    getRoles: vi.fn(),
   };
 });
 
-function renderLayout() {
-  localStorage.setItem('itms_user', JSON.stringify({ name: 'Aarav Gupta', email: 'aarav@example.com', role: 'ADMIN' }));
+beforeEach(() => {
+  vi.mocked(api.getRoles).mockResolvedValue([
+    { code: 'ADMIN', name: 'Administrator', description: '', tier: 'admin', is_system: true, active: true, user_count: 1 },
+    { code: 'AGENT', name: 'IT Support Engineer', description: '', tier: 'staff', is_system: true, active: true, user_count: 2 },
+  ]);
+});
+
+function renderLayout(role = 'ADMIN') {
+  localStorage.setItem('itms_user', JSON.stringify({ name: 'Aarav Gupta', email: 'aarav@example.com', role }));
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter initialEntries={['/']}>
@@ -37,6 +46,21 @@ function openProfile() {
   const menu = screen.getByRole('menu', { name: 'Profile' }) as HTMLElement;
   return { chip, menu };
 }
+
+describe('Layout role display name', () => {
+  it('shows the API role name for an AGENT user in the profile chip, not the raw code', async () => {
+    renderLayout('AGENT');
+    expect(await screen.findByText('IT Support Engineer')).toBeInTheDocument();
+    expect(screen.queryByText('AGENT')).not.toBeInTheDocument();
+  });
+
+  it('falls back to the built-in label while the roles query is still loading', () => {
+    vi.mocked(api.getRoles).mockImplementation(() => new Promise(() => {}));
+    renderLayout('AGENT');
+    expect(screen.getByText('IT Support Engineer')).toBeInTheDocument();
+    expect(screen.queryByText('AGENT')).not.toBeInTheDocument();
+  });
+});
 
 describe('Layout profile popover (Task 16, MWG wave C)', () => {
   it('opens as a measured-fixed native popover above the chip', () => {
