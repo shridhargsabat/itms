@@ -249,3 +249,33 @@
    let them wrap inside the flex-wrap details row instead of forcing the
    page wide on mobile (base .neu-pill nowrap stays for status/priority). */
 [data-family="neu"] .neu-detail-chip { white-space: normal; max-width: 100%; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+/* N4 additions — CMDB/Masters/Settings controls, all scoped. Tokens the
+   Calm-parity views reference inline; values sit on the neu palette so
+   accent-deep/warn text on the soft fills stays AA (deep #22303c on
+   #d7dde2 ≈ 9:1, warn #92400e on #f5e6d0 ≈ 6:1). */
+[data-family="neu"] {
+  --neu-line: #c3cad2;
+  --neu-line-soft: #d3d9df;
+  --neu-hover: #dde1e5;
+  --neu-accent-soft: #d7dde2;
+  --neu-warn-bg: #f5e6d0;
+}
+[data-family="neu"] .neu-cmdb-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (min-width: 1024px) { [data-family="neu"] .neu-cmdb-grid { grid-template-columns: minmax(0, 480px) minmax(0, 1fr); } }
+[data-family="neu"] .neu-cmdb-grid > * { min-width: 0; }
+[data-family="neu"] .neu-sortbtn { background: none; border: 0; font: inherit; color: inherit; cursor: pointer; padding: 0; font-weight: 600; min-width: 0; }
+[data-family="neu"] .neu-sortbtn:focus-visible { outline: 2px solid var(--neu-ink); outline-offset: 2px; border-radius: 4px; }
+[data-family="neu"] .neu-relbtn { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; text-align: left; background: var(--neu-surface); border: 0; border-radius: var(--neu-radius-control); box-shadow: var(--neu-shadow-raised); padding: 10px 12px; font: inherit; font-size: 12px; cursor: pointer; min-width: 0; color: var(--neu-body); }
+[data-family="neu"] .neu-relbtn:active { box-shadow: var(--neu-shadow-pressed); }
+[data-family="neu"] .neu-relbtn:focus-visible { outline: 2px solid var(--neu-ink); outline-offset: 2px; }
+[data-family="neu"] .neu-switchwrap { display: inline-flex; align-items: center; cursor: pointer; background: none; border: 0; padding: 2px; flex-shrink: 0; }
+[data-family="neu"] .neu-switch-input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+[data-family="neu"] .neu-switch-input:focus-visible + .neu-switch { outline: 2px solid var(--neu-ink); outline-offset: 2px; }
+[data-family="neu"] .neu-switch { position: relative; width: 44px; height: 24px; border-radius: 99px; background: var(--neu-surface); box-shadow: var(--neu-shadow-pressed); transition: box-shadow 0.38s cubic-bezier(0.2, 0.8, 0.3, 1); flex-shrink: 0; }
+[data-family="neu"] .neu-switch.on { background: var(--neu-accent); }
+[data-family="neu"] .neu-switch-knob { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #ffffff; box-shadow: var(--neu-shadow-raised); transition: transform 150ms ease; }
+[data-family="neu"] .neu-switch.on .neu-switch-knob { transform: translateX(20px); }
+[data-family="neu"] .neu-switchwrap:focus-visible { outline: 2px solid var(--neu-ink); outline-offset: 2px; border-radius: 99px; }
+[data-family="neu"] .neu-secret-eye { position: absolute; top: 0; right: 0; height: 100%; width: 40px; display: flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 0 var(--neu-radius-control) var(--neu-radius-control) 0; color: var(--neu-muted); cursor: pointer; }
+[data-family="neu"] .neu-secret-eye:disabled { opacity: 0.55; cursor: not-allowed; }
+[data-family="neu"] .neu-secret-eye:focus-visible { outline: 2px solid var(--neu-ink); outline-offset: -2px; }
