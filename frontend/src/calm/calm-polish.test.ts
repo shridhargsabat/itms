@@ -43,7 +43,6 @@ describe('calm.css P1 polish invariants', () => {
     expect(css).toContain('[data-family="calm"] .calm-authshell {');
     expect(css).toContain('[data-family="calm"] .calm-authcard {');
     expect(css).toContain('[data-family="calm"] .calm-center {');
-    expect(css).toContain('[data-family="calm"] .calm-login-sso {');
     // Every P2-E selector line starts with the family scope (or a keyframes/
     // media wrapper), never a bare .calm-* rule that would leak into glass.
     const p2e = css.slice(css.indexOf('P2-E additions'));

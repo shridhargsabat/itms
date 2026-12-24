@@ -272,4 +272,3 @@ html[data-family="calm"] {
 [data-family="calm"] .calm-notice { background: var(--calm-warn-bg); color: var(--calm-warn); border: 1px solid var(--calm-line); border-radius: var(--calm-radius-control); padding: 10px 14px; font-size: 13px; margin: 16px 0 0; }
 [data-family="calm"] .calm-login-divider { display: flex; align-items: center; gap: 8px; color: var(--calm-muted); font-size: 11px; margin: 16px 0; }
 [data-family="calm"] .calm-login-dividerline { flex: 1; height: 1px; background: var(--calm-line); }
-[data-family="calm"] .calm-login-sso { width: 100%; justify-content: center; box-sizing: border-box; min-height: 40px; }

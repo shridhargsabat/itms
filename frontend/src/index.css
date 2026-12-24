@@ -1734,3 +1734,10 @@ dialog.modal-dialog::backdrop {
     background: var(--t-surface); box-shadow: none;
   }
 }
+
+/* Shared Google SSO button (all login skins): inline style carries the look;
+   hover background needs !important to beat the inline background. */
+.google-sso-btn:hover { background: #f8f9fa !important; box-shadow: 0 2px 6px rgba(16, 24, 40, 0.10); }
+.google-sso-btn:active { transform: translateY(1px); }
+.google-sso-btn:focus-visible { outline: 2px solid var(--t-primary, #2563eb); outline-offset: 2px; }
+.google-sso-btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
