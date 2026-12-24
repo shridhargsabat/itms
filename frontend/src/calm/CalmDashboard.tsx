@@ -172,9 +172,9 @@ export default function CalmDashboard() {
         {(audit.data?.items ?? []).map((e) => (
           <div key={e.id} className="calm-rowline" style={{ cursor: 'default' }}>
             <span className="s" style={{ whiteSpace: 'nowrap' }}>{formatDate(e.created_at)}</span>
-            <span className="t" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.actor_name ?? 'system'}</span>
-            <span className="calm-mono calm-mut" title={e.action}>{e.action}</span>
-            <span className="s" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.target_type}</span>
+            <span className="t" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title={e.actor_name ?? 'system'}>{e.actor_name ?? 'system'}</span>
+            <span className="calm-mono calm-mut" title={e.action} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{e.action}</span>
+            <span className="s">{e.target_type}</span>
           </div>
         ))}
       </section>
