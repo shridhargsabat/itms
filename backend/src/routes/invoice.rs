@@ -104,33 +104,58 @@ fn rasterize_pages(pdf_path: &std::path::Path) -> Result<Vec<PathBuf>, AppError>
     std::fs::create_dir_all(&dir).map_err(|e| AppError::new(StatusCode::INTERNAL_SERVER_ERROR, format!("tmp dir: {e}")))?;
     let prefix = dir.join("page");
     // pdftoppm -png -r 300 <pdf> <prefix>  ->  <prefix>-<n>.png
-    let out = std::process::Command::new("pdftoppm")
+    let out = match std::process::Command::new("pdftoppm")
         .args(["-png", "-r", "300"])
         .arg(pdf_path.as_os_str())
         .arg(&prefix)
         .output()
-        .map_err(|e| AppError::new(StatusCode::INTERNAL_SERVER_ERROR, format!("pdftoppm not available: {e}")))?;
+    {
+        Ok(o) => o,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&dir);
+            return Err(AppError::new(StatusCode::INTERNAL_SERVER_ERROR, format!("pdftoppm not available: {e}")));
+        }
+    };
     if !out.status.success() {
+        let _ = std::fs::remove_dir_all(&dir);
         return Err(AppError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             format!("pdftoppm failed: {}", String::from_utf8_lossy(&out.stderr).trim()),
         ));
     }
-    let mut pages: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .map_err(|e| AppError::new(StatusCode::INTERNAL_SERVER_ERROR, format!("read dir: {e}")))?
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(e) => e,
+        Err(e) => {
+            let _ = std::fs::remove_dir_all(&dir);
+            return Err(AppError::new(StatusCode::INTERNAL_SERVER_ERROR, format!("read dir: {e}")));
+        }
+    };
+    let mut pages: Vec<PathBuf> = entries
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.extension().map_or(false, |x| x == "png"))
         .collect();
     pages.sort();
     if pages.is_empty() {
+        let _ = std::fs::remove_dir_all(&dir);
         return Err(AppError::new(StatusCode::UNPROCESSABLE_ENTITY, "no pages rendered"));
     }
     Ok(pages)
 }
 
+/// R3-SEC-09 (#291): an env var set to "" (or whitespace) must count as
+/// NOT configured — `Some("")` previously passed the ok_or_else gate and
+/// the request went upstream with an empty bearer token (401) instead of
+/// the clean 503.
+fn configured_opencode_key(state: &AppState) -> Option<&str> {
+    state
+        .opencode_api_key
+        .as_deref()
+        .filter(|k| !k.trim().is_empty())
+}
+
 /// OCR one rasterized page with mimo-v2.5 (OpenAI image_url object envelope).
 async fn ocr_page(state: &AppState, png_path: &std::path::Path) -> Result<String, AppError> {
-    let key = state.opencode_api_key.as_deref().ok_or_else(|| {
+    let key = configured_opencode_key(state).ok_or_else(|| {
         AppError::new(StatusCode::SERVICE_UNAVAILABLE, "OCR not configured: OPENCODE_GO_API_KEY is not set")
     })?;
     let png = std::fs::read(png_path)
@@ -191,16 +216,28 @@ fn base64(bytes: &[u8]) -> String {
 }
 
 /// Full OCR: rasterize all pages, OCR each, concatenate.
+/// R3-OPS-29 (#292): the page temp dir is removed on EVERY path — the old
+/// `ocr_page(...).await?` returned before `remove_dir_all`, leaking one
+/// rasterized PNG dir per failed parse.
 async fn ocr_pdf(state: &AppState, pdf_path: &std::path::Path) -> Result<String, AppError> {
     let pages = rasterize_pages(pdf_path)?;
+    let dir = pages.first().and_then(|p| p.parent()).map(|d| d.to_path_buf());
     let mut parts = Vec::new();
+    let mut outcome = Ok(());
     for p in &pages {
-        parts.push(ocr_page(state, p).await?);
+        match ocr_page(state, p).await {
+            Ok(text) => parts.push(text),
+            Err(e) => {
+                outcome = Err(e);
+                break;
+            }
+        }
     }
-    // Best-effort cleanup of the temp page dir.
-    if let Some(dir) = pages.first().and_then(|p| p.parent()) {
+    // Best-effort cleanup of the temp page dir (success AND failure paths).
+    if let Some(dir) = dir {
         let _ = std::fs::remove_dir_all(dir);
     }
+    outcome?;
     Ok(parts.join(" "))
 }
 
@@ -212,7 +249,7 @@ async fn ocr_pdf(state: &AppState, pdf_path: &std::path::Path) -> Result<String,
 /// as strict JSON. Runs at most 2 attempts (initial + one retry); on persistent
 /// failure returns the `parse_error` message, never a regex guess.
 async fn extract_items(state: &AppState, text: &str) -> Result<Vec<InvoiceDraft>, AppError> {
-    let key = state.opencode_api_key.as_deref().ok_or_else(|| {
+    let key = configured_opencode_key(state).ok_or_else(|| {
         AppError::new(StatusCode::SERVICE_UNAVAILABLE, "invoice parsing not configured: OPENCODE_GO_API_KEY is not set")
     })?;
 
@@ -410,7 +447,7 @@ async fn store_pdf(
     std::fs::write(&path, bytes)
         .map_err(|e| AppError::new(StatusCode::INTERNAL_SERVER_ERROR, format!("write doc: {e}")))?;
 
-    sqlx::query(
+    if let Err(e) = sqlx::query(
         "INSERT INTO asset_documents (id, asset_id, filename, content_type, size_bytes, storage_path, uploaded_by) \
          VALUES ($1, NULL, $2, 'application/pdf', $3, $4, $5)",
     )
@@ -420,7 +457,13 @@ async fn store_pdf(
     .bind(path.to_string_lossy().to_string())
     .bind(uploaded_by)
     .execute(&state.pool)
-    .await?;
+    .await
+    {
+        // R3-OPS-28 (#292): the file was written before the row insert —
+        // remove it on DB failure so failed stores don't orphan PDFs.
+        let _ = std::fs::remove_file(&path);
+        return Err(AppError::from(e));
+    }
 
     Ok(id)
 }
@@ -580,6 +623,72 @@ mod tests {
     fn extract_text_empty_bytes_is_error_not_panic() {
         // Empty bytes should produce a Result::Err (AppError), never panic.
         assert!(extract_text(b"").is_err());
+    }
+
+    fn state_with_key(key: Option<String>) -> AppState {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect_lazy("postgres://localhost/itms_unit_test")
+            .expect("lazy pool");
+        AppState {
+            pool,
+            login_attempts: Default::default(),
+            opencode_api_key: key,
+        }
+    }
+
+    /// R3-SEC-09 (#291): "" / whitespace keys count as not configured.
+    #[tokio::test]
+    async fn empty_opencode_key_counts_as_not_configured() {
+        assert_eq!(configured_opencode_key(&state_with_key(None)), None);
+        assert_eq!(
+            configured_opencode_key(&state_with_key(Some(String::new()))),
+            None
+        );
+        assert_eq!(
+            configured_opencode_key(&state_with_key(Some("   ".to_string()))),
+            None
+        );
+        assert_eq!(
+            configured_opencode_key(&state_with_key(Some("sk-test".to_string()))),
+            Some("sk-test")
+        );
+    }
+
+    /// R3-SEC-09 (#291): with an empty key, extract_items/ocr_page fail at
+    /// the 503 gate before any network call.
+    #[tokio::test]
+    async fn empty_key_gates_at_503_without_upstream_call() {
+        let state = state_with_key(Some(String::new()));
+        let err = extract_items(&state, "invoice text").await.unwrap_err();
+        assert_eq!(err.status, StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    /// R3-OPS-29 (#292): a failed rasterize/OCR leaves no itms_ocr_* temp
+    /// dirs behind. A nonexistent PDF fails at pdftoppm regardless of
+    /// whether the binary exists in the test environment.
+    #[tokio::test]
+    async fn failed_ocr_leaves_no_temp_dir() {
+        let temp = std::env::temp_dir();
+        let before: std::collections::HashSet<_> = std::fs::read_dir(&temp)
+            .map(|rd| {
+                rd.filter_map(|e| e.ok().map(|e| e.file_name()))
+                    .filter(|n| n.to_string_lossy().starts_with("itms_ocr_"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let state = state_with_key(None);
+        let missing = temp.join(format!("itms_missing_{}.pdf", Uuid::new_v4()));
+        assert!(ocr_pdf(&state, &missing).await.is_err());
+        let after: std::collections::HashSet<_> = std::fs::read_dir(&temp)
+            .map(|rd| {
+                rd.filter_map(|e| e.ok().map(|e| e.file_name()))
+                    .filter(|n| n.to_string_lossy().starts_with("itms_ocr_"))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let leaked: Vec<_> = after.difference(&before).collect();
+        assert!(leaked.is_empty(), "leaked temp dirs: {leaked:?}");
     }
 
     #[test]

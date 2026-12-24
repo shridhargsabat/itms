@@ -79,7 +79,7 @@ fn push_event_filters<'a>(
     if let Some(ty) = q.event_type.as_deref() {
         if !matches!(ty, "ONBOARDING" | "OFFBOARDING") {
             return Err(AppError::new(
-                axum::http::StatusCode::BAD_REQUEST,
+                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
                 "event_type must be ONBOARDING or OFFBOARDING",
             ));
         }
@@ -88,7 +88,7 @@ fn push_event_filters<'a>(
     if let Some(st) = q.status.as_deref() {
         if !matches!(st, "OPEN" | "CLOSED") {
             return Err(AppError::new(
-                axum::http::StatusCode::BAD_REQUEST,
+                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
                 "status must be OPEN or CLOSED",
             ));
         }
@@ -834,5 +834,41 @@ mod r3_p1_regression_tests {
         assert_eq!(res.status(), reqwest::StatusCode::NO_CONTENT);
 
         server.abort();
+    }
+}
+
+/// R3-OPS-25 (#292): invalid `?type=`/`?status=` filters are 422, not 400.
+/// DB-free: the filter builder is pure.
+#[cfg(test)]
+mod r3_ops25_tests {
+    use super::*;
+    use sqlx::QueryBuilder;
+
+    #[test]
+    fn invalid_event_filters_are_422() {
+        for q in [
+            EventQuery {
+                event_type: Some("BOGUS".to_string()),
+                status: None,
+                search: None,
+                limit: None,
+                offset: None,
+            },
+            EventQuery {
+                event_type: None,
+                status: Some("BOGUS".to_string()),
+                search: None,
+                limit: None,
+                offset: None,
+            },
+        ] {
+            let mut qb: QueryBuilder<Postgres> =
+                QueryBuilder::new("SELECT 1 FROM onboarding_events e");
+            let err = push_event_filters(&mut qb, &q).unwrap_err();
+            assert_eq!(
+                err.status,
+                axum::http::StatusCode::UNPROCESSABLE_ENTITY
+            );
+        }
     }
 }

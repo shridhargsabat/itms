@@ -154,6 +154,26 @@ fn sso_failed_redirect(base: &str) -> axum::response::Redirect {
     axum::response::Redirect::temporary(&format!("{base}/login?error=sso_failed"))
 }
 
+/// R3-SEC-08 (#291): the provider `error` query param is attacker-controlled
+/// on this public endpoint — never reflect it raw into the Location header
+/// (it could carry `&`/`#`/CRLF and smuggle extra params or split headers).
+/// Only a short `[a-z0-9_]` token (Google's real errors look like
+/// `access_denied`) survives; anything else collapses to `failed`. The SPA
+/// only checks the `sso_` prefix, so behaviour is unchanged for legit errors.
+fn sanitized_oauth_error(err: &str) -> String {
+    let err = err.trim();
+    if !err.is_empty()
+        && err.len() <= 32
+        && err
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+    {
+        err.to_string()
+    } else {
+        "failed".to_string()
+    }
+}
+
 #[derive(Debug, Serialize, sqlx::FromRow)]
 struct OAuthConfigRow {
     enabled: bool,
@@ -301,9 +321,11 @@ pub async fn callback(
 ) -> Result<(HeaderMap, axum::response::Redirect), AppError> {
     let base = base_url(&headers);
     if let Some(err) = &params.error {
+        // R3-SEC-08 (#291): sanitize before reflecting into Location.
+        let reason = sanitized_oauth_error(err);
         return Ok((
             set_cookie_headers(oauth_state_clear_cookie())?,
-            axum::response::Redirect::temporary(&format!("{base}/login?error=sso_{err}")),
+            axum::response::Redirect::temporary(&format!("{base}/login?error=sso_{reason}")),
         ));
     }
     let (code, state_nonce) = match (params.code, params.state) {
@@ -847,6 +869,32 @@ mod sso_redirect_tests {
             resp.headers().get(header::LOCATION).unwrap(),
             "https://itms.ai-automation-hub.tech/login?error=sso_failed"
         );
+    }
+
+    /// R3-SEC-08 (#291): legit provider errors survive; anything that could
+    /// smuggle params/fragments/headers into the Location collapses.
+    #[test]
+    fn oauth_error_param_is_sanitized_before_reflection() {
+        assert_eq!(sanitized_oauth_error("access_denied"), "access_denied");
+        assert_eq!(sanitized_oauth_error("server_error"), "server_error");
+        for hostile in [
+            "x&redirect=https://evil.example",
+            "x#frag",
+            "x\r\nSet-Cookie: a=b",
+            "x/y",
+            "ACCESS_DENIED",
+            "",
+            "   ",
+            "a b",
+        ] {
+            assert_eq!(
+                sanitized_oauth_error(hostile),
+                "failed",
+                "hostile error must collapse: {hostile:?}"
+            );
+        }
+        let long = "a".repeat(33);
+        assert_eq!(sanitized_oauth_error(&long), "failed");
     }
 }
 

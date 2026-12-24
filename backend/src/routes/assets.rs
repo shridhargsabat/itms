@@ -7,7 +7,7 @@ use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sqlx::{PgPool, QueryBuilder};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 use crate::db::AppState;
@@ -234,6 +234,11 @@ async fn list_assets(
         qb.push(" DESC");
     }
     let (limit, offset) = crate::pagination::page_params(params.limit, params.offset);
+    // R3-OPS-24 (#292): default to 100 rows (licenses/onboarding parity)
+    // instead of no LIMIT — an unbounded list dumps the whole table.
+    // Every frontend caller passes an explicit limit, so this only bounds
+    // bare/default calls.
+    let limit = Some(limit.unwrap_or(100));
     crate::pagination::push_pagination(&mut qb, limit, offset);
 
     let assets = qb.build_query_as::<Asset>().fetch_all(&state.pool).await?;
@@ -835,6 +840,11 @@ fn csv_err(e: csv::Error) -> AppError {
     AppError::new(StatusCode::BAD_REQUEST, format!("csv error: {e}"))
 }
 
+/// R3-OPS-27 (#292): hard cap on import rows (the 10MB body cap alone
+/// admits ~100k tiny rows). Oversized files reject wholesale with 422
+/// before anything is inserted — same shape as `too many ids` above.
+const MAX_IMPORT_ROWS: usize = 10_000;
+
 /// #335: effective import status. An assignee can only pair with ASSIGNED
 /// (an absent/IN_STOCK cell derives ASSIGNED, mirroring single-assign);
 /// ASSIGNED without an assignee and MAINTENANCE/RETIRED with one are
@@ -898,10 +908,48 @@ async fn import_assets(
 
     const KNOWN_STATUSES: [&str; 4] = ["IN_STOCK", "ASSIGNED", "MAINTENANCE", "RETIRED"];
 
+    // R3-OPS-27 (#292): materialize rows up front so the row cap rejects
+    // before any insert, and preload every distinct assignee email in ONE
+    // query instead of a per-row SELECT (10k rows → 1 lookup, not 10k).
+    let records: Vec<Result<csv::StringRecord, csv::Error>> = rdr.records().collect();
+    if records.len() > MAX_IMPORT_ROWS {
+        return Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("too many rows (max {MAX_IMPORT_ROWS})"),
+        ));
+    }
+    let assignees: HashMap<String, Uuid> = match col("assigned_to") {
+        None => HashMap::new(),
+        Some(idx) => {
+            let mut emails: Vec<String> = records
+                .iter()
+                .flatten()
+                .filter_map(|r| r.get(idx))
+                .map(|e| e.trim().to_lowercase())
+                .filter(|e| !e.is_empty())
+                .collect();
+            emails.sort();
+            emails.dedup();
+            if emails.is_empty() {
+                HashMap::new()
+            } else {
+                sqlx::query_as::<_, (String, Uuid)>(
+                    "SELECT lower(email), id FROM users \
+                     WHERE lower(email) = ANY($1) AND active",
+                )
+                .bind(&emails)
+                .fetch_all(&state.pool)
+                .await?
+                .into_iter()
+                .collect()
+            }
+        }
+    };
+
     let mut imported: usize = 0;
     let mut failed: Vec<ImportFailure> = Vec::new();
 
-    for (i, record) in rdr.records().enumerate() {
+    for (i, record) in records.into_iter().enumerate() {
         let row_no = i + 2; // 1-based; header row is 1
         let record = match record {
             Ok(r) => r,
@@ -995,21 +1043,13 @@ async fn import_assets(
 
         let assigned_to_user_id = match get("assigned_to") {
             None => None,
-            Some(email) => {
-                let id: Option<Uuid> = sqlx::query_scalar(
-                    "SELECT id FROM users WHERE lower(email) = lower($1) AND active",
-                )
-                .bind(email)
-                .fetch_optional(&state.pool)
-                .await?;
-                match id {
-                    Some(id) => Some(id),
-                    None => {
-                        errs.push(format!("unknown user email '{email}'"));
-                        None
-                    }
+            Some(email) => match assignees.get(&email.to_lowercase()) {
+                Some(id) => Some(*id),
+                None => {
+                    errs.push(format!("unknown user email '{email}'"));
+                    None
                 }
-            }
+            },
         };
 
         // #335: derive/reject status-vs-assignee consistency now that the
@@ -1542,11 +1582,25 @@ async fn bulk_delete(
 ) -> Result<Json<BulkResult>, AppError> {
     validate_bulk_ids(&body.ids)?;
 
+    // R3-OPS-28 (#292): capture document storage paths BEFORE the delete —
+    // asset_documents rows CASCADE away with the assets, but the PDF files
+    // on disk would orphan. Removed best-effort after a successful delete.
+    let doc_paths: Vec<String> = sqlx::query_scalar(
+        "SELECT storage_path FROM asset_documents WHERE asset_id = ANY($1)",
+    )
+    .bind(&body.ids)
+    .fetch_all(&state.pool)
+    .await?;
+
     let result = sqlx::query("DELETE FROM assets WHERE id = ANY($1)")
         .bind(&body.ids)
         .execute(&state.pool)
         .await?;
     let deleted = result.rows_affected() as i64;
+
+    for p in &doc_paths {
+        let _ = std::fs::remove_file(p);
+    }
 
     sqlx::query(
         "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
@@ -2213,5 +2267,217 @@ mod asset_tag_tests {
             .execute(&pool)
             .await
             .expect("cleanup users");
+    }
+
+    /// R3-OPS-24 (#292): no `limit` param → default page of 100, never the
+    /// whole table; x-total-count still reports the true total.
+    #[tokio::test]
+    async fn list_assets_defaults_to_100_rows() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        sqlx::query(
+            "INSERT INTO assets (asset_tag, name, category, serial_number) \
+             SELECT 'AST24-' || $1 || '-' || g, 'ops24 ' || g, 'LAPTOP', \
+                    'SER24-' || $1 || '-' || g \
+             FROM generate_series(1, 105) g",
+        )
+        .bind(&marker)
+        .execute(&pool)
+        .await
+        .expect("seed 105 assets");
+        let params = AssetListParams {
+            search: Some("ops24".to_string()),
+            category: None,
+            status: None,
+            limit: None,
+            offset: None,
+            sort: None,
+            order: None,
+            ids: None,
+            location_id: None,
+        };
+        let resp = list_assets(
+            State(test_state(&pool)),
+            Query(params),
+        )
+        .await
+        .expect("list assets");
+        use axum::response::IntoResponse as _;
+        let response = resp.into_response();
+        let total: i64 = response
+            .headers()
+            .get("x-total-count")
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("read list body");
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_slice(&bytes).expect("list body is a JSON array");
+        assert_eq!(rows.len(), 100, "default limit caps the page at 100");
+        assert_eq!(total, 105, "total header reports the unfiltered-by-limit count");
+
+        sqlx::query("DELETE FROM assets WHERE serial_number LIKE $1")
+            .bind(format!("SER24-{marker}-%"))
+            .execute(&pool)
+            .await
+            .expect("cleanup ops24 assets");
+    }
+
+    /// R3-OPS-27 (#292): assignee emails resolve from the preload map
+    /// (known email assigned, unknown email is a per-row failure) and a
+    /// file over MAX_IMPORT_ROWS rejects wholesale with 422.
+    #[tokio::test]
+    async fn import_preloads_assignees_and_caps_rows() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let _tag_guard = ASSET_TAG_LOCK.lock().await;
+        let marker = Uuid::new_v4().simple().to_string();
+        let actor: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('ops27 actor', $1, 'ADMIN', 'IT', 'x', TRUE) RETURNING id",
+        )
+        .bind(format!("ops27-actor-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .expect("seed actor");
+        let assignee_email = format!("ops27-assignee-{marker}@example.com");
+        let assignee: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('ops27 assignee', $1, 'EMPLOYEE', 'IT', 'x', TRUE) RETURNING id",
+        )
+        .bind(&assignee_email)
+        .fetch_one(&pool)
+        .await
+        .expect("seed assignee");
+
+        let csv = format!(
+            "name,category,serial_number,assigned_to\n\
+             ops27 one,LAPTOP,SER27-{marker}-1,{assignee_email}\n\
+             ops27 two,LAPTOP,SER27-{marker}-2,{}\n\
+             ops27 three,LAPTOP,SER27-{marker}-3,ghost-{marker}@example.com\n",
+            assignee_email.to_uppercase()
+        );
+        let Json(result) = import_assets(
+            State(test_state(&pool)),
+            Extension(actor),
+            Bytes::from(csv.into_bytes()),
+        )
+        .await
+        .expect("import succeeds with partial failure");
+        assert_eq!(result.imported, 2);
+        assert_eq!(result.failed.len(), 1);
+        assert_eq!(result.failed[0].row, 4);
+        assert!(
+            result.failed[0].error.contains("unknown user email"),
+            "got: {}",
+            result.failed[0].error
+        );
+        let assigned: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT assigned_to_user_id FROM assets WHERE serial_number LIKE $1 \
+             ORDER BY serial_number",
+        )
+        .bind(format!("SER27-{marker}-%"))
+        .fetch_all(&pool)
+        .await
+        .expect("read imported assignees");
+        assert_eq!(assigned, vec![assignee, assignee]);
+
+        // Row cap: MAX_IMPORT_ROWS+1 rows reject before any insert.
+        let mut big = String::from("name,category,serial_number\n");
+        for i in 0..=(MAX_IMPORT_ROWS as u32) {
+            big.push_str(&format!("cap,LAPTOP,SERCAP-{marker}-{i}\n"));
+        }
+        let err = import_assets(
+            State(test_state(&pool)),
+            Extension(actor),
+            Bytes::from(big.into_bytes()),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, format!("too many rows (max {MAX_IMPORT_ROWS})"));
+
+        sqlx::query("DELETE FROM assets WHERE serial_number LIKE $1 OR serial_number LIKE $2")
+            .bind(format!("SER27-{marker}-%"))
+            .bind(format!("SERCAP-{marker}-%"))
+            .execute(&pool)
+            .await
+            .expect("cleanup imported assets");
+        sqlx::query("DELETE FROM users WHERE id IN ($1, $2)")
+            .bind(actor)
+            .bind(assignee)
+            .execute(&pool)
+            .await
+            .expect("cleanup users");
+    }
+
+    /// R3-OPS-28 (#292): bulk-deleting an asset removes its document files
+    /// (rows cascade, files must not orphan).
+    #[tokio::test]
+    async fn bulk_delete_removes_document_files() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let actor: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('ops28 actor', $1, 'ADMIN', 'IT', 'x', TRUE) RETURNING id",
+        )
+        .bind(format!("ops28-actor-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .expect("seed actor");
+        let asset_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO assets (asset_tag, name, category, serial_number) \
+             VALUES ($1, 'ops28 asset', 'LAPTOP', $2) RETURNING id",
+        )
+        .bind(format!("AST28-{marker}"))
+        .bind(format!("SER28-{marker}"))
+        .fetch_one(&pool)
+        .await
+        .expect("seed asset");
+        let doc_path = std::env::temp_dir().join(format!("itms_ops28_{marker}.pdf"));
+        std::fs::write(&doc_path, b"%PDF-fake").expect("write fake doc");
+        sqlx::query(
+            "INSERT INTO asset_documents (asset_id, filename, content_type, size_bytes, storage_path, uploaded_by) \
+             VALUES ($1, 'inv.pdf', 'application/pdf', 9, $2, $3)",
+        )
+        .bind(asset_id)
+        .bind(doc_path.to_string_lossy().to_string())
+        .bind(actor)
+        .execute(&pool)
+        .await
+        .expect("seed document row");
+        assert!(doc_path.exists());
+
+        let Json(res) = bulk_delete(
+            State(test_state(&pool)),
+            Extension(actor),
+            Json(BulkIds { ids: vec![asset_id] }),
+        )
+        .await
+        .expect("bulk delete succeeds");
+        assert_eq!(res.updated, 1);
+        assert!(!doc_path.exists(), "document file removed with the asset");
+        let remaining: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM assets WHERE id = $1")
+                .bind(asset_id)
+                .fetch_one(&pool)
+                .await
+                .expect("count assets");
+        assert_eq!(remaining, 0);
+
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(actor)
+            .execute(&pool)
+            .await
+            .expect("cleanup user");
     }
 }

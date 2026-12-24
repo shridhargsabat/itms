@@ -222,7 +222,7 @@ fn push_request_filters<'a>(
             st,
             "SUBMITTED" | "APPROVED" | "REJECTED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED"
         ) {
-            return Err(AppError::new(StatusCode::BAD_REQUEST, "invalid status"));
+            return Err(AppError::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid status"));
         }
         qb.push(" AND r.status = ").push_bind(st);
     }
@@ -1047,5 +1047,31 @@ mod r3_p1_regression_tests {
         )
         .await
         .unwrap();
+    }
+}
+
+/// R3-OPS-25 (#292): invalid `?status=` on the list endpoint is a 422
+/// (same as tickets/assets-alerts), not 400. DB-free: the filter builder
+/// is pure.
+#[cfg(test)]
+mod r3_ops25_tests {
+    use super::*;
+    use sqlx::QueryBuilder;
+
+    #[test]
+    fn invalid_status_filter_is_422() {
+        let q = RequestQuery {
+            mine: None,
+            status: Some("BOGUS".to_string()),
+            assignee: None,
+            pending: None,
+            search: None,
+            limit: None,
+            offset: None,
+        };
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("SELECT 1 FROM requests r");
+        let err = push_request_filters(&mut qb, &q, "ADMIN", Uuid::new_v4()).unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "invalid status");
     }
 }

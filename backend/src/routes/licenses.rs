@@ -100,7 +100,7 @@ fn push_license_filters<'a>(
         Some("all") | None => {}
         Some(_) => {
             return Err(AppError::new(
-                StatusCode::BAD_REQUEST,
+                StatusCode::UNPROCESSABLE_ENTITY,
                 "scope must be all, expired or expiring",
             ))
         }
@@ -150,7 +150,7 @@ async fn license_alerts(
     let pool = &state.pool;
     let scope = q.scope.as_deref().unwrap_or("all");
     if !matches!(scope, "all" | "expired" | "expiring") {
-        return Err(AppError::new(StatusCode::BAD_REQUEST, "scope must be all, expired or expiring"));
+        return Err(AppError::new(StatusCode::UNPROCESSABLE_ENTITY, "scope must be all, expired or expiring"));
     }
     let expired = sqlx::query_as::<_, License>(&format!(
         "{LICENSE_SELECT} WHERE l.active = TRUE AND l.expiry_date IS NOT NULL \
@@ -864,5 +864,28 @@ mod r3_p1_regression_tests {
             .execute(&pool)
             .await
             .expect("cleanup users");
+    }
+}
+
+/// R3-OPS-25 (#292): invalid `?scope=` is 422 (assets-alerts parity), not
+/// 400. DB-free: the filter builder is pure.
+#[cfg(test)]
+mod r3_ops25_tests {
+    use super::*;
+    use sqlx::QueryBuilder;
+
+    #[test]
+    fn invalid_scope_filter_is_422() {
+        let q = LicenseQuery {
+            search: None,
+            scope: Some("bogus".to_string()),
+            include_inactive: None,
+            limit: None,
+            offset: None,
+        };
+        let mut qb: QueryBuilder<Postgres> = QueryBuilder::new("SELECT 1 FROM licenses l");
+        let err = push_license_filters(&mut qb, &q).unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "scope must be all, expired or expiring");
     }
 }
