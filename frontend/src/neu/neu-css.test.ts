@@ -136,4 +136,22 @@ describe('neu.css scoping', () => {
     expect(css).toMatch(/\[data-family="neu"\] \.neu-diff \{[^}]*overflow-wrap: anywhere;/);
     expect(css).toMatch(/\[data-family="neu"\] \.neu-task-item \{[^}]*min-width: 0;/);
   });
+
+  it('pins the N6 KB/Scan rules and the Reports bad-bg token (AA on neu-bad)', () => {
+    expect(css).toMatch(/\[data-family="neu"\] \{[^}]*--neu-bad-bg: #fdecea;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-kb-body \{[^}]*overflow-wrap: anywhere;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-scan-grid \{[^}]*minmax\(0, 1fr\)/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-scan-cam \{[^}]*min-width: 0;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-scan-video \{[^}]*aspect-ratio: 4 \/ 3;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-scan-flash \{[^}]*min-width: 0;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-scan-flash\.ok \{[^}]*var\(--neu-accent-deep\)/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-scan-flash\.bad \{[^}]*var\(--neu-warn\)/);
+    // bad ink on the bad-bg fill must stay AA (Reports count chip).
+    const lum = (h: string) => {
+      const c = [0, 2, 4].map((i) => { const v = parseInt(h.slice(1 + i, 3 + i), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+      return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    };
+    const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+    expect(ratio('#b42318', '#fdecea')).toBeGreaterThanOrEqual(4.5);
+  });
 });
