@@ -803,3 +803,23 @@ mod r4_p3_tests {
         assert_eq!(0, updated_audit_count(&pool, id).await);
     }
 }
+
+/// 0031 seed migration: the 10 standard templates must be present and the
+/// insert idempotent (prod already holds these rows by UNIQUE(name)).
+#[cfg(test)]
+mod seed_templates_migration_tests {
+    #[test]
+    fn seed_ticket_templates_migration_is_idempotent_and_complete() {
+        let sql = include_str!("../../migrations/0031_seed_ticket_templates.sql");
+        assert!(sql.contains("ON CONFLICT (name) DO NOTHING"), "must be idempotent");
+        for name in [
+            "New hire setup", "Laptop issue (not working / slow)", "Printer or scanner issue",
+            "Access request", "Password reset or account locked", "Email / Outlook problem",
+            "Software installation request", "Network or Wi-Fi down",
+            "Asset return / offboarding", "Monitor or docking station not detected",
+        ] {
+            assert!(sql.contains(name), "missing template: {name}");
+        }
+        assert_eq!(sql.matches("$tpl$").count(), 20, "10 dollar-quoted descriptions");
+    }
+}
