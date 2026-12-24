@@ -53,7 +53,7 @@ fn require_staff(role: &str) -> Result<(), AppError> {
     if !super::auth::is_staff_role(role) {
         return Err(AppError::new(
             StatusCode::FORBIDDEN,
-            "agents and admins only",
+            "IT support engineers and admins only",
         ));
     }
     Ok(())

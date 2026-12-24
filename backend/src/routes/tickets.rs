@@ -587,7 +587,7 @@ async fn check_assignee(pool: &PgPool, id: Uuid) -> Result<(), AppError> {
         Some((_, false)) => Err(AppError::new(StatusCode::UNPROCESSABLE_ENTITY, "assignee is inactive")),
         Some((role, true)) if !super::auth::is_staff_role(&role) => Err(AppError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
-            "assignee must be an agent or admin",
+            "assignee must be an IT support engineer or admin",
         )),
         Some(_) => Ok(()),
     }
@@ -659,7 +659,7 @@ fn resolve_requester_id(role: &str, requested: Option<Uuid>, actor_id: Uuid) -> 
 /// Priority / assignee / status changes are staff-only.
 fn require_staff(role: &str) -> Result<(), AppError> {
     if !super::auth::is_staff_role(role) {
-        return Err(AppError::new(StatusCode::FORBIDDEN, "agents and admins only"));
+        return Err(AppError::new(StatusCode::FORBIDDEN, "IT support engineers and admins only"));
     }
     Ok(())
 }
@@ -1320,6 +1320,9 @@ mod tests {
         assert!(require_staff("EMPLOYEE").is_err());
         assert!(require_staff("").is_err());
         assert!(require_staff("SUPERADMIN").is_err());
+        let err = require_staff("EMPLOYEE").unwrap_err();
+        assert_eq!(err.status, StatusCode::FORBIDDEN);
+        assert_eq!(err.message, "IT support engineers and admins only");
     }
 
     #[test]

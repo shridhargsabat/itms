@@ -522,3 +522,68 @@ mod tests {
         let _ = crate::roles::refresh(&pool).await;
     }
 }
+
+/// 0032 renames the staff-tier built-in role's display name from
+/// "Support Agent" to "IT Support Engineer". The internal code stays
+/// AGENT (users.role / RBAC unchanged); 0030 is already applied on prod
+/// and must not gain the new name (sqlx checksum).
+#[cfg(test)]
+mod rename_staff_role_migration_tests {
+    #[test]
+    fn rename_staff_role_migration_0032_updates_display_name_only() {
+        let sql = include_str!("../../migrations/0032_rename_staff_role.sql");
+        assert!(sql.contains("UPDATE roles"), "0032 must update the roles table");
+        assert!(
+            sql.contains("'IT Support Engineer'"),
+            "0032 must set the new display name"
+        );
+        assert!(
+            sql.contains("WHERE code = 'AGENT'"),
+            "0032 must target the AGENT code (code unchanged)"
+        );
+        assert!(sql.contains("is_system"), "0032 must scope to the built-in row");
+
+        let roles_0030 = include_str!("../../migrations/0030_roles.sql");
+        assert!(
+            !roles_0030.contains("IT Support Engineer"),
+            "rename must come from 0032, not an edited 0030"
+        );
+
+        // User-facing copy that named the old display name follows suit.
+        for (file, old) in [
+            ("kb.rs", "agents and admins only"),
+            ("templates.rs", "agents and admins only"),
+            ("vendors.rs", "agents and admins only"),
+            ("tickets.rs", "agents and admins only"),
+            ("tickets.rs", "assignee must be an agent or admin"),
+            ("requests.rs", "only agents can reassign"),
+            ("requests.rs", "only agents can approve"),
+            ("requests.rs", "only agents can reject"),
+            ("requests.rs", "only the requester or agents can edit"),
+        ] {
+            let src = match file {
+                "kb.rs" => include_str!("kb.rs"),
+                "templates.rs" => include_str!("templates.rs"),
+                "vendors.rs" => include_str!("vendors.rs"),
+                "requests.rs" => include_str!("requests.rs"),
+                _ => include_str!("tickets.rs"),
+            };
+            assert!(!src.contains(old), "{file} still carries old copy: {old}");
+        }
+        assert!(include_str!("kb.rs").contains("IT support engineers and admins only"));
+        assert!(include_str!("templates.rs").contains("IT support engineers and admins only"));
+        assert!(include_str!("vendors.rs").contains("IT support engineers and admins only"));
+        assert!(include_str!("tickets.rs").contains("IT support engineers and admins only"));
+        assert!(
+            include_str!("tickets.rs").contains("assignee must be an IT support engineer or admin")
+        );
+        assert!(include_str!("requests.rs").contains("only IT support engineers can reassign"));
+        assert!(include_str!("requests.rs").contains("only IT support engineers can approve"));
+        assert!(include_str!("requests.rs").contains("only IT support engineers can reject"));
+        assert!(
+            include_str!("requests.rs")
+                .contains("only the requester or IT support engineers can edit this request")
+        );
+        assert!(include_str!("requests.rs").contains("an IT support engineer"));
+    }
+}
