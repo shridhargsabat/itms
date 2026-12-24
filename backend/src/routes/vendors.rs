@@ -192,6 +192,168 @@ pub async fn delete_vendor(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Serialize, FromRow, Debug)]
+pub struct CategoryBucket {
+    category: String,
+    label: String,
+    count: i64,
+}
+
+#[derive(Serialize, FromRow, Debug)]
+pub struct LocationBucket {
+    location_id: Uuid,
+    label: String,
+    count: i64,
+}
+
+#[derive(Serialize, FromRow, Debug)]
+pub struct DepartmentBucket {
+    department: String,
+    count: i64,
+}
+
+/// Derived (zero-schema) vendor coverage: everything below is computed from
+/// current assets/claims — there is no stored vendor→category/location/
+/// department scope. Department comes via the asset assignee
+/// (`assets.assigned_to_user_id → users.department`); assets with no
+/// assignee / no location land in the explicit `unassigned_*` counters.
+#[derive(Serialize, Debug)]
+pub struct VendorCoverage {
+    vendor_id: Uuid,
+    vendor_name: String,
+    amc_expiry: Option<NaiveDate>,
+    total_assets: i64,
+    by_category: Vec<CategoryBucket>,
+    by_location: Vec<LocationBucket>,
+    unassigned_location: i64,
+    by_department: Vec<DepartmentBucket>,
+    unassigned_department: i64,
+    claims_total: i64,
+    claims_replacement: i64,
+    active_tickets: i64,
+}
+
+/// GET /vendors/{id}/coverage — any authed user (same openness as
+/// `list_vendors`; the router's `require_auth` layer gates the route).
+/// 404 when the vendor does not exist.
+pub async fn vendor_coverage(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<VendorCoverage>, AppError> {
+    let vendor: Option<(String, Option<NaiveDate>)> =
+        sqlx::query_as("SELECT name, amc_expiry FROM vendors WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await?;
+    let Some((vendor_name, amc_expiry)) = vendor else {
+        return Err(AppError::new(StatusCode::NOT_FOUND, "vendor not found"));
+    };
+
+    let total_assets: i64 =
+        sqlx::query_scalar("SELECT COUNT(*)::int8 FROM assets WHERE vendor_id = $1")
+            .bind(id)
+            .fetch_one(&state.pool)
+            .await?;
+
+    // Label from the asset_category lookup (active rows only, matching the
+    // assets.rs validation); fallback label = the raw code.
+    let by_category: Vec<CategoryBucket> = sqlx::query_as::<_, CategoryBucket>(
+        "SELECT a.category, COALESCE(lo.label, a.category) AS label, \
+         COUNT(*)::int8 AS count \
+         FROM assets a \
+         LEFT JOIN lookup_options lo ON lo.family = 'asset_category' \
+             AND lo.code = a.category AND lo.active = TRUE \
+         WHERE a.vendor_id = $1 \
+         GROUP BY a.category, lo.label \
+         ORDER BY count DESC, label ASC",
+    )
+    .bind(id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    // Same label convention as assets.rs ASSET_SELECT: concat_ws skips the
+    // NULLIF'd empty parts.
+    let by_location: Vec<LocationBucket> = sqlx::query_as::<_, LocationBucket>(
+        "SELECT a.location_id, \
+         concat_ws(' / ', NULLIF(l.site, ''), NULLIF(l.building, ''), \
+             NULLIF(l.floor, ''), NULLIF(l.room, '')) AS label, \
+         COUNT(*)::int8 AS count \
+         FROM assets a \
+         JOIN locations l ON l.id = a.location_id \
+         WHERE a.vendor_id = $1 \
+         GROUP BY a.location_id, l.site, l.building, l.floor, l.room \
+         ORDER BY count DESC, label ASC",
+    )
+    .bind(id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let unassigned_location: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::int8 FROM assets \
+         WHERE vendor_id = $1 AND location_id IS NULL",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+
+    // Department is a free string on the assignee's user row — no lookup
+    // mapping; blank/whitespace-only departments group under '—'.
+    let by_department: Vec<DepartmentBucket> = sqlx::query_as::<_, DepartmentBucket>(
+        "SELECT COALESCE(NULLIF(TRIM(u.department), ''), '—') AS department, \
+         COUNT(*)::int8 AS count \
+         FROM assets a \
+         JOIN users u ON u.id = a.assigned_to_user_id \
+         WHERE a.vendor_id = $1 \
+         GROUP BY COALESCE(NULLIF(TRIM(u.department), ''), '—') \
+         ORDER BY count DESC, department ASC",
+    )
+    .bind(id)
+    .fetch_all(&state.pool)
+    .await?;
+
+    let unassigned_department: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*)::int8 FROM assets \
+         WHERE vendor_id = $1 AND assigned_to_user_id IS NULL",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+
+    let (claims_total, claims_replacement): (i64, i64) = sqlx::query_as(
+        "SELECT COUNT(*)::int8, COUNT(*) FILTER (WHERE replacement)::int8 \
+         FROM vendor_claims WHERE vendor_id = $1",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+
+    // Ticket statuses: OPEN / IN_PROGRESS / RESOLVED / CLOSED
+    // (tickets.rs ALLOWED_STATUSES) — active = not RESOLVED/CLOSED.
+    let active_tickets: i64 = sqlx::query_scalar(
+        "SELECT COUNT(DISTINCT t.id)::int8 FROM vendor_claims c \
+         JOIN tickets t ON t.id = c.ticket_id \
+         WHERE c.vendor_id = $1 AND t.status NOT IN ('RESOLVED', 'CLOSED')",
+    )
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+
+    Ok(Json(VendorCoverage {
+        vendor_id: id,
+        vendor_name,
+        amc_expiry,
+        total_assets,
+        by_category,
+        by_location,
+        unassigned_location,
+        by_department,
+        unassigned_department,
+        claims_total,
+        claims_replacement,
+        active_tickets,
+    }))
+}
+
 #[derive(Deserialize)]
 pub struct ClaimListParams {
     vendor_id: Option<Uuid>,
@@ -320,6 +482,7 @@ pub async fn delete_claim(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::AppState;
 
     fn ts() -> chrono::DateTime<Utc> {
         "2026-01-01T00:00:00Z".parse().unwrap()
@@ -434,6 +597,257 @@ mod tests {
         ] {
             assert!(val.get(key).is_none(), "unexpected camelCase key {key}");
         }
+    }
+
+    #[test]
+    fn vendor_coverage_serializes_snake_case() {
+        let cov = VendorCoverage {
+            vendor_id: Uuid::from_u128(1),
+            vendor_name: "Dell India".to_string(),
+            amc_expiry: Some(NaiveDate::from_ymd_opt(2027, 3, 31).unwrap()),
+            total_assets: 1,
+            by_category: vec![CategoryBucket {
+                category: "LAPTOP".to_string(),
+                label: "Laptop".to_string(),
+                count: 1,
+            }],
+            by_location: vec![],
+            unassigned_location: 0,
+            by_department: vec![DepartmentBucket {
+                department: "DESIGN".to_string(),
+                count: 1,
+            }],
+            unassigned_department: 0,
+            claims_total: 0,
+            claims_replacement: 0,
+            active_tickets: 0,
+        };
+        let val = serde_json::to_value(&cov).unwrap();
+        for key in [
+            "vendor_id",
+            "vendor_name",
+            "amc_expiry",
+            "total_assets",
+            "by_category",
+            "by_location",
+            "unassigned_location",
+            "by_department",
+            "unassigned_department",
+            "claims_total",
+            "claims_replacement",
+            "active_tickets",
+        ] {
+            assert!(val.get(key).is_some(), "missing snake_case key {key}");
+        }
+        for key in ["vendorId", "vendorName", "totalAssets", "byCategory"] {
+            assert!(val.get(key).is_none(), "unexpected camelCase key {key}");
+        }
+        assert_eq!(val["by_category"][0]["label"], "Laptop");
+    }
+
+    const DEFAULT_TEST_DB_URL: &str =
+        "postgres://itms_test:***@127.0.0.1:55434/itms_test";
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| DEFAULT_TEST_DB_URL.to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("vendors coverage tests: skipping — no test DB at {url} ({e})");
+                None
+            }
+        }
+    }
+
+    /// Derived coverage: category labels (lookup + code fallback), location
+    /// path, department via assignee, unassigned buckets, claims + active
+    /// tickets, empty-vendor zeros, and the 404 for an unknown vendor.
+    #[tokio::test]
+    async fn vendor_coverage_derives_breakdowns() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+
+        let vendor_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO vendors (name, amc_expiry) VALUES ($1, '2027-03-31') RETURNING id",
+        )
+        .bind(format!("CovVendor-{marker}"))
+        .fetch_one(&pool)
+        .await
+        .expect("seed vendor");
+        let empty_vendor_id: Uuid =
+            sqlx::query_scalar("INSERT INTO vendors (name) VALUES ($1) RETURNING id")
+                .bind(format!("CovEmpty-{marker}"))
+                .fetch_one(&pool)
+                .await
+                .expect("seed empty vendor");
+
+        let design_user: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('Cov User', $1, 'EMPLOYEE', 'DESIGN', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(format!("cov-design-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .expect("seed design user");
+        let hr_user: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('Cov User', $1, 'EMPLOYEE', 'HR', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(format!("cov-hr-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .expect("seed hr user");
+
+        let location_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO locations (site, building, floor, room) \
+             VALUES ($1, 'HQ', '', 'Rack Room') RETURNING id",
+        )
+        .bind(format!("Mumbai-{marker}"))
+        .fetch_one(&pool)
+        .await
+        .expect("seed location");
+
+        // (category, assignee, location): LAPTOP x2 (DESIGN, L1),
+        // CUSTOM_X x1 (HR, none), MONITOR x1 (none, none).
+        let assets: Vec<(&str, Option<Uuid>, Option<Uuid>)> = vec![
+            ("LAPTOP", Some(design_user), Some(location_id)),
+            ("LAPTOP", Some(design_user), Some(location_id)),
+            ("CUSTOM_X", Some(hr_user), None),
+            ("MONITOR", None, None),
+        ];
+        for (i, (category, assignee, location)) in assets.iter().enumerate() {
+            sqlx::query(
+                "INSERT INTO assets (asset_tag, name, category, serial_number, \
+                 vendor_id, assigned_to_user_id, location_id) \
+                 VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            )
+            .bind(format!("ASTCOV-{marker}-{i}"))
+            .bind(format!("cov asset {i}"))
+            .bind(category)
+            .bind(format!("SNCOV-{marker}-{i}"))
+            .bind(vendor_id)
+            .bind(assignee)
+            .bind(location)
+            .execute(&pool)
+            .await
+            .expect("seed asset");
+        }
+
+        let open_ticket: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, status) \
+             VALUES ($1, 'cov ticket', 'cov', $2, 'OPEN') RETURNING id",
+        )
+        .bind(format!("INCCOV-{marker}-A"))
+        .bind(hr_user)
+        .fetch_one(&pool)
+        .await
+        .expect("seed open ticket");
+        let resolved_ticket: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, status) \
+             VALUES ($1, 'cov ticket', 'cov', $2, 'RESOLVED') RETURNING id",
+        )
+        .bind(format!("INCCOV-{marker}-B"))
+        .bind(hr_user)
+        .fetch_one(&pool)
+        .await
+        .expect("seed resolved ticket");
+
+        for (ticket, replacement) in [
+            (Some(open_ticket), true),
+            (Some(resolved_ticket), false),
+            (None, false),
+        ] {
+            sqlx::query(
+                "INSERT INTO vendor_claims (vendor_id, ticket_id, issue, replacement) \
+                 VALUES ($1, $2, 'cov issue', $3)",
+            )
+            .bind(vendor_id)
+            .bind(ticket)
+            .bind(replacement)
+            .execute(&pool)
+            .await
+            .expect("seed claim");
+        }
+
+        let Json(cov) = vendor_coverage(State(state.clone()), Path(vendor_id))
+            .await
+            .expect("coverage for seeded vendor");
+        assert_eq!(cov.vendor_id, vendor_id);
+        assert_eq!(cov.vendor_name, format!("CovVendor-{marker}"));
+        assert_eq!(
+            cov.amc_expiry,
+            Some(NaiveDate::from_ymd_opt(2027, 3, 31).unwrap())
+        );
+        assert_eq!(cov.total_assets, 4);
+        let cats: Vec<(&str, &str, i64)> = cov
+            .by_category
+            .iter()
+            .map(|b| (b.category.as_str(), b.label.as_str(), b.count))
+            .collect();
+        assert_eq!(
+            cats,
+            vec![
+                ("LAPTOP", "Laptop", 2),
+                ("CUSTOM_X", "CUSTOM_X", 1),
+                ("MONITOR", "Monitor", 1),
+            ],
+            "category buckets: count DESC, label ASC, lookup label with code fallback"
+        );
+        assert_eq!(cov.by_location.len(), 1);
+        assert_eq!(cov.by_location[0].location_id, location_id);
+        assert_eq!(
+            cov.by_location[0].label,
+            format!("Mumbai-{marker} / HQ / Rack Room")
+        );
+        assert_eq!(cov.by_location[0].count, 2);
+        assert_eq!(cov.unassigned_location, 2);
+        let depts: Vec<(&str, i64)> = cov
+            .by_department
+            .iter()
+            .map(|b| (b.department.as_str(), b.count))
+            .collect();
+        assert_eq!(depts, vec![("DESIGN", 2), ("HR", 1)]);
+        assert_eq!(cov.unassigned_department, 1);
+        assert_eq!(cov.claims_total, 3);
+        assert_eq!(cov.claims_replacement, 1);
+        assert_eq!(cov.active_tickets, 1, "OPEN counts, RESOLVED does not");
+
+        // Vendor with no assets/claims: zeros and empty arrays, never 500.
+        let Json(empty) = vendor_coverage(State(state.clone()), Path(empty_vendor_id))
+            .await
+            .expect("coverage for empty vendor");
+        assert_eq!(empty.total_assets, 0);
+        assert!(empty.by_category.is_empty());
+        assert!(empty.by_location.is_empty());
+        assert!(empty.by_department.is_empty());
+        assert_eq!(empty.unassigned_location, 0);
+        assert_eq!(empty.unassigned_department, 0);
+        assert_eq!(empty.claims_total, 0);
+        assert_eq!(empty.active_tickets, 0);
+
+        let err = vendor_coverage(State(state), Path(Uuid::new_v4()))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::NOT_FOUND);
+        assert_eq!(err.message, "vendor not found");
     }
 }
 

@@ -81,6 +81,7 @@ pub fn api_router(state: AppState) -> Router<AppState> {
         // Phase 2 (#39 vendors/claims, #49 reports) — flat routes, same auth layer
         .route("/vendors", get(vendors::list_vendors).post(vendors::create_vendor))
         .route("/vendors/{id}", put(vendors::update_vendor).delete(vendors::delete_vendor))
+        .route("/vendors/{id}/coverage", get(vendors::vendor_coverage))
         // Phase 2 (#40 locations)
         .route("/locations", get(locations::list_locations).post(locations::create_location))
         .route("/locations/{id}", put(locations::update_location).delete(locations::delete_location))
