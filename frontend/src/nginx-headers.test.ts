@@ -84,4 +84,10 @@ describe('nginx security headers (add_header inheritance)', () => {
     const block = blocks.find((b) => b.header === '= /manifest.webmanifest')!;
     expect(block.body).toContain('default_type application/manifest+json;');
   });
+
+  it('forwards the Traefik X-Forwarded-Proto to the backend instead of overwriting it with $scheme', () => {
+    expect(conf).toContain('map $http_x_forwarded_proto $forwarded_proto');
+    expect(conf).toContain('proxy_set_header X-Forwarded-Proto $forwarded_proto;');
+    expect(conf).not.toContain('proxy_set_header X-Forwarded-Proto $scheme;');
+  });
 });
