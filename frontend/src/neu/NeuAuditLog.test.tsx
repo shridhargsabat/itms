@@ -115,3 +115,16 @@ describe('NeuAuditLog', () => {
     });
   });
 });
+
+// #277: a 403 renders a permission state — never the empty log, no Retry.
+describe('AuditLog 403 permission state (#277)', () => {
+  it('403 shows permission copy with no empty text, no 0-events count, no Retry', async () => {
+    vi.mocked(api.getAuditLog).mockRejectedValue(new api.ApiError(403, 'staff only'));
+    renderAudit();
+    expect(await screen.findByText(/isn’t available to your role/i)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/permission to view the audit log/i);
+    expect(screen.queryByText(/no audit entries yet/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/0 events/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
+  });
+});

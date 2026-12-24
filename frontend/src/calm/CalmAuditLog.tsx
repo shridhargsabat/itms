@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Check, ChevronDown, ChevronRight, Copy, ScrollText } from 'lucide-react';
-import { getAuditLog } from '@/api/client';
+import { ApiError, getAuditLog } from '@/api/client';
 import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { cn, formatDate } from '@/lib/utils';
@@ -170,7 +170,7 @@ export default function CalmAuditLog() {
       <div className="calm-top">
         <div>
           <h1>Audit Log</h1>
-          <p>{total} event{total === 1 ? '' : 's'} — click a row to inspect the diff.</p>
+          <p>{isError ? 'Audit events across the workspace.' : `${total} event${total === 1 ? '' : 's'} — click a row to inspect the diff.`}</p>
         </div>
       </div>
 
@@ -221,11 +221,18 @@ export default function CalmAuditLog() {
       {isLoading && !rows.length ? (
         <div className="calm-panel calm-empty" role="status">Loading audit entries…</div>
       ) : isError ? (
+        error instanceof ApiError && error.status === 403 ? (
+          <div role="alert" className="calm-panel calm-empty">
+            <p style={{ fontWeight: 600, color: 'var(--calm-ink)' }}>Audit Log isn’t available to your role</p>
+            <p style={{ marginTop: 6 }}>You don’t have permission to view the audit log. Ask an administrator if you need access.</p>
+          </div>
+        ) : (
         <div role="alert" className="calm-panel calm-empty">
           <p style={{ fontWeight: 600, color: 'var(--calm-ink)' }}>Couldn’t load the audit log.</p>
           <p style={{ margin: '6px 0 12px' }}>{error instanceof Error ? error.message : 'Something went wrong while fetching the audit log.'}</p>
           <button type="button" className="calm-btn" onClick={() => void refetch()}>Retry</button>
         </div>
+        )
       ) : rows.length === 0 ? (
         <div className="calm-panel calm-empty">
           <ScrollText className="h-8 w-8" style={{ margin: '0 auto 8px' }} aria-hidden="true" />

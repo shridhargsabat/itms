@@ -223,6 +223,18 @@ export default function KnowledgeBase() {
         {tab === 'articles' ? (
           <div className="space-y-2">
             {articles.isLoading && <p className="text-sm text-muted">Loading…</p>}
+            {/* #259: a failed fetch must not render as "No articles yet". */}
+            {!articles.isLoading && articles.isError && (
+              <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
+                <p className="text-sm font-semibold text-primary">Couldn&apos;t load articles</p>
+                <p className="mt-1 text-xs text-muted">
+                  {articles.error instanceof Error ? articles.error.message : 'Something went wrong while fetching articles.'}
+                </p>
+                <Button type="button" variant="secondary" size="sm" onClick={() => void articles.refetch()} className="mt-4">
+                  Retry
+                </Button>
+              </div>
+            )}
             {/* R4-CT-06 (#325): off-page deep-link target, fetched above. */}
             {openArticle && articleCard(openArticle)}
             {!openArticle && openId && !openOnPage && openArticleQuery.isPending && articles.data && (
@@ -231,7 +243,7 @@ export default function KnowledgeBase() {
             {!openArticle && openId && !openOnPage && openArticleQuery.isError && (
               <p className="text-sm text-muted">Linked article could not be loaded.</p>
             )}
-            {!articles.isLoading && !openArticle && (articles.data?.items.length ?? 0) === 0 && (
+            {!articles.isLoading && !articles.isError && !openArticle && (articles.data?.items.length ?? 0) === 0 && (
               <EmptyState
                 icon={BookOpen}
                 title="No articles yet"
@@ -269,6 +281,18 @@ export default function KnowledgeBase() {
           </div>
         ) : (
           <div className="space-y-2">
+            {canned.isLoading && <p className="text-sm text-muted">Loading…</p>}
+            {!canned.isLoading && canned.isError && (
+              <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
+                <p className="text-sm font-semibold text-primary">Couldn&apos;t load canned responses</p>
+                <p className="mt-1 text-xs text-muted">
+                  {canned.error instanceof Error ? canned.error.message : 'Something went wrong while fetching canned responses.'}
+                </p>
+                <Button type="button" variant="secondary" size="sm" onClick={() => void canned.refetch()} className="mt-4">
+                  Retry
+                </Button>
+              </div>
+            )}
             {canned.data?.map((c) => (
               <div key={c.id} className="kb-readable-panel rounded-xl border border-edge bg-surface p-4">
                 <div className="flex items-start gap-3">
@@ -286,7 +310,7 @@ export default function KnowledgeBase() {
                 </div>
               </div>
             ))}
-            {canned.data?.length === 0 && (
+            {!canned.isLoading && !canned.isError && canned.data?.length === 0 && (
               <EmptyState
                 icon={Zap}
                 title="No canned responses yet"

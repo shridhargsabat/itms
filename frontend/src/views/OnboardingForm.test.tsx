@@ -116,8 +116,9 @@ describe('Onboarding submit validation (FORM-02)', () => {
   it('edit submit with a cleared name shows an inline error and blocks updateOnboardingEvent', async () => {
     renderOnboarding();
     fireEvent.click(await screen.findByTestId('onboarding-card'));
-    const dialog = await screen.findByRole('dialog');
-    fireEvent.click(within(dialog).getByRole('button', { name: /^edit$/i }));
+    // #268: the dialog now opens immediately (loading state first), so wait
+    // for the loaded detail's Edit button rather than assuming dialog=loaded.
+    fireEvent.click(await screen.findByRole('button', { name: /^edit$/i }));
     await screen.findByText('Edit event');
 
     fireEvent.change(document.getElementById('edit-event-name')!, { target: { value: '' } });
@@ -126,5 +127,32 @@ describe('Onboarding submit validation (FORM-02)', () => {
     expect(await screen.findByText('Full name is required')).toBeInTheDocument();
     expect(api.updateOnboardingEvent).not.toHaveBeenCalled();
     expect(document.getElementById('edit-event-name')).toHaveFocus();
+  });
+});
+
+// #268: a card click must respond immediately — loading skeleton modal
+// while the detail fetch is pending, error + Retry (not a dead click)
+// when it fails.
+describe('Onboarding card detail loading/error (#268)', () => {
+  it('opens a loading status modal immediately while detail is pending', async () => {
+    vi.mocked(api.getOnboardingDetail).mockReturnValue(new Promise<never>(() => {}));
+    renderOnboarding();
+    fireEvent.click(await screen.findByTestId('onboarding-card'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/loading event/i)).toBeInTheDocument();
+    expect(within(dialog).getByRole('status')).toBeInTheDocument();
+  });
+
+  it('shows error + Retry in the modal on detail failure, and Retry recovers', async () => {
+    vi.mocked(api.getOnboardingDetail).mockRejectedValue(new Error('detail unavailable'));
+    renderOnboarding();
+    fireEvent.click(await screen.findByTestId('onboarding-card'));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/couldn't load this event/i)).toBeInTheDocument();
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('detail unavailable');
+    vi.mocked(api.getOnboardingDetail).mockResolvedValue({ event: EV, tasks: [] });
+    fireEvent.click(within(dialog).getByRole('button', { name: /retry/i }));
+    // Recovery swaps the status modal for the detail modal (new dialog node).
+    expect(await screen.findByText(/no checklist tasks yet/i)).toBeInTheDocument();
   });
 });

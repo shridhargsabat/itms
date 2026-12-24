@@ -20,3 +20,29 @@ export function roleLabel(
   if (!code) return '';
   return roles?.find((r) => r.code === code)?.name ?? ROLE_FALLBACK_LABELS[code] ?? code;
 }
+
+/** Built-in staff-tier codes, kept here so call sites never scatter raw codes. */
+const STAFF_FALLBACK_CODES = new Set(['ADMIN', 'AGENT']);
+
+/**
+ * Staff-tier check (#277): when the fetched roles list is available its
+ * tier wins (custom staff/admin roles included); otherwise the built-in
+ * fallback applies. Unknown/empty codes are NOT staff (fail-closed for
+ * nav visibility — the backend still enforces access with a real 403).
+ */
+export function isStaffRole(
+  code: string | null | undefined,
+  roles?: readonly Pick<Role, 'code' | 'tier'>[] | null,
+): boolean {
+  if (!code) return false;
+  const role = roles?.find((r) => r.code === code);
+  if (role) return role.tier === 'staff' || role.tier === 'admin';
+  return STAFF_FALLBACK_CODES.has(code);
+}
+
+export function isStaffUser(
+  user: { role?: string | null; code?: string | null } | null | undefined,
+  roles?: readonly Pick<Role, 'code' | 'tier'>[] | null,
+): boolean {
+  return isStaffRole(user?.code ?? user?.role, roles);
+}

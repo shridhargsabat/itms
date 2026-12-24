@@ -20,7 +20,8 @@ import {
   Lock,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type { AuthUser } from '@/api/types';
+import type { AuthUser, Role } from '@/api/types';
+import { isStaffUser } from '@/lib/roleLabel';
 
 export interface NavChild {
   to: string;
@@ -28,6 +29,8 @@ export interface NavChild {
   icon: LucideIcon;
   end?: boolean;
   admin?: boolean;
+  /** Staff-tier only (#277): hidden from requester-tier users. */
+  staff?: boolean;
 }
 
 export interface NavGroup {
@@ -94,7 +97,7 @@ export const NAV_GROUPS: NavGroup[] = [
     children: [
       { to: '/cmdb', label: 'CMDB', icon: Network },
       { to: '/reports', label: 'Reports', icon: BarChart3 },
-      { to: '/audit', label: 'Audit Log', icon: ScrollText },
+      { to: '/audit', label: 'Audit Log', icon: ScrollText, staff: true },
     ],
   },
   {
@@ -133,8 +136,13 @@ export const MOBILE_LEAF_ORDER: string[] = [
 ];
 
 type MaybeUser = Pick<AuthUser, 'role'> | null | undefined;
+type RolesArg = readonly Pick<Role, 'code' | 'tier'>[] | null | undefined;
 const isAdmin = (user: MaybeUser): boolean => user?.role === 'ADMIN';
-const isVisible = (child: NavChild, user: MaybeUser): boolean => !child.admin || isAdmin(user);
+const isVisible = (child: NavChild, user: MaybeUser, roles?: RolesArg): boolean => {
+  if (child.admin && !isAdmin(user)) return false;
+  if (child.staff && !isStaffUser(user, roles)) return false;
+  return true;
+};
 
 /** Leaf lookup by path — throws on unknown paths to keep MOBILE_LEAF_ORDER honest. */
 function childByPath(to: string): NavChild {
@@ -146,9 +154,9 @@ function childByPath(to: string): NavChild {
 }
 
 /** Role-filtered group tree; admin-only and childless groups are dropped. */
-export function visibleNavGroups(user: MaybeUser): NavGroup[] {
+export function visibleNavGroups(user: MaybeUser, roles?: RolesArg): NavGroup[] {
   return NAV_GROUPS.filter((g) => !g.admin || isAdmin(user))
-    .map((g) => ({ ...g, children: g.children.filter((c) => isVisible(c, user)) }))
+    .map((g) => ({ ...g, children: g.children.filter((c) => isVisible(c, user, roles)) }))
     .filter((g) => g.children.length > 0);
 }
 
@@ -157,19 +165,19 @@ export function visibleNavGroups(user: MaybeUser): NavGroup[] {
  * Private helper behind primaryNav — tree consumers use visibleNavGroups /
  * primaryNav / restGroups instead.
  */
-function visibleNav(user: MaybeUser): NavChild[] {
-  return MOBILE_LEAF_ORDER.map(childByPath).filter((c) => isVisible(c, user));
+function visibleNav(user: MaybeUser, roles?: RolesArg): NavChild[] {
+  return MOBILE_LEAF_ORDER.map(childByPath).filter((c) => isVisible(c, user, roles));
 }
 
 /** Mobile bottom-bar primaries: first 4 visible leaves in frozen order. */
-export function primaryNav(user: MaybeUser): NavChild[] {
-  return visibleNav(user).slice(0, 4);
+export function primaryNav(user: MaybeUser, roles?: RolesArg): NavChild[] {
+  return visibleNav(user, roles).slice(0, 4);
 }
 
 /** Mobile More-sheet sections: visible groups minus primaries, tree order, no empties. */
-export function restGroups(user: MaybeUser): NavGroup[] {
-  const primaries = new Set(primaryNav(user).map((c) => c.to));
-  return visibleNavGroups(user)
+export function restGroups(user: MaybeUser, roles?: RolesArg): NavGroup[] {
+  const primaries = new Set(primaryNav(user, roles).map((c) => c.to));
+  return visibleNavGroups(user, roles)
     .map((g) => ({ ...g, children: g.children.filter((c) => !primaries.has(c.to)) }))
     .filter((g) => g.children.length > 0);
 }
