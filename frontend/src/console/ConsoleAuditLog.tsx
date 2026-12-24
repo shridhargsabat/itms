@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Check, ChevronDown, ChevronRight, Copy, ScrollText } from 'lucide-react';
 import { getAuditLog } from '@/api/client';
 import Select from '@/components/Select';
+import DatePicker from '@/components/DatePicker';
 import { cn, formatDate } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
 import PaginationFooter from '@/components/PaginationFooter';
@@ -206,11 +207,11 @@ export default function ConsoleAuditLog() {
         </div>
         <label className="con-field" htmlFor="con-audit-from" style={{ flex: '0 1 150px' }}>
           From date
-          <input id="con-audit-from" name="from-date" type="date" className="con-input" value={from} onChange={(e) => { setFrom(e.target.value); reset(); }} />
+          <DatePicker id="con-audit-from" name="from-date" ariaLabel="From date" value={from} onChange={(v) => { setFrom(v); reset(); }} />
         </label>
         <label className="con-field" htmlFor="con-audit-to" style={{ flex: '0 1 150px' }}>
           To date
-          <input id="con-audit-to" name="to-date" type="date" className="con-input" value={to} onChange={(e) => { setTo(e.target.value); reset(); }} />
+          <DatePicker id="con-audit-to" name="to-date" ariaLabel="To date" value={to} onChange={(v) => { setTo(v); reset(); }} />
         </label>
         {hasFilters && (
           <button type="button" onClick={clearFilters} className="con-btn">Clear</button>

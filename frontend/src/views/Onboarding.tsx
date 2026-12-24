@@ -20,6 +20,7 @@ import { useServerPagination } from '@/lib/usePagination';
 import Modal from '@/components/Modal';
 import PaginationFooter from '@/components/PaginationFooter';
 import Select from '@/components/Select';
+import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { getCachedUser } from '@/api/client';
 import {
@@ -458,7 +459,7 @@ function CreateEventModal({
         </div>
         <label className="flex flex-col gap-1">
           <span className={labelCls}>Start date</span>
-          <input name="start-date" type="date" className={inputCls} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          <DatePicker name="start-date" ariaLabel="Start date" value={startDate} onChange={setStartDate} />
         </label>
 
         <div className="flex flex-col gap-2">
@@ -794,7 +795,7 @@ function EditEventModal({
         </label>
         <label className="flex flex-col gap-1">
           <span className={labelCls}>Start date</span>
-          <input name="start-date" type="date" className={inputCls} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          <DatePicker name="start-date" ariaLabel="Start date" value={startDate} onChange={setStartDate} />
         </label>
         <div className="flex justify-end gap-2">
           <Button onClick={onClose} variant="secondary">Cancel</Button>

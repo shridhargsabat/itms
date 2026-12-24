@@ -21,6 +21,7 @@ import Modal from '@/components/Modal';
 import PageHeader from '@/components/PageHeader';
 import PaginationFooter from '@/components/PaginationFooter';
 import Select from '@/components/Select';
+import DatePicker from '@/components/DatePicker';
 import { Button } from '@/components/Button';
 import { FieldError, errProps } from '@/components/FieldError';
 import { getCachedUser } from '@/api/client';
@@ -472,14 +473,12 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
     }
     if (f.type === 'date') {
       return (
-        <input name={f.key}
+        <DatePicker name={f.key}
           id={fieldId}
-          type="date"
-          className={inputCls}
+          ariaLabel={f.label}
+          required={Boolean(f.required)}
           value={answers[f.key] ?? ''}
-          aria-required={f.required || undefined}
-          {...errProps(fieldId, error)}
-          onChange={(e) => setAnswer(f.key, e.target.value)}
+          onChange={(v) => setAnswer(f.key, v)}
         />
       );
     }

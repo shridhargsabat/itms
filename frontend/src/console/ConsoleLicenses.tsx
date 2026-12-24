@@ -8,6 +8,7 @@ import {
 } from '@/api/client';
 import type { CreateLicenseInput, License, LicenseType } from '@/api/types';
 import Select from '@/components/Select';
+import DatePicker from '@/components/DatePicker';
 import { useServerPagination } from '@/lib/usePagination';
 import { formatDateOnly } from '@/lib/utils';
 import { ConsoleDrawer, ConsoleModal } from './ConsoleDialog';
@@ -550,7 +551,7 @@ function ConsoleLicenseForm({
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
           <label className="con-field">
             Expiry date
-            <input className="con-input" type="date" value={expiry} disabled={save.isPending} onChange={(e) => setExpiry(e.target.value)} />
+            <DatePicker ariaLabel="Expiry date" value={expiry} disabled={save.isPending} onChange={setExpiry} />
           </label>
           {num('Renewal cost', renewal, setRenewal)}
         </div>

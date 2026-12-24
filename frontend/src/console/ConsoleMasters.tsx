@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
 import { AssetStatusBadge } from '@/components/TicketBadge';
 import Select from '@/components/Select';
+import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import {
   createClaim, createLocation, createMasterOption, createTemplate, createUser, createVendor,
@@ -842,8 +843,8 @@ function VendorsTab() {
               </label>
             </div>
             <label className="con-field">AMC / renewal date
-              <input name="amc-expiry" type="date" className="con-input" value={form.amc_expiry ?? ''} disabled={save.isPending}
-                onChange={(e) => setForm({ ...form, amc_expiry: e.target.value })} />
+              <DatePicker name="amc-expiry" ariaLabel="AMC / renewal date" value={form.amc_expiry ?? ''} disabled={save.isPending}
+                onChange={(v) => setForm({ ...form, amc_expiry: v })} />
             </label>
             {error && <p role="alert" className="con-fielderr">{error}</p>}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

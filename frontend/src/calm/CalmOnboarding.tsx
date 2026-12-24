@@ -8,6 +8,7 @@ import { cn, formatDateOnly } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
 import PaginationFooter from '@/components/PaginationFooter';
 import Select from '@/components/Select';
+import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { getCachedUser } from '@/api/client';
 import {
@@ -390,7 +391,7 @@ function CreateEventModal({ type, onClose, onCreated }: {
         </div>
         <div className="calm-field">
           <label htmlFor="calm-onboard-start-date">Start date</label>
-          <input id="calm-onboard-start-date" name="start-date" type="date" className="calm-input" value={startDate} disabled={pending} onChange={(e) => setStartDate(e.target.value)} />
+          <DatePicker id="calm-onboard-start-date" name="start-date" ariaLabel="Start date" value={startDate} disabled={pending} onChange={setStartDate} />
         </div>
 
         <div style={{ display: 'grid', gap: 8 }}>
@@ -678,7 +679,7 @@ function EditEventModal({ event, onClose, onSaved }: {
         </div>
         <div className="calm-field">
           <label htmlFor="calm-edit-event-start-date">Start date</label>
-          <input id="calm-edit-event-start-date" name="start-date" type="date" className="calm-input" value={startDate} disabled={pending} onChange={(e) => setStartDate(e.target.value)} />
+          <DatePicker id="calm-edit-event-start-date" name="start-date" ariaLabel="Start date" value={startDate} disabled={pending} onChange={setStartDate} />
         </div>
         {save.isError && (
           <p role="alert" className="calm-alert">{errText(save.error, 'Failed to save event. Please try again.')}</p>

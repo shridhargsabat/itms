@@ -64,6 +64,22 @@ function setInput(id: string, value: string) {
   fireEvent.change(el, { target: { value } });
 }
 
+/** Open the DatePicker for `label`, advance to `monthYear` (e.g. "June 2029"),
+ *  and click the day with data-date `iso`. */
+function pickDate(label: string, monthYear: string, iso: string) {
+  fireEvent.click(screen.getByRole('button', { name: label }));
+  const dialog = document.querySelector('[role="dialog"]');
+  if (!dialog) throw new Error(`date dialog not opened for ${label}`);
+  let guard = 0;
+  while (!dialog.textContent?.includes(monthYear) && guard < 72) {
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
+    guard += 1;
+  }
+  const day = document.querySelector(`[data-date="${iso}"]`);
+  if (!day) throw new Error(`day ${iso} not rendered`);
+  fireEvent.click(day);
+}
+
 describe('AddAssetForm submit validation (FORM-02)', () => {
   it('empty submit shows an inline error, blocks createAsset, and focuses name', async () => {
     renderForm();
@@ -103,7 +119,7 @@ describe('AddAssetForm submit validation (FORM-02)', () => {
     setInput('asset-name', 'Dell XPS 15');
     setInput('asset-tag', 'IT-0001');
     setInput('asset-unit-cost', '120000');
-    setInput('asset-expected-eol', '2029-06-01');
+    pickDate('Expected EOL', 'June 2029', '2029-06-01');
     fireEvent.click(screen.getByRole('button', { name: /add specification/i }));
     fireEvent.change(screen.getByPlaceholderText(/key \(e\.g\. processor\)/i), { target: { value: 'processor' } });
     fireEvent.change(screen.getByPlaceholderText(/value \(e\.g\. intel/i), { target: { value: 'Intel i7' } });
