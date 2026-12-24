@@ -569,7 +569,11 @@ export const parseInvoicePdf = async (file: File) => {
   const form = new FormData();
   form.append('file', file);
   const token = getToken();
-  if (token) await enforceSessionFreshness();
+  // #286: cookie-only sessions (memory Bearer gone after reload) must get the
+  // same freshness gate + 401 purge as apiFetchRaw — a cached user means
+  // "maybe authed", so the token must not guard either path.
+  const maybeAuthed = Boolean(token) || getCachedUser() !== null;
+  if (maybeAuthed) await enforceSessionFreshness();
   const res = await fetch('/api/v1/assets/parse-invoice', {
     method: 'POST',
     body: form,
@@ -577,7 +581,7 @@ export const parseInvoicePdf = async (file: File) => {
     credentials: 'include',
   });
   if (res.status === 401) {
-    if (token) {
+    if (maybeAuthed) {
       await clearSession();
       if (!window.location.pathname.startsWith('/login')) {
         window.location.href = '/login';
@@ -814,6 +818,13 @@ export const getRequests = (params?: {
 
 export const createRequest = (input: CreateRequestInput) =>
   apiFetch<ServiceRequest>('/requests', { method: 'POST', body: JSON.stringify(input) });
+
+/** #287: single-request read for `?open=` deep links. Backend wraps the row
+ *  as `{ request }` and 404/403s unknown or inaccessible ids. */
+export const getRequest = async (id: string): Promise<ServiceRequest> => {
+  const body = await apiFetch<{ request: ServiceRequest }>(`/requests/${id}`);
+  return body.request;
+};
 
 export const updateRequest = (id: string, input: { status?: string; priority?: string; subject?: string }) =>
   apiFetch<ServiceRequest>(`/requests/${id}`, { method: 'PATCH', body: JSON.stringify(input) });

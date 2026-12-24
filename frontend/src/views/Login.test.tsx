@@ -61,6 +61,18 @@ describe('login polish (task 18)', () => {
     expect(alert.querySelector('svg')).not.toBeNull();
   });
 
+  it('offline login failure reports connectivity, not wrong password (#290)', async () => {
+    // fetch() rejects with TypeError when the network is unreachable.
+    mockLogin.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    renderLogin();
+    fireEvent.change(await screen.findByLabelText(/email/i), { target: { value: 'a@b.c' } });
+    fireEvent.change(await screen.findByLabelText(/^password$/i), { target: { value: 'right-password' } });
+    fireEvent.click(screen.getByRole('button', { name: /^sign in$/i }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/offline/i);
+    expect(alert).not.toHaveTextContent('Invalid email or password.');
+  });
+
   it('login card exposes no internal auth details', async () => {
     renderLogin();
     expect((await screen.findByText(/sign in/i)).closest('div')!.innerHTML).not.toMatch(/argon2|build/i);

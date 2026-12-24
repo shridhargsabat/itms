@@ -12,6 +12,7 @@ import type { Asset, UpdateAssetInput } from '@/api/types';
 import AddAssetButton from '@/components/AddAssetButton';
 import Select from '@/components/Select';
 import { formatDateOnly } from '@/lib/utils';
+import { allowedAssetStatuses } from '@/lib/assetStatus';
 import { NeuDrawer, NeuModal } from './NeuDialog';
 
 const PAGE_SIZE = 20;
@@ -167,7 +168,7 @@ function NeuAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void 
                 ]}
               />
             </div>
-            <button type="button" className="neu-btn primary" disabled={pending} onClick={() => assignM.mutate()}>
+            <button type="button" className="neu-btn primary" disabled={pending || (asset.status === 'RETIRED' && Boolean(assignUserId))} onClick={() => assignM.mutate()}>
               {assignM.isPending ? 'Saving…' : 'Assign'}
             </button>
           </div>
@@ -188,7 +189,7 @@ function NeuAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void 
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: 8 }}>
               <span><span style={{ fontSize: 12, color: 'var(--neu-muted)', display: 'block', marginBottom: 4 }}>Status</span>
-                <Select ariaLabel="Asset status" disabled={pending} value={form.status} onChange={(v) => setForm({ ...form, status: v as Asset['status'] })} options={ASSET_STATUSES.map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))} />
+                <Select ariaLabel="Asset status" disabled={pending} value={form.status} onChange={(v) => setForm({ ...form, status: v as Asset['status'] })} options={allowedAssetStatuses(asset.status).map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))} />
               </span>
               <span><span style={{ fontSize: 12, color: 'var(--neu-muted)', display: 'block', marginBottom: 4 }}>Category</span>
                 <Select ariaLabel="Asset category" disabled={pending} value={form.category} onChange={(v) => setForm({ ...form, category: v as Asset['category'] })} options={categoryOptions.length ? categoryOptions : [{ value: form.category, label: form.category.replace(/_/g, ' ') }]} />

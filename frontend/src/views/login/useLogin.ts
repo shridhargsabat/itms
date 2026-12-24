@@ -92,9 +92,18 @@ export function useLogin(): UseLoginResult {
     submit,
     onDemoClick,
     loginPending: mutation.isPending,
-    // Task 18 (UI-18): every auth failure shows the same generic sentence —
-    // never leak raw server codes (invalid_credentials) or network details.
-    loginError: mutation.isError ? 'Invalid email or password.' : null,
+    // Task 18 (UI-18): auth failures show the same generic sentence — never
+    // leak raw server codes (invalid_credentials).
+    // #290: a network-layer failure never reached the server, so it must NOT
+    // read as a wrong password — fetch rejects with TypeError (and the
+    // browser reports offline) when connectivity is gone. ApiError means the
+    // server answered, so the generic credential message stands.
+    loginError: mutation.isError
+      ? mutation.error instanceof TypeError ||
+        (typeof navigator !== 'undefined' && navigator.onLine === false)
+        ? 'You appear to be offline — check your connection and try again.'
+        : 'Invalid email or password.'
+      : null,
     demoPending: demoMutation.isPending,
   };
 }

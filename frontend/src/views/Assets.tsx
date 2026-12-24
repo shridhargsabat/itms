@@ -28,6 +28,7 @@ import FilterBar from '@/components/FilterBar';
 import EmptyState from '@/components/EmptyState';
 import { AssetStatusBadge } from '@/components/TicketBadge';
 import { inputCls } from '@/lib/utils';
+import { bulkAllowedAssetStatuses } from '@/lib/assetStatus';
 import { useServerPagination } from '@/lib/usePagination';
 
 type BulkAction = 'status' | 'assign' | 'delete' | null;
@@ -573,14 +574,31 @@ export default function Assets() {
         </Modal>
       )}
 
-      {bulkAction === 'status' && (
+      {bulkAction === 'status' && (() => {
+        // #289: offer only statuses every selected asset can legally reach
+        // (backend rejects the batch otherwise). Statuses come from the
+        // cached list pages; a selected id absent from cache (never visited
+        // page) falls back to the full set and the backend error panel.
+        const statusById = new Map<string, Asset['status']>();
+        for (const [, cached] of qc.getQueriesData<{ items?: Asset[] }>({ queryKey: ['assets'] })) {
+          for (const a of cached?.items ?? []) statusById.set(a.id, a.status);
+        }
+        for (const a of data?.items ?? []) statusById.set(a.id, a.status);
+        const selectedStatuses = [...selectedIds]
+          .map((id) => statusById.get(id))
+          .filter((s): s is Asset['status'] => s !== undefined);
+        const allKnown = selectedStatuses.length === selectedIds.size;
+        const bulkOptions = allKnown
+          ? bulkAllowedAssetStatuses(selectedStatuses)
+          : ASSET_STATUSES;
+        return (
         <Modal title={`Set status for ${selectedIds.size} asset${selectedIds.size === 1 ? '' : 's'}`} onClose={() => setBulkAction(null)}>
           <div className="space-y-4">
             <Select
               className="w-full"
               value={bulkStatus}
               onChange={setBulkStatus}
-              options={ASSET_STATUSES.map((s) => ({ value: s, label: s.replace('_', ' ') }))}
+              options={bulkOptions.map((s) => ({ value: s, label: s.replace('_', ' ') }))}
             />
             <Button
               type="button"
@@ -600,7 +618,8 @@ export default function Assets() {
             )}
           </div>
         </Modal>
-      )}
+        );
+      })()}
 
       {bulkAction === 'assign' && (
         <Modal title={`Assign ${selectedIds.size} asset${selectedIds.size === 1 ? '' : 's'}`} onClose={() => setBulkAction(null)}>

@@ -45,6 +45,24 @@ const renderReports = () =>
     </QueryClientProvider>,
   );
 
+describe('reports error-vs-empty (#281)', () => {
+  it('failed fetch renders error + Retry (not "healthy"), and Retry recovers', async () => {
+    mockGetRepeatIncidents
+      .mockRejectedValueOnce(new Error('report unavailable'))
+      .mockResolvedValue(FINDINGS);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <Reports />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/couldn't load repeat incidents/i)).toBeInTheDocument();
+    expect(screen.getByText(/report unavailable/)).toBeInTheDocument();
+    expect(screen.queryByText(/service desk is healthy/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText('Printer jam')).toBeInTheDocument();
+  });
+});
+
 describe('reports csv export (task 18 fix)', () => {
   it('attaches the download anchor to the document before clicking it', async () => {
     mockGetRepeatIncidents.mockResolvedValueOnce(FINDINGS);

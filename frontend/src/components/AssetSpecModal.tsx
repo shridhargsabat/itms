@@ -10,6 +10,7 @@ import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { Button } from '@/components/Button';
 import { cn, formatDateOnly, inputCls, labelCls, pretty } from '@/lib/utils';
+import { allowedAssetStatuses } from '@/lib/assetStatus';
 import { hidePopoverEl, useNativePopover } from '@/lib/popover';
 
 interface AssetSpecModalProps {
@@ -377,7 +378,7 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
                 <Select
                   value={form.status ?? asset.status}
                   onChange={(v) => setForm((f) => ({ ...f, status: v }))}
-                  options={STATUS_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                  options={STATUS_OPTIONS.filter((o) => allowedAssetStatuses(asset.status).includes(o.value)).map((o) => ({ value: o.value, label: o.label }))}
                 />
                 <p className="mt-1 text-[10px] text-muted">
                   Allowed: In Stock ↔ Assigned · → Maintenance · → Retired; Maintenance ↔ In Stock/Assigned; Retired → In Stock
@@ -878,10 +879,11 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
               </div>
               <Button
                 type="submit"
-                disabled={assign.isPending || !assignUserId}
+                disabled={assign.isPending || !assignUserId || asset.status === 'RETIRED'}
                 loading={assign.isPending}
                 variant="primary"
                 className="shrink-0"
+                title={asset.status === 'RETIRED' ? 'A retired asset can’t be assigned — restore it to In Stock first' : undefined}
               >
                 {asset.assigned_to_user_id ? 'Reassign' : 'Assign'}
               </Button>

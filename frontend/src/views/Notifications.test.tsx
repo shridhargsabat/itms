@@ -41,6 +41,27 @@ beforeEach(() => {
   vi.mocked(api.markAllNotificationsRead).mockResolvedValue(undefined);
 });
 
+describe('Notifications error-vs-empty (#283)', () => {
+  it('failed fetch renders error + Retry (not "No notifications yet"), and Retry recovers', async () => {
+    vi.mocked(api.getNotifications)
+      .mockRejectedValueOnce(new Error('notifications unavailable'))
+      .mockResolvedValue({ items: [UNREAD], total: 1 });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/notifications']}>
+          <Notifications />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText(/couldn't load notifications/i)).toBeInTheDocument();
+    expect(screen.getByText(/notifications unavailable/)).toBeInTheDocument();
+    expect(screen.queryByText(/no notifications yet/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText('Ticket assigned to you')).toBeInTheDocument();
+  });
+});
+
 describe('Notifications page mark-one-read (R4-CT-05, #325)', () => {
   it('invalidates the notifications list alongside unread-count', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

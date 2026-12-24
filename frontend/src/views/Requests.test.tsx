@@ -13,7 +13,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const { mockGetRequests } = vi.hoisted(() => ({ mockGetRequests: vi.fn() }));
+const { mockGetRequests, mockGetRequest } = vi.hoisted(() => ({
+  mockGetRequests: vi.fn(),
+  mockGetRequest: vi.fn(),
+}));
 
 // Live queries stubbed; getCachedUser stays real (localStorage-backed).
 // Default mock emulates the backend pending filter: the SUBMITTED queue is
@@ -23,6 +26,7 @@ vi.mock('@/api/client', async (importOriginal) => {
   return {
     ...mod,
     getRequests: (...args: unknown[]) => mockGetRequests(...args),
+    getRequest: (...args: unknown[]) => mockGetRequest(...args),
     getCatalog: () => Promise.resolve([]),
   };
 });
@@ -67,18 +71,34 @@ function setUser(role: string) {
   );
 }
 
-function renderRequests(tab: string) {
+function renderRequests(tab: string, open?: string) {
   setUser('ADMIN');
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <MemoryRouter initialEntries={[`/requests?tab=${tab}`]}>
+      <MemoryRouter initialEntries={[`/requests?tab=${tab}${open ? `&open=${open}` : ''}`]}>
         <Requests />
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
+
+describe('Requests ?open= deep link (#287)', () => {
+  it('pins the linked request above the list', async () => {
+    mockGetRequest.mockResolvedValue(req({ id: 'linked-1', subject: 'Linked subject', request_number: 'REQ-LINK' }));
+    renderRequests('mine', 'linked-1');
+    expect(await screen.findByText('Linked subject')).toBeInTheDocument();
+    expect(screen.getByText(/linked request/i)).toBeInTheDocument();
+  });
+
+  it('unknown id renders a calm notice, not a crash', async () => {
+    mockGetRequest.mockRejectedValue(new Error('request not found'));
+    renderRequests('mine', 'missing-1');
+    expect(await screen.findByText(/request not found/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /dismiss/i })).toBeInTheDocument();
+  });
+});
 
 describe('Requests view (task 3)', () => {
   it('renders nested details without [object Object]', async () => {

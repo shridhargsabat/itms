@@ -81,6 +81,15 @@ describe('liquid glass tokens (task 3)', () => {
     expect(css).toContain('background: var(--t-accent)');
   });
 
+  it('primary glass buttons use the per-theme on-accent ink, never hard-coded white (#288)', () => {
+    // Every fallback theme defines --t-on-accent (ledgerly via the :root group);
+    // white-on-lime Bold / washed-out console+terminal+clarity-dark came from #fff.
+    const fallback = css.slice(css.indexOf('.theme-paper .liquid-glass-btn-primary'));
+    const block = fallback.slice(0, fallback.indexOf('}') + 1);
+    expect(block).toContain('color: var(--t-on-accent)');
+    expect(block).not.toMatch(/color:\s*#(fff|ffffff)\b/i);
+  });
+
   it('covers all four classes in a prefers-reduced-transparency guard block', () => {
     const blocks = mediaBlocks(css, '(prefers-reduced-transparency: reduce)');
     expect(blocks.length).toBeGreaterThan(0);

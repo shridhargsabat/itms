@@ -13,6 +13,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { cn, inputCls, labelCls } from '@/lib/utils';
+import { useOpenRequest } from '@/lib/useOpenRequest';
 import { formatDetailValue } from '@/lib/formatValue';
 import { useServerPagination } from '@/lib/usePagination';
 import EmptyState from '@/components/EmptyState';
@@ -113,6 +114,13 @@ export default function Requests() {
 
   const list = useMemo(() => requests.data?.items ?? [], [requests.data]);
 
+  // #287: notification deep link ?open=<id> — resolve the single request and
+  // pin it above the list (all tabs/pages); unknown/inaccessible → calm notice.
+  const deepLink = useOpenRequest();
+  const pinnedRequest = deepLink.request && list.some((r) => r.id === deepLink.request!.id)
+    ? null
+    : deepLink.request;
+
   const tabs: { id: Tab; label: string; badge?: number }[] = [
     { id: 'mine', label: 'My Requests' },
     ...(isAgent ? [{ id: 'pending' as Tab, label: 'Approvals', badge: pendingCount }] : []),
@@ -159,6 +167,34 @@ export default function Requests() {
           ))}
         </div>
       </FilterBar>
+
+      {/* #287: ?open= deep-link resolution — pinned card or calm notice */}
+      {deepLink.openId && deepLink.isError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl glass-card liquid-glass-subcard px-4 py-3">
+          <p className="text-sm text-secondary">
+            <span className="font-medium text-primary">Request not found.</span>{' '}
+            It may have been deleted, or the link is wrong.
+          </p>
+          <Button type="button" variant="secondary" size="sm" onClick={deepLink.dismiss}>
+            Dismiss
+          </Button>
+        </div>
+      )}
+      {pinnedRequest && (
+        <div className="flex flex-col gap-2" aria-label="Linked request">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-muted">Linked request</h2>
+            <Button type="button" variant="ghost" size="sm" onClick={deepLink.dismiss}>
+              Dismiss
+            </Button>
+          </div>
+          <RequestCard
+            r={pinnedRequest}
+            isAgent={isAgent}
+            onAction={(fn) => mutate.mutate({ id: pinnedRequest.id, fn })}
+          />
+        </div>
+      )}
 
       {/* list */}
       <div className="flex flex-col gap-3">

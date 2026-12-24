@@ -22,7 +22,7 @@ export default function Notifications() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { page, pageSize, setPage, setPageSize, offset } = useServerPagination(20);
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['notifications', page, pageSize],
     queryFn: () => getNotifications({ limit: pageSize, offset }),
   });
@@ -76,7 +76,19 @@ export default function Notifications() {
       />
 
       {isLoading && <p className="py-10 text-center text-sm text-muted">Loading…</p>}
-      {!isLoading && items.length === 0 && (
+      {/* #283: a failed fetch must not render as "No notifications yet". */}
+      {!isLoading && isError && (
+        <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
+          <p className="text-sm font-semibold text-primary">Couldn&apos;t load notifications</p>
+          <p className="mt-1 text-xs text-muted">
+            {error instanceof Error ? error.message : 'Something went wrong while fetching notifications.'}
+          </p>
+          <Button type="button" variant="secondary" size="sm" onClick={() => void refetch()} className="mt-4">
+            Retry
+          </Button>
+        </div>
+      )}
+      {!isLoading && !isError && items.length === 0 && (
         <EmptyState
           icon={BellRing}
           title="No notifications yet"

@@ -201,4 +201,17 @@ describe('MWG wave-A: ApiError cause forwarding', () => {
     expect(err.message).toBe('no pages');
     expect('cause' in err).toBe(false);
   });
+
+  it('parseInvoicePdf 401 purges a cookie-only session (no memory token) (#286)', async () => {
+    // Post-reload shape: httpOnly cookie may auth, Bearer string is gone —
+    // cached user present, memory token null. The purge must still run.
+    localStorage.setItem('itms_user', JSON.stringify(USER));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({}, 401)));
+
+    const err = await parseInvoicePdf(new File(['%PDF'], 'inv.pdf')).catch((e) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(401);
+    expect(localStorage.getItem('itms_user')).toBeNull();
+  });
 });
