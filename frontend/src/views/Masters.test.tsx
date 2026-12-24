@@ -20,12 +20,15 @@ if (!window.ResizeObserver) {
     disconnect() {}
   } as unknown as typeof ResizeObserver;
 }
+// jsdom lacks scrollIntoView; the shared Select calls it on open.
+window.HTMLElement.prototype.scrollIntoView = vi.fn();
 
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
   return {
     ...mod,
     getMasters: vi.fn(),
+    getRoles: vi.fn(),
     listUsers: vi.fn(),
     listLocations: vi.fn(),
     listVendors: vi.fn(),
@@ -46,6 +49,12 @@ beforeEach(() => {
     ticket_priority: [],
     ticket_status: [],
   });
+  vi.mocked(api.getRoles).mockResolvedValue([
+    { code: 'ADMIN', name: 'Administrator', description: '', tier: 'admin', is_system: true, active: true, user_count: 1 },
+    { code: 'OPS_LEAD', name: 'Ops Lead', description: '', tier: 'staff', is_system: false, active: true, user_count: 0 },
+    { code: 'EMPLOYEE', name: 'Employee', description: '', tier: 'requester', is_system: true, active: true, user_count: 5 },
+    { code: 'RETIRED_ROLE', name: 'Retired Role', description: '', tier: 'requester', is_system: false, active: false, user_count: 0 },
+  ]);
   vi.mocked(api.listUsers).mockResolvedValue({ items: [], total: 0 });
   vi.mocked(api.listLocations).mockResolvedValue([]);
   vi.mocked(api.listVendors).mockResolvedValue([]);
@@ -151,5 +160,36 @@ describe('Masters tab load failures (#276)', () => {
     await waitFor(() => {
       expect(screen.queryByText(/couldn't load templates/i)).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('Masters Roles tab + role dropdowns from /api/v1/roles', () => {
+  it('renders the shared RolesManager on the Roles tab', async () => {
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /roles/i }));
+    expect(await screen.findByText('OPS_LEAD')).toBeInTheDocument();
+    expect(screen.getByText('Ops Lead')).toBeInTheDocument();
+  });
+
+  it('create-user role dropdown offers active roles from the API only (inactive excluded)', async () => {
+    renderMasters();
+    fireEvent.click(await screen.findByRole('button', { name: /new user/i }));
+    const trigger = await screen.findByRole('button', { name: 'Role' });
+    fireEvent.click(trigger);
+    expect(await screen.findByRole('option', { name: 'Ops Lead' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Employee' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Retired Role' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('option', { name: 'Ops Lead' }));
+    expect(trigger).toHaveTextContent('Ops Lead');
+  });
+
+  it('role filter includes inactive roles from the API', async () => {
+    renderMasters();
+    // Filter trigger shows the current value ('All Roles'); open it.
+    const filter = (await screen.findAllByRole('button')).find((b) => b.textContent?.trim() === 'All Roles');
+    expect(filter).toBeDefined();
+    fireEvent.click(filter!);
+    expect(await screen.findByRole('option', { name: 'Retired Role' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Ops Lead' })).toBeInTheDocument();
   });
 });

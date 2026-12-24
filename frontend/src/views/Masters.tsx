@@ -16,7 +16,8 @@ import { Button } from '@/components/Button';
 import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
-import { getCachedUser } from '@/api/client';
+import { getCachedUser, getRoles } from '@/api/client';
+import RolesManager from '@/components/RolesManager';
 import {
   createMasterOption,
   createTemplate,
@@ -45,8 +46,9 @@ import {
 import type { LookupOption, LocationWithCount, MasterFamily, TicketTemplate, UserRecord, Vendor, VendorInput } from '@/api/types';
 import { TICKET_TYPES } from '@/api/types';
 
-const TABS: { id: MasterFamily | 'users' | 'templates' | 'vendors' | 'locations'; label: string }[] = [
+const TABS: { id: MasterFamily | 'users' | 'roles' | 'templates' | 'vendors' | 'locations'; label: string }[] = [
   { id: 'users', label: 'Users' },
+  { id: 'roles', label: 'Roles' },
   { id: 'vendors', label: 'Vendors' },
   { id: 'locations', label: 'Locations' },
   { id: 'department', label: 'Departments' },
@@ -56,8 +58,6 @@ const TABS: { id: MasterFamily | 'users' | 'templates' | 'vendors' | 'locations'
   { id: 'ticket_status', label: 'Statuses' },
   { id: 'templates', label: 'Ticket Templates' },
 ];
-
-const ROLES = ['ADMIN', 'AGENT', 'EMPLOYEE'];
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -103,7 +103,7 @@ function LoadError({
 
 export default function Masters() {
   const me = getCachedUser();
-  const [tab, setTab] = useState<MasterFamily | 'users' | 'templates' | 'vendors' | 'locations'>('users');
+  const [tab, setTab] = useState<MasterFamily | 'users' | 'roles' | 'templates' | 'vendors' | 'locations'>('users');
   const masters = useQuery({ queryKey: ['masters'], queryFn: getMasters, staleTime: 30_000 });
 
   if (me?.role !== 'ADMIN') {
@@ -150,6 +150,8 @@ export default function Masters() {
 
       {tab === 'users' ? (
         <UsersTab />
+      ) : tab === 'roles' ? (
+        <RolesManager variant="glass" />
       ) : tab === 'vendors' ? (
         <VendorsTab />
       ) : tab === 'locations' ? (
@@ -208,6 +210,14 @@ function UsersTab() {
   }, [search, role, department, sort, order]);
   const masters = useQuery({ queryKey: ['masters'], queryFn: getMasters, staleTime: 30_000 });
   const departments = masters.data?.department ?? [];
+  const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
+  const roleList = roles.data ?? [];
+  const activeRoles = roleList.filter((r) => r.active);
+  const defaultRole =
+    roleList.find((r) => r.code === 'EMPLOYEE' && r.active)?.code ??
+    activeRoles[0]?.code ??
+    'EMPLOYEE';
+  const roleName = (code: string) => roleList.find((r) => r.code === code)?.name ?? code;
 
   const mutation = useMutation({
     mutationFn: (input: { id?: string; body: Record<string, unknown> }) =>
@@ -222,7 +232,7 @@ function UsersTab() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ name: '', email: '', role: 'EMPLOYEE', department: departments[0]?.code ?? 'IT', password: '' });
+    setForm({ name: '', email: '', role: defaultRole, department: departments[0]?.code ?? 'IT', password: '' });
     setFormError(null);
     setFieldErrors({});
     setFormOpen(true);
@@ -259,7 +269,7 @@ function UsersTab() {
         className: 'w-[86px]',
         render: (u) => (
           <span className={cn('inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-medium', ROLE_STYLE[u.role] ?? ROLE_STYLE.EMPLOYEE)}>
-            {u.role}
+            {roleName(u.role)}
           </span>
         ),
       },
@@ -317,7 +327,7 @@ function UsersTab() {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [departments],
+    [departments, roleList],
   );
 
   const updateParam = (key: string, value: string) => {
@@ -349,7 +359,11 @@ function UsersTab() {
           className="w-full sm:w-auto sm:min-w-[130px]"
           value={role}
           onChange={(v) => updateParam('role', v)}
-          options={[{ value: '', label: 'All Roles' }, ...ROLES.map((r) => ({ value: r, label: r }))]}
+          options={[
+            { value: '', label: 'All Roles' },
+            ...roleList.map((r) => ({ value: r.code, label: r.name || r.code })),
+            ...(role && !roleList.some((r) => r.code === role) ? [{ value: role, label: role }] : []),
+          ]}
         />
         <Select
           className="w-full sm:w-auto sm:min-w-[150px]"
@@ -472,7 +486,10 @@ function UsersTab() {
               </div>
               <div>
                 <label className={labelCls}>Role</label>
-                <Select className="w-full" value={form.role} onChange={(v) => setForm({ ...form, role: v })} options={ROLES.map((r) => ({ value: r, label: r }))} />
+                <Select className="w-full" ariaLabel="Role" value={form.role} onChange={(v) => setForm({ ...form, role: v })} options={[
+                  ...activeRoles.map((r) => ({ value: r.code, label: r.name || r.code })),
+                  ...(form.role && !activeRoles.some((r) => r.code === form.role) ? [{ value: form.role, label: roleName(form.role) }] : []),
+                ]} />
               </div>
               <div>
                 <label className={labelCls}>Department</label>

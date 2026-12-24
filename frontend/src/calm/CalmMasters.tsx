@@ -11,9 +11,10 @@ import { FieldError, errProps } from '@/components/FieldError';
 import {
   createClaim, createLocation, createMasterOption, createTemplate, createUser, createVendor,
   deleteClaim, deleteLocation, deleteMasterOption, deleteTemplate, deleteVendor,
-  getCachedUser, getMasters, listClaims, listLocationAssets, listLocations, listTemplates,
+  getCachedUser, getMasters, getRoles, listClaims, listLocationAssets, listLocations, listTemplates,
   listUsers, listVendors, updateLocation, updateMasterOption, updateTemplate, updateUser, updateVendor,
 } from '@/api/client';
+import RolesManager from '@/components/RolesManager';
 import type {
   LocationWithCount, LookupOption, MasterFamily, TicketTemplate, UserRecord, Vendor, VendorInput,
 } from '@/api/types';
@@ -24,8 +25,9 @@ import { CalmModal } from './CalmDialog';
  *  (+claims), Locations, the 5 lookup families, and Ticket Templates.
  *  Admin-only (glass EmptyState gate preserved verbatim). No native confirm. */
 
-const TABS: { id: MasterFamily | 'users' | 'templates' | 'vendors' | 'locations'; label: string }[] = [
+const TABS: { id: MasterFamily | 'users' | 'roles' | 'templates' | 'vendors' | 'locations'; label: string }[] = [
   { id: 'users', label: 'Users' },
+  { id: 'roles', label: 'Roles' },
   { id: 'vendors', label: 'Vendors' },
   { id: 'locations', label: 'Locations' },
   { id: 'department', label: 'Departments' },
@@ -36,7 +38,6 @@ const TABS: { id: MasterFamily | 'users' | 'templates' | 'vendors' | 'locations'
   { id: 'templates', label: 'Ticket Templates' },
 ];
 type TabId = (typeof TABS)[number]['id'];
-const ROLES = ['ADMIN', 'AGENT', 'EMPLOYEE'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function LoadError({ title, error, onRetry, compact = false }: { title: string; error: unknown; onRetry: () => void; compact?: boolean }) {
@@ -91,7 +92,7 @@ export default function CalmMasters() {
         ))}
       </div>
 
-      {tab === 'users' ? <UsersTab /> : tab === 'vendors' ? <VendorsTab /> : tab === 'locations' ? <LocationsTab />
+      {tab === 'users' ? <UsersTab /> : tab === 'roles' ? <RolesManager variant="calm" /> : tab === 'vendors' ? <VendorsTab /> : tab === 'locations' ? <LocationsTab />
         : tab === 'templates' ? <TemplatesTab /> : (
           <LookupTab
             family={tab} options={masters.data?.[tab] ?? []} loading={masters.isLoading}
@@ -150,6 +151,12 @@ function UsersTab() {
   const masters = useQuery({ queryKey: ['masters'], queryFn: getMasters, staleTime: 30_000 });
   const departments = masters.data?.department ?? [];
   const activeDepts = useMemo(() => departments.filter((d) => d.active), [departments]);
+  const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
+  const roleList = roles.data ?? [];
+  const activeRoles = roleList.filter((r) => r.active);
+  const defaultRole =
+    roleList.find((r) => r.code === 'EMPLOYEE' && r.active)?.code ?? activeRoles[0]?.code ?? 'EMPLOYEE';
+  const roleName = (code: string) => roleList.find((r) => r.code === code)?.name ?? code;
 
   const mutation = useMutation({
     mutationFn: (input: { id?: string; body: Record<string, unknown> }) =>
@@ -160,7 +167,7 @@ function UsersTab() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ name: '', email: '', role: 'EMPLOYEE', department: departments[0]?.code ?? 'IT', password: '' });
+    setForm({ name: '', email: '', role: defaultRole, department: departments[0]?.code ?? 'IT', password: '' });
     setFormError(null); setFieldErrors({}); setFormOpen(true);
   };
   const openEdit = (u: UserRecord) => {
@@ -215,7 +222,11 @@ function UsersTab() {
         </form>
         <span style={{ flex: '1 1 130px', minWidth: 0 }}>
           <Select ariaLabel="Filter by role" value={role} onChange={(v) => updateParam('role', v)}
-            options={[{ value: '', label: 'All Roles' }, ...ROLES.map((r) => ({ value: r, label: r }))]} />
+            options={[
+              { value: '', label: 'All Roles' },
+              ...roleList.map((r) => ({ value: r.code, label: r.name || r.code })),
+              ...(role && !roleList.some((r) => r.code === role) ? [{ value: role, label: role }] : []),
+            ]} />
         </span>
         <span style={{ flex: '1 1 150px', minWidth: 0 }}>
           <Select ariaLabel="Filter by department" value={department} onChange={(v) => updateParam('department', v)}
@@ -252,7 +263,7 @@ function UsersTab() {
                         <span style={{ fontWeight: 550, color: 'var(--calm-ink)' }}>{u.name}</span>
                         <span className="calm-mut" style={{ display: 'block', fontSize: 12 }}>{u.email}</span>
                       </td>
-                      <td><span className={cn('calm-pill', u.role === 'ADMIN' ? 'ok' : 'neutral')}>{u.role}</span></td>
+                      <td><span className={cn('calm-pill', u.role === 'ADMIN' ? 'ok' : 'neutral')}>{roleName(u.role)}</span></td>
                       <td>{u.department}</td>
                       <td>
                         <span className="calm-pill" style={{ background: u.active ? 'var(--calm-accent-soft)' : 'var(--calm-hover)', color: u.active ? 'var(--calm-accent-deep)' : 'var(--calm-muted)' }}>
@@ -346,7 +357,10 @@ function UsersTab() {
               </label>
               <span className="calm-field">Role
                 <Select ariaLabel="Role" value={form.role} disabled={mutation.isPending} onChange={(v) => setForm({ ...form, role: v })}
-                  options={ROLES.map((r) => ({ value: r, label: r }))} />
+                  options={[
+                    ...activeRoles.map((r) => ({ value: r.code, label: r.name || r.code })),
+                    ...(form.role && !activeRoles.some((r) => r.code === form.role) ? [{ value: form.role, label: roleName(form.role) }] : []),
+                  ]} />
               </span>
               <span className="calm-field">Department
                 <Select ariaLabel="Department" value={form.department} disabled={mutation.isPending} onChange={(v) => setForm({ ...form, department: v })}
