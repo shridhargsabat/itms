@@ -215,8 +215,12 @@ pub async fn change_password(
         .execute(&state.pool)
         .await?;
     // wave-1a: revoke every OTHER session (stolen-session containment), keep
-    // only the current one alive. Fail secure: no bearer → revoke all.
-    match crate::routes::auth::bearer_token(&headers).map(|t| hash_token(&t)) {
+    // only the current one alive. Fail secure: no token → revoke all.
+    // R3-SEC-07 (#291): the current request may be cookie-authenticated
+    // (browser SPA sends only the itms_session cookie), so resolve the
+    // token the same way require_auth does — Bearer first, then cookie —
+    // instead of bearer-only (which deleted the caller's own session).
+    match crate::routes::auth::session_token(&headers).map(|t| hash_token(&t)) {
         Ok(current) => {
             sqlx::query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2")
                 .bind(uid)
@@ -600,6 +604,79 @@ mod tests {
         .await
         .expect_err("superseded token must be dead");
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(uid)
+            .execute(&pool)
+            .await
+            .expect("cleanup test user");
+    }
+
+    /// R3-SEC-07 (#291): cookie-only change-password must keep the CURRENT
+    /// session alive (the browser SPA authenticates by cookie only) while
+    /// revoking every other session. Old code resolved the current token
+    /// via bearer_token only, so the Err branch deleted ALL sessions.
+    #[tokio::test]
+    async fn cookie_session_survives_change_password_other_sessions_revoked() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = test_state(pool.clone());
+        let marker = Uuid::new_v4().simple().to_string();
+        let old_pw = format!("r3-sec07-old-{marker}");
+        let uid: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (email, name, role, department, password_hash) \
+             VALUES ($1, 'R3 SEC07', 'EMPLOYEE', 'QA', $2) RETURNING id",
+        )
+        .bind(format!("r3-sec07-{marker}@itms.local"))
+        .bind(crate::auth::hash_password(&old_pw).expect("hash old password"))
+        .fetch_one(&pool)
+        .await
+        .expect("insert test user");
+
+        let (current_raw, other_raw) = (generate_token(), generate_token());
+        for raw in [&current_raw, &other_raw] {
+            sqlx::query(
+                "INSERT INTO sessions (user_id, token_hash, expires_at) \
+                 VALUES ($1, $2, NOW() + INTERVAL '1 hour')",
+            )
+            .bind(uid)
+            .bind(hash_token(raw))
+            .execute(&pool)
+            .await
+            .expect("seed session");
+        }
+
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            axum::http::header::COOKIE,
+            format!("itms_session={current_raw}").parse().unwrap(),
+        );
+        let out = change_password(
+            State(state),
+            Extension(uid),
+            headers,
+            Json(ChangePasswordRequest {
+                current_password: old_pw,
+                new_password: format!("r3-sec07-new-{marker}"),
+            }),
+        )
+        .await
+        .expect("cookie-authenticated change-password succeeds");
+        assert_eq!(out.0["ok"], true);
+
+        let live: Vec<String> = sqlx::query_scalar(
+            "SELECT token_hash FROM sessions WHERE user_id = $1 ORDER BY token_hash",
+        )
+        .bind(uid)
+        .fetch_all(&pool)
+        .await
+        .expect("list live sessions");
+        assert_eq!(
+            live,
+            vec![hash_token(&current_raw)],
+            "current cookie session survives; the other session is revoked"
+        );
 
         sqlx::query("DELETE FROM users WHERE id = $1")
             .bind(uid)

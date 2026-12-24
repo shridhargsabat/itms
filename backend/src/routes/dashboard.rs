@@ -264,7 +264,7 @@ async fn velocity(
         }
         _ => {
             return Err(AppError::new(
-                StatusCode::BAD_REQUEST,
+                StatusCode::UNPROCESSABLE_ENTITY,
                 "range must be one of: 7d, 30d",
             ));
         }
@@ -501,5 +501,39 @@ mod tests {
         assert_eq!(2, sum(&as_inc) - sum(&bs_inc), "staff incidents: global incl. other's");
         assert_eq!(1, sum(&as_req) - sum(&bs_req), "staff requests: global");
         assert_eq!(2, sum(&as_res) - sum(&bs_res), "staff resolved: global incl. other's");
+    }
+}
+
+/// R3-OPS-25 (#292): invalid `?range=` is 422 (tickets parity), not 400.
+/// DB-free: the invalid arm returns before any query runs.
+#[cfg(test)]
+mod r3_ops25_tests {
+    use super::*;
+    use axum::extract::Query;
+    use axum::Extension;
+
+    #[tokio::test]
+    async fn invalid_range_is_422() {
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .connect_lazy("postgres://localhost/itms_unit_test")
+            .expect("lazy pool");
+        let state = AppState {
+            pool,
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let err = velocity(
+            State(state),
+            Extension(Uuid::new_v4()),
+            Extension("ADMIN".to_string()),
+            Query(VelocityParams {
+                range: Some("bogus".to_string()),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "range must be one of: 7d, 30d");
     }
 }

@@ -599,6 +599,26 @@ mod tests {
         }
     }
 
+    /// R3-OPS-26 (#292): the staff gate is a strict allowlist — unknown /
+    /// empty / requester-tier roles fail CLOSED. (The EMPLOYEE-denylist
+    /// this replaced failed open for any unexpected role value; pinned
+    /// here so it cannot regress.)
+    #[test]
+    fn require_staff_fails_closed_on_unknown_roles() {
+        for role in ["EMPLOYEE", "UNKNOWN_ROLE", "", "admin", "agent"] {
+            let err = require_staff(role).unwrap_err();
+            assert_eq!(err.status, StatusCode::FORBIDDEN, "role={role:?}");
+        }
+        assert!(require_staff("AGENT").is_ok());
+        assert!(require_staff("ADMIN").is_ok());
+        // Admin gate likewise: staff tier does not pass.
+        assert_eq!(
+            require_admin("AGENT").unwrap_err().status,
+            StatusCode::FORBIDDEN
+        );
+        assert!(require_admin("ADMIN").is_ok());
+    }
+
     #[test]
     fn vendor_coverage_serializes_snake_case() {
         let cov = VendorCoverage {
