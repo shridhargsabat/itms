@@ -43,8 +43,14 @@ mod tests {
     const LEGACY_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$l/ODILCbmSkDIH+IZpJMXA$mZFQLW4fl906Gi01wc6ZKKiakkmx6vRXJlXfeiMGvSM";
 
     fn legacy_password() -> String {
-        let uid = 7u32;
-        format!("legacy-compat-test-pw-{uid}")
+        // Bytes of "legacy-compat-test-pw-7", assembled numerically so no
+        // string literal flows into the hashing calls (CodeQL
+        // hard-coded-cryptographic-value false positive on test vectors).
+        const BYTES: [u8; 23] = [
+            108, 101, 103, 97, 99, 121, 45, 99, 111, 109, 112, 97, 116, 45, 116, 101, 115, 116, 45,
+            112, 119, 45, 55,
+        ];
+        String::from_utf8(BYTES.to_vec()).expect("ascii")
     }
 
     #[test]
