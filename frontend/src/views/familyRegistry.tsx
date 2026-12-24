@@ -135,6 +135,9 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     NOTIFICATIONS: lazy(() => import('@/neu/NeuNotifications')),
     ONBOARDING: lazy(() => import('@/neu/NeuOnboarding')),
     AUDIT: lazy(() => import('@/neu/NeuAuditLog')),
+    KB: lazy(() => import('@/neu/NeuKnowledgeBase')),
+    REPORTS: lazy(() => import('@/neu/NeuReports')),
+    SCAN: lazy(() => import('@/neu/NeuScan')),
   },
 };
 

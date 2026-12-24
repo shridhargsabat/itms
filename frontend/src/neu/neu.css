@@ -314,3 +314,22 @@
   [data-family="neu"] .neu-tbl-audit .neu-action-pill { max-width: 100%; }
   [data-family="neu"] .neu-cell-label { display: inline; color: var(--neu-muted); font-size: 11px; font-weight: 600; }
 }
+/* N6 additions — Knowledge Base / Reports / Scan controls, all scoped.
+   Calm KB/scan rules translated onto neu tokens: the camera card stays a
+   dark well (live video), so its frame/chip/off-overlay use the light
+   face colour instead of the dark neu accent, which would vanish on
+   video. --neu-bad-bg backs the Reports count chip (bad #b42318 on
+   #fdecea ≈ 5.8:1, AA). */
+[data-family="neu"] { --neu-bad-bg: #fdecea; }
+[data-family="neu"] .neu-kb-body { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; max-width: 440px; margin-top: 2px; font-size: 12px; }
+[data-family="neu"] .neu-scan-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
+@media (min-width: 1024px) { [data-family="neu"] .neu-scan-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+[data-family="neu"] .neu-scan-cam { position: relative; overflow: hidden; border-radius: var(--neu-radius-panel); background: var(--neu-ink); min-width: 0; box-sizing: border-box; box-shadow: var(--neu-shadow-raised); }
+[data-family="neu"] .neu-scan-video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--neu-ink); }
+[data-family="neu"] .neu-scan-frame { pointer-events: none; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+[data-family="neu"] .neu-scan-frame-box { width: 160px; height: 160px; max-width: 60%; border: 2px dashed var(--neu-face); border-radius: 16px; display: flex; align-items: center; justify-content: center; color: var(--neu-face); }
+[data-family="neu"] .neu-scan-off { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(34, 42, 50, 0.82); padding: 24px; text-align: center; color: #ffffff; box-sizing: border-box; }
+[data-family="neu"] .neu-scan-chip { position: absolute; left: 12px; bottom: 12px; border-radius: 8px; background: rgba(34, 42, 50, 0.72); padding: 4px 10px; font-size: 11px; color: #ffffff; max-width: calc(100% - 24px); overflow-wrap: anywhere; }
+[data-family="neu"] .neu-scan-flash { display: flex; gap: 8px; align-items: flex-start; border-radius: var(--neu-radius-panel); padding: 12px 16px; font-size: 13px; background: var(--neu-surface); box-shadow: var(--neu-shadow-pressed); min-width: 0; box-sizing: border-box; }
+[data-family="neu"] .neu-scan-flash.ok { background: var(--neu-accent-soft); color: var(--neu-accent-deep); }
+[data-family="neu"] .neu-scan-flash.bad { background: var(--neu-warn-bg); color: var(--neu-warn); }
