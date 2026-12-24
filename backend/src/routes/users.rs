@@ -49,12 +49,22 @@ fn user_sort(col: &str) -> &'static str {
     }
 }
 
-/// Canonical role values — shared by POST (create) and PATCH (update) so the
-/// whitelist can never drift between the two.
-const ALLOWED_ROLES: &[&str] = &["ADMIN", "AGENT", "EMPLOYEE"];
+/// Role master check: the code must exist in `roles` and be active. Replaces
+/// the old hardcoded ADMIN/AGENT/EMPLOYEE whitelist — roles are data now.
+async fn role_is_active(pool: &PgPool, code: &str) -> Result<bool, sqlx::Error> {
+    let found: Option<String> =
+        sqlx::query_scalar("SELECT code FROM roles WHERE code = $1 AND active")
+            .bind(code)
+            .fetch_optional(pool)
+            .await?;
+    Ok(found.is_some())
+}
 
-fn valid_role(role: &str) -> bool {
-    ALLOWED_ROLES.contains(&role)
+fn bad_role() -> AppError {
+    AppError::new(
+        axum::http::StatusCode::BAD_REQUEST,
+        "role must be an active role from the role master",
+    )
 }
 
 /// GL-CT-03 (#345): shared user-search pattern — LIKE wildcards escaped via
@@ -180,11 +190,8 @@ async fn create_user(
         ));
     }
     let role = body.role.unwrap_or_else(|| "EMPLOYEE".to_string());
-    if !valid_role(&role) {
-        return Err(AppError::new(
-            axum::http::StatusCode::BAD_REQUEST,
-            "role must be ADMIN, AGENT or EMPLOYEE",
-        ));
+    if !role_is_active(&state.pool, &role).await? {
+        return Err(bad_role());
     }
     if body.password.len() < MIN_PASSWORD_LENGTH {
         return Err(AppError::new(
@@ -254,13 +261,10 @@ async fn update_user(
         ));
     }
 
-    // PATCH mirrors POST validation: role whitelist + email shape.
+    // PATCH mirrors POST validation: role must be active in the role master.
     if let Some(ref r) = body.role {
-        if !valid_role(r) {
-            return Err(AppError::new(
-                axum::http::StatusCode::BAD_REQUEST,
-                "role must be ADMIN, AGENT or EMPLOYEE",
-            ));
+        if !role_is_active(&state.pool, r).await? {
+            return Err(bad_role());
         }
     }
     let new_email: Option<String> = match body.email {
@@ -388,15 +392,59 @@ mod tests {
         assert_eq!(search_pattern("100%_x\\y"), "%100\\%\\_x\\\\y%");
     }
 
-    #[test]
-    fn role_whitelist_matches_post_validation() {
-        for r in ["ADMIN", "AGENT", "EMPLOYEE"] {
-            assert!(valid_role(r), "missing {r}");
-        }
-        assert!(!valid_role(""));
-        assert!(!valid_role("admin")); // case-sensitive
-        assert!(!valid_role("SUPERADMIN"));
-        assert!(!valid_role(" ADMIN"));
+    /// Role master: `role_is_active` is true only for codes present in
+    /// `roles` with active=true — built-ins pass, unknown/inactive fail.
+    /// DB-backed (skips when no test DB is reachable, like masters tests).
+    #[tokio::test]
+    async fn role_is_active_reads_role_master() {
+        const DEFAULT_TEST_DB_URL: &str = "postgres://itms_test:***@127.0.0.1:55434/itms_test";
+        let url =
+            std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| DEFAULT_TEST_DB_URL.to_string());
+        let pool = match sqlx::postgres::PgPoolOptions::new().max_connections(5).connect(&url).await {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                pool
+            }
+            Err(e) => {
+                eprintln!("users role-master tests: skipping — no test DB at {url} ({e})");
+                return;
+            }
+        };
+
+        // 0030 seeds the built-ins.
+        assert!(role_is_active(&pool, "ADMIN").await.unwrap());
+        assert!(role_is_active(&pool, "AGENT").await.unwrap());
+        assert!(role_is_active(&pool, "EMPLOYEE").await.unwrap());
+        assert!(!role_is_active(&pool, "SUPERADMIN").await.unwrap());
+        assert!(!role_is_active(&pool, "admin").await.unwrap());
+        assert!(!role_is_active(&pool, "").await.unwrap());
+
+        // A custom inactive role fails; flipping active passes.
+        let marker = Uuid::new_v4().simple().to_string();
+        let code = format!("USR{}", marker[..6].to_uppercase());
+        sqlx::query(
+            "INSERT INTO roles (code, name, tier, active) VALUES ($1, 'Custom', 'staff', FALSE)",
+        )
+        .bind(&code)
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert!(!role_is_active(&pool, &code).await.unwrap(), "inactive role must fail");
+        sqlx::query("UPDATE roles SET active = TRUE WHERE code = $1")
+            .bind(&code)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(role_is_active(&pool, &code).await.unwrap(), "active role must pass");
+
+        sqlx::query("DELETE FROM roles WHERE code = $1")
+            .bind(&code)
+            .execute(&pool)
+            .await
+            .expect("cleanup role");
     }
 
     #[test]

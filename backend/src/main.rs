@@ -3,6 +3,7 @@ mod auth;
 mod db;
 mod models;
 mod pagination;
+mod roles;
 mod routes;
 
 use axum::http::{HeaderValue, Method};
@@ -31,6 +32,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     sqlx::migrate!("./migrations").run(&pool).await?;
     tracing::info!("database migrations applied");
 
+    // Load the role tier cache (role code -> tier) for the synchronous
+    // RBAC gates. Legacy fallback covers a failed load until the next boot.
+    if let Err(e) = roles::refresh(&pool).await {
+        tracing::warn!("role tier cache load failed, using legacy tiers: {e}");
+    }
+
     let state = db::AppState {
         pool,
         login_attempts: std::sync::Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
@@ -42,7 +49,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "http://localhost:5173".parse::<HeaderValue>()?,
             "https://itms.ai-automation-hub.tech".parse::<HeaderValue>()?,
         ]))
-        .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::OPTIONS])
+        .allow_methods([Method::GET, Method::POST, Method::PATCH, Method::DELETE, Method::OPTIONS])
         .allow_headers(Any);
 
     let app: Router<db::AppState> = Router::new()

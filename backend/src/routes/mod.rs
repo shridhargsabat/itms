@@ -19,6 +19,7 @@ pub mod sla;
 pub mod onboarding;
 pub mod licenses;
 pub mod requests;
+pub mod roles;
 pub mod tickets;
 pub mod users;
 
@@ -69,6 +70,7 @@ pub fn api_router(state: AppState) -> Router<AppState> {
         // ADMIN-only — the per-route split lives inside each module.
         .nest("/users", users::router())
         .nest("/masters", masters::router())
+        .nest("/roles", roles::router())
         .nest("/onboarding", onboarding::router())
         .nest("/notifications", notifications::router())
         .nest("/sla", sla::router())

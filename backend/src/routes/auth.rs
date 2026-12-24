@@ -407,7 +407,7 @@ pub async fn require_admin(req: Request, next: Next) -> Result<Response, AppErro
         .get::<String>()
         .map(|r| r.as_str())
         .unwrap_or("");
-    if role != "ADMIN" {
+    if !crate::roles::tier_allows_admin(crate::roles::tier_of(role).as_deref()) {
         return Err(AppError::new(
             StatusCode::FORBIDDEN,
             "admin role required",
@@ -416,10 +416,11 @@ pub async fn require_admin(req: Request, next: Next) -> Result<Response, AppErro
     Ok(next.run(req).await)
 }
 
-/// Staff check shared by handler-level gates (tickets, audit): ADMIN or AGENT.
-/// Strict allowlist — any unexpected role value is denied.
+/// Staff check shared by handler-level gates (tickets, audit): any role whose
+/// tier is admin or staff (role master, `crate::roles`). Strict — any
+/// unexpected role value is denied.
 pub fn is_staff_role(role: &str) -> bool {
-    matches!(role, "ADMIN" | "AGENT")
+    crate::roles::tier_allows_staff(crate::roles::tier_of(role).as_deref())
 }
 
 /// RBAC middleware: 403 unless the authenticated user is staff (ADMIN/AGENT).
@@ -734,6 +735,20 @@ mod theme_tests {
         assert!(!is_staff_role(""));
         assert!(!is_staff_role("admin")); // case-sensitive: exact role strings only
         assert!(!is_staff_role("SUPERADMIN"));
+    }
+
+    /// Role master: a cached custom role's tier drives the staff gate —
+    /// staff tier passes, requester tier does not. Entry cleaned up after.
+    #[test]
+    fn staff_gate_honours_cached_custom_role_tier() {
+        crate::roles::set_tier_for_test("OPSGATE", "staff");
+        let staff = is_staff_role("OPSGATE");
+        crate::roles::set_tier_for_test("OPSGATE", "requester");
+        let requester = is_staff_role("OPSGATE");
+        crate::roles::clear_tier_for_test("OPSGATE");
+        assert!(staff, "cached staff-tier role must pass the staff gate");
+        assert!(!requester, "cached requester-tier role must fail the staff gate");
+        assert!(!is_staff_role("OPSGATE"), "cache entry must be cleaned up");
     }
 }
 
