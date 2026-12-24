@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { GoogleSsoButton } from '@/components/GoogleSsoButton';
 import { Link } from 'react-router-dom';
 import { CircleAlert, LoaderCircle } from 'lucide-react';
 import { useLogin } from '../useLogin';
@@ -192,12 +193,7 @@ export default function PaperLogin() {
           )}
 
           {oauthEnabled && (
-            <a
-              href="/api/v1/auth/oauth/start"
-              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-[10px] border border-edge bg-transparent p-[13px] text-[15px] font-semibold text-primary transition hover:border-muted hover:bg-surface"
-            >
-              <span aria-hidden>◉</span> Continue with Google
-            </a>
+            <GoogleSsoButton className="mt-2.5" />
           )}
 
           {demoEnabled && (
