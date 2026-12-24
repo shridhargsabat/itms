@@ -124,6 +124,10 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     DASHBOARD: lazy(() => import('@/neu/NeuDashboard')),
     ASSETS: lazy(() => import('@/neu/NeuAssets')),
     TICKETS: lazy(() => import('@/neu/NeuTickets')),
+    LICENSES: lazy(() => import('@/neu/NeuLicenses')),
+    WARRANTY: lazy(() => import('@/neu/NeuWarranty')),
+    LABELS: lazy(() => import('@/neu/NeuLabels')),
+    REQUESTS: lazy(() => import('@/neu/NeuRequests')),
   },
 };
 

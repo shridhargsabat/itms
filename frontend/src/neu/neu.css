@@ -235,3 +235,17 @@
   [data-family="neu"] .neu-root * { transition-duration: 0.01ms !important; }
   [data-family="neu"] .neu-ground * { transition-duration: 0.01ms !important; }
 }
+/* N3 additions — Licenses/Warranty/Labels/Requests controls, all scoped. */
+[data-family="neu"] .neu-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--neu-muted); font-weight: 600; min-width: 0; }
+[data-family="neu"] .neu-field textarea.neu-input { min-height: 64px; resize: vertical; }
+[data-family="neu"] .neu-fielderr { color: var(--neu-bad); font-size: 12px; font-weight: 600; margin: 0; }
+[data-family="neu"] .neu-seats { display: flex; align-items: center; gap: 8px; min-width: 130px; }
+[data-family="neu"] .neu-seats .neu-bar { flex: 1; }
+[data-family="neu"] .neu-tabs { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+[data-family="neu"] .neu-checkbox { width: 20px; height: 20px; accent-color: var(--neu-accent); cursor: pointer; flex-shrink: 0; }
+[data-family="neu"] .neu-checkbox:disabled { opacity: 0.55; cursor: not-allowed; }
+[data-family="neu"] .neu-checkbox:focus-visible { outline: 2px solid var(--neu-ink); outline-offset: 2px; }
+/* Requests detail chips carry free-text answers, unlike short status pills:
+   let them wrap inside the flex-wrap details row instead of forcing the
+   page wide on mobile (base .neu-pill nowrap stays for status/priority). */
+[data-family="neu"] .neu-detail-chip { white-space: normal; max-width: 100%; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }

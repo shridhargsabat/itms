@@ -23,9 +23,10 @@ describe('family view registry', () => {
     const consoleRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY'];
     expect(Object.keys(FAMILY_VIEWS.calm).sort()).toEqual(calmRoutes);
     expect(Object.keys(FAMILY_VIEWS.console).sort()).toEqual(consoleRoutes);
-    // Neu (P6 slice 1 + N2): DASHBOARD + ASSETS/TICKETS; every other route
-    // falls back to the glass view inside NeuShell.
-    expect(Object.keys(FAMILY_VIEWS.neu).sort()).toEqual(['ASSETS', 'DASHBOARD', 'TICKETS']);
+    // Neu (P6 slice 1 + N2 + N3): DASHBOARD + ASSETS/TICKETS + LICENSES/
+    // WARRANTY/LABELS/REQUESTS; every other route falls back to the glass
+    // view inside NeuShell.
+    expect(Object.keys(FAMILY_VIEWS.neu).sort()).toEqual(['ASSETS', 'DASHBOARD', 'LABELS', 'LICENSES', 'REQUESTS', 'TICKETS', 'WARRANTY']);
     ROUTES.forEach((r) => {
       if (!calmRoutes.includes(r)) {
         expect(resolveFamilyView(r, 'calm')).toBe(GLASS_VIEWS[r]);
@@ -37,7 +38,7 @@ describe('family view registry', () => {
       } else {
         expect(resolveFamilyView(r, 'console')).not.toBe(GLASS_VIEWS[r]);
       }
-      if (!['ASSETS', 'DASHBOARD', 'TICKETS'].includes(r)) {
+      if (!['ASSETS', 'DASHBOARD', 'LABELS', 'LICENSES', 'REQUESTS', 'TICKETS', 'WARRANTY'].includes(r)) {
         expect(resolveFamilyView(r, 'neu')).toBe(GLASS_VIEWS[r]);
       } else {
         expect(resolveFamilyView(r, 'neu')).not.toBe(GLASS_VIEWS[r]);
