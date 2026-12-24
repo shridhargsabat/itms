@@ -565,6 +565,19 @@ mod theme_tests {
     }
 
     #[test]
+    fn default_theme_migration_is_calm_light() {
+        // 0029 flipped the column default to Calm Light for NEW users;
+        // existing rows are untouched (no backfill in the migration).
+        let sql = include_str!("../../migrations/0029_theme_default_calm.sql");
+        assert!(
+            sql.contains("ALTER TABLE users ALTER COLUMN theme SET DEFAULT 'calm-light'"),
+            "0029 must set the users.theme default to calm-light: {sql}"
+        );
+        assert!(!sql.contains("'light'"), "0029 must not re-default to light: {sql}");
+        assert!(is_valid_theme("calm-light"));
+    }
+
+    #[test]
     fn staff_gate_allows_admin_and_agent_only() {
         assert!(is_staff_role("ADMIN"));
         assert!(is_staff_role("AGENT"));

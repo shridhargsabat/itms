@@ -110,9 +110,29 @@ describe('design-family axis', () => {
     expect(document.documentElement.getAttribute('data-family')).toBe('glass');
   });
 
-  it('unknown stored values resolve to the glass default family', () => {
+  it('unknown stored values resolve to the default (calm-light / calm family)', () => {
     localStorage.setItem('itms_theme', 'banana');
-    expect(getThemeMode()).toBe('light');
+    expect(getThemeMode()).toBe('calm-light');
+    expect(getThemeFamily()).toBe('calm');
+  });
+
+  it('a fresh client (no localStorage, no server pref) boots into calm-light', () => {
+    expect(localStorage.getItem('itms_theme')).toBeNull();
+    expect(getThemeMode()).toBe('calm-light');
+    expect(getThemeFamily()).toBe('calm');
+    hydrateThemeFromUser(null);
+    expect(getThemeMode()).toBe('calm-light');
+    expect(getThemeFamily()).toBe('calm');
+  });
+
+  it('existing stored prefs are still honoured verbatim (no remap to the new default)', () => {
+    for (const stored of ['light', 'dark', 'ops-console', 'system'] as const) {
+      localStorage.setItem('itms_theme', stored);
+      expect(getThemeMode()).toBe(stored);
+    }
+    localStorage.setItem('itms_theme', 'light');
+    expect(getThemeFamily()).toBe('glass');
+    localStorage.setItem('itms_theme', 'dark');
     expect(getThemeFamily()).toBe('glass');
   });
 

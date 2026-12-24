@@ -1,11 +1,13 @@
 // views/Login.test.tsx — Task 18 (UI-18): login polish.
-// Default theme ('light') renders the Legacy skin, so these pin the Legacy card.
+// These pin the Legacy skin explicitly ('light'); the app default is now
+// calm-light (Calm skin), so the stored pref must be set, not assumed.
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Login from './Login';
 import { login } from '@/api/client';
+import { setThemeModeLocal } from '@/lib/theme';
 
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
@@ -25,14 +27,16 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const renderLogin = () =>
-  render(
+const renderLogin = () => {
+  setThemeModeLocal('light'); // pin the Legacy skin under test
+  return render(
     <QueryClientProvider client={new QueryClient()}>
       <MemoryRouter>
         <Login />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+};
 
 describe('login polish (task 18)', () => {
   it('login password has a show/hide toggle', async () => {
