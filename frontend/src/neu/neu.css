@@ -333,3 +333,39 @@
 [data-family="neu"] .neu-scan-flash { display: flex; gap: 8px; align-items: flex-start; border-radius: var(--neu-radius-panel); padding: 12px 16px; font-size: 13px; background: var(--neu-surface); box-shadow: var(--neu-shadow-pressed); min-width: 0; box-sizing: border-box; }
 [data-family="neu"] .neu-scan-flash.ok { background: var(--neu-accent-soft); color: var(--neu-accent-deep); }
 [data-family="neu"] .neu-scan-flash.bad { background: var(--neu-warn-bg); color: var(--neu-warn); }
+/* N7 additions — pre-auth auth shell/cards (PasswordFlow, OAuthCallback,
+   login skin) and the in-shell center pages (Offline, NotFound). Calm P2-E
+   rules translated onto neu tokens: the auth card is the raised neu panel
+   (existing .neu-panel), inputs are pressed wells (existing .neu-input),
+   links use the slate accent (#2e3d4a on #e6e8eb ≈ 9:1, AA), and the
+   spinner animation comes from Tailwind's animate-spin utility (no
+   keyframe animations here, so every selector stays family-scoped). */
+[data-family="neu"] .neu-authshell { min-height: 100dvh; display: flex; align-items: center; justify-content: center; background: var(--neu-surface); padding: 16px; box-sizing: border-box; }
+[data-family="neu"] .neu-authwrap { width: 100%; max-width: 400px; min-width: 0; box-sizing: border-box; }
+[data-family="neu"] .neu-authcard { padding: 24px; box-sizing: border-box; }
+[data-family="neu"] .neu-authcenter { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+[data-family="neu"] .neu-auth-title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--neu-ink); margin: 0; overflow-wrap: anywhere; }
+[data-family="neu"] .neu-auth-sub { font-size: 13px; color: var(--neu-muted); margin: 4px 0 0; overflow-wrap: anywhere; min-width: 0; }
+[data-family="neu"] .neu-authcenter .neu-auth-sub { margin-top: 0; }
+[data-family="neu"] .neu-auth-emphasis { font-weight: 600; color: var(--neu-ink); overflow-wrap: anywhere; }
+[data-family="neu"] .neu-authform { display: flex; flex-direction: column; gap: 16px; margin-top: 20px; min-width: 0; }
+[data-family="neu"] .neu-auth-link { color: var(--neu-accent); font-size: 13px; font-weight: 600; text-decoration: none; display: inline-block; }
+[data-family="neu"] .neu-auth-link:hover { text-decoration: underline; }
+[data-family="neu"] .neu-auth-cta { text-decoration: none; justify-content: center; width: 100%; box-sizing: border-box; margin-top: 8px; }
+[data-family="neu"] .neu-spin { width: 28px; height: 28px; color: var(--neu-accent); flex-shrink: 0; }
+[data-family="neu"] .neu-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 48px 20px; text-align: center; min-height: 60vh; box-sizing: border-box; min-width: 0; }
+[data-family="neu"] .neu-center-icon { width: 64px; height: 64px; border-radius: var(--neu-radius-panel); display: grid; place-items: center; box-shadow: var(--neu-shadow-raised); }
+[data-family="neu"] .neu-center-icon.warn { background: var(--neu-warn-bg); color: var(--neu-warn); }
+[data-family="neu"] .neu-center-icon.accent { background: var(--neu-accent-soft); color: var(--neu-accent-deep); }
+[data-family="neu"] .neu-center h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--neu-ink); margin: 0; overflow-wrap: anywhere; }
+[data-family="neu"] .neu-center p { max-width: 384px; font-size: 14px; color: var(--neu-body); margin: 0; overflow-wrap: anywhere; min-width: 0; }
+[data-family="neu"] .neu-center-cta { text-decoration: none; margin-top: 8px; }
+[data-family="neu"] .neu-login-wordmark { margin: 0 0 16px; text-align: center; font-size: 12px; font-weight: 700; letter-spacing: 0.2em; color: var(--neu-muted); }
+[data-family="neu"] .neu-login-alert { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+[data-family="neu"] .neu-login-pwwrap { position: relative; display: block; min-width: 0; }
+[data-family="neu"] .neu-login-pwinput { padding-right: 44px; }
+[data-family="neu"] .neu-login-forgotrow { display: flex; justify-content: flex-end; margin-top: -8px; }
+[data-family="neu"] .neu-login-forgot { font-weight: 600; }
+[data-family="neu"] .neu-notice { background: var(--neu-warn-bg); color: var(--neu-warn); border: 1px solid var(--neu-line-soft); border-radius: var(--neu-radius-control); padding: 10px 14px; font-size: 13px; margin: 16px 0 0; overflow-wrap: anywhere; min-width: 0; box-sizing: border-box; }
+[data-family="neu"] .neu-login-divider { display: flex; align-items: center; gap: 8px; color: var(--neu-muted); font-size: 11px; margin: 16px 0; min-width: 0; }
+[data-family="neu"] .neu-login-dividerline { flex: 1; height: 1px; background: var(--neu-line-soft); min-width: 0; }

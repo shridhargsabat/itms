@@ -23,11 +23,12 @@ describe('family view registry', () => {
     const consoleRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY'];
     expect(Object.keys(FAMILY_VIEWS.calm).sort()).toEqual(calmRoutes);
     expect(Object.keys(FAMILY_VIEWS.console).sort()).toEqual(consoleRoutes);
-    // Neu (P6 slice 1 + N2 + N3 + N4 + N5 + N6): DASHBOARD + ASSETS/TICKETS + LICENSES/
+    // Neu (P6 slice 1 + N2 + N3 + N4 + N5 + N6 + N7): DASHBOARD + ASSETS/TICKETS + LICENSES/
     // WARRANTY/LABELS/REQUESTS + CMDB/MASTERS/SETTINGS + ACCOUNT/NOTIFICATIONS/
-    // ONBOARDING/AUDIT + KB/REPORTS/SCAN; every other route falls back to the glass view inside
-    // NeuShell.
-    expect(Object.keys(FAMILY_VIEWS.neu).sort()).toEqual(['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'ONBOARDING', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY']);
+    // ONBOARDING/AUDIT + KB/REPORTS/SCAN + PASSWORD_FLOW/OAUTH_CALLBACK/OFFLINE/
+    // NOT_FOUND — every route except LOGIN (which is a skin, not a registry view).
+    const neuRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY'];
+    expect(Object.keys(FAMILY_VIEWS.neu).sort()).toEqual(neuRoutes);
     ROUTES.forEach((r) => {
       if (!calmRoutes.includes(r)) {
         expect(resolveFamilyView(r, 'calm')).toBe(GLASS_VIEWS[r]);
@@ -39,12 +40,23 @@ describe('family view registry', () => {
       } else {
         expect(resolveFamilyView(r, 'console')).not.toBe(GLASS_VIEWS[r]);
       }
-      if (!['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'ONBOARDING', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY'].includes(r)) {
+      if (!neuRoutes.includes(r)) {
         expect(resolveFamilyView(r, 'neu')).toBe(GLASS_VIEWS[r]);
       } else {
         expect(resolveFamilyView(r, 'neu')).not.toBe(GLASS_VIEWS[r]);
       }
     });
+  });
+
+  it('neu family is complete: every RouteKey except LOGIN (N7)', () => {
+    // Derived from GLASS_VIEWS keys, not a hardcoded list: adding a new
+    // RouteKey without a neu override fails here (and in the calm-parity
+    // assertion below), so the neu family can never silently fall behind.
+    const expected = ROUTES.filter((r) => r !== 'LOGIN');
+    expect(Object.keys(FAMILY_VIEWS.neu).sort()).toEqual([...expected].sort());
+    expect(Object.keys(FAMILY_VIEWS.neu).sort()).toEqual(Object.keys(FAMILY_VIEWS.calm).sort());
+    expect(Object.keys(FAMILY_VIEWS.neu)).not.toContain('LOGIN');
+    expect(resolveFamilyView('LOGIN', 'neu')).toBe(GLASS_VIEWS.LOGIN);
   });
 
   it('unknown families fall back to glass instead of throwing', () => {

@@ -138,6 +138,10 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     KB: lazy(() => import('@/neu/NeuKnowledgeBase')),
     REPORTS: lazy(() => import('@/neu/NeuReports')),
     SCAN: lazy(() => import('@/neu/NeuScan')),
+    PASSWORD_FLOW: lazy(() => import('@/neu/NeuPasswordFlow')),
+    OAUTH_CALLBACK: lazy(() => import('@/neu/NeuOAuthCallback')),
+    OFFLINE: lazy(() => import('@/neu/NeuOffline')),
+    NOT_FOUND: lazy(() => import('@/neu/NeuNotFound')),
   },
 };
 

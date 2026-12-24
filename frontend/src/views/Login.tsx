@@ -10,6 +10,7 @@ import ShellLogin from './login/skins/ShellLogin';
 import TerminalLogin from './login/skins/TerminalLogin';
 import ClarityLogin from './login/skins/ClarityLogin';
 import CalmLogin from './login/skins/CalmLogin';
+import NeuLogin from './login/skins/NeuLogin';
 export default function Login() {
   const [mode, setMode] = useState(getThemeMode());
   useEffect(() => onThemeChanged(() => setMode(getThemeMode())), []);
@@ -26,6 +27,7 @@ export default function Login() {
       : skin === 'terminal' ? <TerminalLogin />
       : skin === 'clarity' ? <ClarityLogin />
       : skin === 'calm' ? <CalmLogin />
+      : skin === 'neu' ? <NeuLogin />
       : <LegacyLogin />}
     </>
   );

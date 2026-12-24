@@ -40,7 +40,7 @@ describe('theme registry', () => {
     // The pre-existing 'console' mode stays glass family — no collision.
     expect(THEME_REGISTRY.console.family).toBe('glass');
   });
-  it('registers the neu-light design-family mode (P6 slice 1)', () => {
+  it('registers the neu-light design-family mode (P6 slice 1 + N7 login skin)', () => {
     const neu = THEME_REGISTRY['neu-light'];
     expect(neu.label).toBe('Neu');
     expect(neu.family).toBe('neu');
@@ -48,12 +48,12 @@ describe('theme registry', () => {
     expect(neu.dark).toBe(false);
     expect(neu.classes).toEqual([]);
     expect(neu.themeColor).toBe('#e2e5e8');
-    // Login stays the legacy (glass) skin for this slice.
-    expect(neu.skin).toBe('legacy');
+    // N7: login routes to the NeuLogin skin, mirroring calm-light → calm.
+    expect(neu.skin).toBe('neu');
     expect(neu.glass).toBe(false);
     expect(familyForTheme('neu-light')).toBe('neu');
     expect(isThemeFamily('neu')).toBe(true);
-    expect(skinForTheme('neu-light')).toBe('legacy');
+    expect(skinForTheme('neu-light')).toBe('neu');
   });
   it('resolves families and rejects unknown family strings', () => {
     expect(familyForTheme('calm-light')).toBe('calm');
@@ -89,6 +89,7 @@ describe('theme registry', () => {
     expect(skinForTheme('clarity')).toBe('clarity');
     expect(skinForTheme('clarity-dark')).toBe('clarity');
     expect(skinForTheme('calm-light')).toBe('calm');
+    expect(skinForTheme('neu-light')).toBe('neu');
     expect(skinForTheme('ops-console')).toBe('console');
     expect(skinForTheme('light')).toBe('legacy');
     expect(skinForTheme('ledgerly')).toBe('legacy');
