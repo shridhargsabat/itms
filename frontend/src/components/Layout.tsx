@@ -207,7 +207,7 @@ export default function Layout() {
             15 items exceed a short viewport (#173: the toggle was pushed below
             the fold on hover-peek, which also renders the user card). */}
         <nav className="min-h-0 flex-1 space-y-1 overflow-y-auto p-2">
-          <SidebarNav wide={wide} user={user} onExpandSidebar={expandSidebar} />
+          <SidebarNav wide={wide} user={user} roles={roles.data} onExpandSidebar={expandSidebar} />
         </nav>
 
         {/* Quick Capture glass dock (bottom of the sidebar, above the footer). */}

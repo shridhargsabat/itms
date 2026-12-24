@@ -22,6 +22,9 @@ vi.mock('@/api/client', async (importOriginal) => {
     ...mod,
     listLocations: () => Promise.resolve([]),
     listVendors: () => Promise.resolve([]),
+    getRoles: () => Promise.resolve([
+      { code: 'ADMIN', name: 'Administrator', description: '', tier: 'admin', is_system: true, active: true, user_count: 1 },
+    ]),
   };
 });
 
@@ -102,9 +105,11 @@ describe('FloatingShell (task 5: QuickCapture dock + floating nav)', () => {
   it('BottomNav bar floats as a rounded capsule', () => {
     setUser('ADMIN');
     render(
-      <MemoryRouter initialEntries={['/']}>
-        <BottomNav />
-      </MemoryRouter>,
+      <QueryClientProvider client={queryClient()}>
+        <MemoryRouter initialEntries={['/']}>
+          <BottomNav />
+        </MemoryRouter>
+      </QueryClientProvider>,
     );
     const bar = screen.getByRole('navigation');
     expect(bar).toHaveClass('rounded-[26px]');

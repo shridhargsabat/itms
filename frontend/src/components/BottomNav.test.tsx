@@ -1,7 +1,14 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BottomNav from './BottomNav';
+
+const { mockRoles } = vi.hoisted(() => ({ mockRoles: vi.fn() }));
+vi.mock('@/api/client', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/api/client')>();
+  return { ...mod, getRoles: (...a: unknown[]) => mockRoles(...a) };
+});
 
 // RTL auto-cleanup needs globals (off in this repo), so clean up explicitly.
 afterEach(cleanup);
@@ -10,21 +17,33 @@ afterEach(() => {
   document.documentElement.style.scrollPaddingBottom = '';
 });
 
-function setUser() {
+function setUser(role = 'ADMIN') {
   localStorage.setItem(
     'itms_user',
-    JSON.stringify({ id: 'u1', email: 'a@itms.local', name: 'A User', role: 'ADMIN', department: 'IT' }),
+    JSON.stringify({ id: 'u1', email: 'a@itms.local', name: 'A User', role, department: 'IT' }),
   );
 }
+
+function renderBottomNav(entry = '/') {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[entry]}>
+        <BottomNav />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  mockRoles.mockResolvedValue([
+    { code: 'ADMIN', name: 'Administrator', description: '', tier: 'admin', is_system: true, active: true, user_count: 1 },
+  ]);
+});
 
 describe('BottomNav scroll clearance (UX-45, issue 219)', () => {
   it('sets bottom scroll-padding while mounted so mid-scroll content clears the capsule', () => {
     setUser();
-    const { unmount } = render(
-      <MemoryRouter initialEntries={['/']}>
-        <BottomNav />
-      </MemoryRouter>,
-    );
+    const { unmount } = renderBottomNav('/');
 
     expect(screen.getByRole('navigation')).toBeInTheDocument();
     expect(document.documentElement.style.scrollPaddingBottom).toBe('6rem');
@@ -37,11 +56,7 @@ describe('BottomNav scroll clearance (UX-45, issue 219)', () => {
 describe('BottomNav More sheet dialog (R4-FE-06, issue 314)', () => {
   function renderNav() {
     setUser();
-    render(
-      <MemoryRouter initialEntries={['/tickets']}>
-        <BottomNav />
-      </MemoryRouter>,
-    );
+    renderBottomNav('/tickets');
     return screen.getByRole('button', { name: 'More sections' }) as HTMLElement;
   }
 
@@ -93,5 +108,36 @@ describe('BottomNav More sheet dialog (R4-FE-06, issue 314)', () => {
     // R4 review (#314): the focused sheet link unmounted on close — focus
     // must land back on More, not fall to <body>.
     expect(document.activeElement).toBe(more);
+  });
+});
+
+// #277 prod path: BottomNav must fetch roles itself (shared ['roles'] key)
+// or a custom staff-tier role never sees Audit Log in the More sheet.
+describe('BottomNav Audit Log nav wiring (#277)', () => {
+  it('shows Audit Log in the More sheet to a custom staff-tier role', async () => {
+    setUser('OPS_LEAD');
+    mockRoles.mockResolvedValue([
+      { code: 'OPS_LEAD', name: 'Ops Lead', description: '', tier: 'staff', is_system: false, active: true, user_count: 1 },
+    ]);
+    renderBottomNav('/tickets');
+    fireEvent.click(await screen.findByRole('button', { name: 'More sections' }));
+    const dialog = screen.getByRole('dialog', { name: 'All sections' });
+    const audit = await within(dialog).findByRole('link', { name: /Audit Log/ });
+    expect(audit.getAttribute('href')).toBe('/audit');
+  });
+
+  it('hides Audit Log when getRoles returns only a requester-tier role', async () => {
+    setUser('HELPDESK');
+    mockRoles.mockResolvedValue([
+      { code: 'HELPDESK', name: 'Helpdesk', description: '', tier: 'requester', is_system: false, active: true, user_count: 1 },
+    ]);
+    renderBottomNav('/tickets');
+    // Wait for the roles query to settle (More button always renders here),
+    // then open the sheet and confirm Audit Log is absent rather than racing it.
+    const more = await screen.findByRole('button', { name: 'More sections' });
+    await vi.waitFor(() => expect(mockRoles).toHaveBeenCalled());
+    fireEvent.click(more);
+    const dialog = screen.getByRole('dialog', { name: 'All sections' });
+    expect(within(dialog).queryByRole('link', { name: /Audit Log/ })).toBeNull();
   });
 });

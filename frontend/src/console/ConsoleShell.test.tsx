@@ -111,4 +111,25 @@ describe('ConsoleShell', () => {
     expect(screen.queryByRole('link', { name: /Masters/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /Licenses/ })).toBeNull();
   });
+
+  // #277 prod path: roles.data must reach visibleNavGroups or a custom
+  // staff-tier role never sees Audit Log in the real shell.
+  it('shows Audit Log to a custom staff-tier role from getRoles (#277)', async () => {
+    localStorage.setItem('itms_user', JSON.stringify({ id: 'u3', email: 'ops@x.com', name: 'Ops Lead', role: 'OPS_LEAD', department: 'IT' }));
+    mockRoles.mockResolvedValue([
+      { code: 'OPS_LEAD', name: 'Ops Lead', description: '', tier: 'staff', is_system: false, active: true, user_count: 1 },
+    ]);
+    renderShell();
+    expect(await screen.findByRole('link', { name: /Audit Log/ })).toBeTruthy();
+  });
+
+  it('hides Audit Log when getRoles returns only a requester-tier role (#277)', async () => {
+    localStorage.setItem('itms_user', JSON.stringify({ id: 'u4', email: 'hd@x.com', name: 'Help Desk', role: 'HELPDESK', department: 'IT' }));
+    mockRoles.mockResolvedValue([
+      { code: 'HELPDESK', name: 'Helpdesk', description: '', tier: 'requester', is_system: false, active: true, user_count: 1 },
+    ]);
+    renderShell();
+    expect(await screen.findByText(/Helpdesk/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Audit Log/ })).toBeNull();
+  });
 });

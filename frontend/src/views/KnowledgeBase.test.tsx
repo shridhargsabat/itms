@@ -175,3 +175,21 @@ describe('KnowledgeBase articles failure (#259)', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
+
+// #259 gate minor: the canned-responses error branch needs its own test —
+// a failed listCanned must render error + Retry, never the empty state.
+describe('KnowledgeBase canned failure (#259)', () => {
+  it('shows canned error + Retry instead of the empty state, and Retry recovers', async () => {
+    vi.mocked(api.listCanned)
+      .mockRejectedValueOnce(new Error('canned unavailable'))
+      .mockResolvedValue([]);
+    renderKb('/kb');
+    fireEvent.click(await screen.findByRole('button', { name: /canned responses for agents/i }));
+    expect(await screen.findByText(/couldn't load canned responses/i)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('canned unavailable');
+    expect(screen.queryByText(/no canned responses yet/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText(/no canned responses yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/couldn't load canned responses/i)).not.toBeInTheDocument();
+  });
+});
