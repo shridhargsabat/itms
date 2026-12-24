@@ -31,7 +31,7 @@ export default function LegacyLogin() {
   const [showPassword, setShowPassword] = useState(false);
 
   return (
-    <div className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-base px-4">
+    <div className="glass-refined relative flex min-h-dvh items-center justify-center overflow-hidden bg-base px-4">
       <AnimatedBackground />
       <LiquidGlassFilterBank />
 
