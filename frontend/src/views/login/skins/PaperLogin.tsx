@@ -22,6 +22,7 @@ export default function PaperLogin() {
     setPassword,
     flash,
     oauthEnabled,
+    demoEnabled,
     submit,
     onDemoClick,
     loginPending,
@@ -182,11 +183,13 @@ export default function PaperLogin() {
             </p>
           )}
 
-          <div className="mt-[22px] flex items-center gap-3 text-xs text-muted">
-            <span className="h-px flex-1 bg-edge" />
-            {oauthEnabled ? 'or continue with' : 'or'}
-            <span className="h-px flex-1 bg-edge" />
-          </div>
+          {(oauthEnabled || demoEnabled) && (
+            <div className="mt-[22px] flex items-center gap-3 text-xs text-muted">
+              <span className="h-px flex-1 bg-edge" />
+              {oauthEnabled ? 'or continue with' : 'or'}
+              <span className="h-px flex-1 bg-edge" />
+            </div>
+          )}
 
           {oauthEnabled && (
             <a
@@ -197,24 +200,28 @@ export default function PaperLogin() {
             </a>
           )}
 
-          <button
-            type="button"
-            onClick={onDemoClick}
-            disabled={demoPending}
-            className="mt-2.5 w-full rounded-[10px] border border-edge bg-transparent p-[13px] text-[15px] font-semibold text-primary transition hover:border-muted hover:bg-surface active:scale-[0.985] disabled:cursor-wait disabled:opacity-70"
-          >
-            {demoPending ? (
-              <>
-                <LoaderCircle className="mr-2 inline h-[15px] w-[15px] animate-spin" />
-                Signing in…
-              </>
-            ) : (
-              <>Use demo account</>
-            )}
-          </button>
-          <p className="mt-2.5 text-center text-xs text-muted">
-            One-click showcase account — no password needed
-          </p>
+          {demoEnabled && (
+            <>
+              <button
+                type="button"
+                onClick={onDemoClick}
+                disabled={demoPending}
+                className="mt-2.5 w-full rounded-[10px] border border-edge bg-transparent p-[13px] text-[15px] font-semibold text-primary transition hover:border-muted hover:bg-surface active:scale-[0.985] disabled:cursor-wait disabled:opacity-70"
+              >
+                {demoPending ? (
+                  <>
+                    <LoaderCircle className="mr-2 inline h-[15px] w-[15px] animate-spin" />
+                    Signing in…
+                  </>
+                ) : (
+                  <>Use demo account</>
+                )}
+              </button>
+              <p className="mt-2.5 text-center text-xs text-muted">
+                One-click showcase account — no password needed
+              </p>
+            </>
+          )}
         </div>
       </main>
     </div>

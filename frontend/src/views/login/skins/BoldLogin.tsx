@@ -24,6 +24,7 @@ export default function BoldLogin() {
     setPassword,
     flash,
     oauthEnabled,
+    demoEnabled,
     submit,
     onDemoClick,
     loginPending,
@@ -310,25 +311,27 @@ export default function BoldLogin() {
             </a>
           )}
 
-          <button
-            type="button"
-            onClick={onDemoClick}
-            disabled={demoPending}
-            className="mt-2.5 w-full rounded-xl border p-[13px] text-sm font-medium text-primary transition hover:brightness-125 active:scale-[0.98] disabled:cursor-wait disabled:opacity-70"
-            style={{
-              background: 'color-mix(in srgb, var(--t-primary) 6%, transparent)',
-              borderColor: 'var(--t-glass-edge)',
-            }}
-          >
-            {demoPending ? (
-              <>
-                <LoaderCircle className="mr-2 inline h-[15px] w-[15px] animate-spin" />
-                Signing in…
-              </>
-            ) : (
-              <>✨ One-click demo account</>
-            )}
-          </button>
+          {demoEnabled && (
+            <button
+              type="button"
+              onClick={onDemoClick}
+              disabled={demoPending}
+              className="mt-2.5 w-full rounded-xl border p-[13px] text-sm font-medium text-primary transition hover:brightness-125 active:scale-[0.98] disabled:cursor-wait disabled:opacity-70"
+              style={{
+                background: 'color-mix(in srgb, var(--t-primary) 6%, transparent)',
+                borderColor: 'var(--t-glass-edge)',
+              }}
+            >
+              {demoPending ? (
+                <>
+                  <LoaderCircle className="mr-2 inline h-[15px] w-[15px] animate-spin" />
+                  Signing in…
+                </>
+              ) : (
+                <>✨ One-click demo account</>
+              )}
+            </button>
+          )}
 
           <Link
             to="/forgot-password"

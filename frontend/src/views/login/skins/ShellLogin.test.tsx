@@ -8,7 +8,7 @@ import ShellLogin from './ShellLogin';
 afterEach(cleanup);
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
-  return { ...mod, getOAuthStatus: () => Promise.resolve({ enabled: true, client_id_set: true }) };
+  return { ...mod, getOAuthStatus: () => Promise.resolve({ enabled: true, client_id_set: true, demo_enabled: true }) };
 });
 const wrap = () => render(
   <QueryClientProvider client={new QueryClient()}><MemoryRouter><ShellLogin /></MemoryRouter></QueryClientProvider>);
@@ -20,7 +20,7 @@ describe('shell skin R1 contract', () => {
     // so a loose /password/i would match two elements.
     expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /sign in/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /demo/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /demo/i })).toBeInTheDocument();
     expect(await screen.findByRole('link', { name: /google/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /forgot/i })).toBeInTheDocument();
   });

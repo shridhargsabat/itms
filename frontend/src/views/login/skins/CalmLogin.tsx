@@ -21,6 +21,7 @@ export default function CalmLogin() {
     setPassword,
     flash,
     oauthEnabled,
+    demoEnabled,
     submit,
     onDemoClick,
     loginPending,
@@ -124,20 +125,24 @@ export default function CalmLogin() {
             </>
           )}
 
-          <div className="calm-login-divider">
-            <span className="calm-login-dividerline" />
-            Demo
-            <span className="calm-login-dividerline" />
-          </div>
-          <Button
-            variant="secondary"
-            fullWidth
-            size="lg"
-            onClick={onDemoClick}
-            loading={demoPending}
-          >
-            Use demo account
-          </Button>
+          {demoEnabled && (
+            <>
+              <div className="calm-login-divider">
+                <span className="calm-login-dividerline" />
+                Demo
+                <span className="calm-login-dividerline" />
+              </div>
+              <Button
+                variant="secondary"
+                fullWidth
+                size="lg"
+                onClick={onDemoClick}
+                loading={demoPending}
+              >
+                Use demo account
+              </Button>
+            </>
+          )}
         </div>
       </div>
     </div>

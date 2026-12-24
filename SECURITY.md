@@ -41,7 +41,7 @@ In scope:
 
 Out of scope (will be closed as informative, still appreciated):
 
-- The seeded demo credentials (`demo1234`) and seeded demo data — public by design
+- Seeded demo credentials/data in local dev stacks — public by design locally (the production deployment has no demo login)
 - `localhost`/dev-stack instructions using throwaway passwords
 - Missing hardening headers/rate limits on the demo host unless they enable account/data compromise
 - Dependency scanner findings without a reachable exploit path (Dependabot already files these weekly)

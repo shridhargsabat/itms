@@ -6,10 +6,10 @@ import { LiquidGlassFilterBank, LiquidGlassSurface } from '@/components/LiquidGl
 import { useLogin } from '../useLogin';
 
 /**
- * Real auth login (backend + DB). Any seeded user works: <email> / demo1234
- * (until #87 rotation lands — after that only the demo account uses the
- * demo button, which calls POST /auth/demo server-side: no credentials in
- * the JS bundle).
+ * Real auth login (backend + DB). Seeded users work locally with the seed
+ * password; in production accounts are admin-provisioned and the demo
+ * button (POST /auth/demo server-side, no credentials in the JS bundle)
+ * renders only when the server reports demo_enabled.
  *
  * Frozen legacy skin: JSX is verbatim the pre-themes Login page. Only the
  * state source changed (useLogin() hook instead of local state).
@@ -22,6 +22,7 @@ export default function LegacyLogin() {
     setPassword,
     flash,
     oauthEnabled,
+    demoEnabled,
     submit,
     onDemoClick,
     loginPending,
@@ -151,25 +152,29 @@ export default function LegacyLogin() {
               Forgot password?
             </Link>
 
-            <div className="mt-8 flex items-center gap-3 text-[11px] text-muted">
-              <span className="h-px flex-1 bg-elevated" />
-              Demo
-              <span className="h-px flex-1 bg-elevated" />
-            </div>
-            <button
-              onClick={onDemoClick}
-              disabled={demoPending}
-              className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-lg glass-dense text-sm font-medium text-primary transition-all hover:border-indigo-500/50 hover:bg-elevated active:scale-[0.97] disabled:opacity-60"
-            >
-              {demoPending ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" />
-              ) : (
-                'Use demo account'
-              )}
-            </button>
-            <p className="mt-4 text-center text-[11px] text-muted">
-              One-click showcase account — no password needed
-            </p>
+            {demoEnabled && (
+              <>
+                <div className="mt-8 flex items-center gap-3 text-[11px] text-muted">
+                  <span className="h-px flex-1 bg-elevated" />
+                  Demo
+                  <span className="h-px flex-1 bg-elevated" />
+                </div>
+                <button
+                  onClick={onDemoClick}
+                  disabled={demoPending}
+                  className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-lg glass-dense text-sm font-medium text-primary transition-all hover:border-indigo-500/50 hover:bg-elevated active:scale-[0.97] disabled:opacity-60"
+                >
+                  {demoPending ? (
+                    <LoaderCircle className="h-4 w-4 animate-spin" />
+                  ) : (
+                    'Use demo account'
+                  )}
+                </button>
+                <p className="mt-4 text-center text-[11px] text-muted">
+                  One-click showcase account — no password needed
+                </p>
+              </>
+            )}
           </LiquidGlassSurface>
         </div>
       </div>
