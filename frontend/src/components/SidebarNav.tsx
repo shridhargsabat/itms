@@ -4,7 +4,7 @@ import { ChevronDown } from 'lucide-react';
 import { Button } from '@/components/Button';
 import { cn } from '@/lib/utils';
 import { visibleNavGroups, type NavChild, type NavGroup } from '@/lib/nav';
-import type { AuthUser } from '@/api/types';
+import type { AuthUser, Role } from '@/api/types';
 
 const STORAGE_KEY = 'itms_nav_expanded';
 
@@ -27,6 +27,8 @@ interface SidebarNavProps {
   /** Wide (labels) vs collapsed rail (icons only) rendering. */
   wide: boolean;
   user: Pick<AuthUser, 'role'> | null;
+  /** Fetched roles (tier source for staff-only nav, #277); fail-closed when absent/unknown. */
+  roles?: readonly Pick<Role, 'code' | 'tier'>[] | null;
   /** Expand a user-collapsed rail (rail parent click). */
   onExpandSidebar: () => void;
 }
@@ -38,9 +40,9 @@ interface SidebarNavProps {
  * localStorage; the group containing the active route auto-expands on
  * navigation (merged into — never wiping — the stored state).
  */
-export default function SidebarNav({ wide, user, onExpandSidebar }: SidebarNavProps) {
+export default function SidebarNav({ wide, user, roles, onExpandSidebar }: SidebarNavProps) {
   const { pathname } = useLocation();
-  const groups: NavGroup[] = visibleNavGroups(user);
+  const groups: NavGroup[] = visibleNavGroups(user, roles);
   // Default: everything open (discoverable); user collapses persist.
   const [expanded, setExpanded] = useState<string[]>(
     () => loadExpanded() ?? NAV_ALL_IDS(groups),

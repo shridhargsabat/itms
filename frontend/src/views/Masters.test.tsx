@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,6 +31,7 @@ vi.mock('@/api/client', async (importOriginal) => {
     getRoles: vi.fn(),
     listUsers: vi.fn(),
     listLocations: vi.fn(),
+    createLocation: vi.fn(),
     listVendors: vi.fn(),
     getVendorCoverage: vi.fn(),
     listTemplates: vi.fn(),
@@ -175,6 +176,23 @@ describe('Masters tab load failures (#276)', () => {
     await waitFor(() => {
       expect(screen.queryByText(/couldn't load templates/i)).not.toBeInTheDocument();
     });
+  });
+
+  // #275: a location save failure must render inside its own open modal
+  // (role="alert" within the dialog), not behind the modal's scrim.
+  it('location save error renders inside the open modal as an alert', async () => {
+    vi.mocked(api.createLocation).mockRejectedValue(new Error('duplicate location'));
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /locations/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /add location/i }));
+    const dialog = await screen.findByRole('dialog');
+    const siteInput = within(dialog).getByLabelText(/site/i);
+    fireEvent.change(siteInput, { target: { value: 'Main Plant' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /^create$/i }));
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert).toHaveTextContent('duplicate location');
+    // Modal stays open on failure so the user can correct and resubmit.
+    expect(within(dialog).getByRole('button', { name: /^create$/i })).toBeInTheDocument();
   });
 
   it('empty template submit shows a Name FieldError instead of a silent disabled button (R3-FE-37)', async () => {

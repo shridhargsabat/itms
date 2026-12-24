@@ -29,7 +29,7 @@ export default function CalmShell() {
   const user = getCachedUser();
   const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   const counts = useNavCounts();
-  const groups = visibleNavGroups(user);
+  const groups = visibleNavGroups(user, roles.data);
   const initials = (user?.name ?? user?.email ?? '?').slice(0, 2).toUpperCase();
 
   useEffect(() => {

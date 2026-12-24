@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { primaryNav, restGroups } from '@/lib/nav';
-import { getCachedUser } from '@/api/client';
+import { getCachedUser, getRoles } from '@/api/client';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/Button';
 
@@ -18,6 +19,7 @@ import { Button } from '@/components/Button';
 export default function BottomNav() {
   const { pathname } = useLocation();
   const user = getCachedUser();
+  const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   const [more, setMore] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
@@ -87,8 +89,8 @@ export default function BottomNav() {
   // Primaries follow the FROZEN pre-grouping order (never the tree order), so
   // grouping can never reshuffle the bar. The sheet shows the same groups as
   // the desktop sidebar minus the primaries (no empty sections).
-  const primary = primaryNav(user);
-  const groups = restGroups(user);
+  const primary = primaryNav(user, roles.data);
+  const groups = restGroups(user, roles.data);
   if (primary.length === 0 && groups.length === 0) return null; // signed out / public page
 
   const cell = (active: boolean) =>

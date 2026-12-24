@@ -238,7 +238,19 @@ export default function Onboarding() {
             ))}
           </div>
         )}
-        {!events.isLoading && list.length === 0 && (
+        {/* #266: a failed fetch must not render as "No joiner/leaver events". */}
+        {!events.isLoading && events.isError && (
+          <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
+            <p className="text-sm font-semibold text-primary">Couldn&apos;t load onboarding events</p>
+            <p className="mt-1 text-xs text-muted">
+              {events.error instanceof Error ? events.error.message : 'Something went wrong while fetching onboarding events.'}
+            </p>
+            <Button type="button" variant="secondary" size="sm" onClick={() => void events.refetch()} className="mt-4">
+              Retry
+            </Button>
+          </div>
+        )}
+        {!events.isLoading && !events.isError && list.length === 0 && (
           <EmptyState
             icon={ClipboardList}
             title={tab === 'ONBOARDING' ? 'No joiner events yet' : 'No leaver events yet'}
@@ -328,6 +340,37 @@ export default function Onboarding() {
             qc.invalidateQueries({ queryKey: ['metrics'] });
           }}
         />
+      )}
+
+      {/* #268: card click must respond immediately — while the detail fetch
+          is pending (or has failed) show a status modal with skeleton /
+          error + Retry instead of a dead click. The loading skeleton cards
+          above stay non-interactive divs. */}
+      {selectedId && !detail.data && (
+        <Modal title="Event details" onClose={() => setSelectedId(null)}>
+          {detail.isError ? (
+            <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
+              <p className="text-sm font-semibold text-primary">Couldn&apos;t load this event</p>
+              <p className="mt-1 text-xs text-muted">
+                {detail.error instanceof Error ? detail.error.message : 'Something went wrong while fetching this event.'}
+              </p>
+              <div className="mt-4 flex justify-center gap-2">
+                <Button type="button" variant="secondary" size="sm" onClick={() => void detail.refetch()}>
+                  Retry
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedId(null)}>
+                  Close
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div role="status" aria-label="Loading event" className="flex flex-col gap-3">
+              <div className="h-[72px] animate-pulse rounded-xl bg-elevated" />
+              <div className="h-[72px] animate-pulse rounded-xl bg-elevated" />
+              <p className="text-sm text-muted">Loading event…</p>
+            </div>
+          )}
+        </Modal>
       )}
 
       {/* Detail modal */}

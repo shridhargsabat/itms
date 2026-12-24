@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Check, ChevronDown, ChevronRight, Copy, ScrollText } from 'lucide-react';
-import { getAuditLog } from '@/api/client';
+import { ApiError, getAuditLog } from '@/api/client';
 import DataTable, { type Column, type SortState } from '@/components/DataTable';
 import EmptyState from '@/components/EmptyState';
 import FilterBar from '@/components/FilterBar';
@@ -9,6 +9,7 @@ import PageHeader from '@/components/PageHeader';
 import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { cn, formatDate, inputCls, labelCls } from '@/lib/utils';
+import { Button } from '@/components/Button';
 import { useServerPagination } from '@/lib/usePagination';
 import type { AuditLogEntry } from '@/api/types';
 
@@ -108,7 +109,7 @@ export default function AuditLog() {
 
   const hasFilters = Boolean(actor || action || targetType || from || to);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: [
       'audit',
       { page: hasFilters ? 1 : page, pageSize: hasFilters ? FILTER_WINDOW : pageSize, sort, filtered: hasFilters },
@@ -243,7 +244,7 @@ export default function AuditLog() {
     <div className="glass-refined space-y-5">
       <PageHeader
         title="Audit Log"
-        description={`${total} event${total === 1 ? '' : 's'} — click a row to inspect the diff.`}
+        description={isError ? 'Audit events across the workspace.' : `${total} event${total === 1 ? '' : 's'} — click a row to inspect the diff.`}
       />
 
       <FilterBar className="items-end">
@@ -310,13 +311,34 @@ export default function AuditLog() {
         )}
       </FilterBar>
 
-      {!isLoading && rows.length === 0 && !hasFilters ? (
+      {/* #277: a 403 (staff-only backend) is a permission state, never an
+          empty log; other failures get error + Retry. */}
+      {!isLoading && isError && (error instanceof ApiError && error.status === 403 ? (
+        <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
+          <p className="text-sm font-semibold text-primary">Audit Log isn&apos;t available to your role</p>
+          <p className="mt-1 text-xs text-muted">
+            You don&apos;t have permission to view the audit log. Ask an administrator if you need access.
+          </p>
+        </div>
+      ) : (
+        <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
+          <p className="text-sm font-semibold text-primary">Couldn&apos;t load the audit log</p>
+          <p className="mt-1 text-xs text-muted">
+            {error instanceof Error ? error.message : 'Something went wrong while fetching the audit log.'}
+          </p>
+          <Button type="button" variant="secondary" size="sm" onClick={() => void refetch()} className="mt-4">
+            Retry
+          </Button>
+        </div>
+      ))}
+
+      {!isLoading && !isError && rows.length === 0 && !hasFilters ? (
         <EmptyState
           icon={ScrollText}
           title="No audit entries yet"
           description="Events will appear here as users make changes across the workspace."
         />
-      ) : (
+      ) : isError ? null : (
         <DataTable
           columns={columns}
           rows={rows}

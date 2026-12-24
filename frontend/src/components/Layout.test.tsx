@@ -62,6 +62,26 @@ describe('Layout role display name', () => {
   });
 });
 
+describe('Layout Audit Log nav wiring (#277 prod path)', () => {
+  it('shows Audit Log to a custom staff-tier role from getRoles', async () => {
+    vi.mocked(api.getRoles).mockResolvedValue([
+      { code: 'OPS_LEAD', name: 'Ops Lead', description: '', tier: 'staff', is_system: false, active: true, user_count: 1 },
+    ]);
+    renderLayout('OPS_LEAD');
+    expect(await screen.findByRole('link', { name: /Audit Log/ })).toBeTruthy();
+  });
+
+  it('hides Audit Log when getRoles returns only a requester-tier role', async () => {
+    vi.mocked(api.getRoles).mockResolvedValue([
+      { code: 'HELPDESK', name: 'Helpdesk', description: '', tier: 'requester', is_system: false, active: true, user_count: 1 },
+      { code: 'EMPLOYEE', name: 'Employee', description: '', tier: 'requester', is_system: true, active: true, user_count: 3 },
+    ]);
+    renderLayout('HELPDESK');
+    expect(await screen.findByText('Helpdesk')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Audit Log/ })).toBeNull();
+  });
+});
+
 describe('Layout profile popover (Task 16, MWG wave C)', () => {
   it('opens as a measured-fixed native popover above the chip', () => {
     const { chip, menu } = openProfile();

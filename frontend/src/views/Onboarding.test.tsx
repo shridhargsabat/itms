@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -140,5 +140,20 @@ describe('Onboarding badge parity and status copy (task 14)', () => {
     renderOnboarding();
     expect(await screen.findByText('6/6')).toBeInTheDocument();
     expect(screen.queryByText(/closed early/i)).not.toBeInTheDocument();
+  });
+});
+
+// #266: a failed list fetch renders error + Retry, never "No joiner events".
+describe('Onboarding list failure (#266)', () => {
+  it('shows error + Retry instead of the empty state, and Retry recovers', async () => {
+    vi.mocked(api.getOnboardingEvents).mockRejectedValue(new Error('onboarding unavailable'));
+    renderOnboarding();
+    expect(await screen.findByText(/couldn't load onboarding events/i)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('onboarding unavailable');
+    expect(screen.queryByText(/no joiner events yet/i)).not.toBeInTheDocument();
+    vi.mocked(api.getOnboardingEvents).mockResolvedValue({ items: [makeEvent()], total: 1 });
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByTestId('onboarding-card')).toBeInTheDocument();
+    expect(screen.queryByText(/couldn't load onboarding events/i)).not.toBeInTheDocument();
   });
 });

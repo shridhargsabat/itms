@@ -158,3 +158,28 @@ describe('Task 15 audit log filters (UI-14)', () => {
     expect(await screen.findByRole('option', { name: 'VENDOR_DELETED' })).toBeInTheDocument();
   });
 });
+
+// #277: a 403 renders a permission state (never "No audit entries yet" /
+// 0 events, no futile Retry); a generic failure renders error + Retry.
+describe('AuditLog failure states (#277)', () => {
+  it('403 renders a permission state with no empty text and no Retry', async () => {
+    vi.mocked(api.getAuditLog).mockRejectedValue(new api.ApiError(403, 'staff only'));
+    setup();
+    expect(await screen.findByText(/isn’t available to your role|isn't available to your role/i)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/permission to view the audit log/i);
+    expect(screen.queryByText(/no audit entries yet/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/0 events/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
+  });
+
+  it('generic failure renders error + Retry, and Retry recovers', async () => {
+    vi.mocked(api.getAuditLog).mockRejectedValue(new Error('audit unavailable'));
+    setup();
+    expect(await screen.findByText(/couldn't load the audit log/i)).toBeInTheDocument();
+    expect(screen.queryByText(/no audit entries yet/i)).not.toBeInTheDocument();
+    vi.mocked(api.getAuditLog).mockResolvedValue({ items: ENTRIES, total: ENTRIES.length });
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText('ASSET_CREATED')).toBeInTheDocument();
+    expect(screen.queryByText(/couldn't load the audit log/i)).not.toBeInTheDocument();
+  });
+});

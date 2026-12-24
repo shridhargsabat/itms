@@ -1225,7 +1225,9 @@ function LocationsTab() {
         </Button>
       </FilterBar>
 
-      {error && <p className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-300">{error}</p>}
+      {/* #275: while the save modal is open its scrim covers this tab-level
+          banner — the save error renders inside the modal (below) instead. */}
+      {error && !open && <p role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-300">{error}</p>}
 
       {locations.isError ? (
         <LoadError title="Couldn't load locations" error={locations.error} onRetry={() => locations.refetch()} />
@@ -1277,6 +1279,13 @@ function LocationsTab() {
       {open && (
         <Modal title={editing ? 'Edit location' : 'Add location'} onClose={() => setOpen(false)}>
           <div className="glass-refined space-y-3 p-4">
+            {/* #275: save failure surfaces inside its own modal, above the
+                scrim level, as an accessible alert. */}
+            {save.isError && (
+              <p role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
+                {save.error instanceof Error ? save.error.message : error || 'Couldn’t save this location. Please try again.'}
+              </p>
+            )}
             {(['site', 'building', 'floor', 'room'] as const).map((k) => (
               <label key={k} className="block">
                 <span className={labelCls}>{k}</span>
