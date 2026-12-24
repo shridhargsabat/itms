@@ -7,6 +7,7 @@ import type { Asset, AssetDocument, AssetMove, AssetStatus, LifecycleEvent, Upda
 import { assetCategoryOptions } from '@/api/types';
 import { AssetStatusBadge } from '@/components/TicketBadge';
 import Select from '@/components/Select';
+import DatePicker from '@/components/DatePicker';
 import { Button } from '@/components/Button';
 import { cn, formatDateOnly, inputCls, labelCls, pretty } from '@/lib/utils';
 import { hidePopoverEl, useNativePopover } from '@/lib/popover';
@@ -385,22 +386,20 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className={labelCls}>Purchase Date</label>
-                  <input
+                  <DatePicker
                     name="purchase-date"
-                    type="date"
-                    className={inputCls}
+                    ariaLabel="Purchase Date"
                     value={form.purchase_date ?? ''}
-                    onChange={(e) => setForm((f) => ({ ...f, purchase_date: e.target.value || null }))}
+                    onChange={(v) => setForm((f) => ({ ...f, purchase_date: v || null }))}
                   />
                 </div>
                 <div>
                   <label className={labelCls}>Warranty Expiry</label>
-                  <input
+                  <DatePicker
                     name="warranty-expiry"
-                    type="date"
-                    className={inputCls}
+                    ariaLabel="Warranty Expiry"
                     value={form.warranty_expiry ?? ''}
-                    onChange={(e) => setForm((f) => ({ ...f, warranty_expiry: e.target.value || null }))}
+                    onChange={(v) => setForm((f) => ({ ...f, warranty_expiry: v || null }))}
                   />
                 </div>
                 <div>
@@ -417,12 +416,11 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
                 </div>
                 <div>
                   <label className={labelCls}>Expected EOL</label>
-                  <input
+                  <DatePicker
                     name="expected-eol"
-                    type="date"
-                    className={inputCls}
+                    ariaLabel="Expected EOL"
                     value={form.expected_eol ?? ''}
-                    onChange={(e) => setForm((f) => ({ ...f, expected_eol: e.target.value || null }))}
+                    onChange={(v) => setForm((f) => ({ ...f, expected_eol: v || null }))}
                   />
                 </div>
               </div>

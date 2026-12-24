@@ -16,6 +16,7 @@ import { ASSET_CATEGORIES } from '@/api/types';
 import type { AssetCategory, InvoiceDraft, InvoiceParseResult } from '@/api/types';
 import { Button } from '@/components/Button';
 import Select from '@/components/Select';
+import DatePicker from '@/components/DatePicker';
 import { inputCls, labelCls } from '@/lib/utils';
 /** Editable per-line-item state carved out of an InvoiceDraft. */
 interface DraftForm {
@@ -342,12 +343,11 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
                       Purchase Date
                       <ConfidenceBadge value={draft.confidence?.purchaseDate} />
                     </label>
-                    <input
+                    <DatePicker
                       name="purchase-date"
-                      type="date"
-                      className={inputCls}
+                      ariaLabel="Purchase Date"
                       value={draft.purchaseDate}
-                      onChange={(e) => setField(i, { purchaseDate: e.target.value })}
+                      onChange={(v) => setField(i, { purchaseDate: v })}
                     />
                   </div>
                   <div>
@@ -355,12 +355,11 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
                       Warranty Expiry
                       <ConfidenceBadge value={draft.confidence?.warrantyExpiry} />
                     </label>
-                    <input
+                    <DatePicker
                       name="warranty-expiry"
-                      type="date"
-                      className={inputCls}
+                      ariaLabel="Warranty Expiry"
                       value={draft.warrantyExpiry}
-                      onChange={(e) => setField(i, { warrantyExpiry: e.target.value })}
+                      onChange={(v) => setField(i, { warrantyExpiry: v })}
                     />
                   </div>
                 </div>

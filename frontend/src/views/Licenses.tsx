@@ -19,6 +19,7 @@ import FilterBar from '@/components/FilterBar';
 import PageHeader from '@/components/PageHeader';
 import Modal from '@/components/Modal';
 import Select from '@/components/Select';
+import DatePicker from '@/components/DatePicker';
 import { getCachedUser, listUsers } from '@/api/client';
 import {
   assignSeat,
@@ -677,7 +678,7 @@ function LicenseFormModal({ license, onClose, onSaved }: { license: License | nu
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
             <span className={labelCls}>Expiry date</span>
-            <input name="expiry-date" className={inputCls} type="date" value={expiry} onChange={(e) => setExpiry(e.target.value)} />
+            <DatePicker name="expiry-date" ariaLabel="Expiry date" value={expiry} onChange={setExpiry} />
           </label>
           <label className="flex flex-col gap-1">
             <span className={labelCls}>Renewal cost</span>

@@ -8,6 +8,7 @@ import { cn, inputCls, labelCls } from '@/lib/utils';
 import { Button } from '@/components/Button';
 import { FieldError, errProps } from '@/components/FieldError';
 import Select from '@/components/Select';
+import DatePicker from '@/components/DatePicker';
 import InvoiceAssetUpload from '@/components/InvoiceAssetUpload';
 
 /**
@@ -227,24 +228,22 @@ export default function AddAssetForm({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label className={labelCls} htmlFor="asset-purchase-date">Purchase Date</label>
-          <input
+          <DatePicker
             id="asset-purchase-date"
             name="purchase-date"
-            type="date"
-            className={inputCls}
+            ariaLabel="Purchase Date"
             value={purchaseDate}
-            onChange={(e) => setPurchaseDate(e.target.value)}
+            onChange={setPurchaseDate}
           />
         </div>
         <div>
           <label className={labelCls} htmlFor="asset-warranty-expiry">Warranty Expiry</label>
-          <input
+          <DatePicker
             id="asset-warranty-expiry"
             name="warranty-expiry"
-            type="date"
-            className={inputCls}
+            ariaLabel="Warranty Expiry"
             value={warrantyExpiry}
-            onChange={(e) => setWarrantyExpiry(e.target.value)}
+            onChange={setWarrantyExpiry}
           />
         </div>
       </div>
@@ -270,13 +269,12 @@ export default function AddAssetForm({
         </div>
         <div>
           <label className={labelCls} htmlFor="asset-expected-eol">Expected EOL</label>
-          <input
+          <DatePicker
             id="asset-expected-eol"
             name="expected-eol"
-            type="date"
-            className={inputCls}
+            ariaLabel="Expected EOL"
             value={expectedEol}
-            onChange={(e) => setExpectedEol(e.target.value)}
+            onChange={setExpectedEol}
           />
         </div>
       </div>

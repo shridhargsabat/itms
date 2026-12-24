@@ -7,6 +7,7 @@ import EmptyState from '@/components/EmptyState';
 import FilterBar from '@/components/FilterBar';
 import PageHeader from '@/components/PageHeader';
 import Select from '@/components/Select';
+import DatePicker from '@/components/DatePicker';
 import { cn, formatDate, inputCls, labelCls } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
 import type { AuditLogEntry } from '@/api/types';
@@ -282,22 +283,20 @@ export default function AuditLog() {
         </label>
         <label htmlFor="audit-from" className="flex flex-col gap-1">
           <span className={labelCls}>From date</span>
-          <input name="from-date"
+          <DatePicker name="from-date"
             id="audit-from"
-            type="date"
+            ariaLabel="From date"
             value={from}
-            onChange={(e) => setFrom(e.target.value)}
-            className={inputCls}
+            onChange={setFrom}
           />
         </label>
         <label htmlFor="audit-to" className="flex flex-col gap-1">
           <span className={labelCls}>To date</span>
-          <input name="to-date"
+          <DatePicker name="to-date"
             id="audit-to"
-            type="date"
+            ariaLabel="To date"
             value={to}
-            onChange={(e) => setTo(e.target.value)}
-            className={inputCls}
+            onChange={setTo}
           />
         </label>
         {hasFilters && (

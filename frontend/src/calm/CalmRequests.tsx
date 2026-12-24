@@ -7,6 +7,7 @@ import {
 import { formatDetailValue } from '@/lib/formatValue';
 import { useServerPagination } from '@/lib/usePagination';
 import Select from '@/components/Select';
+import DatePicker from '@/components/DatePicker';
 import { getCachedUser } from '@/api/client';
 import {
   approveRequest, createRequest, getCatalog, getMasters, getRequests, rejectRequest, updateRequest,
@@ -368,10 +369,9 @@ function CalmCreateRequest({ onClose, onCreated }: { onClose: () => void; onCrea
     }
     if (f.type === 'date') {
       return (
-        <input
-          id={fieldId} name={f.key} type="date" className="calm-input" value={answers[f.key] ?? ''}
-          aria-required={f.required || undefined} aria-invalid={Boolean(error)} aria-describedby={errDesc}
-          disabled={create.isPending} onChange={(e) => setAnswer(f.key, e.target.value)}
+        <DatePicker
+          id={fieldId} name={f.key} ariaLabel={f.label} required={Boolean(f.required)} value={answers[f.key] ?? ''}
+          disabled={create.isPending} onChange={(v) => setAnswer(f.key, v)}
         />
       );
     }

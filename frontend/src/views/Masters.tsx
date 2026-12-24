@@ -14,6 +14,7 @@ import { AssetStatusBadge } from '@/components/TicketBadge';
 import ScrollX from '@/components/ScrollX';
 import { Button } from '@/components/Button';
 import Select from '@/components/Select';
+import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { getCachedUser } from '@/api/client';
 import {
@@ -1018,7 +1019,7 @@ function VendorsTab() {
             </div>
             <div>
               <label className={labelCls}>AMC / renewal date</label>
-              <input name="amc-expiry" type="date" value={form.amc_expiry ?? ''} onChange={(e) => setForm({ ...form, amc_expiry: e.target.value })} className={inputCls} />
+              <DatePicker name="amc-expiry" ariaLabel="AMC / renewal date" value={form.amc_expiry ?? ''} onChange={(v) => setForm({ ...form, amc_expiry: v })} />
             </div>
             {error && <p className="text-xs text-red-400">{error}</p>}
             <div className="flex justify-end gap-2 pt-1">
