@@ -61,14 +61,23 @@
   --t-accent: #2e3d4a;
   --t-accent-strong: #22303c;
   --t-on-accent: #ffffff;
+  --color-accent: var(--t-accent);
+  --color-accent-strong: var(--t-accent-strong);
 }
 
 /* Shared --t-* tokens resolve to the neu palette inside the family, so shared
    primitives (Button, Select, DatePicker, DataTable, Modal, BottomNav) restyle
-   without forking. html[data-family="neu"] (0,1,1) outranks :root/.dark token
-   blocks (0,1,0). Contrast on --t-base (#e6e8eb): primary #222a32 = 11.8:1,
-   secondary #3d4a57 = 7.4:1, muted #535f6b = 5.3:1 (all AA/lighter). */
-html[data-family="neu"] {
+   without forking. The selector replicates index.css's day guard chain
+   verbatim (neu-light carries no .dark/skin class, so it still matches) and
+   appends [data-family="neu"]: specificity (0,12,0) beats the guard chain's
+   glass-accent block in index.css (0,11,0), which a plain
+   html[data-family="neu"] (0,1,1) lost to — leaving --t-accent glass blue.
+   The --color-accent aliases are re-declared here because @theme substitutes
+   var(--t-accent) at :root, so bg-accent/text-accent/ring-accent otherwise
+   keep the root-resolved glass value. Contrast on --t-base (#e6e8eb):
+   primary #222a32 = 11.8:1, secondary #3d4a57 = 7.4:1, muted #535f6b = 5.3:1
+   (all AA/lighter). */
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light)[data-family="neu"] {
   --t-base: #e6e8eb;
   --t-surface: #e6e8eb;
   --t-elevated: #dde1e5;
@@ -82,6 +91,8 @@ html[data-family="neu"] {
   --t-accent: #2e3d4a;
   --t-accent-strong: #22303c;
   --t-on-accent: #ffffff;
+  --color-accent: var(--t-accent);
+  --color-accent-strong: var(--t-accent-strong);
   --t-glass-hi: rgb(255 255 255 / 0.85);
   --t-glass-edge: rgb(255 255 255 / 0.6);
   --t-glass-shadow: rgb(64 76 88 / 0.35);

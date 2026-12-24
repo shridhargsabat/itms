@@ -36,6 +36,31 @@ function collectSelectors(source: string): string[] {
   return selectors;
 }
 
+/** The day guard chain copied verbatim from index.css, plus the family
+    attribute. Its class-level specificity is (0,12,0) — one more than the
+    glass-accent block it must beat (0,11,0). */
+const DAY_GUARD =
+  ':root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light)[data-family="neu"]';
+
+/** selector→body rules (comments stripped). */
+function collectRules(source: string): { selector: string; body: string }[] {
+  const noComments = source.replace(/\/\*[\s\S]*?\*\//g, '');
+  return [...noComments.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+    selector: m[1].trim(),
+    body: m[2],
+  }));
+}
+
+/** Class-level (b) specificity: :root, each :not() arg, [attr] and .class. */
+function classLevelSpecificity(selector: string): number {
+  const notArgs = selector.match(/:not\(/g)?.length ?? 0;
+  const rest = selector.replace(/:not\([^)]*\)/g, '');
+  const attrs = rest.match(/\[[^\]]+\]/g)?.length ?? 0;
+  const classes = rest.match(/\.[a-zA-Z_-]/g)?.length ?? 0;
+  const pseudos = rest.match(/:[a-zA-Z-]+/g)?.length ?? 0;
+  return notArgs + attrs + classes + pseudos;
+}
+
 describe('neu.css scoping', () => {
   it('scopes every selector under [data-family="neu"] (@property blocks carry no selectors)', () => {
     const selectors = collectSelectors(css);
@@ -62,7 +87,8 @@ describe('neu.css scoping', () => {
   });
 
   it('maps the shared --t-* tokens to AA-or-better ink on the neu base', () => {
-    const block = css.match(/html\[data-family="neu"\]\s*{([^}]*)}/)?.[1] ?? '';
+    const block = collectRules(css).find((r) => r.selector === DAY_GUARD)?.body ?? '';
+    expect(block, 'guard-chain token block').toBeTruthy();
     const hex = (t: string) => block.match(new RegExp(`--t-${t}:\\s*(#[0-9a-fA-F]{6})`))?.[1] ?? '';
     const lum = (h: string) => {
       const c = [0, 2, 4].map((i) => { const v = parseInt(h.slice(1 + i, 3 + i), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
@@ -80,5 +106,25 @@ describe('neu.css scoping', () => {
   it('pins the mobile overflow guards (min-width:0 grid tracks)', () => {
     expect(css).toMatch(/\[data-family="neu"\] \.neu-grid2 > \.neu-sec \{[^}]*min-width: 0;/);
     expect(css).toMatch(/\[data-family="neu"\] \.neu-metrics \{[^}]*minmax\(0, 1fr\)/);
+  });
+
+  it('wins the accent cascade: --t-accent/--t-accent-strong sit under the full day guard chain + family attribute', () => {
+    // index.css's glass-accent block is (0,11,0); the neu token block must
+    // outrank it or shared bg-accent controls render glass blue in neu.
+    const accentRules = collectRules(css).filter(
+      (r) => r.body.includes('--t-accent: #2e3d4a') && r.body.includes('--t-accent-strong: #22303c'),
+    );
+    const winner = accentRules.find((r) => r.selector === DAY_GUARD);
+    expect(winner, 'accent tokens under the verbatim day guard chain + [data-family="neu"]').toBeTruthy();
+    expect(classLevelSpecificity(winner?.selector ?? '')).toBeGreaterThan(11);
+    for (const cls of ['dark', 'theme-paper', 'theme-console', 'theme-bold', 'theme-shell', 'theme-terminal', 'theme-clarity', 'theme-clarity-dark', 'ledgerly-dark', 'ledgerly-light']) {
+      expect(DAY_GUARD).toContain(`:not(.${cls})`);
+    }
+  });
+
+  it('re-declares the Tailwind --color-accent aliases inside the neu scope (root substitution freezes them otherwise)', () => {
+    const winner = collectRules(css).find((r) => r.selector === DAY_GUARD);
+    expect(winner?.body).toContain('--color-accent: var(--t-accent);');
+    expect(winner?.body).toContain('--color-accent-strong: var(--t-accent-strong);');
   });
 });
