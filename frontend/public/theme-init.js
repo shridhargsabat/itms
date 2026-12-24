@@ -9,7 +9,7 @@
           var m = localStorage.getItem('itms_theme') || 'calm-light';
           // Unknown strings fall through to the calm-light branch (same as
           // missing) — mirrors getThemeMode()'s DEFAULT_THEME fallback.
-          var known = ['paper', 'console', 'bold', 'shell', 'terminal', 'clarity', 'clarity-dark', 'ledgerly', 'ledgerly-light', 'light', 'dark', 'system', 'calm-light', 'ops-console'];
+          var known = ['paper', 'console', 'bold', 'shell', 'terminal', 'clarity', 'clarity-dark', 'ledgerly', 'ledgerly-light', 'light', 'dark', 'system', 'calm-light', 'ops-console', 'neu-light'];
           if (known.indexOf(m) === -1) m = 'calm-light';
           var d = document.documentElement;
           var c = '#ffffff';
@@ -51,6 +51,11 @@
             d.classList.add('dark', 'theme-console');
             c = '#0b0f14';
             fam = 'console';
+          } else if (m === 'neu-light') {
+            // Light scheme like calm-light; no legacy skin class (neu.css
+            // maps the --t-* tokens under [data-family="neu"]).
+            c = '#e2e5e8';
+            fam = 'neu';
           } else {
             var dark =
               m === 'dark' ||

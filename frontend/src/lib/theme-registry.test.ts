@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_THEME, THEME_REGISTRY, familyForTheme, isThemeFamily, skinForTheme, type ThemeMode } from './theme-registry';
 
-const ALL: ThemeMode[] = ['light','dark','ledgerly','ledgerly-light','system','paper','console','bold','shell','terminal','clarity','clarity-dark','calm-light','ops-console'];
-const GLASS_ONLY: ThemeMode[] = ALL.filter((m) => m !== 'calm-light' && m !== 'ops-console');
+const ALL: ThemeMode[] = ['light','dark','ledgerly','ledgerly-light','system','paper','console','bold','shell','terminal','clarity','clarity-dark','calm-light','ops-console','neu-light'];
+const GLASS_ONLY: ThemeMode[] = ALL.filter((m) => m !== 'calm-light' && m !== 'ops-console' && m !== 'neu-light');
 describe('theme registry', () => {
-  it('covers exactly 14 modes with default calm-light', () => {
+  it('covers exactly 15 modes with default calm-light', () => {
     expect(Object.keys(THEME_REGISTRY).sort()).toEqual([...ALL].sort());
     expect(DEFAULT_THEME).toBe('calm-light');
     expect(familyForTheme(DEFAULT_THEME)).toBe('calm');
@@ -12,7 +12,7 @@ describe('theme registry', () => {
   it('has no duplicate mode values', () => {
     const values = Object.values(THEME_REGISTRY).map((m) => m.value);
     expect(new Set(values).size).toBe(values.length);
-    expect(new Set(ALL).size).toBe(14);
+    expect(new Set(ALL).size).toBe(15);
   });
   it('assigns the glass family to all 12 pre-redesign modes', () => {
     GLASS_ONLY.forEach((m) => expect(THEME_REGISTRY[m].family).toBe('glass'));
@@ -39,6 +39,21 @@ describe('theme registry', () => {
     expect(ops.glass).toBe(false);
     // The pre-existing 'console' mode stays glass family — no collision.
     expect(THEME_REGISTRY.console.family).toBe('glass');
+  });
+  it('registers the neu-light design-family mode (P6 slice 1)', () => {
+    const neu = THEME_REGISTRY['neu-light'];
+    expect(neu.label).toBe('Neu');
+    expect(neu.family).toBe('neu');
+    expect(neu.group).toBe('design');
+    expect(neu.dark).toBe(false);
+    expect(neu.classes).toEqual([]);
+    expect(neu.themeColor).toBe('#e2e5e8');
+    // Login stays the legacy (glass) skin for this slice.
+    expect(neu.skin).toBe('legacy');
+    expect(neu.glass).toBe(false);
+    expect(familyForTheme('neu-light')).toBe('neu');
+    expect(isThemeFamily('neu')).toBe(true);
+    expect(skinForTheme('neu-light')).toBe('legacy');
   });
   it('resolves families and rejects unknown family strings', () => {
     expect(familyForTheme('calm-light')).toBe('calm');

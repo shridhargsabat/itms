@@ -1,5 +1,5 @@
 /**
- * Theme registry: single source of truth for all 14 theme modes.
+ * Theme registry: single source of truth for all 15 theme modes.
  *
  * Consumed by Tasks 2, 6, 12, 13. Legacy entries (group 'classic') copy
  * labels verbatim from ThemeManager.tsx and theme colors from theme.ts —
@@ -31,12 +31,13 @@ export type ThemeMode =
   | 'clarity'
   | 'clarity-dark'
   | 'calm-light'
-  | 'ops-console';
+  | 'ops-console'
+  | 'neu-light';
 
 /** Design family axis: which per-family view set a route resolves to. */
-export type ThemeFamily = 'calm' | 'glass' | 'console';
+export type ThemeFamily = 'calm' | 'glass' | 'console' | 'neu';
 
-export const THEME_FAMILIES: readonly ThemeFamily[] = ['calm', 'glass', 'console'];
+export const THEME_FAMILIES: readonly ThemeFamily[] = ['calm', 'glass', 'console', 'neu'];
 
 export function isThemeFamily(v: unknown): v is ThemeFamily {
   return typeof v === 'string' && (THEME_FAMILIES as readonly string[]).includes(v);
@@ -217,6 +218,20 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     classes: ['dark', 'theme-console'],
     themeColor: '#0b0f14',
     skin: 'console',
+    glass: false,
+  },
+  // Neu family (P6 slice 1): no legacy skin class — neu.css maps the --t-*
+  // tokens under [data-family="neu"]. Login stays the legacy (glass) skin
+  // for this slice (skin: 'legacy'); a Neu login skin is a later slice.
+  'neu-light': {
+    value: 'neu-light',
+    label: 'Neu',
+    group: 'design',
+    family: 'neu',
+    dark: false,
+    classes: [],
+    themeColor: '#e2e5e8',
+    skin: 'legacy',
     glass: false,
   },
 };
