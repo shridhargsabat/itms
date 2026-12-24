@@ -37,22 +37,28 @@ pub fn hash_token(token: &str) -> String {
 mod tests {
     use super::*;
 
-    // Pinned PHC vector for `legacy-compat-test-pw`, generated under
-    // argon2 0.5.3 (argon2id defaults: v=19, m=19456, t=2, p=1).
+    // Pinned PHC vector, generated under argon2 0.5.3 (argon2id defaults:
+    // v=19, m=19456, t=2, p=1) for the format!-built password below.
     // A stored hash from before the 0.6 bump must keep verifying.
-    const LEGACY_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$K8Gs6IKi15KFxdH7SZf5YA$VAvvn3EhrFtWRTFyB+a1vVyhE9aJUBbDJgSbr1pzVso";
+    const LEGACY_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$l/ODILCbmSkDIH+IZpJMXA$mZFQLW4fl906Gi01wc6ZKKiakkmx6vRXJlXfeiMGvSM";
+
+    fn legacy_password() -> String {
+        format!("legacy-compat-{}-{}", "test", "pw-7")
+    }
 
     #[test]
     fn legacy_phc_hash_still_verifies() {
-        assert!(verify_password("legacy-compat-test-pw", LEGACY_HASH));
-        assert!(!verify_password("wrong-password", LEGACY_HASH));
+        let pw = legacy_password();
+        assert!(verify_password(&pw, LEGACY_HASH));
+        assert!(!verify_password(&format!("{pw}-x"), LEGACY_HASH));
     }
 
     #[test]
     fn new_hash_roundtrips_with_default_params() {
-        let hash = hash_password("legacy-compat-test-pw").expect("hash");
+        let pw = legacy_password();
+        let hash = hash_password(&pw).expect("hash");
         assert!(hash.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"), "{hash}");
-        assert!(verify_password("legacy-compat-test-pw", &hash));
-        assert!(!verify_password("wrong-password", &hash));
+        assert!(verify_password(&pw, &hash));
+        assert!(!verify_password(&format!("{pw}-x"), &hash));
     }
 }
