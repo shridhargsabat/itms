@@ -3,7 +3,7 @@
 // The admin configures client_id / client_secret / allowed_domains from the
 // Settings UI (PUT /admin/oauth). The flow is disabled until `enabled=true`.
 //
-//   /auth/oauth/status   (public)  → { enabled, client_id_set }
+//   /auth/oauth/status   (public)  → { enabled, client_id_set, demo_enabled }
 //   /auth/oauth/start    (public)  → set state cookie + 302 to Google consent
 //   /auth/oauth/callback (public)  → exchange → link → mint code → 302 SPA (?code=)
 //   /auth/oauth/exchange (public)  → redeem code once → { token, user }
@@ -30,7 +30,7 @@ use std::net::SocketAddr;
 use uuid::Uuid;
 
 use crate::auth::{generate_token, hash_token};
-use super::auth::{cookie_value, set_cookie_headers, SESSION_TTL};
+use super::auth::{cookie_value, demo_enabled_value, set_cookie_headers, SESSION_TTL};
 use super::AppError;
 
 const GOOGLE_AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -80,6 +80,9 @@ pub struct OAuthStatus {
     pub enabled: bool,
     pub provider: &'static str,
     pub client_id_set: bool,
+    /// B1: true only when the demo endpoint would serve (same
+    /// `demo_enabled_value` predicate as `demo_login`).
+    pub demo_enabled: bool,
 }
 
 /// GET /auth/oauth/status — the login page calls this to show the button.
@@ -89,6 +92,9 @@ pub async fn status(State(state): State<super::AppState>) -> Result<Json<OAuthSt
         enabled: cfg.enabled,
         provider: "google",
         client_id_set: !cfg.client_id.trim().is_empty(),
+        demo_enabled: demo_enabled_value(
+            std::env::var("DEMO_LOGIN_ENABLED").ok().as_deref(),
+        ),
     }))
 }
 
@@ -610,5 +616,35 @@ mod wave2a_tests {
     fn exchange_code_ttl_is_five_minutes() {
         assert_eq!(OAUTH_CODE_TTL_MINUTES, 5);
         assert_eq!(OAUTH_STATE_COOKIE_MAX_AGE_SECS, STATE_TTL_MINUTES * 60);
+    }
+
+    #[test]
+    fn oauth_status_serializes_demo_enabled_from_gate_predicate() {
+        // B1: payload must carry demo_enabled alongside the oauth fields,
+        // and status() computes it with the very predicate demo_login()
+        // gates on — test the pure predicate here (no global env mutation,
+        // no DB). demo_enabled_value itself is pinned in auth::wave1a_tests.
+        for (value, expected) in [(None, false), (Some(""), false), (Some("false"), false)] {
+            assert_eq!(
+                demo_enabled_value(value),
+                expected,
+                "input: {value:?}"
+            );
+        }
+        assert!(demo_enabled_value(Some("true")), "input: Some(\"true\")");
+
+        for demo_enabled in [false, true] {
+            let s = OAuthStatus {
+                enabled: true,
+                provider: "google",
+                client_id_set: true,
+                demo_enabled,
+            };
+            let v = serde_json::to_value(&s).expect("status serializes");
+            assert_eq!(v["demo_enabled"], json!(demo_enabled));
+            assert_eq!(v["enabled"], json!(true));
+            assert_eq!(v["client_id_set"], json!(true));
+            assert_eq!(v["provider"], json!("google"));
+        }
     }
 }

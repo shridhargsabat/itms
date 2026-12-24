@@ -510,7 +510,9 @@ async fn issue_session(
 // ---- #87: server-side demo login (no credentials in the JS bundle) ----
 
 /// Wave-1a: pure predicate behind the demo gate — exactly "true" enables.
-fn demo_enabled_value(v: Option<&str>) -> bool {
+/// `pub(crate)` so `oauth::status` reports the same predicate for the
+/// login page's `demo_enabled` flag (B1).
+pub(crate) fn demo_enabled_value(v: Option<&str>) -> bool {
     matches!(v, Some("true"))
 }
 
