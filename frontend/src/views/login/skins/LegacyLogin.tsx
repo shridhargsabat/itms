@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { GoogleSsoButton } from '@/components/GoogleSsoButton';
 import { Link } from 'react-router-dom';
-import { ArrowRight, CircleAlert, Eye, EyeOff, KeyRound, LoaderCircle, Network } from 'lucide-react';
+import { ArrowRight, CircleAlert, Eye, EyeOff, LoaderCircle, Network } from 'lucide-react';
 import AnimatedBackground from '@/components/AnimatedBackground';
 import { LiquidGlassFilterBank, LiquidGlassSurface } from '@/components/LiquidGlass';
 import { useLogin } from '../useLogin';
@@ -136,12 +137,7 @@ export default function LegacyLogin() {
                   or
                   <span className="h-px flex-1 bg-edge2" />
                 </div>
-                <a
-                  href="/api/v1/auth/oauth/start"
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-lg glass-dense text-sm font-medium text-primary transition-colors hover:bg-elevated"
-                >
-                  <KeyRound className="h-4 w-4" /> Continue with Google
-                </a>
+                <GoogleSsoButton />
               </>
             )}
 

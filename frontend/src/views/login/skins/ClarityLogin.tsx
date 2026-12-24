@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { GoogleSsoButton } from '@/components/GoogleSsoButton';
 import { Link } from 'react-router-dom';
 import { CircleAlert, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/Button';
@@ -128,12 +129,7 @@ export default function ClarityLogin() {
                 or
                 <span className="h-px flex-1 bg-edge" />
               </div>
-              <a
-                href="/api/v1/auth/oauth/start"
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-edge bg-surface px-4 text-sm font-medium text-primary transition-colors hover:bg-elevated"
-              >
-                Continue with Google
-              </a>
+              <GoogleSsoButton />
             </>
           )}
 

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { GoogleSsoButton } from '@/components/GoogleSsoButton';
 import { Link } from 'react-router-dom';
 import { CircleAlert, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/Button';
@@ -119,9 +120,7 @@ export default function CalmLogin() {
                 or
                 <span className="calm-login-dividerline" />
               </div>
-              <a href="/api/v1/auth/oauth/start" className="calm-btn calm-login-sso">
-                Continue with Google
-              </a>
+              <GoogleSsoButton />
             </>
           )}
 
