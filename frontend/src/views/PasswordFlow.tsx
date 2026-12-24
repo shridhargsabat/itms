@@ -154,7 +154,7 @@ function ResetForm({ token, onDone, done }: { token: string; onDone: () => void;
     <AuthShell>
       <div className="rounded-2xl glass-card p-6">
         <h1 className="text-xl font-bold text-primary">Set a new password</h1>
-        <p className="mt-1 text-sm text-muted">At least 8 characters. Link valid 30 minutes.</p>
+        <p className="mt-1 text-sm text-muted">At least 12 characters. Link valid 30 minutes.</p>
         <form
           className="mt-6 space-y-4"
           onSubmit={(e) => {
@@ -163,8 +163,8 @@ function ResetForm({ token, onDone, done }: { token: string; onDone: () => void;
             const errs: { pw?: string; pw2?: string } = {};
             if (!pw) {
               errs.pw = 'New password is required';
-            } else if (pw.length < 8) {
-              errs.pw = 'Password must be at least 8 characters.';
+            } else if (pw.length < 12) {
+              errs.pw = 'Password must be at least 12 characters.';
             }
             if (!pw2) {
               errs.pw2 = 'Please confirm your new password.';

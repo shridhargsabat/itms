@@ -68,7 +68,7 @@ describe('ConsoleMasters (admin)', () => {
     await screen.findByRole('dialog', { name: 'New User' });
     fireEvent.change(screen.getByLabelText(/Full name/), { target: { value: 'Grace Hopper' } });
     fireEvent.change(screen.getByLabelText(/^Email/), { target: { value: 'grace@x.com' } });
-    fireEvent.change(screen.getByLabelText(/Password/), { target: { value: 'password123' } });
+    fireEvent.change(screen.getByLabelText(/Password/), { target: { value: 'password1234' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create user' }));
     await waitFor(() => expect(h.createUser).toHaveBeenCalled());
     const arg = h.createUser.mock.calls[0][0];
@@ -93,7 +93,7 @@ describe('ConsoleMasters (admin)', () => {
     await screen.findByRole('dialog', { name: 'New User' });
     fireEvent.change(screen.getByLabelText(/Full name/), { target: { value: 'Grace' } });
     fireEvent.change(screen.getByLabelText(/^Email/), { target: { value: 'g@x.com' } });
-    fireEvent.change(screen.getByLabelText(/Password/), { target: { value: 'password123' } });
+    fireEvent.change(screen.getByLabelText(/Password/), { target: { value: 'password1234' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create user' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Saving…' })).toBeTruthy());
     fireEvent.keyDown(window, { key: 'Escape' });

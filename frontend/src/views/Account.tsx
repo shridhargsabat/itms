@@ -65,8 +65,8 @@ export default function Account() {
           if (!cur) errs.cur = 'Current password is required';
           if (!pw) {
             errs.pw = 'New password is required';
-          } else if (pw.length < 8) {
-            errs.pw = 'Password must be at least 8 characters.';
+          } else if (pw.length < 12) {
+            errs.pw = 'Password must be at least 12 characters.';
           }
           if (!pw2) {
             errs.pw2 = 'Please confirm your new password.';
@@ -149,7 +149,7 @@ export default function Account() {
               {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
-          <p className="mt-1 text-xs text-muted">At least 8 characters.</p>
+          <p className="mt-1 text-xs text-muted">At least 12 characters.</p>
           <FieldError id="account-new-error" error={errors.pw} />
         </div>
         <div>

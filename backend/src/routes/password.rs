@@ -34,11 +34,15 @@ pub struct ChangePasswordRequest {
 
 const RESET_TTL_MINUTES: i64 = 30;
 
+/// Minimum password length, shared with `users.rs` (admin create/edit)
+/// so every password-setting path enforces the same policy.
+pub(crate) const MIN_PASSWORD_LENGTH: usize = 12;
+
 fn validate_password(pw: &str) -> Result<(), AppError> {
-    if pw.len() < 8 {
+    if pw.len() < MIN_PASSWORD_LENGTH {
         return Err(AppError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
-            "password must be at least 8 characters",
+            format!("password must be at least {MIN_PASSWORD_LENGTH} characters"),
         ));
     }
     Ok(())
@@ -429,6 +433,21 @@ mod r3_sec05_regression_tests {
         let _ = reset_password(State(state), req(&raw, &format!("r3-sec05-pw-{uid}-1")))
             .await
             .expect("token still redeemable after validation failure");
+    }
+}
+
+#[cfg(test)]
+mod password_policy_tests {
+    use super::*;
+
+    #[test]
+    fn eleven_chars_rejected_twelve_accepted() {
+        let err = validate_password("12345678901").unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "password must be at least 12 characters");
+        assert!(validate_password("123456789012").is_ok());
+        assert!(validate_password("a much longer passphrase").is_ok());
+        assert!(validate_password("").is_err());
     }
 }
 
