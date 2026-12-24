@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Notifications from './Notifications';
 import * as api from '@/api/client';
@@ -82,5 +82,38 @@ describe('Notifications page mark-one-read (R4-CT-05, #325)', () => {
       expect(invalidate).toHaveBeenCalledWith({ queryKey: ['notifications'] }),
     );
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['unread-count'] });
+  });
+});
+
+describe('Notifications password-reset deep link (R3-CT-06, #294)', () => {
+  it("ref_type 'user' navigates to /account (and still marks read)", async () => {
+    const passwordReset: Notification = {
+      ...UNREAD,
+      id: 'n-pw',
+      kind: 'PASSWORD_RESET',
+      title: 'Password reset requested',
+      ref_type: 'user',
+      ref_id: 'u1',
+    };
+    vi.mocked(api.getNotifications).mockResolvedValue({ items: [passwordReset], total: 1 });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    function PathProbe() {
+      const loc = useLocation();
+      return <span data-testid="path">{loc.pathname}</span>;
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/notifications']}>
+          <PathProbe />
+          <Notifications />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByText('Password reset requested'));
+    await waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent('/account'));
+    await waitFor(() =>
+      expect(vi.mocked(api.markNotificationRead).mock.calls[0]?.[0]).toBe('n-pw'),
+    );
   });
 });

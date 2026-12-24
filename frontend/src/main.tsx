@@ -28,6 +28,7 @@ import { initGlobalErrorReporting } from '@/lib/errorBeacon';
 // glass renders today's lazy imports; calm/console fall back to them until
 // their own view for a route lands.
 import { FamilyView, useThemeFamily } from '@/views/familyRegistry';
+import { shouldRetryQuery } from '@/api/client';
 import { captureInstallPrompt, initSwUpdateHandling } from '@/lib/pwa';
 import { reloadOnceForStaleBundle } from '@/lib/chunkRecovery';
 
@@ -47,7 +48,9 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 30_000,
-      retry: 1,
+      // R3-CT-07 (#294): one retry for transient failures, none after a 401
+      // (session already purged/bounced — see shouldRetryQuery in client.ts).
+      retry: shouldRetryQuery,
     },
   },
 });

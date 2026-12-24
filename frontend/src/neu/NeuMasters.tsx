@@ -537,6 +537,9 @@ function TemplatesTab() {
   const [prio, setPrio] = useState('MEDIUM');
   const [desc, setDesc] = useState('');
   const [editing, setEditing] = useState<TicketTemplate | null>(null);
+  // R3-FE-37 (#293): submit-time FieldError for Name instead of a silently
+  // disabled submit button (mirrors the glass TemplatesTab fix).
+  const [nameError, setNameError] = useState<string | undefined>(undefined);
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => listTemplates() });
 
   const create = useMutation({
@@ -553,19 +556,21 @@ function TemplatesTab() {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['templates'] }),
   });
   const pending = create.isPending || save.isPending;
-  const startEdit = (t: TicketTemplate) => { setEditing(t); setName(t.name); setTt(t.ticket_type); setPrio(t.priority); setDesc(t.description); };
-  const resetForm = () => { setEditing(null); setName(''); setDesc(''); setTt('INCIDENT'); setPrio('MEDIUM'); };
+  const startEdit = (t: TicketTemplate) => { setEditing(t); setName(t.name); setTt(t.ticket_type); setPrio(t.priority); setDesc(t.description); setNameError(undefined); };
+  const resetForm = () => { setEditing(null); setName(''); setDesc(''); setTt('INCIDENT'); setPrio('MEDIUM'); setNameError(undefined); };
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <form className="neu-panel" style={{ padding: 16 }} noValidate
-        onSubmit={(e) => { e.preventDefault(); if (!name.trim() || pending) return; (editing ? save : create).mutate(); }}>
+        onSubmit={(e) => { e.preventDefault(); if (pending) return; if (!name.trim()) { setNameError('Name is required'); document.getElementById('neu-template-name')?.focus(); return; } (editing ? save : create).mutate(); }}>
         <h2 style={{ fontSize: 14, fontWeight: 650 }}>{editing ? 'Edit template' : 'New template'}</h2>
         <p className="neu-mut" style={{ fontSize: 12, marginTop: 2 }}>Standard intakes — requesters pick these in the New Ticket form.</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginTop: 12 }}>
           <label className="neu-field" htmlFor="neu-template-name">Name *
             <input id="neu-template-name" name="template-name" className="neu-input" value={name} disabled={pending}
-              onChange={(e) => setName(e.target.value)} placeholder="New-hire setup" />
+              aria-required="true" aria-invalid={Boolean(nameError)} aria-describedby={nameError ? 'neu-template-name-error' : undefined}
+              onChange={(e) => { setName(e.target.value); if (nameError) setNameError(undefined); }} placeholder="New-hire setup" />
+            {nameError && <span id="neu-template-name-error" role="alert" className="neu-fielderr">{nameError}</span>}
           </label>
           <span className="neu-field">Type
             <Select ariaLabel="Template type" value={tt} disabled={pending} onChange={(v) => setTt(v)}
@@ -582,7 +587,7 @@ function TemplatesTab() {
         </label>
         {(create.isError || save.isError) && <p role="alert" className="neu-fielderr" style={{ marginTop: 8 }}>{((create.error ?? save.error) as Error).message}</p>}
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-          <button type="submit" className="neu-btn primary" disabled={!name.trim() || pending}>
+          <button type="submit" className="neu-btn primary" disabled={pending}>
             {pending ? 'Saving…' : editing ? 'Save changes' : 'Create template'}
           </button>
           {editing && <button type="button" className="neu-btn" disabled={pending} onClick={resetForm}>Cancel</button>}

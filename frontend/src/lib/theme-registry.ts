@@ -7,7 +7,7 @@
  *
  * Two axes live here:
  * - skin (`skin` + `classes`): the CSS token set a mode paints with.
- * - family (`family`): the design direction (calm | glass | console) that
+ * - family (`family`): the design direction (calm | glass | console | neu) that
  *   selects per-route view components via views/familyRegistry.tsx. All 12
  *   pre-redesign modes are family 'glass' (today's views, pixel-identical).
  *

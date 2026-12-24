@@ -158,4 +158,13 @@ describe('design-family axis', () => {
     expect(vi.mocked(setThemePref)).toHaveBeenCalledWith('calm-light');
     expect(localStorage.getItem('itms_theme')).toBe('calm-light');
   });
+
+  it('re-selecting the already-stored mode fires no pointless PUT (R3-FE-40)', () => {
+    setThemeModeLocal('dark');
+    vi.mocked(setThemePref).mockClear();
+    setThemeMode('dark'); // Day/Night re-click on the already-active side
+    expect(vi.mocked(setThemePref)).not.toHaveBeenCalled();
+    setThemeMode('light'); // a real change still pushes
+    expect(vi.mocked(setThemePref)).toHaveBeenCalledWith('light');
+  });
 });
