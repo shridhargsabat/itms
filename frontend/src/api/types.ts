@@ -68,6 +68,33 @@ export interface UpdateUserInput {
   password?: string;
 }
 
+/** Role master row from GET /api/v1/roles (backend `RoleRow`). */
+export type RoleTier = 'admin' | 'staff' | 'requester';
+
+export interface Role {
+  code: string;
+  name: string;
+  description: string;
+  tier: RoleTier;
+  is_system: boolean;
+  active: boolean;
+  user_count: number;
+}
+
+export interface CreateRoleInput {
+  code: string;
+  name: string;
+  description?: string;
+  tier: RoleTier;
+}
+
+export interface UpdateRoleInput {
+  name?: string;
+  description?: string;
+  tier?: RoleTier;
+  active?: boolean;
+}
+
 export interface LoginResponse {
   token: string;
   expires_at: string;

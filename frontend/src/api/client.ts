@@ -56,6 +56,9 @@ import type {
   VendorInput,
   ClaimInput,
   VelocityResponse,
+  Role,
+  CreateRoleInput,
+  UpdateRoleInput,
 } from '@/api/types';
 
 const TOKEN_KEY = 'itms_token';
@@ -717,6 +720,15 @@ export const createUser = (input: CreateUserInput) =>
   apiFetch<UserRecord>('/users', { method: 'POST', body: JSON.stringify(input) });
 export const updateUser = (userId: string, input: UpdateUserInput) =>
   apiFetch<UserRecord>(`/users/${userId}`, { method: 'PATCH', body: JSON.stringify(input) });
+
+// ---- roles master ----
+export const getRoles = () => apiFetch<Role[]>('/roles');
+export const createRole = (input: CreateRoleInput) =>
+  apiFetch<Role>('/roles', { method: 'POST', body: JSON.stringify(input) });
+export const updateRole = (code: string, input: UpdateRoleInput) =>
+  apiFetch<Role>(`/roles/${encodeURIComponent(code)}`, { method: 'PATCH', body: JSON.stringify(input) });
+export const deleteRole = (code: string) =>
+  apiFetch<void>(`/roles/${encodeURIComponent(code)}`, { method: 'DELETE' });
 
 // ---- masters ----
 export const getMasters = () => apiFetch<MastersMap>('/masters');
