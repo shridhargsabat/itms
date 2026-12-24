@@ -13,6 +13,7 @@
 > 1. **ITAM** — hardware inventory, JSONB specs, user assignments, lifecycle tracking
 > 2. **ITSM** — incidents, service requests, priority matrices, requester→asset linkages
 > 3. **CMDB** — CI dependency mapping with recursive downstream impact analysis
+> - **Google Workspace SSO** — admins enable it in Settings → Google SSO (Google Cloud OAuth Web client; redirect URI `https://itms.ai-automation-hub.tech/api/v1/auth/oauth/callback`); existing ITMS users are linked by email — no auto-provisioning.
 
 <p align="center">
   <a href="https://itms.ai-automation-hub.tech">

@@ -33,7 +33,9 @@ export function useLogin(): UseLoginResult {
   const oauth = useQuery({ queryKey: ['oauth-status'], queryFn: getOAuthStatus, retry: false });
   useEffect(() => {
     const err = new URLSearchParams(window.location.search).get('error');
-    if (err === 'sso_failed') setFlash('SSO sign-in failed — try again or use your password.');
+    if (err && err.startsWith('sso_')) {
+      setFlash('SSO sign-in failed — try again or use your password.');
+    }
   }, []);
 
   // Wave 2-C: never leave the password in memory — cleared on unmount (the
