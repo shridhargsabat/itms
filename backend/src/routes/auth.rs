@@ -407,7 +407,7 @@ pub async fn require_admin(req: Request, next: Next) -> Result<Response, AppErro
         .get::<String>()
         .map(|r| r.as_str())
         .unwrap_or("");
-    if role != "ADMIN" {
+    if !is_admin_role(role) {
         return Err(AppError::new(
             StatusCode::FORBIDDEN,
             "admin role required",
@@ -416,10 +416,17 @@ pub async fn require_admin(req: Request, next: Next) -> Result<Response, AppErro
     Ok(next.run(req).await)
 }
 
-/// Staff check shared by handler-level gates (tickets, audit): ADMIN or AGENT.
-/// Strict allowlist — any unexpected role value is denied.
+/// Admin check shared by handler-level gates: any role whose tier is admin
+/// (role master, `crate::roles`). Strict — any unexpected role value is denied.
+pub fn is_admin_role(role: &str) -> bool {
+    crate::roles::tier_allows_admin(crate::roles::tier_of(role).as_deref())
+}
+
+/// Staff check shared by handler-level gates (tickets, audit): any role whose
+/// tier is admin or staff (role master, `crate::roles`). Strict — any
+/// unexpected role value is denied.
 pub fn is_staff_role(role: &str) -> bool {
-    matches!(role, "ADMIN" | "AGENT")
+    crate::roles::tier_allows_staff(crate::roles::tier_of(role).as_deref())
 }
 
 /// RBAC middleware: 403 unless the authenticated user is staff (ADMIN/AGENT).
@@ -702,7 +709,7 @@ pub async fn demo_login(
 
 #[cfg(test)]
 mod theme_tests {
-    use super::{is_staff_role, is_valid_theme};
+    use super::{is_admin_role, is_staff_role, is_valid_theme};
     #[test]
     fn allowlist_covers_all_fourteen_modes() {
         for t in ["light","dark","ledgerly","ledgerly-light","system","paper","console","bold","shell","terminal","clarity","clarity-dark","calm-light","ops-console"] {
@@ -734,6 +741,49 @@ mod theme_tests {
         assert!(!is_staff_role(""));
         assert!(!is_staff_role("admin")); // case-sensitive: exact role strings only
         assert!(!is_staff_role("SUPERADMIN"));
+    }
+
+    /// Role master: a cached custom role's tier drives the staff gate —
+    /// staff tier passes, requester tier does not. Entry cleaned up after.
+    #[test]
+    fn staff_gate_honours_cached_custom_role_tier() {
+        let _g = crate::roles::cache_test_lock().blocking_lock();
+        crate::roles::set_tier_for_test("OPSGATE", "staff");
+        let staff = is_staff_role("OPSGATE");
+        crate::roles::set_tier_for_test("OPSGATE", "requester");
+        let requester = is_staff_role("OPSGATE");
+        crate::roles::clear_tier_for_test("OPSGATE");
+        assert!(staff, "cached staff-tier role must pass the staff gate");
+        assert!(!requester, "cached requester-tier role must fail the staff gate");
+        assert!(!is_staff_role("OPSGATE"), "cache entry must be cleaned up");
+    }
+
+    /// Converted handler gates (locations/kb/vendors/templates/oauth/
+    /// comments/requests) delegate to these helpers: a cached custom role
+    /// at admin tier passes the admin gate, at staff tier passes the staff
+    /// gate but not admin. Entry cleaned up after.
+    #[test]
+    fn converted_gates_honour_cached_custom_role_tiers() {
+        let _g = crate::roles::cache_test_lock().blocking_lock();
+        assert!(is_admin_role("ADMIN"));
+        assert!(!is_admin_role("AGENT"));
+        assert!(!is_admin_role("EMPLOYEE"));
+        assert!(!is_admin_role(""));
+
+        crate::roles::set_tier_for_test("OPSGATE2", "admin");
+        let admin_tier_is_admin = is_admin_role("OPSGATE2");
+        let admin_tier_is_staff = is_staff_role("OPSGATE2");
+        crate::roles::set_tier_for_test("OPSGATE2", "staff");
+        let staff_tier_is_staff = is_staff_role("OPSGATE2");
+        let staff_tier_is_admin = is_admin_role("OPSGATE2");
+        crate::roles::clear_tier_for_test("OPSGATE2");
+
+        assert!(admin_tier_is_admin, "cached admin-tier role must pass admin gate");
+        assert!(admin_tier_is_staff, "cached admin-tier role must pass staff gate");
+        assert!(staff_tier_is_staff, "cached staff-tier role must pass staff gate");
+        assert!(!staff_tier_is_admin, "cached staff-tier role must fail admin gate");
+        assert!(!is_admin_role("OPSGATE2"), "cache entry must be cleaned up");
+        assert!(!is_staff_role("OPSGATE2"), "cache entry must be cleaned up");
     }
 }
 

@@ -413,7 +413,7 @@ async fn delete_comment(
         .bind(actor_id)
         .fetch_one(&mut *tx)
         .await?;
-    if author != actor_id && user_role != "ADMIN" {
+    if author != actor_id && !super::auth::is_admin_role(&user_role) {
         return Err(AppError::new(StatusCode::FORBIDDEN, "only the author or an admin can delete a comment"));
     }
     sqlx::query("DELETE FROM ticket_comments WHERE id = $1")
@@ -606,7 +606,7 @@ async fn delete_attachment(
         .bind(actor_id)
         .fetch_one(&mut *tx)
         .await?;
-    if uploader != actor_id && user_role != "ADMIN" {
+    if uploader != actor_id && !super::auth::is_admin_role(&user_role) {
         return Err(AppError::new(StatusCode::FORBIDDEN, "only the uploader or an admin can delete an attachment"));
     }
     sqlx::query("DELETE FROM ticket_attachments WHERE id = $1")

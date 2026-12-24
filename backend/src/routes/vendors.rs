@@ -14,16 +14,18 @@ use uuid::Uuid;
 use super::AppError;
 use crate::db::AppState;
 
-/// Same gates as templates.rs/kb.rs: EMPLOYEE is read-only.
+/// Same gates as templates.rs/kb.rs: EMPLOYEE is read-only. Strict allowlist
+/// via is_staff_role — the old EMPLOYEE-denylist check failed OPEN for any
+/// unexpected role value.
 fn require_staff(role: &str) -> Result<(), AppError> {
-    if role == "EMPLOYEE" {
+    if !super::auth::is_staff_role(role) {
         return Err(AppError::new(StatusCode::FORBIDDEN, "agents and admins only"));
     }
     Ok(())
 }
 
 fn require_admin(role: &str) -> Result<(), AppError> {
-    if role != "ADMIN" {
+    if !super::auth::is_admin_role(role) {
         return Err(AppError::new(StatusCode::FORBIDDEN, "admins only"));
     }
     Ok(())

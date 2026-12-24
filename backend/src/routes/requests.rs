@@ -208,7 +208,7 @@ fn push_request_filters<'a>(
     role: &str,
     actor_id: Uuid,
 ) -> Result<(), AppError> {
-    let is_agent = role == "ADMIN" || role == "AGENT";
+    let is_agent = super::auth::is_staff_role(role);
     let show_all = is_agent && q.mine != Some(true) && q.pending != Some(true);
     qb.push(" WHERE 1 = 1");
     if !show_all && q.pending != Some(true) {
@@ -279,7 +279,7 @@ async fn list_requests(
     // pending approvals (approvers = ADMIN/AGENT can see the queue).
     // R3-OPS-01: every filter is BOUND via QueryBuilder — no caller text is
     // interpolated into SQL (`?assignee=` and `?search=` were injectable).
-    let is_agent = role == "ADMIN" || role == "AGENT";
+    let is_agent = super::auth::is_staff_role(&role);
     if q.pending == Some(true) && !is_agent {
         // approval queue is agent-facing; non-agents get an empty list
         return Ok((crate::pagination::total_header(0), Json(vec![])));
@@ -328,7 +328,7 @@ async fn get_request(
         .bind(actor_id)
         .fetch_one(pool)
         .await?;
-    if req.requester_id != actor_id && !(role == "ADMIN" || role == "AGENT") {
+    if req.requester_id != actor_id && !super::auth::is_staff_role(&role) {
         return Err(AppError::new(StatusCode::FORBIDDEN, "not your request"));
     }
     Ok(Json(json!({ "request": req })))
@@ -523,7 +523,7 @@ async fn update_request(
         .bind(actor_id)
         .fetch_one(pool)
         .await?;
-    let is_agent = role == "ADMIN" || role == "AGENT";
+    let is_agent = super::auth::is_staff_role(&role);
 
     if let Some(st) = body.status.as_deref() {
         if !matches!(st, "SUBMITTED" | "APPROVED" | "REJECTED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED") {
@@ -608,7 +608,7 @@ async fn approve_request(
         .bind(actor_id)
         .fetch_one(pool)
         .await?;
-    if role != "ADMIN" && role != "AGENT" {
+    if !super::auth::is_staff_role(&role) {
         return Err(AppError::new(StatusCode::FORBIDDEN, "only agents can approve"));
     }
     let exists = sqlx::query_as::<_, (String, String, bool)>(
@@ -682,7 +682,7 @@ async fn reject_request(
         .bind(actor_id)
         .fetch_one(pool)
         .await?;
-    if role != "ADMIN" && role != "AGENT" {
+    if !super::auth::is_staff_role(&role) {
         return Err(AppError::new(StatusCode::FORBIDDEN, "only agents can reject"));
     }
     let number =
