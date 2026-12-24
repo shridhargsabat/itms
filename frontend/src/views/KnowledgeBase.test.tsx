@@ -151,3 +151,27 @@ describe('KnowledgeBase ?open= deep link (R4-CT-06, #325)', () => {
     expect(screen.getByText('VPN reset steps')).toBeInTheDocument();
   });
 });
+
+// #259: a failed articles fetch must render error + Retry — never the
+// "No articles yet" empty state — and Retry recovers.
+describe('KnowledgeBase articles failure (#259)', () => {
+  it('shows error + Retry instead of the empty state, and Retry recovers', async () => {
+    vi.mocked(api.listKbArticles)
+      .mockRejectedValueOnce(new Error('kb unavailable'))
+      .mockResolvedValue({ items: [ON_PAGE], total: 1 });
+    renderKb('/kb');
+    expect(await screen.findByText(/couldn't load articles/i)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('kb unavailable');
+    expect(screen.queryByText(/no articles yet/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText('VPN reset steps')).toBeInTheDocument();
+    expect(screen.queryByText(/couldn't load articles/i)).not.toBeInTheDocument();
+  });
+
+  it('empty success still shows "No articles yet" (distinct from error)', async () => {
+    vi.mocked(api.listKbArticles).mockResolvedValue({ items: [], total: 0 });
+    renderKb('/kb');
+    expect(await screen.findByText(/no articles yet/i)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+});

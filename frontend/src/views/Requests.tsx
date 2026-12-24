@@ -167,7 +167,20 @@ export default function Requests() {
             <LoaderCircle className="h-6 w-6 animate-spin text-muted" />
           </div>
         )}
-        {!requests.isLoading && list.length === 0 && (
+        {/* #262: a failed fetch must not render as an empty (all-clear)
+            approvals queue — error + Retry, empty only on success. */}
+        {!requests.isLoading && requests.isError && (
+          <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
+            <p className="text-sm font-semibold text-primary">Couldn&apos;t load requests</p>
+            <p className="mt-1 text-xs text-muted">
+              {requests.error instanceof Error ? requests.error.message : 'Something went wrong while fetching requests.'}
+            </p>
+            <Button type="button" variant="secondary" size="sm" onClick={() => void requests.refetch()} className="mt-4">
+              Retry
+            </Button>
+          </div>
+        )}
+        {!requests.isLoading && !requests.isError && list.length === 0 && (
           <EmptyState
             icon={Inbox}
             title={tab === 'pending' ? 'No pending approvals' : 'No requests here yet'}

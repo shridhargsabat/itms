@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -102,5 +102,21 @@ describe('Requests view (task 3)', () => {
     renderRequests('all');
     expect(await screen.findByRole('tablist')).toBeInTheDocument();
     expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('All Requests');
+  });
+});
+
+// #262: a failed fetch must not fake a clear approvals queue — error +
+// Retry instead of "No pending approvals"; Retry recovers to the real list.
+describe('Requests failure state (#262)', () => {
+  it('pending tab failure shows error + Retry, never the all-clear empty state', async () => {
+    mockGetRequests.mockRejectedValue(new Error('requests unavailable'));
+    renderRequests('pending');
+    expect(await screen.findByText(/couldn't load requests/i)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('requests unavailable');
+    expect(screen.queryByText(/no pending approvals/i)).not.toBeInTheDocument();
+    mockGetRequests.mockResolvedValue({ items: [], total: 0 });
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText(/no pending approvals/i)).toBeInTheDocument();
+    expect(screen.queryByText(/couldn't load requests/i)).not.toBeInTheDocument();
   });
 });
