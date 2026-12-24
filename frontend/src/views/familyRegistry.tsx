@@ -131,6 +131,10 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     CMDB: lazy(() => import('@/neu/NeuCMDB')),
     MASTERS: lazy(() => import('@/neu/NeuMasters')),
     SETTINGS: lazy(() => import('@/neu/NeuSettings')),
+    ACCOUNT: lazy(() => import('@/neu/NeuAccount')),
+    NOTIFICATIONS: lazy(() => import('@/neu/NeuNotifications')),
+    ONBOARDING: lazy(() => import('@/neu/NeuOnboarding')),
+    AUDIT: lazy(() => import('@/neu/NeuAuditLog')),
   },
 };
 

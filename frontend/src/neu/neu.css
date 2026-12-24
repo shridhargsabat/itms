@@ -279,3 +279,38 @@
 [data-family="neu"] .neu-secret-eye { position: absolute; top: 0; right: 0; height: 100%; width: 40px; display: flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 0 var(--neu-radius-control) var(--neu-radius-control) 0; color: var(--neu-muted); cursor: pointer; }
 [data-family="neu"] .neu-secret-eye:disabled { opacity: 0.55; cursor: not-allowed; }
 [data-family="neu"] .neu-secret-eye:focus-visible { outline: 2px solid var(--neu-ink); outline-offset: -2px; }
+/* N5 additions — Account/Notifications/Onboarding/Audit Log controls, all
+   scoped. Calm P2-C rules translated onto neu tokens: raised panels use
+   the neu shadow stack instead of borders, hover presses instead of a
+   fill shift (surface is one flat colour), focus outlines follow the
+   neu ink convention. Touch targets stay ≥38px via .neu-btn/.neu-chip. */
+[data-family="neu"] .neu-confirm-ok { border: 0; background: var(--neu-accent-soft); color: var(--neu-accent-deep); border-radius: var(--neu-radius-control); padding: 10px 14px; font-size: 13px; font-weight: 600; margin: 0; box-shadow: var(--neu-shadow-pressed); }
+[data-family="neu"] .neu-notif-row { display: flex; align-items: flex-start; gap: 12px; background: var(--neu-surface); border: 1px solid transparent; border-radius: var(--neu-radius-panel); box-shadow: var(--neu-shadow-raised); padding: 12px 14px; cursor: pointer; min-width: 0; box-sizing: border-box; width: 100%; font: inherit; }
+[data-family="neu"] .neu-notif-row.is-unread { border-color: var(--neu-accent); }
+[data-family="neu"] .neu-notif-row.is-read { opacity: 0.75; }
+[data-family="neu"] .neu-notif-row:hover { box-shadow: var(--neu-shadow-pressed); }
+[data-family="neu"] .neu-notif-row:focus-visible { outline: 2px solid var(--neu-ink); outline-offset: 2px; }
+[data-family="neu"] .neu-notif-icon { font-size: 18px; line-height: 1.4; flex-shrink: 0; }
+[data-family="neu"] .neu-notif-title { display: block; font-size: 14px; font-weight: 600; color: var(--neu-ink); overflow-wrap: anywhere; min-width: 0; }
+[data-family="neu"] .neu-notif-body { display: block; margin-top: 2px; font-size: 12px; line-height: 1.55; color: var(--neu-body); overflow-wrap: anywhere; min-width: 0; }
+[data-family="neu"] .neu-notif-date { display: block; margin-top: 4px; font-family: "JetBrains Mono", monospace; font-size: 11px; color: var(--neu-muted); }
+[data-family="neu"] .neu-notif-dot { margin-top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--neu-accent); flex-shrink: 0; }
+[data-family="neu"] .neu-diff { margin: 0; max-height: 288px; overflow: auto; background: var(--neu-hover); border: 1px solid var(--neu-line-soft); border-radius: 8px; padding: 12px; font-family: "JetBrains Mono", monospace; font-size: 12px; line-height: 1.6; color: var(--neu-body); white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; box-sizing: border-box; }
+[data-family="neu"] .neu-task-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+[data-family="neu"] .neu-task-cat { flex: 0 1 160px; min-width: 0; }
+[data-family="neu"] .neu-task-item { display: flex; align-items: flex-start; gap: 10px; background: var(--neu-surface); box-shadow: var(--neu-shadow-pressed); border-radius: var(--neu-radius-panel); padding: 12px; min-width: 0; box-sizing: border-box; }
+[data-family="neu"] .neu-task-circle { display: block; width: 20px; height: 20px; border-radius: 50%; border: 2px solid currentColor; }
+@media (max-width: 639px) { [data-family="neu"] .neu-hideable-email { display: none; } }
+/* Audit table: below 900px rows stack as labelled blocks so the 760px
+   min-width table never forces page-level horizontal scroll at 375/390. */
+[data-family="neu"] .neu-action-pill { max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+[data-family="neu"] .neu-cell-label { display: none; }
+@media (max-width: 900px) {
+  [data-family="neu"] .neu-tbl-audit { min-width: 0; }
+  [data-family="neu"] .neu-tbl-audit thead { display: none; }
+  [data-family="neu"] .neu-tbl-audit tbody tr { display: block; padding: 10px 14px; border-bottom: 1px solid var(--neu-line-soft); }
+  [data-family="neu"] .neu-tbl-audit tbody tr:last-child { border-bottom: 0; }
+  [data-family="neu"] .neu-tbl-audit td { display: block; white-space: normal; overflow-wrap: anywhere; border-bottom: 0; padding: 3px 0; }
+  [data-family="neu"] .neu-tbl-audit .neu-action-pill { max-width: 100%; }
+  [data-family="neu"] .neu-cell-label { display: inline; color: var(--neu-muted); font-size: 11px; font-weight: 600; }
+}

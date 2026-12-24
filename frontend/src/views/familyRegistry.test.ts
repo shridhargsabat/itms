@@ -23,10 +23,11 @@ describe('family view registry', () => {
     const consoleRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY'];
     expect(Object.keys(FAMILY_VIEWS.calm).sort()).toEqual(calmRoutes);
     expect(Object.keys(FAMILY_VIEWS.console).sort()).toEqual(consoleRoutes);
-    // Neu (P6 slice 1 + N2 + N3 + N4): DASHBOARD + ASSETS/TICKETS + LICENSES/
-    // WARRANTY/LABELS/REQUESTS + CMDB/MASTERS/SETTINGS; every other route
-    // falls back to the glass view inside NeuShell.
-    expect(Object.keys(FAMILY_VIEWS.neu).sort()).toEqual(['ASSETS', 'CMDB', 'DASHBOARD', 'LABELS', 'LICENSES', 'MASTERS', 'REQUESTS', 'SETTINGS', 'TICKETS', 'WARRANTY']);
+    // Neu (P6 slice 1 + N2 + N3 + N4 + N5): DASHBOARD + ASSETS/TICKETS + LICENSES/
+    // WARRANTY/LABELS/REQUESTS + CMDB/MASTERS/SETTINGS + ACCOUNT/NOTIFICATIONS/
+    // ONBOARDING/AUDIT; every other route falls back to the glass view inside
+    // NeuShell.
+    expect(Object.keys(FAMILY_VIEWS.neu).sort()).toEqual(['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'ONBOARDING', 'REQUESTS', 'SETTINGS', 'TICKETS', 'WARRANTY']);
     ROUTES.forEach((r) => {
       if (!calmRoutes.includes(r)) {
         expect(resolveFamilyView(r, 'calm')).toBe(GLASS_VIEWS[r]);
@@ -38,7 +39,7 @@ describe('family view registry', () => {
       } else {
         expect(resolveFamilyView(r, 'console')).not.toBe(GLASS_VIEWS[r]);
       }
-      if (!['ASSETS', 'CMDB', 'DASHBOARD', 'LABELS', 'LICENSES', 'MASTERS', 'REQUESTS', 'SETTINGS', 'TICKETS', 'WARRANTY'].includes(r)) {
+      if (!['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'ONBOARDING', 'REQUESTS', 'SETTINGS', 'TICKETS', 'WARRANTY'].includes(r)) {
         expect(resolveFamilyView(r, 'neu')).toBe(GLASS_VIEWS[r]);
       } else {
         expect(resolveFamilyView(r, 'neu')).not.toBe(GLASS_VIEWS[r]);
