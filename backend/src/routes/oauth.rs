@@ -9,9 +9,11 @@
 //   /auth/oauth/exchange (public)  → redeem code once → { token, user }
 //   /admin/oauth         (admin)   → GET masked config / PUT update
 //
-// Security defaults: NO auto-provisioning (SSO only links to existing
-// accounts — email must match a users row), optional domain allowlist
-// (empty = any existing user, best used with a non-empty allowlist),
+// Security defaults: JIT auto-provisioning — a first-time sign-in whose
+// verified email matches an explicit allowed_domains entry creates a
+// low-privilege EMPLOYEE account (random unknown password, audit-logged);
+// with an empty allowlist SSO only links to existing accounts. Domain
+// allowlist (empty = any existing user, no provisioning),
 // one-time 10-min state nonces (DB + HttpOnly cookie double-submit), single-use
 // 5-min exchange codes (sha256 hash at rest), email_verified required. The
 // session token NEVER appears in a URL — callback redirects carry only the
@@ -52,6 +54,98 @@ fn oauth_state_set_cookie(nonce: &str) -> String {
 
 fn oauth_state_clear_cookie() -> String {
     format!("{OAUTH_STATE_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0")
+}
+
+/// JIT-provisioned SSO users always land as low-privilege EMPLOYEE — never
+/// ADMIN/AGENT; an administrator promotes later in Masters → Users.
+const SSO_DEFAULT_ROLE: &str = "EMPLOYEE";
+/// `users.department` is NOT NULL (migrations/0001_init.sql) and `IT` is a
+/// seeded lookup value (migrations/0003_masters.sql).
+const SSO_DEFAULT_DEPARTMENT: &str = "IT";
+
+fn cap_255(s: &str) -> String {
+    s.chars().take(255).collect()
+}
+
+/// Pure row-building decision for a JIT-provisioned user: returns
+/// `(name, email, role, department)`. Name = userinfo name (trimmed, capped
+/// at the 255-char column) else the email local-part; email normalized
+/// lowercase; role/department are fixed constants — nothing in the userinfo
+/// payload can influence them.
+fn provision_sso_user(
+    userinfo_name: Option<&str>,
+    email: &str,
+) -> (String, String, &'static str, &'static str) {
+    let email = email.trim().to_lowercase();
+    let name = userinfo_name
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(cap_255)
+        .unwrap_or_else(|| {
+            let local = email.split('@').next().unwrap_or("");
+            if local.is_empty() { cap_255(&email) } else { cap_255(local) }
+        });
+    (name, email, SSO_DEFAULT_ROLE, SSO_DEFAULT_DEPARTMENT)
+}
+
+/// Insert a JIT user for a verified, allowlisted Google email that has no
+/// local row. Returns `(id, active, created)`. Race-safe: `ON CONFLICT
+/// (email) DO NOTHING` + re-SELECT falls back to the existing row
+/// (`created=false`, no audit — the racing insert already audited).
+/// The local password is the argon2 hash of 32 random bytes nobody knows,
+/// so password login is impossible for JIT users; SSO is their only door.
+async fn auto_provision_sso_user(
+    pool: &PgPool,
+    userinfo_name: Option<&str>,
+    email: &str,
+) -> Result<(Uuid, bool, bool), String> {
+    let (name, email, role, department) = provision_sso_user(userinfo_name, email);
+    let password_hash = crate::auth::hash_password(&generate_token())
+        .map_err(|_| "password hashing failed".to_string())?;
+    let inserted = sqlx::query_as::<_, (Uuid, bool)>(
+        "INSERT INTO users (email, name, role, department, password_hash, active)
+         VALUES ($1, $2, $3, $4, $5, true)
+         ON CONFLICT (email) DO NOTHING
+         RETURNING id, active",
+    )
+    .bind(&email)
+    .bind(&name)
+    .bind(role)
+    .bind(department)
+    .bind(&password_hash)
+    .fetch_optional(pool)
+    .await
+    .map_err(|_| "insert failed".to_string())?;
+    match inserted {
+        Some((id, active)) => {
+            crate::audit::write(
+                pool,
+                None,
+                "USER_CREATE",
+                "user",
+                id,
+                json!({"old": {}, "new": {"email": email, "name": name, "role": role, "department": department, "source": "google_sso"}}),
+            )
+            .await
+            .map_err(|_| "audit write failed".to_string())?;
+            Ok((id, active, true))
+        }
+        None => {
+            // Lost a concurrent-insert race: apply the normal existing-user
+            // rules to whoever won.
+            let existing = sqlx::query_as::<_, (Uuid, bool)>(
+                "SELECT id, active FROM users WHERE email = $1",
+            )
+            .bind(&email)
+            .fetch_optional(pool)
+            .await
+            .map_err(|_| "re-check failed".to_string())?;
+            match existing {
+                Some((id, active)) => Ok((id, active, false)),
+                None => Err("insert vanished".to_string()),
+            }
+        }
+    }
 }
 
 /// Browser-facing SSO failures must land back on the login page with the
@@ -370,15 +464,38 @@ pub async fn callback(
         }
     }
 
-    // account linking: only existing, active users
+    // Account linking: existing active users link as before. A first-time
+    // user from an explicitly allowlisted domain (the check above only
+    // passes non-emptily when a domain matched) is JIT-provisioned as
+    // EMPLOYEE — with an empty allowlist there is no domain gate at all, so
+    // absent users keep the legacy reject instead of open-provisioning to
+    // any Google account.
     let row = sqlx::query_as::<_, (Uuid, String, String, String, String, String, bool)>(
         "SELECT id, email, name, role, department, theme, active FROM users WHERE email = $1",
     )
     .bind(&email)
     .fetch_optional(&state.pool)
     .await?;
-    let (id, _, _, _, _, _, active) = match row {
-        Some(r) => r,
+    let (id, active) = match row {
+        Some(r) => (r.0, r.6),
+        None if !cfg.allowed_domains.is_empty() => {
+            match auto_provision_sso_user(&state.pool, info.name.as_deref(), &email).await {
+                Ok((new_id, new_active, created)) => {
+                    if created {
+                        // id only — never email/name/token in logs.
+                        tracing::info!("sso auto-provisioned user {new_id}");
+                    }
+                    (new_id, new_active)
+                }
+                Err(_) => {
+                    tracing::warn!("oauth callback rejected: auto-provision failed");
+                    return Ok((
+                        set_cookie_headers(oauth_state_clear_cookie())?,
+                        sso_failed_redirect(&base),
+                    ));
+                }
+            }
+        }
         None => {
             tracing::warn!("oauth callback rejected: no linked account");
             return Ok((
@@ -730,5 +847,178 @@ mod sso_redirect_tests {
             resp.headers().get(header::LOCATION).unwrap(),
             "https://itms.ai-automation-hub.tech/login?error=sso_failed"
         );
+    }
+}
+
+#[cfg(test)]
+mod sso_jit_tests {
+    use super::*;
+
+    #[test]
+    fn sso_default_role_is_employee() {
+        assert_eq!(SSO_DEFAULT_ROLE, "EMPLOYEE");
+        assert_ne!(SSO_DEFAULT_ROLE, "ADMIN");
+        assert_ne!(SSO_DEFAULT_ROLE, "AGENT");
+    }
+
+    #[test]
+    fn provision_keeps_userinfo_name_and_lowercases_email() {
+        let (name, email, role, dept) =
+            provision_sso_user(Some("  Priya Sharma  "), "  Priya.Sharma@SAPLIND.COM ");
+        assert_eq!(name, "Priya Sharma");
+        assert_eq!(email, "priya.sharma@saplind.com");
+        assert_eq!(role, "EMPLOYEE");
+        assert_eq!(dept, "IT");
+    }
+
+    #[test]
+    fn provision_falls_back_to_email_local_part() {
+        for missing in [None, Some(""), Some("   ")] {
+            let (name, email, role, dept) = provision_sso_user(missing, "New.Joiner@SAPLINd.com");
+            assert_eq!(name, "new.joiner", "userinfo name: {missing:?}");
+            assert_eq!(email, "new.joiner@saplind.com");
+            assert_eq!(role, "EMPLOYEE");
+            assert_eq!(dept, "IT");
+        }
+    }
+
+    #[test]
+    fn provision_role_is_fixed_regardless_of_userinfo() {
+        // Admin-ish names/emails in the payload must never escalate the JIT
+        // account — role is a constant, not derived from userinfo.
+        for (name, email) in [
+            (Some("Admin"), "admin@saplind.com"),
+            (Some("AGENT Smith"), "agent@saplind.com"),
+            (None, "root@saplind.com"),
+        ] {
+            assert_eq!(provision_sso_user(name, email).2, "EMPLOYEE");
+            assert_eq!(provision_sso_user(name, email).3, "IT");
+        }
+    }
+
+    #[test]
+    fn provision_caps_name_at_255_chars() {
+        let long = "x".repeat(300);
+        let (name, ..) = provision_sso_user(Some(&long), "a@saplind.com");
+        assert_eq!(name.chars().count(), 255);
+    }
+
+    /// Same DB-or-skip pattern as the other route tests (locations.rs):
+    /// migrate + run when TEST_DATABASE_URL is set, skip cleanly otherwise.
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        match std::env::var("TEST_DATABASE_URL") {
+            Ok(url) => match sqlx::postgres::PgPoolOptions::new()
+                .max_connections(5)
+                .connect(&url)
+                .await
+            {
+                Ok(pool) => {
+                    sqlx::migrate!("./migrations")
+                        .run(&pool)
+                        .await
+                        .expect("test DB migrations must apply");
+                    Some(pool)
+                }
+                Err(e) => {
+                    eprintln!("skipping DB-backed SSO JIT test ({e})");
+                    None
+                }
+            },
+            Err(_) => {
+                eprintln!("skipping DB-backed SSO JIT test (TEST_DATABASE_URL unset)");
+                None
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn auto_provision_creates_employee_once_and_audits() {
+        let Some(pool) = test_pool().await else { return };
+        // Unique-per-run markers: the scratch DB persists across runs.
+        let marker = Uuid::new_v4().simple().to_string();
+        let email = format!("jit-{marker}@saplind.com");
+
+        // Uppercase input proves the SQL path normalizes before insert.
+        let (id, active, created) =
+            auto_provision_sso_user(&pool, Some("JIT Tester"), &email.to_uppercase())
+                .await
+                .expect("first provision");
+        assert!(created && active, "first sign-in creates an active user");
+
+        let (db_email, db_name, role, dept, hash): (String, String, String, String, String) =
+            sqlx::query_as(
+                "SELECT email, name, role, department, password_hash FROM users WHERE id = $1",
+            )
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .expect("provisioned row");
+        assert_eq!(db_email, email);
+        assert_eq!(db_name, "JIT Tester");
+        assert_eq!(role, "EMPLOYEE");
+        assert_eq!(dept, "IT");
+        assert!(hash.starts_with("$argon2id$"), "real argon2 hash stored");
+
+        // System-attributed audit row with the google_sso source marker.
+        let (actor, action, diff): (Option<Uuid>, String, serde_json::Value) =
+            sqlx::query_as(
+                "SELECT actor_id, action, diff FROM audit_logs WHERE target_type = 'user' AND target_id = $1",
+            )
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .expect("audit row");
+        assert_eq!(actor, None, "None actor = system");
+        assert_eq!(action, "USER_CREATE");
+        assert_eq!(diff["new"]["source"], json!("google_sso"));
+        assert_eq!(diff["new"]["role"], json!("EMPLOYEE"));
+
+        // Second sign-in for the same email: existing-user path, no dup row,
+        // no rename, no second audit row.
+        let (id2, active2, created2) =
+            auto_provision_sso_user(&pool, Some("Someone Else"), &email)
+                .await
+                .expect("second provision");
+        assert_eq!(id2, id);
+        assert!(active2 && !created2, "race/existing path reuses the row");
+        let audits: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM audit_logs WHERE target_id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .expect("audit count");
+        assert_eq!(audits, 1);
+
+        // Pre-existing INACTIVE row (the lost-race shape): returned as-is so
+        // the caller applies the normal reject-inactive rule.
+        let inactive_email = format!("jit-off-{marker}@saplind.com");
+        let off_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (email, name, role, department, password_hash, active)
+             VALUES ($1, 'Off Board', 'EMPLOYEE', 'IT', $2, FALSE) RETURNING id",
+        )
+        .bind(&inactive_email)
+        .bind(format!("hash-{marker}"))
+        .fetch_one(&pool)
+        .await
+        .expect("seed inactive user");
+        let (off_seen, off_active, off_created) =
+            auto_provision_sso_user(&pool, None, &inactive_email)
+                .await
+                .expect("provision against inactive row");
+        assert_eq!(off_seen, off_id);
+        assert!(!off_active && !off_created, "inactive existing user stays rejected");
+
+        sqlx::query("DELETE FROM audit_logs WHERE target_id IN ($1, $2)")
+            .bind(id)
+            .bind(off_id)
+            .execute(&pool)
+            .await
+            .expect("cleanup audits");
+        sqlx::query("DELETE FROM users WHERE id IN ($1, $2)")
+            .bind(id)
+            .bind(off_id)
+            .execute(&pool)
+            .await
+            .expect("cleanup users");
     }
 }
