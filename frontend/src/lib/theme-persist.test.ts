@@ -104,6 +104,16 @@ describe('design-family axis', () => {
     expect(document.documentElement.classList.contains('theme-console')).toBe(true);
   });
 
+  it('neu-light sets data-family=neu with no skin classes and light scheme', () => {
+    setThemeModeLocal('neu-light');
+    expect(getThemeMode()).toBe('neu-light');
+    expect(getThemeFamily()).toBe('neu');
+    expect(document.documentElement.getAttribute('data-family')).toBe('neu');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(document.documentElement.classList.contains('theme-clarity')).toBe(false);
+    expect(document.documentElement.classList.contains('theme-console')).toBe(false);
+  });
+
   it('existing modes keep data-family=glass (zero visual change by default)', () => {
     setThemeModeLocal('light');
     expect(getThemeFamily()).toBe('glass');

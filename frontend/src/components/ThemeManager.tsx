@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, FileText, Gauge, Leaf, Moon, Palette, Shell, Sparkles, SquareTerminal, Sun, Terminal, Zap } from 'lucide-react';
+import { Check, FileText, Gauge, Layers, Leaf, Moon, Palette, Shell, Sparkles, SquareTerminal, Sun, Terminal, Zap } from 'lucide-react';
 import Modal from '@/components/Modal';
 import { Button } from '@/components/Button';
 import { cn } from '@/lib/utils';
@@ -128,6 +128,16 @@ export const THEMES: ThemeMeta[] = [
     wrapperClass: 'dark theme-console',
     glass: false,
   },
+  {
+    value: 'neu-light',
+    label: 'Neu',
+    description: 'Neumorphic design family — one light source, raised and pressed slabs on a single surface.',
+    icon: Layers,
+    // No skin class: ThemePreview stamps data-family="neu" on the wrapper so
+    // neu.css resolves the real --t-* palette for the preview.
+    wrapperClass: '',
+    glass: false,
+  },
 ];
 
 /**
@@ -141,6 +151,7 @@ export const THEMES: ThemeMeta[] = [
 function ThemePreview({ theme }: { theme: ThemeMeta }) {
   return (
     <div
+      data-family={theme.value === 'neu-light' ? 'neu' : undefined}
       className={cn('rounded-lg border p-2.5', theme.wrapperClass)}
       style={{ borderColor: 'var(--t-edge)', backgroundColor: 'var(--t-base)' }}
     >
@@ -213,7 +224,7 @@ export default function ThemeManager({
 
   const NEW_ORDER: ThemeMode[] = ['paper', 'console', 'bold', 'shell', 'terminal', 'clarity', 'clarity-dark'];
   const CLASSIC_ORDER: ThemeMode[] = ['light', 'dark', 'system', 'ledgerly-light', 'ledgerly'];
-  const DESIGN_ORDER: ThemeMode[] = ['calm-light', 'ops-console'];
+  const DESIGN_ORDER: ThemeMode[] = ['calm-light', 'ops-console', 'neu-light'];
   const sections = [
     { heading: 'Design', values: DESIGN_ORDER },
     { heading: 'New', values: NEW_ORDER },

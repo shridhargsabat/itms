@@ -120,6 +120,9 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     OFFLINE: lazy(() => import('@/console/ConsoleOffline')),
     NOT_FOUND: lazy(() => import('@/console/ConsoleNotFound')),
   },
+  neu: {
+    DASHBOARD: lazy(() => import('@/neu/NeuDashboard')),
+  },
 };
 
 /**

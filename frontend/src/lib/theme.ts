@@ -1,6 +1,6 @@
 /**
  * Theme manager: delegates to the registry (theme-registry.ts), the single
- * source of truth for all 14 theme modes. Default (new/absent/unknown) is
+ * source of truth for all 15 theme modes. Default (new/absent/unknown) is
  * calm-light — the Calm family; stored prefs always win over the default.
  *
  * Two sources, one goal:

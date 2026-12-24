@@ -1,0 +1,184 @@
+/* Neu family (P6 slice 1) — scoped under [data-family="neu"] so glass/calm/console are untouched.
+   Clean-room rebuild of the "one light source" technique from the throwaway mockup:
+   ONE surface colour; dual box-shadows offset by cos()/sin() of --neu-light-angle
+   (315deg = top-left); raised (outer) vs pressed (inset); asymmetric press easing
+   opaque surfaces only — no backdrop blur anywhere in
+   this file, so no reduced-transparency mirror is needed. Tailwind shadow and
+   ring utilities must never sit on .neu-* elements (v4 implements them as
+   box-shadow and they flatten the neu stack); focus is via outline. */
+
+@property --neu-light-angle { syntax: '<angle>'; inherits: true; initial-value: 315deg; }
+@property --neu-distance { syntax: '<length>'; inherits: true; initial-value: 12px; }
+@property --neu-blur { syntax: '<length>'; inherits: true; initial-value: 24px; }
+@property --neu-depth { syntax: '<number>'; inherits: true; initial-value: 0.85; }
+@property --neu-surface { syntax: '<color>'; inherits: true; initial-value: oklch(0.92 0.005 250); }
+@property --neu-shade { syntax: '<color>'; inherits: true; initial-value: oklch(0.66 0.01 250); }
+@property --neu-face { syntax: '<color>'; inherits: true; initial-value: oklch(0.97 0.003 250); }
+
+[data-family="neu"] {
+  --neu-surface: oklch(0.92 0.005 250);
+  --neu-shade: oklch(0.64 0.012 250);
+  --neu-face: oklch(0.97 0.003 250);
+  --neu-light-angle: 315deg;
+  --neu-distance: 12px;
+  --neu-blur: 24px;
+  --neu-depth: 0.85;
+  --neu-ink: #222a32;
+  --neu-body: #3d4a57;
+  --neu-muted: #535f6b;
+  --neu-accent: #2e3d4a;
+  --neu-accent-deep: #22303c;
+  --neu-warn: #92400e;
+  --neu-bad: #b42318;
+  --neu-ok: #0f5c4d;
+  --neu-radius-panel: 22px;
+  --neu-radius-control: 14px;
+  --_lx: sin(var(--neu-light-angle));
+  --_ly: calc(cos(var(--neu-light-angle)) * -1);
+  --_d: calc(var(--neu-distance) * var(--neu-depth));
+  --_b: calc(var(--neu-blur) * (0.55 + var(--neu-depth) * 0.55));
+  --_darkc: color-mix(in oklch, var(--neu-shade) calc(var(--neu-depth) * 62%), transparent);
+  --_lightc: color-mix(in oklch, var(--neu-face) calc(var(--neu-depth) * 92%), transparent);
+  --_darkc-i: color-mix(in oklch, var(--neu-shade) calc(var(--neu-depth) * 48%), transparent);
+  --_lightc-i: color-mix(in oklch, var(--neu-face) calc(var(--neu-depth) * 80%), transparent);
+  --neu-shadow-raised: calc(var(--_lx) * var(--_d)) calc(var(--_ly) * var(--_d)) var(--_b) var(--_lightc), calc(var(--_lx) * -1 * var(--_d)) calc(var(--_ly) * -1 * var(--_d)) var(--_b) var(--_darkc);
+  --_pd: calc(var(--neu-distance) * 0.5 * var(--neu-depth));
+  --_pb: calc(var(--neu-blur) * 0.45 * (0.55 + var(--neu-depth) * 0.55));
+  --neu-shadow-pressed: inset calc(var(--_lx) * var(--_pd)) calc(var(--_ly) * var(--_pd)) var(--_pb) var(--_lightc-i), inset calc(var(--_lx) * -1 * var(--_pd)) calc(var(--_ly) * -1 * var(--_pd)) var(--_pb) var(--_darkc-i);
+  /* Same --t-* mapping as the html block below, repeated here so a nested
+     data-family="neu" wrapper (ThemeManager's live preview card) resolves the
+     neu palette too — direct declarations beat inherited root tokens. */
+  --t-base: #e6e8eb;
+  --t-surface: #e6e8eb;
+  --t-elevated: #dde1e5;
+  --t-elevated2: #ccd2d9;
+  --t-input: #e6e8eb;
+  --t-edge: #c3cad2;
+  --t-edge2: #9aa6b2;
+  --t-primary: #222a32;
+  --t-secondary: #3d4a57;
+  --t-muted: #535f6b;
+  --t-accent: #2e3d4a;
+  --t-accent-strong: #22303c;
+  --t-on-accent: #ffffff;
+}
+
+/* Shared --t-* tokens resolve to the neu palette inside the family, so shared
+   primitives (Button, Select, DatePicker, DataTable, Modal, BottomNav) restyle
+   without forking. html[data-family="neu"] (0,1,1) outranks :root/.dark token
+   blocks (0,1,0). Contrast on --t-base (#e6e8eb): primary #222a32 = 11.8:1,
+   secondary #3d4a57 = 7.4:1, muted #535f6b = 5.3:1 (all AA/lighter). */
+html[data-family="neu"] {
+  --t-base: #e6e8eb;
+  --t-surface: #e6e8eb;
+  --t-elevated: #dde1e5;
+  --t-elevated2: #ccd2d9;
+  --t-input: #e6e8eb;
+  --t-edge: #c3cad2;
+  --t-edge2: #9aa6b2;
+  --t-primary: #222a32;
+  --t-secondary: #3d4a57;
+  --t-muted: #535f6b;
+  --t-accent: #2e3d4a;
+  --t-accent-strong: #22303c;
+  --t-on-accent: #ffffff;
+  --t-glass-hi: rgb(255 255 255 / 0.85);
+  --t-glass-edge: rgb(255 255 255 / 0.6);
+  --t-glass-shadow: rgb(64 76 88 / 0.35);
+}
+
+/* Glass tier surfaces (used by fallback glass views + BottomNav sheet) go
+   opaque neu slabs inside this family; unlayered rules here beat the layered
+   Tailwind utilities (incl. arbitrary shadow-*) on the same elements. */
+[data-family="neu"] .glass-chrome { background: var(--neu-surface); box-shadow: var(--neu-shadow-raised); border-color: transparent; }
+[data-family="neu"] .glass-card { background: var(--neu-surface); box-shadow: var(--neu-shadow-raised); border-color: transparent; }
+[data-family="neu"] .glass-dense { background: var(--neu-surface); box-shadow: var(--neu-shadow-pressed); border-color: transparent; }
+[data-family="neu"] .liquid-glass-btn-primary { background: var(--t-accent); color: #ffffff; box-shadow: var(--neu-shadow-raised); border-color: transparent; }
+[data-family="neu"] .liquid-glass-btn-primary:hover { background: var(--t-accent-strong); }
+[data-family="neu"] .modal-panel { background: var(--neu-surface); box-shadow: var(--neu-shadow-raised); border-color: transparent; }
+
+[data-family="neu"] body { background: var(--neu-surface); }
+[data-family="neu"] .neu-ground { background: var(--neu-surface); color: var(--neu-ink); min-height: 100dvh; }
+[data-family="neu"] .neu-root { background: var(--neu-surface); color: var(--neu-ink); font-family: Inter, system-ui, sans-serif; }
+[data-family="neu"] .neu-main { flex: 1; min-width: 0; box-sizing: border-box; padding: 16px 16px 110px; max-width: 1280px; margin: 0 auto; width: 100%; }
+@media (min-width: 1024px) { [data-family="neu"] .neu-main { margin-left: 232px; margin-right: 0; width: calc(100% - 232px); padding: 20px 32px 32px; } }
+[data-family="neu"] .neu-side { width: 232px; flex: 0 0 232px; background: var(--neu-surface); padding: 18px 14px; flex-direction: column; gap: 2px; position: fixed; inset: 0 auto 0 0; height: 100dvh; z-index: 40; display: none; box-sizing: border-box; }
+@media (min-width: 1024px) { [data-family="neu"] .neu-side { display: flex; } }
+[data-family="neu"] .neu-brand { display: flex; gap: 10px; align-items: center; padding: 4px 8px 16px; }
+[data-family="neu"] .neu-logo { width: 34px; height: 34px; border-radius: 12px; background: var(--neu-surface); box-shadow: var(--neu-shadow-raised); color: var(--neu-ink); display: grid; place-items: center; font-weight: 800; font-size: 13px; flex-shrink: 0; }
+[data-family="neu"] .neu-brand b { font-size: 15px; letter-spacing: -0.02em; }
+[data-family="neu"] .neu-brand small { display: block; color: var(--neu-muted); font-weight: 500; font-size: 11px; }
+[data-family="neu"] .neu-navlabel { font-size: 11px; color: var(--neu-muted); padding: 12px 10px 6px; font-weight: 600; }
+[data-family="neu"] .neu-nav { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--neu-radius-control); color: var(--neu-body); font-weight: 500; font-size: 13.5px; text-decoration: none; min-height: 38px; box-sizing: border-box; }
+[data-family="neu"] .neu-nav:hover { color: var(--neu-ink); }
+[data-family="neu"] .neu-nav.on { background: var(--neu-surface); box-shadow: var(--neu-shadow-pressed); color: var(--neu-ink); font-weight: 600; }
+[data-family="neu"] .neu-nav .cnt { margin-left: auto; font-size: 11px; background: var(--neu-surface); box-shadow: var(--neu-shadow-raised); border-radius: 99px; padding: 1px 7px; color: var(--neu-body); font-variant-numeric: tabular-nums; }
+[data-family="neu"] .neu-nav.on .cnt { background: var(--neu-accent); color: #ffffff; }
+[data-family="neu"] .neu-sidefoot { margin-top: auto; padding: 14px 6px 2px; color: var(--neu-body); font-size: 12.5px; }
+[data-family="neu"] .neu-av { width: 32px; height: 32px; border-radius: 50%; background: var(--neu-surface); box-shadow: var(--neu-shadow-raised); color: var(--neu-accent-deep); display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+[data-family="neu"] .neu-topbar { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top)) 16px 8px; background: var(--neu-surface); }
+@media (min-width: 1024px) { [data-family="neu"] .neu-topbar { display: none; } }
+[data-family="neu"] .neu-top { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
+[data-family="neu"] .neu-top h1 { font-size: 23px; letter-spacing: -0.03em; font-weight: 700; color: var(--neu-ink); margin: 0; }
+[data-family="neu"] .neu-top p { color: var(--neu-muted); font-size: 13px; margin: 2px 0 0; }
+[data-family="neu"] .neu-btn { border: 0; background: var(--neu-surface); border-radius: var(--neu-radius-control); padding: 8px 14px; font-weight: 600; font-size: 13px; display: inline-flex; gap: 7px; align-items: center; color: var(--neu-ink); cursor: pointer; min-height: 38px; box-shadow: var(--neu-shadow-raised); transition: box-shadow 0.38s cubic-bezier(0.2, 0.8, 0.3, 1); text-decoration: none; box-sizing: border-box; }
+[data-family="neu"] .neu-btn:hover { color: var(--neu-ink); }
+[data-family="neu"] .neu-btn:active { box-shadow: var(--neu-shadow-pressed); transition: box-shadow 0.07s ease-in; }
+[data-family="neu"] .neu-btn.primary { background: var(--neu-accent); color: #ffffff; }
+[data-family="neu"] .neu-btn.primary:hover { background: var(--neu-accent-deep); color: #ffffff; }
+[data-family="neu"] .neu-btn.danger { color: var(--neu-bad); }
+[data-family="neu"] .neu-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+[data-family="neu"] .neu-btn:focus-visible { outline: 2px solid var(--neu-ink); outline-offset: 3px; }
+[data-family="neu"] .neu-iconbtn { border: 0; background: var(--neu-surface); box-shadow: var(--neu-shadow-raised); color: var(--neu-body); border-radius: 12px; padding: 5px; display: inline-grid; place-items: center; cursor: pointer; min-width: 38px; min-height: 38px; transition: box-shadow 0.38s cubic-bezier(0.2, 0.8, 0.3, 1); }
+[data-family="neu"] .neu-iconbtn:hover { color: var(--neu-ink); }
+[data-family="neu"] .neu-iconbtn:active { box-shadow: var(--neu-shadow-pressed); transition: box-shadow 0.07s ease-in; }
+[data-family="neu"] .neu-iconbtn:focus-visible { outline: 2px solid var(--neu-ink); outline-offset: 3px; }
+[data-family="neu"] .neu-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 22px; }
+@media (min-width: 1024px) { [data-family="neu"] .neu-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+[data-family="neu"] .neu-metric { padding: 16px 18px; border-radius: var(--neu-radius-panel); background: var(--neu-surface); box-shadow: var(--neu-shadow-raised); text-decoration: none; color: inherit; min-width: 0; box-sizing: border-box; transition: box-shadow 0.38s cubic-bezier(0.2, 0.8, 0.3, 1); }
+[data-family="neu"] .neu-metric:active { box-shadow: var(--neu-shadow-pressed); transition: box-shadow 0.07s ease-in; }
+[data-family="neu"] .neu-metric:focus-visible { outline: 2px solid var(--neu-ink); outline-offset: 3px; }
+[data-family="neu"] .neu-metric .k { color: var(--neu-muted); font-size: 12.5px; font-weight: 500; }
+[data-family="neu"] .neu-metric .v { font-size: 30px; font-weight: 750; letter-spacing: -0.04em; margin: 6px 0 2px; font-variant-numeric: tabular-nums; color: var(--neu-ink); }
+[data-family="neu"] .neu-metric .d { font-size: 12px; color: var(--neu-muted); }
+[data-family="neu"] .neu-metric .d b { color: var(--neu-accent); font-weight: 600; }
+[data-family="neu"] .neu-metric .d b.warn { color: var(--neu-warn); }
+[data-family="neu"] .neu-metric .d b.bad { color: var(--neu-bad); }
+[data-family="neu"] .neu-grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (min-width: 1024px) { [data-family="neu"] .neu-grid2 { grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); } }
+/* Grid items must shrink below min-content (long nowrap-ellipsis row titles)
+   or the 1fr track forces page-level horizontal overflow at 375/390px. */
+[data-family="neu"] .neu-grid2 > .neu-sec { min-width: 0; }
+[data-family="neu"] .neu-sec { background: var(--neu-surface); border-radius: var(--neu-radius-panel); box-shadow: var(--neu-shadow-raised); padding: 18px 20px; min-width: 0; box-sizing: border-box; }
+[data-family="neu"] .neu-sec h2 { font-size: 14px; font-weight: 650; letter-spacing: -0.01em; margin: 0 0 4px; color: var(--neu-ink); }
+[data-family="neu"] .neu-sec .sub { color: var(--neu-muted); font-size: 12.5px; margin: 0 0 12px; }
+[data-family="neu"] .neu-rowline { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border: 0; border-radius: var(--neu-radius-control); width: 100%; text-align: left; background: transparent; font: inherit; cursor: pointer; min-height: 44px; box-sizing: border-box; min-width: 0; }
+[data-family="neu"] .neu-rowline:hover { background: var(--neu-surface); box-shadow: var(--neu-shadow-pressed); }
+[data-family="neu"] .neu-rowline:focus-visible { outline: 2px solid var(--neu-ink); outline-offset: 2px; }
+[data-family="neu"] .neu-rowline .t { font-weight: 600; font-size: 13.5px; color: var(--neu-ink); min-width: 0; }
+[data-family="neu"] .neu-rowline .s { color: var(--neu-muted); font-size: 12.5px; }
+[data-family="neu"] .neu-pill { font-size: 11.5px; font-weight: 600; border-radius: 99px; padding: 3px 9px; white-space: nowrap; background: var(--neu-surface); box-shadow: var(--neu-shadow-pressed); }
+[data-family="neu"] .neu-pill.risk { color: var(--neu-warn); }
+[data-family="neu"] .neu-pill.bad { color: var(--neu-bad); }
+[data-family="neu"] .neu-pill.ok { color: var(--neu-ok); }
+[data-family="neu"] .neu-pill.neutral { color: var(--neu-muted); }
+[data-family="neu"] .neu-bar { height: 10px; border-radius: 99px; background: var(--neu-surface); box-shadow: var(--neu-shadow-pressed); overflow: hidden; }
+[data-family="neu"] .neu-bar i { display: block; height: 100%; background: var(--neu-accent); border-radius: 99px; }
+[data-family="neu"] .neu-catrow { display: grid; grid-template-columns: 92px minmax(0, 1fr) 38px; gap: 10px; align-items: center; padding: 5px 0; font-size: 13px; color: var(--neu-body); min-width: 0; }
+[data-family="neu"] .neu-catrow b { text-align: right; font-variant-numeric: tabular-nums; }
+[data-family="neu"] .neu-fsearch { display: flex; align-items: center; gap: 8px; background: var(--neu-surface); border-radius: var(--neu-radius-control); box-shadow: var(--neu-shadow-pressed); padding: 8px 12px; font-size: 13px; color: var(--neu-muted); width: 100%; max-width: 100%; box-sizing: border-box; min-width: 0; }
+@media (min-width: 640px) { [data-family="neu"] .neu-fsearch { width: 260px; } }
+[data-family="neu"] .neu-fsearch:focus-within { outline: 2px solid var(--neu-ink); outline-offset: 2px; }
+[data-family="neu"] .neu-fsearch input { border: 0; outline: 0; font: inherit; width: 100%; min-width: 0; background: transparent; color: var(--neu-ink); font-size: 16px; }
+@media (min-width: 640px) { [data-family="neu"] .neu-fsearch input { font-size: 13px; } }
+[data-family="neu"] .neu-tag { font-family: "JetBrains Mono", monospace; font-size: 12px; font-weight: 600; color: var(--neu-accent-deep); white-space: nowrap; }
+[data-family="neu"] .neu-mono { font-family: "JetBrains Mono", monospace; font-size: 12px; }
+[data-family="neu"] .neu-mut { color: var(--neu-muted); }
+[data-family="neu"] .neu-alert { border-radius: var(--neu-radius-panel); background: var(--neu-surface); box-shadow: var(--neu-shadow-pressed); color: var(--neu-bad); padding: 12px 16px; font-size: 13px; }
+[data-family="neu"] .neu-empty { padding: 28px 20px; text-align: center; color: var(--neu-muted); border-radius: var(--neu-radius-panel); box-shadow: var(--neu-shadow-pressed); }
+[data-family="neu"] .neu-skel { height: 14px; border-radius: 99px; background: var(--neu-surface); box-shadow: var(--neu-shadow-pressed); }
+[data-family="neu"] a.neu-btn { text-decoration: none; }
+@media (prefers-reduced-motion: reduce) {
+  [data-family="neu"] .neu-root * { transition-duration: 0.01ms !important; }
+  [data-family="neu"] .neu-ground * { transition-duration: 0.01ms !important; }
+}

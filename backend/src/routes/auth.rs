@@ -200,12 +200,13 @@ pub struct ThemeRequest {
     pub theme: String,
 }
 
-const VALID_THEMES: [&str; 14] = [
+const VALID_THEMES: [&str; 15] = [
     "light", "dark", "ledgerly", "ledgerly-light", "system", "paper",
     "console", "bold", "shell", "terminal", "clarity", "clarity-dark",
-    // Design-family modes (P0): calm-light = calm family, ops-console =
-    // console family. `console` above stays the glass-family skin mode.
-    "calm-light", "ops-console",
+    // Design-family modes (P0/P6): calm-light = calm family, ops-console =
+    // console family, neu-light = neu family. `console` above stays the
+    // glass-family skin mode.
+    "calm-light", "ops-console", "neu-light",
 ];
 
 fn is_valid_theme(t: &str) -> bool {
@@ -221,7 +222,7 @@ pub async fn set_theme(
     if !is_valid_theme(&theme) {
         return Err(AppError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
-            "theme must be one of: light, dark, ledgerly, ledgerly-light, system, paper, console, bold, shell, terminal, clarity, clarity-dark, calm-light, ops-console",
+            "theme must be one of: light, dark, ledgerly, ledgerly-light, system, paper, console, bold, shell, terminal, clarity, clarity-dark, calm-light, ops-console, neu-light",
         ));
     }
     sqlx::query("UPDATE users SET theme = $1 WHERE id = $2")
@@ -711,8 +712,8 @@ pub async fn demo_login(
 mod theme_tests {
     use super::{is_admin_role, is_staff_role, is_valid_theme};
     #[test]
-    fn allowlist_covers_all_fourteen_modes() {
-        for t in ["light","dark","ledgerly","ledgerly-light","system","paper","console","bold","shell","terminal","clarity","clarity-dark","calm-light","ops-console"] {
+    fn allowlist_covers_all_fifteen_modes() {
+        for t in ["light","dark","ledgerly","ledgerly-light","system","paper","console","bold","shell","terminal","clarity","clarity-dark","calm-light","ops-console","neu-light"] {
             assert!(is_valid_theme(t), "missing {t}");
         }
         assert!(!is_valid_theme("paper "));

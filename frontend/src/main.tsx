@@ -13,9 +13,11 @@ import { LoaderCircle } from 'lucide-react';
 import './index.css';
 import '@/calm/calm.css';
 import '@/console/console.css';
+import '@/neu/neu.css';
 import Layout from '@/components/Layout';
 import CalmShell from '@/calm/CalmShell';
 import ConsoleShell from '@/console/ConsoleShell';
+import NeuShell from '@/neu/NeuShell';
 import OfflineBanner from '@/components/OfflineBanner';
 import RouteErrorBoundary from '@/components/RouteErrorBoundary';
 import { RequireAuth } from '@/components/RequireAuth';
@@ -50,11 +52,13 @@ const queryClient = new QueryClient({
   },
 });
 
-/** Authed shell: calm gets CalmShell, console gets ConsoleShell, glass keeps Layout. */
+/** Authed shell: calm gets CalmShell, console gets ConsoleShell, neu gets
+ *  NeuShell, glass keeps Layout. */
 function AppShell() {
   const family = useThemeFamily();
   if (family === 'calm') return <CalmShell />;
   if (family === 'console') return <ConsoleShell />;
+  if (family === 'neu') return <NeuShell />;
   return <Layout />;
 }
 
