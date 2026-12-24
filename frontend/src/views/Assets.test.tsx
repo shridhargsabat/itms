@@ -255,6 +255,24 @@ describe('AssetSpecModal stale snapshot (#337)', () => {
   });
 });
 
+describe('AssetSpecModal status transitions (#289)', () => {
+  it('RETIRED asset edit offers only In Stock / Retired (backend can_transition)', async () => {
+    vi.mocked(api.listAssets).mockResolvedValue({
+      items: [{ ...ASSET, status: 'RETIRED' as Asset['status'] }],
+      total: 1,
+    });
+    renderAssets();
+    fireEvent.click(await screen.findByText('AST-10014'));
+    fireEvent.click(await screen.findByRole('button', { name: /^edit$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^retired$/i }));
+    const optionNames = screen.getAllByRole('option').map((o) => o.textContent?.trim());
+    expect(optionNames).toContain('In Stock');
+    expect(optionNames).toContain('Retired');
+    expect(optionNames).not.toContain('Assigned');
+    expect(optionNames).not.toContain('Maintenance');
+  });
+});
+
 describe('AssetSpecModal focus trap (#340)', () => {
   const FOCUSABLE =
     'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';

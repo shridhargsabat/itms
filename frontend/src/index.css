@@ -591,7 +591,9 @@
 .ledgerly-dark .liquid-glass-btn-primary,
 .ledgerly-light .liquid-glass-btn-primary {
   background: var(--t-accent);
-  color: #fff;
+  /* #288: per-theme on-accent ink — hard-coded #fff was white-on-lime on
+     Bold (#d4ff3f) and washed out on console/terminal/clarity-dark. */
+  color: var(--t-on-accent);
 }
 
 /* Transparency + print guards for the four classes. New appended

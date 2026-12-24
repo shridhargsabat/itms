@@ -35,7 +35,7 @@ const LAPTOP: CatalogItem = {
 };
 
 const h = vi.hoisted(() => ({
-  getRequests: vi.fn(), getCatalog: vi.fn(), getMasters: vi.fn(),
+  getRequests: vi.fn(), getCatalog: vi.fn(), getMasters: vi.fn(), getRequest: vi.fn(),
   createRequest: vi.fn(), updateRequest: vi.fn(), approveRequest: vi.fn(), rejectRequest: vi.fn(),
 }));
 vi.mock('@/api/client', async (importOriginal) => {
@@ -47,10 +47,25 @@ function setRole(role: string) {
   localStorage.setItem('itms_user', JSON.stringify({ id: 'u1', email: 'a@x.com', name: 'A', role, department: 'IT' }));
 }
 
-function renderRequests() {
+function renderRequests(open?: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={['/requests']}><ConsoleRequests /></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[`/requests${open ? `?open=${open}` : ''}`]}><ConsoleRequests /></MemoryRouter></QueryClientProvider>);
 }
+
+describe('ConsoleRequests ?open= deep link (#287)', () => {
+  it('pins the linked request above the list', async () => {
+    h.getRequest.mockResolvedValue({ ...REQ, id: 'linked-1', subject: 'Linked subject' });
+    renderRequests('linked-1');
+    expect(await screen.findByText('Linked subject')).toBeInTheDocument();
+    expect(screen.getByText(/linked request/i)).toBeInTheDocument();
+  });
+
+  it('unknown id renders a calm notice, not a crash', async () => {
+    h.getRequest.mockRejectedValue(new Error('request not found'));
+    renderRequests('missing-1');
+    expect(await screen.findByText(/request not found/i)).toBeInTheDocument();
+  });
+});
 
 beforeEach(() => {
   setRole('EMPLOYEE');

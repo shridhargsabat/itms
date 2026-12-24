@@ -116,6 +116,25 @@ export default function Reports() {
       </FilterBar>
 
       <div className="space-y-2">
+        {/* #281: a failed fetch must not read as "service desk is healthy" —
+            error + Retry first, skeleton while loading, empty only on success. */}
+        {report.isError ? (
+          <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
+            <p className="text-sm font-semibold text-primary">Couldn&apos;t load repeat incidents</p>
+            <p className="mt-1 text-xs text-muted">
+              {report.error instanceof Error ? report.error.message : 'Something went wrong while fetching the report.'}
+            </p>
+            <Button type="button" variant="secondary" size="sm" onClick={() => void report.refetch()} className="mt-4">
+              Retry
+            </Button>
+          </div>
+        ) : report.isLoading ? (
+          <div className="space-y-2" aria-label="Loading repeat incidents">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="h-[72px] animate-pulse rounded-xl bg-elevated" />
+            ))}
+          </div>
+        ) : null}
         {report.data?.map((r) => (
           <div key={`${r.title}|${r.assetTag ?? ''}`} className="rounded-xl glass-card p-4">
             <div className="flex items-start justify-between gap-3">
@@ -142,7 +161,7 @@ export default function Reports() {
             </div>
           </div>
         ))}
-        {!report.isLoading && (report.data?.length ?? 0) === 0 && (
+        {!report.isLoading && !report.isError && (report.data?.length ?? 0) === 0 && (
           <EmptyState
             icon={TriangleAlert}
             title="No repeat patterns"

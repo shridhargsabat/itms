@@ -35,7 +35,7 @@ html[data-family="calm"] {
    hard-coded in index.css and ignores --t-accent — re-skin it (and only it,
    inside calm) to the flat teal primary. calm.css loads after index.css and
    (0,2,0) beats the base rule. */
-[data-family="calm"] .liquid-glass-btn-primary { background: var(--calm-accent); color: #fff; border-radius: var(--calm-radius-control); box-shadow: none; }
+[data-family="calm"] .liquid-glass-btn-primary { background: var(--calm-accent); color: var(--t-on-accent); border-radius: var(--calm-radius-control); box-shadow: none; }
 [data-family="calm"] .liquid-glass-btn-primary:hover { background: #0b5548; filter: none; }
 [data-family="calm"] body { background: var(--calm-paper); }
 [data-family="calm"] .calm-root { background: var(--calm-paper); color: var(--calm-ink); font-family: Inter, system-ui, sans-serif; }

@@ -16,6 +16,7 @@ import type {
   CatalogFormField, CatalogItem, RequestPriority, RequestStatus, ServiceRequest,
 } from '@/api/types';
 import { formatDateOnly } from '@/lib/utils';
+import { useOpenRequest } from '@/lib/useOpenRequest';
 import { ConsoleModal } from './ConsoleDialog';
 
 const STATUS_PILL: Record<RequestStatus, string> = {
@@ -74,6 +75,13 @@ export default function ConsoleRequests() {
   });
 
   const list = requests.data?.items ?? [];
+
+  // #287: notification deep link ?open=<id> — pin the linked request above
+  // the list (all tabs/pages); unknown/inaccessible → calm notice below.
+  const deepLink = useOpenRequest();
+  const pinnedRequest = deepLink.request && list.some((r) => r.id === deepLink.request!.id)
+    ? null
+    : deepLink.request;
   const total = requests.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -116,6 +124,30 @@ export default function ConsoleRequests() {
         <div role="alert" className="con-alert" style={{ marginBottom: 12 }}>
           Couldn&apos;t update that request{mutate.error instanceof Error ? ` — ${mutate.error.message}` : ''}.{' '}
           <button type="button" className="con-btn" style={{ minHeight: 32 }} onClick={() => mutate.reset()}>Dismiss</button>
+        </div>
+      )}
+
+      {/* #287: ?open= deep-link resolution — pinned card or calm notice */}
+      {deepLink.openId && deepLink.isError && (
+        <div role="alert" className="con-alert" style={{ marginBottom: 12, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+          <span style={{ flex: '1 1 auto' }}>
+            <strong>Request not found.</strong> It may have been deleted, or the link is wrong.
+          </span>
+          <button type="button" className="con-btn" style={{ minHeight: 32 }} onClick={deepLink.dismiss}>Dismiss</button>
+        </div>
+      )}
+      {pinnedRequest && (
+        <div style={{ display: 'grid', gap: 8, marginBottom: 14 }} aria-label="Linked request">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <h2 style={{ fontSize: 11, fontWeight: 650, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--con-muted)', margin: 0 }}>Linked request</h2>
+            <button type="button" className="con-btn" style={{ minHeight: 32 }} onClick={deepLink.dismiss}>Dismiss</button>
+          </div>
+          <RequestCard
+            r={pinnedRequest}
+            isAgent={isAgent}
+            busy={mutate.isPending && mutate.variables?.id === pinnedRequest.id}
+            onAction={(fn) => mutate.mutate({ id: pinnedRequest.id, fn })}
+          />
         </div>
       )}
 

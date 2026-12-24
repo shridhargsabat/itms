@@ -104,7 +104,7 @@
 [data-family="neu"] .glass-chrome { background: var(--neu-surface); box-shadow: var(--neu-shadow-raised); border-color: transparent; }
 [data-family="neu"] .glass-card { background: var(--neu-surface); box-shadow: var(--neu-shadow-raised); border-color: transparent; }
 [data-family="neu"] .glass-dense { background: var(--neu-surface); box-shadow: var(--neu-shadow-pressed); border-color: transparent; }
-[data-family="neu"] .liquid-glass-btn-primary { background: var(--t-accent); color: #ffffff; box-shadow: var(--neu-shadow-raised); border-color: transparent; }
+[data-family="neu"] .liquid-glass-btn-primary { background: var(--t-accent); color: var(--t-on-accent); box-shadow: var(--neu-shadow-raised); border-color: transparent; }
 [data-family="neu"] .liquid-glass-btn-primary:hover { background: var(--t-accent-strong); }
 [data-family="neu"] .modal-panel { background: var(--neu-surface); box-shadow: var(--neu-shadow-raised); border-color: transparent; }
 
