@@ -28,7 +28,7 @@ pub struct TicketTemplate {
 }
 
 fn require_staff(role: &str) -> Result<(), AppError> {
-    // TBE-27: strict allowlist via is_staff_role — the old `role == "EMPLOYEE"`
+    // TBE-27: strict allowlist via is_staff_role — the old EMPLOYEE-denylist
     // check failed OPEN for any unexpected role value.
     if !super::auth::is_staff_role(role) {
         return Err(AppError::new(StatusCode::FORBIDDEN, "agents and admins only"));
@@ -223,7 +223,7 @@ pub async fn delete_template(
     Extension(role): Extension<String>,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    if role != "ADMIN" {
+    if !super::auth::is_admin_role(&role) {
         return Err(AppError::new(StatusCode::FORBIDDEN, "admins only"));
     }
     // R2-BE-09 (#142): delete + audit in one tx, like create/update.

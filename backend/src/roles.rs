@@ -3,7 +3,7 @@
 //! Refreshed at startup and after every role mutation (`refresh`).
 
 use std::collections::HashMap;
-use std::sync::{OnceLock, RwLock};
+use std::sync::{OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use sqlx::PgPool;
 
@@ -16,22 +16,53 @@ fn cache() -> &'static RwLock<HashMap<String, String>> {
     CACHE.get_or_init(|| RwLock::new(HashMap::new()))
 }
 
-/// Reload role code -> tier from the roles table. Call at startup and after
-/// every role mutation.
-pub async fn refresh(pool: &PgPool) -> Result<(), sqlx::Error> {
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT code, tier FROM roles")
-        .fetch_all(pool)
-        .await?;
-    let mut w = cache().write().unwrap();
+/// Poison-tolerant lock: a panic elsewhere while holding the cache lock
+/// must not break every later gated request — recover the inner value
+/// instead of propagating the poison.
+fn read_cache() -> RwLockReadGuard<'static, HashMap<String, String>> {
+    cache().read().unwrap_or_else(|e| e.into_inner())
+}
+
+fn write_cache() -> RwLockWriteGuard<'static, HashMap<String, String>> {
+    cache().write().unwrap_or_else(|e| e.into_inner())
+}
+
+fn install(rows: Vec<(String, String)>) {
+    let mut w = write_cache();
     w.clear();
     w.extend(rows);
-    Ok(())
+}
+
+/// Empty the cache so gates fall back to the legacy built-in tiers only
+/// (ADMIN/AGENT/EMPLOYEE) — fail closed for custom roles.
+fn clear_cache() {
+    write_cache().clear();
+}
+
+/// Reload role code -> tier from the roles table. Call at startup and after
+/// every role mutation. Only active roles are cached. On load failure the
+/// cache is cleared before returning the error, so a demoted/deactivated
+/// custom role cannot keep its stale tier until a later successful refresh.
+pub async fn refresh(pool: &PgPool) -> Result<(), sqlx::Error> {
+    let rows = sqlx::query_as("SELECT code, tier FROM roles WHERE active")
+        .fetch_all(pool)
+        .await;
+    match rows {
+        Ok(rows) => {
+            install(rows);
+            Ok(())
+        }
+        Err(e) => {
+            clear_cache();
+            Err(e)
+        }
+    }
 }
 
 /// Cached tier for a role code. Falls back to the built-in mapping when the
 /// cache has not been loaded yet (unit tests, cold start).
 pub fn tier_of(code: &str) -> Option<String> {
-    if let Some(t) = cache().read().unwrap().get(code) {
+    if let Some(t) = read_cache().get(code) {
         return Some(t.clone());
     }
     legacy_tier(code).map(|s| s.to_string())
@@ -59,16 +90,22 @@ pub fn tier_allows_staff(tier: Option<&str>) -> bool {
 /// drives the gates without a database.
 #[cfg(test)]
 pub fn set_tier_for_test(code: &str, tier: &str) {
-    cache()
-        .write()
-        .unwrap()
-        .insert(code.to_string(), tier.to_string());
+    write_cache().insert(code.to_string(), tier.to_string());
 }
 
 /// Test-only cache eviction paired with `set_tier_for_test`.
 #[cfg(test)]
 pub fn clear_tier_for_test(code: &str) {
-    cache().write().unwrap().remove(code);
+    write_cache().remove(code);
+}
+
+/// Serializes tests that mutate the shared tier cache (prod refresh and
+/// unit tests run in the same process); acquire before any cache write so
+/// a whole-cache clear in one test cannot race another test's entry.
+#[cfg(test)]
+pub fn cache_test_lock() -> &'static tokio::sync::Mutex<()> {
+    static LOCK: OnceLock<tokio::sync::Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| tokio::sync::Mutex::new(()))
 }
 
 #[cfg(test)]
@@ -100,10 +137,45 @@ mod tests {
 
     #[test]
     fn cached_custom_role_overrides_legacy_fallback() {
+        let _g = cache_test_lock().blocking_lock();
         assert_eq!(tier_of("OPS"), None);
         set_tier_for_test("OPS", TIER_STAFF);
         assert_eq!(tier_of("OPS"), Some(TIER_STAFF.to_string()));
         clear_tier_for_test("OPS");
         assert_eq!(tier_of("OPS"), None);
+    }
+
+    #[test]
+    fn clearing_cache_falls_back_to_legacy_only() {
+        let _g = cache_test_lock().blocking_lock();
+        set_tier_for_test("OPSCLR", TIER_ADMIN);
+        assert_eq!(tier_of("OPSCLR"), Some(TIER_ADMIN.to_string()));
+        clear_cache();
+        assert_eq!(tier_of("OPSCLR"), None, "custom role must fail closed after clear");
+        assert_eq!(tier_of("ADMIN"), Some(TIER_ADMIN.to_string()));
+        assert_eq!(tier_of("AGENT"), Some(TIER_STAFF.to_string()));
+        assert_eq!(tier_of("EMPLOYEE"), Some(TIER_REQUESTER.to_string()));
+    }
+
+    /// Refresh failure path: loading from an unreachable DB must clear the
+    /// cache (stale custom tiers fail closed to legacy) and return the error.
+    #[tokio::test]
+    async fn refresh_failure_clears_cache_and_returns_error() {
+        let _g = cache_test_lock().lock().await;
+        set_tier_for_test("OPSFAIL", TIER_ADMIN);
+        assert_eq!(tier_of("OPSFAIL"), Some(TIER_ADMIN.to_string()));
+        let pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .acquire_timeout(std::time::Duration::from_secs(2))
+            .connect_lazy("postgres://itms@127.0.0.1:1/itms_test")
+            .expect("lazy pool");
+        let err = refresh(&pool).await;
+        assert!(err.is_err(), "refresh against a dead DB must error");
+        assert_eq!(
+            tier_of("OPSFAIL"),
+            None,
+            "failed refresh must clear stale custom tiers"
+        );
+        assert_eq!(tier_of("ADMIN"), Some(TIER_ADMIN.to_string()));
     }
 }

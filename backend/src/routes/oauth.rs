@@ -651,7 +651,7 @@ pub async fn admin_get(
     State(state): State<super::AppState>,
     Extension(role): Extension<String>,
 ) -> Result<Json<OAuthConfigView>, AppError> {
-    if role != "ADMIN" {
+    if !super::auth::is_admin_role(&role) {
         return Err(AppError::new(StatusCode::FORBIDDEN, "admin only"));
     }
     let cfg = load_config(&state.pool).await?;
@@ -679,7 +679,7 @@ pub async fn admin_put(
     Extension(role): Extension<String>,
     Json(body): Json<OAuthConfigUpdate>,
 ) -> Result<Json<OAuthConfigView>, AppError> {
-    if role != "ADMIN" {
+    if !super::auth::is_admin_role(&role) {
         return Err(AppError::new(StatusCode::FORBIDDEN, "admin only"));
     }
     let mut q = String::from("UPDATE oauth_config SET ");

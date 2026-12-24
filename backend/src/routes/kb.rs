@@ -48,7 +48,7 @@ const ARTICLE_SELECT: &str = "SELECT a.id, a.ticket_type, a.title, a.body, a.sou
      LEFT JOIN users uu ON uu.id = a.updated_by";
 
 fn require_staff(role: &str) -> Result<(), AppError> {
-    // TBE-27: strict allowlist via is_staff_role — the old `role == "EMPLOYEE"`
+    // TBE-27: strict allowlist via is_staff_role — the old EMPLOYEE-denylist
     // check failed OPEN for any unexpected role value.
     if !super::auth::is_staff_role(role) {
         return Err(AppError::new(
@@ -270,7 +270,7 @@ pub async fn delete_article(
     Extension(role): Extension<String>,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    if role != "ADMIN" {
+    if !super::auth::is_admin_role(&role) {
         return Err(AppError::new(StatusCode::FORBIDDEN, "admins only"));
     }
     let res = sqlx::query("DELETE FROM kb_articles WHERE id = $1")
@@ -353,7 +353,7 @@ pub async fn delete_canned(
     Extension(role): Extension<String>,
     Path(id): Path<Uuid>,
 ) -> Result<StatusCode, AppError> {
-    if role != "ADMIN" {
+    if !super::auth::is_admin_role(&role) {
         return Err(AppError::new(StatusCode::FORBIDDEN, "admins only"));
     }
     let res = sqlx::query("DELETE FROM canned_responses WHERE id = $1")

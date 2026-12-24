@@ -23,7 +23,7 @@ pub async fn router() -> Router<super::AppState> {
 }
 
 fn require_admin(role: &str) -> Result<(), AppError> {
-    if role != "ADMIN" {
+    if !super::auth::is_admin_role(role) {
         return Err(AppError::new(StatusCode::FORBIDDEN, "admin only"));
     }
     Ok(())
