@@ -64,4 +64,24 @@ describe('nginx security headers (add_header inheritance)', () => {
       }
     },
   );
+
+  // `expires -1` emits its own `Cache-Control: no-cache` header, so pairing
+  // it with an explicit Cache-Control add_header ships TWO Cache-Control
+  // lines on /sw.js and the manifest. Pin exactly one per such location.
+  it.each(['= /sw.js', '= /manifest.webmanifest'])(
+    'location %s emits a single Cache-Control (no expires directive)',
+    (header) => {
+      const block = blocks.find((b) => b.header === header)!;
+      expect(block.body).not.toMatch(/^\s*expires\s/m);
+      expect(block.body.match(/add_header Cache-Control /g)).toHaveLength(1);
+      expect(block.body).toContain(
+        'add_header Cache-Control "no-store, no-cache, must-revalidate"',
+      );
+    },
+  );
+
+  it('manifest keeps default_type application/manifest+json', () => {
+    const block = blocks.find((b) => b.header === '= /manifest.webmanifest')!;
+    expect(block.body).toContain('default_type application/manifest+json;');
+  });
 });
