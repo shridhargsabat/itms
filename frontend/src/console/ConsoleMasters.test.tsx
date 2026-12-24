@@ -18,7 +18,7 @@ const DEPT: LookupOption = { id: 'd1', family: 'department', code: 'ENG', label:
 const h = vi.hoisted(() => ({
   getMasters: vi.fn(), listUsers: vi.fn(), createUser: vi.fn(), updateUser: vi.fn(),
   createMasterOption: vi.fn(), updateMasterOption: vi.fn(), deleteMasterOption: vi.fn(),
-  listVendors: vi.fn(), listLocations: vi.fn(), listTemplates: vi.fn(),
+  listVendors: vi.fn(), getVendorCoverage: vi.fn(), listLocations: vi.fn(), listTemplates: vi.fn(),
   createVendor: vi.fn(), updateVendor: vi.fn(), deleteVendor: vi.fn(),
   createLocation: vi.fn(), updateLocation: vi.fn(), deleteLocation: vi.fn(), listLocationAssets: vi.fn(),
   createTemplate: vi.fn(), updateTemplate: vi.fn(), deleteTemplate: vi.fn(),
@@ -47,6 +47,12 @@ beforeEach(() => {
   h.updateMasterOption.mockResolvedValue(DEPT);
   h.deleteMasterOption.mockResolvedValue(undefined);
   h.listVendors.mockResolvedValue([]);
+  h.getVendorCoverage.mockResolvedValue({
+    vendor_id: 'v-1', vendor_name: 'Acme Systems', amc_expiry: '2027-03-31', total_assets: 5,
+    by_category: [{ category: 'LAPTOP', label: 'Laptop', count: 5 }], by_location: [], unassigned_location: 0,
+    by_department: [{ department: 'Engineering', count: 4 }], unassigned_department: 1,
+    claims_total: 1, claims_replacement: 0, active_tickets: 0,
+  });
   h.listLocations.mockResolvedValue([]);
   h.listTemplates.mockResolvedValue([]);
   h.listLocationAssets.mockResolvedValue([]);
@@ -159,6 +165,25 @@ describe('ConsoleMasters (admin)', () => {
     await screen.findByText('Ada Lovelace');
     fireEvent.click(screen.getByRole('tab', { name: /Vendors/ }));
     expect(await screen.findByText('No vendors yet')).toBeTruthy();
+  });
+
+  it('Coverage action opens the shared VendorCoverage breakdown for the vendor', async () => {
+    h.listVendors.mockResolvedValue([
+      {
+        id: 'v-1', name: 'Acme Systems', contact_name: null, contact_email: null, contact_phone: null,
+        support_link: null, amc_expiry: '2027-03-31', created_at: '', updated_at: '',
+      },
+    ]);
+    renderMasters();
+    await screen.findByText('Ada Lovelace');
+    fireEvent.click(screen.getByRole('tab', { name: /Vendors/ }));
+    expect(await screen.findByText('Acme Systems')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Coverage for Acme Systems' }));
+    expect(await screen.findByRole('heading', { name: 'Asset Categories' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Departments' })).toBeTruthy();
+    expect(screen.getByText('Unassigned (no assignee)')).toBeTruthy();
+    expect(screen.getByText(/Derived from current assets/)).toBeTruthy();
+    expect(h.getVendorCoverage).toHaveBeenCalledWith('v-1');
   });
 
   it('a rejected disable toggle shows an inline alert above the table (not swallowed)', async () => {

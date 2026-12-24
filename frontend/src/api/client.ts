@@ -53,6 +53,7 @@ import type {
   RepeatIncident,
   Vendor,
   VendorClaim,
+  VendorCoverage,
   VendorInput,
   ClaimInput,
   VelocityResponse,
@@ -985,6 +986,8 @@ export const createVendor = (input: VendorInput) =>
 export const updateVendor = (id: string, input: VendorInput) =>
   apiFetch<Vendor>(`/vendors/${id}`, { method: 'PUT', body: JSON.stringify(input) });
 export const deleteVendor = (id: string) => apiFetch<void>(`/vendors/${id}`, { method: 'DELETE' });
+/** Derived coverage breakdown for one vendor (404 ApiError when unknown). */
+export const getVendorCoverage = (id: string) => apiFetch<VendorCoverage>(`/vendors/${id}/coverage`);
 
 export const listClaims = (params?: { vendor_id?: string; asset_id?: string; limit?: number }) => {
   const q = new URLSearchParams();

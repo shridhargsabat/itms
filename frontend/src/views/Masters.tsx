@@ -18,6 +18,7 @@ import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { getCachedUser, getRoles } from '@/api/client';
 import RolesManager from '@/components/RolesManager';
+import VendorCoverage from '@/components/VendorCoverage';
 import {
   createMasterOption,
   createTemplate,
@@ -883,6 +884,7 @@ function VendorsTab() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Vendor | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [coverageId, setCoverageId] = useState<string | null>(null);
   const [form, setForm] = useState<VendorInput>({ name: '', contact_name: '', contact_email: '', contact_phone: '', support_link: '', amc_expiry: '' });
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; contact_email?: string }>({});
@@ -937,8 +939,8 @@ function VendorsTab() {
         )}
         {vendors.data?.map((v) => (
           <div key={v.id} className="rounded-xl glass-card">
-            <div className="flex items-center justify-between gap-3 p-3">
-              <button className="min-w-0 flex-1 text-left" onClick={() => setExpanded(expanded === v.id ? null : v.id)}>
+            <div className="flex flex-wrap items-center justify-between gap-3 p-3">
+              <button className="min-w-0 basis-full text-left sm:flex-1 sm:basis-auto" onClick={() => setExpanded(expanded === v.id ? null : v.id)}>
                 <div className="flex items-center gap-2">
                   <span className="truncate text-sm font-medium">{v.name}</span>
                   {amcBadge(v)}
@@ -947,13 +949,15 @@ function VendorsTab() {
                   {[v.contact_name, v.contact_email, v.contact_phone].filter(Boolean).join(' · ') || 'no contact info'}
                 </div>
               </button>
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex w-full items-center justify-end gap-1 sm:w-auto">
+                <Button onClick={() => setCoverageId(coverageId === v.id ? null : v.id)} variant="text" size="sm" className="shrink-0 px-1.5 text-[11px]" aria-expanded={coverageId === v.id} aria-label={`Coverage for ${v.name}`} title="Coverage">Coverage</Button>
                 <Button onClick={() => startEdit(v)} variant="ghost" size="icon" className="p-2 text-muted hover:text-accent" title="Edit"><Pencil className="h-4 w-4" /></Button>
                 {isAdmin && (
                   <DeleteButton onConfirm={() => remove.mutate(v.id)} label={v.name} />
                 )}
               </div>
             </div>
+            {coverageId === v.id && <VendorCoverage vendorId={v.id} variant="glass" />}
             {expanded === v.id && <VendorClaims vendorId={v.id} />}
           </div>
         ))}

@@ -656,6 +656,42 @@ export interface Vendor {
   updated_at: string;
 }
 
+/** Derived vendor coverage (GET /vendors/{id}/coverage) — computed from
+ *  current assets/claims server-side; there is no stored vendor scope.
+ *  `by_department` groups by the asset assignee's `users.department`;
+ *  assets with no assignee / no location land in the `unassigned_*` counters. */
+export interface VendorCoverageCategoryBucket {
+  category: string;
+  label: string;
+  count: number;
+}
+
+export interface VendorCoverageLocationBucket {
+  location_id: string;
+  label: string;
+  count: number;
+}
+
+export interface VendorCoverageDepartmentBucket {
+  department: string;
+  count: number;
+}
+
+export interface VendorCoverage {
+  vendor_id: string;
+  vendor_name: string;
+  amc_expiry: string | null;
+  total_assets: number;
+  by_category: VendorCoverageCategoryBucket[];
+  by_location: VendorCoverageLocationBucket[];
+  unassigned_location: number;
+  by_department: VendorCoverageDepartmentBucket[];
+  unassigned_department: number;
+  claims_total: number;
+  claims_replacement: number;
+  active_tickets: number;
+}
+
 export interface VendorClaim {
   id: string;
   vendor_id: string;
