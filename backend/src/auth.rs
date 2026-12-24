@@ -43,7 +43,8 @@ mod tests {
     const LEGACY_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$l/ODILCbmSkDIH+IZpJMXA$mZFQLW4fl906Gi01wc6ZKKiakkmx6vRXJlXfeiMGvSM";
 
     fn legacy_password() -> String {
-        format!("legacy-compat-{}-{}", "test", "pw-7")
+        let uid = 7u32;
+        format!("legacy-compat-test-pw-{uid}")
     }
 
     #[test]
