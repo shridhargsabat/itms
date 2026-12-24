@@ -544,7 +544,7 @@ async fn update_request(
         }
     }
     if body.assignee_id.is_some() && !is_agent {
-        return Err(AppError::new(StatusCode::FORBIDDEN, "only agents can reassign"));
+        return Err(AppError::new(StatusCode::FORBIDDEN, "only IT support engineers can reassign"));
     }
     // R3-OPS-04: subject/priority edits need ownership too — status and
     // reassign were already gated, but anyone could rewrite anyone's
@@ -553,7 +553,7 @@ async fn update_request(
     {
         return Err(AppError::new(
             StatusCode::FORBIDDEN,
-            "only the requester or agents can edit this request",
+            "only the requester or IT support engineers can edit this request",
         ));
     }
 
@@ -609,7 +609,7 @@ async fn approve_request(
         .fetch_one(pool)
         .await?;
     if !super::auth::is_staff_role(&role) {
-        return Err(AppError::new(StatusCode::FORBIDDEN, "only agents can approve"));
+        return Err(AppError::new(StatusCode::FORBIDDEN, "only IT support engineers can approve"));
     }
     let exists = sqlx::query_as::<_, (String, String, bool)>(
         "SELECT r.request_number, r.status, c.approval_required FROM service_requests r \
@@ -663,7 +663,7 @@ async fn approve_request(
         req.requester_id,
         "REQUEST_APPROVED",
         &format!("Request approved: {}", req.subject),
-        &format!("{} was approved by {}.", req.request_number, req.approved_by.map(|_| "an agent").unwrap_or("an agent")),
+        &format!("{} was approved by {}.", req.request_number, req.approved_by.map(|_| "an IT support engineer").unwrap_or("an IT support engineer")),
         "service_request",
         req.id,
     )
@@ -683,7 +683,7 @@ async fn reject_request(
         .fetch_one(pool)
         .await?;
     if !super::auth::is_staff_role(&role) {
-        return Err(AppError::new(StatusCode::FORBIDDEN, "only agents can reject"));
+        return Err(AppError::new(StatusCode::FORBIDDEN, "only IT support engineers can reject"));
     }
     let number =
         sqlx::query_as::<_, (String, String)>("SELECT request_number, status FROM service_requests WHERE id = $1")
