@@ -154,8 +154,16 @@ export default function OpusApps() {
     ],
     [newQ.data, reviewQ.data, approvedQ.data, blockedQ.data],
   );
-  const undecided = [...(newQ.data?.items ?? []), ...(reviewQ.data?.items ?? [])];
-  const decided = [...(approvedQ.data?.items ?? []), ...(blockedQ.data?.items ?? [])];
+  const undecided = [...(newQ.data?.items ?? []), ...(reviewQ.data?.items ?? [])].filter(
+    (a) => a.status === 'NEW' || a.status === 'IN_REVIEW',
+  );
+  // Filter by status defensively: a query disabled by the active filter
+  // still returns its cached rows, so the approved/blocked sections must
+  // never render whatever happens to be cached under the other status.
+  const approvedRows = (approvedQ.data?.items ?? []).filter((a) => a.status === 'APPROVED');
+  const blockedRows = (blockedQ.data?.items ?? []).filter((a) => a.status === 'BLOCKED');
+  const decidedForFilter =
+    filter === 'APPROVED' ? approvedRows : filter === 'BLOCKED' ? blockedRows : [...approvedRows, ...blockedRows];
   const undecidedCount = (newQ.data?.total ?? 0) + (reviewQ.data?.total ?? 0);
   const anyFailedTotal = [newQ, reviewQ, approvedQ, blockedQ].some((q) => q.data && q.data.total > 100);
 
@@ -170,9 +178,20 @@ export default function OpusApps() {
   const loadError = newQ.error ?? reviewQ.error ?? approvedQ.error ?? blockedQ.error ?? null;
   const showUndecided = filter === 'all' || filter === 'undecided';
   const showDecided = filter === 'all' || filter === 'APPROVED' || filter === 'BLOCKED';
-  const isEmpty =
-    !loading && !loadError && undecided.length === 0 && decided.length === 0 &&
-    (filter !== 'all' || ((newQ.data?.total ?? 0) === 0 && (reviewQ.data?.total ?? 0) === 0 && (approvedQ.data?.total ?? 0) === 0 && (blockedQ.data?.total ?? 0) === 0));
+  // Empty is judged on the rows the active filter would actually render —
+  // cached rows from queries the filter disabled must not suppress it.
+  const hasVisibleRows =
+    (showUndecided && undecided.length > 0) || (showDecided && decidedForFilter.length > 0);
+  const isEmpty = !loading && !loadError && !hasVisibleRows;
+  const emptyCopy = search
+    ? 'No apps match that search.'
+    : filter === 'undecided'
+      ? 'No apps need a decision right now.'
+      : filter === 'APPROVED'
+        ? 'No approved apps yet.'
+        : filter === 'BLOCKED'
+          ? 'No blocked apps yet.'
+          : 'No apps in the register yet. Add one people have started using.';
 
   const setStatus = (app: DiscoveredApp, status: AppStatus) => {
     if (statusM.isPending) return;
@@ -296,9 +315,7 @@ export default function OpusApps() {
 
       {!loading && !loadError && isEmpty && (
         <Empty onClear={search ? () => { setSearch(''); setSearchInput(''); } : undefined}>
-          {search
-            ? 'No apps match that search.'
-            : 'No apps in the register yet. Add one people have started using.'}
+          {emptyCopy}
         </Empty>
       )}
 
@@ -330,11 +347,14 @@ export default function OpusApps() {
         </ul>
       )}
 
-      {!loading && !loadError && showDecided && decided.length > 0 && (
-        <section className="op-apps-group" aria-label="Decided apps">
-          <h2>Decided</h2>
+      {!loading && !loadError && showDecided && decidedForFilter.length > 0 && (
+        <section
+          className="op-apps-group"
+          aria-label={filter === 'APPROVED' ? 'Approved apps' : filter === 'BLOCKED' ? 'Blocked apps' : 'Decided apps'}
+        >
+          <h2>{filter === 'APPROVED' ? 'Approved' : filter === 'BLOCKED' ? 'Blocked' : 'Decided'}</h2>
           <ul className="op-apps-decided">
-            {decided.map((a) => (
+            {decidedForFilter.map((a) => (
               <li key={a.id} className="op-apps-decidedrow">
                 <button
                   type="button"

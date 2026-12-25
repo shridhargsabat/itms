@@ -182,6 +182,50 @@ describe('OpusApps', () => {
     expect(h.listApps).not.toHaveBeenCalled();
   });
 
+  it('Approved filter renders only approved rows — no blocked rows from cache', async () => {
+    renderApps();
+    // All four sections settle first, so the BLOCKED query is cached; the
+    // filter then disables it, which must not leak its rows into Approved.
+    expect(await screen.findByText('TorrentClient')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Approved' }));
+    await waitFor(() => expect(screen.queryByText('TorrentClient')).toBeNull());
+    expect(screen.getByText('Slack')).toBeTruthy();
+    expect(screen.queryByText('Notion')).toBeNull();
+  });
+
+  it('Blocked filter renders only blocked rows — no approved rows from cache', async () => {
+    renderApps();
+    expect(await screen.findByText('Slack')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Blocked' }));
+    await waitFor(() => expect(screen.queryByText('Slack')).toBeNull());
+    expect(screen.getByText('TorrentClient')).toBeTruthy();
+    expect(screen.queryByText('Notion')).toBeNull();
+  });
+
+  it('Needs decision filter with zero undecided apps shows an empty state, not a blank page', async () => {
+    h.listApps.mockImplementation(async (params?: { status?: string }) => {
+      const items = [SLACK, TORRENT].filter((a) => a.status === params?.status);
+      return { items, total: items.length };
+    });
+    renderApps();
+    expect(await screen.findByText('Slack')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Needs decision' }));
+    expect(await screen.findByText('No apps need a decision right now.')).toBeTruthy();
+    expect(screen.queryByText('Slack')).toBeNull();
+    expect(screen.queryByText('TorrentClient')).toBeNull();
+  });
+
+  it('Needs decision filter with undecided apps lists them and hides decided rows', async () => {
+    renderApps();
+    expect(await screen.findByText('Notion')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Needs decision' }));
+    await waitFor(() => expect(screen.queryByText('Slack')).toBeNull());
+    expect(screen.getByText('Notion')).toBeTruthy();
+    expect(screen.getByText('ChatGPT')).toBeTruthy();
+    expect(screen.queryByText('TorrentClient')).toBeNull();
+    expect(screen.queryByText('No apps need a decision right now.')).toBeNull();
+  });
+
   it('search rides the server params in every section queryKey', async () => {
     renderApps();
     await screen.findByText('Notion');
