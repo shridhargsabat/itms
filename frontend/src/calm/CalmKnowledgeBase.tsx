@@ -200,7 +200,6 @@ export default function CalmKnowledgeBase() {
           </button>
           <button
             type="button" className={`calm-chip${tab === 'canned' ? ' on' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             aria-pressed={tab === 'canned'} onClick={() => setTab('canned')}
           >
             <Zap className="h-3.5 w-3.5" aria-hidden="true" />

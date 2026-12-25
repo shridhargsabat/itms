@@ -50,4 +50,13 @@ describe('calm.css P1 polish invariants', () => {
     // Status pills keep nowrap; only detail chips wrap (unchanged by P2-E).
     expect(css).toMatch(/\.calm-pill \{[^}]*white-space: nowrap;/);
   });
+
+  it('lays chip content out as one centred row (inline-flex) so icon+label+badge never stack', () => {
+    // Regression: .calm-chip had no display, so the block lucide <svg> took its
+    // own line at the pill top-left and the label/badge centred below it
+    // (Onboarding/Masters tabs rendered ~51px tall, glass was 36px).
+    expect(css).toMatch(/\[data-family="calm"\] \.calm-chip \{[^}]*display: inline-flex; align-items: center; justify-content: center; gap: 6px;/);
+    expect(css).toMatch(/\[data-family="calm"\] \.calm-chip svg \{ flex-shrink: 0; \}/);
+    expect(css).toMatch(/\.calm-chip \{[^}]*min-height: 36px;/);
+  });
 });

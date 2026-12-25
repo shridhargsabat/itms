@@ -170,4 +170,13 @@ describe('neu.css scoping', () => {
     expect(css).toMatch(/\[data-family="neu"\] \.neu-notice \{[^}]*overflow-wrap: anywhere;/);
     expect(css).not.toContain('@keyframes');
   });
+
+  it('lays chip content out as one centred row (inline-flex) so icon+label+badge never stack', () => {
+    // Regression: .neu-chip had no display, so the block lucide <svg> took its
+    // own line at the pill top-left and the label/badge centred below it
+    // (Onboarding/Masters tabs rendered ~49px tall, glass was 36px).
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-chip \{[^}]*display: inline-flex; align-items: center; justify-content: center; gap: 6px;/);
+    expect(css).toMatch(/\[data-family="neu"\] \.neu-chip svg \{ flex-shrink: 0; \}/);
+    expect(css).toMatch(/\.neu-chip \{[^}]*min-height: 36px;/);
+  });
 });

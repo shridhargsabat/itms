@@ -200,7 +200,6 @@ export default function NeuKnowledgeBase() {
           </button>
           <button
             type="button" className={`neu-chip${tab === 'canned' ? ' on' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             aria-pressed={tab === 'canned'} onClick={() => setTab('canned')}
           >
             <Zap className="h-3.5 w-3.5" aria-hidden="true" />

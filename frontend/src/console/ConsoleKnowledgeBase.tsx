@@ -201,7 +201,6 @@ export default function ConsoleKnowledgeBase() {
           </button>
           <button
             type="button" className={`con-chip${tab === 'canned' ? ' on' : ''}`}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             aria-pressed={tab === 'canned'} onClick={() => setTab('canned')}
           >
             <Zap className="h-3.5 w-3.5" aria-hidden="true" />
