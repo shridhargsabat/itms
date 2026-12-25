@@ -261,6 +261,49 @@ describe('Assets bulk-assign user search (#254)', () => {
     await openBulkAssign();
     expect(await screen.findByText(/showing first 1 of 612 users/i)).toBeInTheDocument();
   });
+
+  // #254 round 2: the search is debounced (~300ms, house pattern) so
+  // multi-char typing issues ONE server search, not one per keystroke.
+  it('debounces bulk-assign search: multi-char typing issues one search call after 300ms', async () => {
+    const search = await openBulkAssign();
+    vi.mocked(api.listUsers).mockClear();
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(search, { target: { value: 'a' } });
+      fireEvent.change(search, { target: { value: 'ar' } });
+      fireEvent.change(search, { target: { value: 'arjun' } });
+      // Nothing yet — the debounce window has not elapsed.
+      expect(vi.mocked(api.listUsers).mock.calls.filter(
+        (c) => (c[0] as { search?: string } | undefined)?.search,
+      )).toHaveLength(0);
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+      const searches = vi.mocked(api.listUsers).mock.calls
+        .map((c) => (c[0] as { search?: string } | undefined)?.search)
+        .filter(Boolean);
+      expect(searches).toEqual(['arjun']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // #254 round 2: while the debounced search is still fetching, the
+  // empty result set must not flash a false "No users match" message.
+  it('does not flash "No users match" while the user search is loading', async () => {
+    vi.mocked(api.listUsers).mockImplementation((params) =>
+      params?.search === 'zzz'
+        ? new Promise(() => {}) // never settles — query stays loading
+        : Promise.resolve({ items: [PRIYA, ARJUN], total: 2 }),
+    );
+    const search = await openBulkAssign();
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(search, { target: { value: 'zzz' } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+      expect(screen.queryByText(/no users match/i)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('AssetSpecModal stale snapshot (#337)', () => {

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -89,6 +89,61 @@ describe('ConsoleAssets', () => {
       expect.objectContaining({ limit: 500, search: 'bea' }),
     ));
     expect(await screen.findByText(/showing first 1 of 612 users/i)).toBeTruthy();
+  });
+
+  // #254 round 2: assignee search is debounced (~300ms) so multi-char
+  // typing issues ONE server search, not one per keystroke.
+  it('debounces assignee search: multi-char typing issues one search call after 300ms', async () => {
+    mockUsers.mockResolvedValue({ items: [{ id: 'u-bea', name: 'Bea', email: 'bea@x.com' }], total: 1 });
+    renderAssets();
+    fireEvent.click(await screen.findByText('Dell Latitude'));
+    await screen.findByRole('dialog', { name: /Asset AST-0001/ });
+    const search = await screen.findByLabelText(/search users/i);
+    await waitFor(() => expect(mockUsers).toHaveBeenCalled());
+    mockUsers.mockClear();
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(search, { target: { value: 'b' } });
+      fireEvent.change(search, { target: { value: 'be' } });
+      fireEvent.change(search, { target: { value: 'bea' } });
+      expect(mockUsers.mock.calls.filter(
+        (c) => (c[0] as { search?: string } | undefined)?.search,
+      )).toHaveLength(0);
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+      const searches = mockUsers.mock.calls
+        .map((c) => (c[0] as { search?: string } | undefined)?.search)
+        .filter(Boolean);
+      expect(searches).toEqual(['bea']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // #254 round 2: typing a search that excludes the selected assignee
+  // clears the selection (matching glass) — Assign must never act on an
+  // invisible user. The trigger falls back to the always-present
+  // "Unassigned" option instead of the stale name.
+  it('clears the assignee selection when the search changes', async () => {
+    mockList.mockResolvedValue({
+      items: [{ ...ASSET, assigned_to_user_id: 'u-bea', assigned_user_name: 'Bea' }],
+      total: 1,
+    });
+    mockUsers.mockImplementation((params: { search?: string }) =>
+      Promise.resolve(
+        params?.search
+          ? { items: [], total: 0 }
+          : { items: [{ id: 'u-bea', name: 'Bea', email: 'bea@x.com' }], total: 1 },
+      ),
+    );
+    renderAssets();
+    fireEvent.click(await screen.findByText('Dell Latitude'));
+    await screen.findByRole('dialog', { name: /Asset AST-0001/ });
+    const trigger = await screen.findByRole('button', { name: 'Assignee' });
+    await waitFor(() => expect(trigger.textContent).toContain('Bea'));
+    const search = await screen.findByLabelText(/search users/i);
+    fireEvent.change(search, { target: { value: 'zzz' } });
+    await waitFor(() => expect(trigger.textContent).toContain('Unassigned'));
+    expect(trigger.textContent).not.toContain('Bea');
   });
 
   it('shows the empty state when no rows match', async () => {

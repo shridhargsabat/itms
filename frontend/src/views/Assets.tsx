@@ -50,11 +50,18 @@ export default function Assets() {
   // (`listUsers` already supports `search` + returns a total via
   // x-total-count) instead of dumping one capped, unsearchable page.
   const [bulkUserSearch, setBulkUserSearch] = useState('');
+  // #254 round 2: debounce the term ~300ms (house pattern) so typing does
+  // not fire a server search per keystroke and collapse the options list.
+  const [debouncedBulkUserSearch, setDebouncedBulkUserSearch] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedBulkUserSearch(bulkUserSearch.trim()), 300);
+    return () => clearTimeout(t);
+  }, [bulkUserSearch]);
   // Admin-only mutations (backend gated since PR #96) — hide the controls for other roles.
   const isAdmin = getCachedUser()?.role === 'ADMIN';
 
-  const bulkUserSearchTerm = bulkUserSearch.trim();
-  const { data: usersData } = useQuery({
+  const bulkUserSearchTerm = debouncedBulkUserSearch;
+  const { data: usersData, isLoading: bulkUsersLoading } = useQuery({
     queryKey: ['bulk-assign-users', bulkUserSearchTerm],
     queryFn: () => listUsers({ limit: 500, search: bulkUserSearchTerm || undefined }),
     enabled: bulkAction === 'assign',
@@ -668,7 +675,7 @@ export default function Assets() {
                 Showing first {usersData?.items.length} of {usersData?.total} users — refine the search to narrow the list.
               </p>
             )}
-            {bulkUserSearchTerm && (usersData?.items.length ?? 0) === 0 && (
+            {bulkUserSearchTerm && !bulkUsersLoading && (usersData?.items.length ?? 0) === 0 && (
               <p role="status" className="text-xs text-muted">No users match “{bulkUserSearchTerm}”.</p>
             )}
             <Button

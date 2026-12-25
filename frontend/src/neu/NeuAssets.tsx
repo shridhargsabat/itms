@@ -51,7 +51,14 @@ function NeuAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void 
   // #254 (R3-FE-04): searchable assignee picker (server `search` + total)
   // instead of one capped, unsearchable page of users.
   const [assignSearch, setAssignSearch] = useState('');
-  const assignSearchTerm = assignSearch.trim();
+  // #254 round 2: debounce the term ~300ms (house pattern) so typing does
+  // not fire a server search per keystroke and collapse the options list.
+  const [debouncedAssignSearch, setDebouncedAssignSearch] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedAssignSearch(assignSearch.trim()), 300);
+    return () => clearTimeout(t);
+  }, [assignSearch]);
+  const assignSearchTerm = debouncedAssignSearch;
   const usersQ = useQuery({ queryKey: ['users', assignSearchTerm], queryFn: () => listUsers({ limit: 500, search: assignSearchTerm || undefined }), enabled: isAdmin });
   const docsQ = useQuery({ queryKey: ['asset-docs', asset.id], queryFn: () => listAssetDocuments(asset.id) });
   const mastersQ = useQuery({ queryKey: ['masters'], queryFn: getMasters, staleTime: 30_000 });
@@ -161,7 +168,7 @@ function NeuAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void 
           <h3 style={{ fontSize: 13, fontWeight: 650, marginTop: 24, marginBottom: 8 }}>Assign</h3>
           <label className="neu-field" style={{ marginBottom: 8 }}>Search users
             <input name="assign-user-search" type="search" className="neu-input" value={assignSearch} disabled={pending}
-              onChange={(e) => setAssignSearch(e.target.value)} placeholder="Search by name or email…" />
+              onChange={(e) => { setAssignSearch(e.target.value); setAssignUserId(''); }} placeholder="Search by name or email…" />
           </label>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
