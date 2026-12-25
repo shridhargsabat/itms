@@ -515,6 +515,11 @@ export const assignAsset = (assetId: string, userId: string | null) =>
   apiFetch<Asset>(`/assets/${assetId}/assign`, { method: 'PATCH', body: JSON.stringify({ assigned_to_user_id: userId }) });
 export const updateAsset = (assetId: string, input: UpdateAssetInput) =>
   apiFetch<Asset>(`/assets/${assetId}`, { method: 'PATCH', body: JSON.stringify(input) });
+/** POST /assets/{id}/extend-warranty (Opus B4, #445): +12 months of cover
+ *  from max(today, current expiry). ADMIN-only server-side; returns the
+ *  updated asset (404 unknown id). */
+export const extendAssetWarranty = (assetId: string) =>
+  apiFetch<Asset>(`/assets/${assetId}/extend-warranty`, { method: 'POST' });
 export const getAssetLifecycle = (assetId: string) =>
   apiFetch<LifecycleEvent[]>(`/assets/${assetId}/lifecycle`);
 // Warranty alerts: fetch the full bounded bucket list (≤500/server cap); the
