@@ -54,6 +54,7 @@ function renderShell(path = '/') {
             <Route path="/analytics" element={<div>analytics page</div>} />
             <Route path="/tickets" element={<div>tickets page</div>} />
             <Route path="/assets" element={<div>devices page</div>} />
+            <Route path="/apps" element={<div>apps page</div>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -69,11 +70,9 @@ describe('OpusShell', () => {
   it('renders prototype-order primaries for an admin and keeps every route reachable via More', async () => {
     setUser('ADMIN');
     renderShell();
-    for (const label of ['Today', 'Dashboard', 'Tickets', 'Devices', 'Warranty', 'Licenses', 'People', 'Reports']) {
+    for (const label of ['Today', 'Dashboard', 'Tickets', 'Devices', 'Warranty', 'Licenses', 'People', 'Apps', 'Reports']) {
       expect(await screen.findByRole('link', { name: label })).toBeTruthy();
     }
-    // /apps has no route until F6 — the link must not render yet.
-    expect(screen.queryByRole('link', { name: 'Apps' })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /more/i }));
     for (const label of ['Requests', 'Knowledge', 'CMDB', 'Labels', 'Scan', 'Audit Log', 'Masters', 'Settings']) {
@@ -89,8 +88,9 @@ describe('OpusShell', () => {
     setUser('EMPLOYEE');
     renderShell();
     expect(await screen.findByRole('link', { name: 'Today' })).toBeTruthy();
-    // Dashboard (/analytics) is staff-tier data (insights/overview) — hidden.
+    // Dashboard (/analytics) and Apps (/apps) are staff-tier data — hidden.
     expect(screen.queryByRole('link', { name: 'Dashboard' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Apps' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Licenses' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /more/i }));
     expect(screen.getByRole('menuitem', { name: /Requests/ })).toBeTruthy();
@@ -106,6 +106,14 @@ describe('OpusShell', () => {
     const link = await screen.findByRole('link', { name: 'Dashboard' });
     expect(link.getAttribute('aria-current')).toBe('page');
     expect(link.getAttribute('href')).toBe('/analytics');
+  });
+
+  it('marks Apps aria-current on /apps for staff (F6)', async () => {
+    setUser('AGENT');
+    renderShell('/apps');
+    const link = await screen.findByRole('link', { name: 'Apps' });
+    expect(link.getAttribute('aria-current')).toBe('page');
+    expect(link.getAttribute('href')).toBe('/apps');
   });
 
   it('account menu shows name/role, hides portal link while unavailable, sign out; opens and closes', async () => {

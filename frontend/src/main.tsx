@@ -32,6 +32,7 @@ import { initGlobalErrorReporting } from '@/lib/errorBeacon';
 // glass renders today's lazy imports; calm/console fall back to them until
 // their own view for a route lands.
 import { FamilyView, useThemeFamily } from '@/views/familyRegistry';
+import OpusAppsGate from '@/opus/OpusAppsGate';
 import { shouldRetryQuery } from '@/api/client';
 import { captureInstallPrompt, initSwUpdateHandling } from '@/lib/pwa';
 import { reloadOnceForStaleBundle } from '@/lib/chunkRecovery';
@@ -107,6 +108,8 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="/assets" element={<FamilyView name="ASSETS" />} />
                 <Route path="/warranty" element={<FamilyView name="WARRANTY" />} />
                 <Route path="/onboarding" element={<FamilyView name="ONBOARDING" />} />
+                {/* F6 (#452): net-new opus-only route, no RouteKey/glass fallback */}
+                <Route path="/apps" element={<OpusAppsGate />} />
                 <Route path="/notifications" element={<FamilyView name="NOTIFICATIONS" />} />
                 <Route path="/requests" element={<FamilyView name="REQUESTS" />} />
                 <Route path="/licenses" element={<FamilyView name="LICENSES" />} />

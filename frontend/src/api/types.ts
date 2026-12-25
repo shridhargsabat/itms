@@ -476,10 +476,24 @@ export interface OnboardingTask {
   status: OnboardingTaskStatus;
   asset_id: string | null;
   asset_tag: string | null;
+  /** B4 (#445): linked license whose seat is allocated/revoked on DONE. No license name in the API — id only. Optional so pre-B4 fixtures stay valid. */
+  license_id?: string | null;
   note: string | null;
   completed_by: string | null;
   completed_at: string | null;
   created_at: string;
+}
+
+/** B4 write-through outcome of a PENDING→DONE flip (`PATCH /onboarding/tasks/{id}`):
+ *  ASSET_ASSIGNED/ASSET_RELEASED/SEAT_* applied, or SKIPPED with an honest reason. */
+export interface OnboardingTaskEffect {
+  type: string;
+  detail: string;
+}
+
+export interface UpdateOnboardingTaskResult {
+  task: OnboardingTask;
+  effects: OnboardingTaskEffect[];
 }
 
 export interface OnboardingDetail {
@@ -492,6 +506,7 @@ export interface CreateTaskInput {
   category?: OnboardingTaskCategory;
   due_date?: string | null;
   asset_id?: string | null;
+  license_id?: string | null;
   note?: string | null;
 }
 
@@ -509,6 +524,7 @@ export interface UpdateTaskInput {
   category?: OnboardingTaskCategory;
   due_date?: string | null;
   asset_id?: string | null;
+  license_id?: string | null;
   note?: string | null;
   status?: OnboardingTaskStatus;
 }
@@ -620,6 +636,63 @@ export interface CreateLicenseInput {
   expiry_date?: string | null;
   renewal_cost?: number | null;
   notes?: string | null;
+}
+
+// ── Discovered-apps register (Opus B1, #442) ────────────────────────────────
+
+export type AppRisk = 'HIGH' | 'MEDIUM' | 'LOW';
+export type AppStatus = 'NEW' | 'IN_REVIEW' | 'APPROVED' | 'BLOCKED';
+
+export interface DiscoveredApp {
+  id: string;
+  name: string;
+  purpose: string;
+  uses_ai: boolean;
+  users_count: number;
+  /** NUMERIC cast to double precision server-side — a plain number here. */
+  monthly_cost: number;
+  source: string;
+  risk: AppRisk;
+  risk_note: string;
+  status: AppStatus;
+  owner_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateAppInput {
+  name: string;
+  purpose?: string;
+  uses_ai?: boolean;
+  users_count?: number;
+  monthly_cost?: number;
+  source?: string;
+  risk?: AppRisk;
+  risk_note?: string;
+  status?: AppStatus;
+  owner_id?: string | null;
+}
+
+/** PATCH /apps/{id}: absent fields keep stored values; owner_id null/"" clears. */
+export interface UpdateAppInput {
+  name?: string;
+  purpose?: string;
+  uses_ai?: boolean;
+  users_count?: number;
+  monthly_cost?: number;
+  source?: string;
+  risk?: AppRisk;
+  risk_note?: string;
+  status?: AppStatus;
+  owner_id?: string | null;
+}
+
+/** GET /apps/check?q= verdict for the portal "Can I use this app?" (F12 reuse). */
+export interface AppCheckResult {
+  name: string;
+  what: string;
+  verdict: 'YES' | 'NO' | 'NOT_YET';
+  reason: string;
 }
 
 // ── Ticket comments + attachments (P1-1, issue #42) ─────────────────────────

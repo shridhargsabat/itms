@@ -62,6 +62,11 @@ import type {
   Role,
   CreateRoleInput,
   UpdateRoleInput,
+  AppCheckResult,
+  CreateAppInput,
+  DiscoveredApp,
+  UpdateAppInput,
+  UpdateOnboardingTaskResult,
 } from '@/api/types';
 
 const TOKEN_KEY = 'itms_token';
@@ -819,7 +824,7 @@ export const addOnboardingTask = (eventId: string, input: CreateTaskInput) =>
   apiFetch<OnboardingTask>(`/onboarding/${eventId}/tasks`, { method: 'POST', body: JSON.stringify(input) });
 
 export const updateOnboardingTask = (taskId: string, input: UpdateTaskInput) =>
-  apiFetch<{ task: OnboardingTask }>(`/onboarding/tasks/${taskId}`, { method: 'PATCH', body: JSON.stringify(input) });
+  apiFetch<UpdateOnboardingTaskResult>(`/onboarding/tasks/${taskId}`, { method: 'PATCH', body: JSON.stringify(input) });
 
 export const deleteOnboardingTask = (taskId: string) =>
   apiFetch<void>(`/onboarding/tasks/${taskId}`, { method: 'DELETE' });
@@ -905,7 +910,34 @@ export const assignSeat = (id: string, userId: string) =>
 export const revokeSeat = (id: string, userId: string) =>
   apiFetch<LicenseAllocation>(`/licenses/${id}/revoke`, { method: 'POST', body: JSON.stringify({ user_id: userId }) });
 
-// ── Ticket comments + attachments (P1-1) ────────────────────────────────────
+// ── Discovered-apps register (Opus B1, #442) ────────────────────────────────
+// Staff tier for list/create/patch, admin-only delete; /check is any authed
+// user (portal "Can I use this app?", F12 reuse).
+
+export const listApps = (params?: { search?: string; status?: string; limit?: number; offset?: number }) => {
+  const q = new URLSearchParams();
+  if (params?.search) q.set('search', params.search);
+  if (params?.status) q.set('status', params.status);
+  if (params?.limit) q.set('limit', String(params.limit));
+  if (params?.offset) q.set('offset', String(params.offset));
+  const qs = q.toString();
+  return apiFetchCount<DiscoveredApp>(`/apps${qs ? `?${qs}` : ''}`);
+};
+
+export const createApp = (input: CreateAppInput) =>
+  apiFetch<DiscoveredApp>('/apps', { method: 'POST', body: JSON.stringify(input) });
+
+export const updateApp = (id: string, input: UpdateAppInput) =>
+  apiFetch<DiscoveredApp>(`/apps/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
+
+export const deleteApp = (id: string) =>
+  apiFetch<void>(`/apps/${id}`, { method: 'DELETE' });
+
+/** Empty/whitespace q returns [] by definition server-side. */
+export const checkApps = (q: string) =>
+  apiFetch<AppCheckResult[]>(`/apps/check?q=${encodeURIComponent(q)}`);
+
+// ── Ticket comments + attachments (P1-1, issue #42) ─────────────────────────
 
 export const getTicketComments = (ticketId: string) =>
   apiFetch<TicketComment[]>(`/tickets/${ticketId}/comments`);

@@ -12,12 +12,15 @@ import UpdateToast from '@/components/UpdateToast';
 
 /**
  * Opus primary nav in prototype order (F1, #447): Today, Dashboard,
- * Tickets, Devices, Warranty, Licenses, People, Reports. `/apps` joins
- * when F6 lands its route. Every other visible route stays reachable
- * through the More menu, gated by the same visibleNavGroups role tiers as
- * the other shells. Dashboard (/analytics, F2 #448) is not a visibleNavGroups
- * leaf — its overview endpoint is staff-tier (insights.rs route_layer), so
- * it gates on isStaffUser instead of the nav tree.
+ * Tickets, Devices, Warranty, Licenses, People, Apps, Reports (Apps
+ * joins between People and Reports with F6, #452). Every other visible
+ * route stays reachable through the More menu, gated by the same
+ * visibleNavGroups role tiers as the other shells. Dashboard
+ * (/analytics, F2 #448) and Apps (/apps, F6 #452) are not
+ * visibleNavGroups leaves — both data endpoints are staff-tier
+ * (insights/overview; apps list route_layer require_staff), so they gate
+ * on isStaffUser instead of the nav tree; `/apps` itself is opus-only
+ * (OpusAppsGate redirects every other family to `/`).
  */
 const PRIMARY: Array<{ to: string; label: string; end?: boolean }> = [
   { to: '/', label: 'Today', end: true },
@@ -27,6 +30,7 @@ const PRIMARY: Array<{ to: string; label: string; end?: boolean }> = [
   { to: '/warranty', label: 'Warranty' },
   { to: '/licenses', label: 'Licenses' },
   { to: '/onboarding', label: 'People' },
+  { to: '/apps', label: 'Apps' },
   { to: '/reports', label: 'Reports' },
 ];
 
@@ -133,7 +137,7 @@ export default function OpusShell() {
   for (const g of groups) for (const c of g.children) visibleByPath.set(c.to, c);
   const staff = isStaffUser(user, roles.data);
   const primaries = PRIMARY.filter((p) =>
-    p.to === '/analytics' ? staff : visibleByPath.has(p.to),
+    p.to === '/analytics' || p.to === '/apps' ? staff : visibleByPath.has(p.to),
   );
   const rest: NavChild[] = [];
   for (const g of groups) for (const c of g.children) if (!PRIMARY_PATHS.has(c.to)) rest.push(c);
