@@ -1,10 +1,14 @@
 // Employee self-service portal (Opus B5, issue #446).
 //
-// Every handler scopes by the SESSION user (`Extension(actor_id)` from
-// `require_auth`) — a client-supplied user id is never trusted: the ticket
-// create body may carry a forged `requester_id`, which is parsed and then
-// ignored (the requester is always the caller). Cross-user reads return
-// empty results / 404, never another user's rows.
+// Every handler except `portal_apps` scopes by the SESSION user
+// (`Extension(actor_id)` from `require_auth`) — a client-supplied user id
+// is never trusted: the ticket create body may carry a forged
+// `requester_id`, which is parsed and then ignored (the requester is
+// always the caller). Cross-user reads return empty results / 404, never
+// another user's rows. Exception: `portal_apps` (`GET /apps`, F12 prep
+// #474) is the any-authenticated catalogue behind the `require_auth` nest
+// layer — it takes no actor and returns the whole active-license +
+// discovered-app catalogue (filtered by `q` when given).
 
 use axum::extract::{Extension, Query, State};
 use axum::http::StatusCode;
@@ -1159,17 +1163,48 @@ mod tests {
         assert_eq!(find(&all, "f12appok").what, "purpose ok");
 
         // Whitespace-only q also browses (same needle trim as /apps/check).
+        // Marker-filtered, never global lengths: concurrent tests share
+        // this DB and insert their own licenses/discovered_apps between
+        // the two calls, so whole-catalogue counts can legitimately drift.
         let Json(ws) = portal_apps(State(state.clone()), q(Some("  ")))
             .await
             .unwrap();
-        assert_eq!(ws.len(), all.len(), "whitespace q = browse-all");
+        let marked_names = |rows: &[super::super::apps::AppCheckResult]| {
+            let mut names: Vec<String> = rows
+                .iter()
+                .filter(|r| r.name.contains(&marker))
+                .map(|r| r.name.clone())
+                .collect();
+            names.sort();
+            names
+        };
+        let all_marked = marked_names(&all);
+        let ws_marked = marked_names(&ws);
+        assert_eq!(
+            all_marked.len(),
+            5,
+            "seeded marker rows in browse-all (1 license + 4 apps): {all_marked:?}"
+        );
+        assert_eq!(
+            ws_marked.len(),
+            5,
+            "seeded marker rows in whitespace browse-all: {ws_marked:?}"
+        );
+        assert_eq!(
+            ws_marked, all_marked,
+            "whitespace q = browse-all (marker rows)"
+        );
 
         // Search filters; a needle matching nothing returns [].
         let Json(hit) = portal_apps(State(state.clone()), q(Some(&marker)))
             .await
             .unwrap();
         assert!(hit.iter().all(|r| r.name.contains(&marker)));
-        assert!(hit.len() >= 5, "4 apps + 1 license carry the marker: {}", hit.len());
+        assert_eq!(
+            marked_names(&hit),
+            all_marked,
+            "search by marker = marker rows"
+        );
         let Json(miss) = portal_apps(
             State(state),
             q(Some(&format!("nomatch-{marker}"))),
