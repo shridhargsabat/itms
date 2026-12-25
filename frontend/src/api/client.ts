@@ -19,6 +19,7 @@ import type {
   CreateTaskInput,
   CreateUserInput,
   DashboardMetrics,
+  InsightsOverviewResponse,
   ImpactResult,
   InvoiceParseResult,
   License,
@@ -459,6 +460,8 @@ export const setThemePref = (theme: string) =>
 
 // ---- dashboard ----
 export const getInsightsToday = () => apiFetch<TodayResponse>('/insights/today');
+export const getInsightsOverview = (days: 7 | 28) =>
+  apiFetch<InsightsOverviewResponse>(`/insights/overview?days=${days}`);
 export const getDashboardMetrics = () => apiFetch<DashboardMetrics>('/dashboard/metrics');
 export const getVelocity = (range: '7d' | '30d') => {
   const q = new URLSearchParams();
