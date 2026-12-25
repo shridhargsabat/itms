@@ -579,9 +579,19 @@ function LookupTab({
 
   const saveMut = useMutation({
     mutationFn: (o: { id: string; body: { label?: string; sort_order?: number; active?: boolean } }) => updateMasterOption(o.id, o.body),
-    onSuccess: () => {
+    onSuccess: (_data, vars) => {
       invalidate();
-      setDrafts({});
+      // R3-FE-21 (#272): clear only the saved row's draft — a label/sort_order
+      // save must not wipe other rows' in-progress edits. The active-toggle
+      // path sends no label, so its row draft is left untouched too.
+      if ('label' in vars.body || 'sort_order' in vars.body) {
+        setDrafts((prev) => {
+          if (!(vars.id in prev)) return prev;
+          const next = { ...prev };
+          delete next[vars.id];
+          return next;
+        });
+      }
     },
   });
   const createMut = useMutation({
@@ -756,13 +766,27 @@ function TemplatesTab() {
   // Small master data — intentionally unpaginated (backend stays array-bodied).
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => listTemplates() });
 
+  // R3-FE-22 (#273): capture the submitted name/description as mutation
+  // variables; onSuccess clears a field only when it still holds the
+  // submitted text, so typing done during the in-flight save survives.
   const create = useMutation({
-    mutationFn: () => createTemplate({ name, ticket_type: tt, priority: prio, description: desc }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['templates'] }); setName(''); setDesc(''); },
+    mutationFn: (vars: { name: string; ticket_type: string; priority: string; description: string }) =>
+      createTemplate({ name: vars.name, ticket_type: vars.ticket_type, priority: vars.priority, description: vars.description }),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ['templates'] });
+      setName((prev) => (prev === vars.name ? '' : prev));
+      setDesc((prev) => (prev === vars.description ? '' : prev));
+    },
   });
   const save = useMutation({
-    mutationFn: () => updateTemplate(editing!.id, { name, ticket_type: tt, priority: prio, description: desc, active: editing?.active }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['templates'] }); setEditing(null); setName(''); setDesc(''); },
+    mutationFn: (vars: { name: string; ticket_type: string; priority: string; description: string; active?: boolean }) =>
+      updateTemplate(editing!.id, { name: vars.name, ticket_type: vars.ticket_type, priority: vars.priority, description: vars.description, active: vars.active }),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ['templates'] });
+      setEditing(null);
+      setName((prev) => (prev === vars.name ? '' : prev));
+      setDesc((prev) => (prev === vars.description ? '' : prev));
+    },
   });
   const del = useMutation({
     mutationFn: (id: string) => deleteTemplate(id),
@@ -778,7 +802,7 @@ function TemplatesTab() {
   const submitTemplate = () => {
     if (!name.trim()) { setNameError('Name is required'); document.getElementById('template-name')?.focus(); return; }
     if (create.isPending || save.isPending) return;
-    (editing ? save.mutate() : create.mutate());
+    (editing ? save.mutate({ name, ticket_type: tt, priority: prio, description: desc, active: editing.active }) : create.mutate({ name, ticket_type: tt, priority: prio, description: desc }));
   };
 
   return (

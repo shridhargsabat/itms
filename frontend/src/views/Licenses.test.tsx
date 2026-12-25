@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Licenses from './Licenses';
 import type { License } from '@/api/types';
 
@@ -48,6 +48,9 @@ const ALERTS = {
 
 const licState = vi.hoisted(() => ({ fail: false }));
 const mockDeleteLicense = vi.hoisted(() => vi.fn());
+const mockGetLicenseDetail = vi.hoisted(() => vi.fn());
+const mockRevokeSeat = vi.hoisted(() => vi.fn());
+const mockListUsers = vi.hoisted(() => vi.fn());
 
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
@@ -62,9 +65,20 @@ vi.mock('@/api/client', async (importOriginal) => {
           ? Promise.resolve({ items: [licD], total: 1 })
           : Promise.resolve({ items: [licA, licB, licC, licD], total: 4 }),
     getLicenseAlerts: () => Promise.resolve(ALERTS),
-    getLicenseDetail: () => Promise.resolve({ license: licA, allocations: [] }),
+    getLicenseDetail: (...args: unknown[]) => mockGetLicenseDetail(...args),
+    revokeSeat: (...args: unknown[]) => mockRevokeSeat(...args),
+    assignSeat: () => Promise.resolve({}),
+    listUsers: (...args: unknown[]) => mockListUsers(...args),
     deleteLicense: (...args: unknown[]) => mockDeleteLicense(...args),
   };
+});
+
+beforeEach(() => {
+  mockGetLicenseDetail.mockReset();
+  mockGetLicenseDetail.mockResolvedValue({ license: licA, allocations: [] });
+  mockListUsers.mockReset();
+  mockListUsers.mockResolvedValue({ items: [], total: 0 });
+  mockRevokeSeat.mockReset();
 });
 
 function setUser(role: string) {
@@ -143,4 +157,72 @@ it('delete refresh invalidates the real metrics key, not the dead dashboard key 
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['metrics'] }),
   );
   expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ['dashboard'] });
+});
+
+// R3-FE-06 (#256): license-card delete Confirm is pending-guarded (a
+// double-click fires one DELETE) and failures surface an inline alert.
+// R3-FE-07 (#257): seat-revoke Confirm gets the same guard + alert.
+describe('Licenses delete/revoke pending guards + error feedback (#256 #257)', () => {
+  it('double-clicking delete Confirm fires the DELETE only once', async () => {
+    let resolveDel!: (v: unknown) => void;
+    mockDeleteLicense.mockReturnValue(new Promise((r) => { resolveDel = r; }));
+    renderLicenses();
+    await screen.findAllByTestId('license-card');
+    fireEvent.click(screen.getAllByTitle('Delete')[0]);
+    const confirm = await screen.findByRole('button', { name: /^confirm$/i });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(mockDeleteLicense).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: /deleting/i })).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(mockDeleteLicense).toHaveBeenCalledTimes(1);
+    resolveDel(undefined);
+  });
+
+  it('failed delete renders an alert naming the failure', async () => {
+    mockDeleteLicense.mockRejectedValue(new Error('license has active seats'));
+    renderLicenses();
+    await screen.findAllByTestId('license-card');
+    fireEvent.click(screen.getAllByTitle('Delete')[0]);
+    fireEvent.click(await screen.findByRole('button', { name: /^confirm$/i }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/couldn't delete license/i);
+    expect(alert).toHaveTextContent('license has active seats');
+  });
+
+  async function openDetailWithAllocation() {
+    mockGetLicenseDetail.mockResolvedValue({
+      license: licA,
+      allocations: [
+        { id: 'al-1', license_id: 'a', user_id: 'u9', assigned_at: '', revoked_at: null, user_name: 'Priya Nair', user_email: 'priya@x.com' },
+      ],
+    });
+    renderLicenses();
+    await screen.findAllByTestId('license-card');
+    fireEvent.click(screen.getByRole('button', { name: /alpha suite/i }));
+    await screen.findByText('Priya Nair');
+  }
+
+  it('double-clicking revoke Confirm fires the POST only once', async () => {
+    let resolveRevoke!: (v: unknown) => void;
+    mockRevokeSeat.mockReturnValue(new Promise((r) => { resolveRevoke = r; }));
+    await openDetailWithAllocation();
+    fireEvent.click(await screen.findByRole('button', { name: /revoke/i }));
+    const confirm = await screen.findByRole('button', { name: /^confirm$/i });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(mockRevokeSeat).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: /revoking/i })).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(mockRevokeSeat).toHaveBeenCalledTimes(1);
+    resolveRevoke({});
+  });
+
+  it('failed revoke renders an alert inside the modal', async () => {
+    mockRevokeSeat.mockRejectedValue(new Error('seat already revoked'));
+    await openDetailWithAllocation();
+    fireEvent.click(await screen.findByRole('button', { name: /revoke/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^confirm$/i }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/couldn't revoke seat/i);
+    expect(alert).toHaveTextContent('seat already revoked');
+  });
 });

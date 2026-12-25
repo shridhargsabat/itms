@@ -1,11 +1,11 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Onboarding from './Onboarding';
 import * as api from '@/api/client';
 import { formatDateOnly } from '@/lib/utils';
-import type { OnboardingEvent } from '@/api/types';
+import type { OnboardingEvent, OnboardingTask } from '@/api/types';
 
 // RTL auto-cleanup needs globals (off in this repo), so clean up explicitly.
 afterEach(() => {
@@ -28,6 +28,8 @@ vi.mock('@/api/client', async (importOriginal) => {
   return {
     ...mod,
     getOnboardingEvents: vi.fn(),
+    getOnboardingDetail: vi.fn(),
+    addOnboardingTask: vi.fn(),
   };
 });
 
@@ -155,5 +157,52 @@ describe('Onboarding list failure (#266)', () => {
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(await screen.findByTestId('onboarding-card')).toBeInTheDocument();
     expect(screen.queryByText(/couldn't load onboarding events/i)).not.toBeInTheDocument();
+  });
+});
+
+// R3-FE-19 (#270) + R3-FE-18 (#269): Enter in the add-task input must obey
+// the pending guard (no duplicate create), and text typed while the save
+// is in flight must survive the success clear.
+describe('Onboarding add-task pending guard + typing preserved (#270 #269)', () => {
+  async function openDetail() {
+    const ev = makeEvent();
+    vi.mocked(api.getOnboardingEvents).mockResolvedValue({ items: [ev], total: 1 });
+    vi.mocked(api.getOnboardingDetail).mockResolvedValue({ event: ev, tasks: [] });
+    renderOnboarding();
+    fireEvent.click(await screen.findByTestId('onboarding-card'));
+    const input = (await screen.findByPlaceholderText(/add checklist item/i)) as HTMLInputElement;
+    return { input };
+  }
+
+  it('Enter while pending does not create a duplicate task', async () => {
+    let resolveAdd!: (v: OnboardingTask) => void;
+    vi.mocked(api.addOnboardingTask).mockReturnValue(new Promise<OnboardingTask>((r) => { resolveAdd = r; }));
+    const { input } = await openDetail();
+    fireEvent.change(input, { target: { value: 'Task A' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(api.addOnboardingTask).toHaveBeenCalledTimes(1));
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    // TanStack invokes mutationFn asynchronously — flush queued microtasks
+    // before the negative assertion or the duplicate calls slip past it.
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(api.addOnboardingTask).toHaveBeenCalledTimes(1);
+    resolveAdd({} as OnboardingTask);
+  });
+
+  it('typing during an in-flight save is preserved on success', async () => {
+    let resolveAdd!: (v: OnboardingTask) => void;
+    vi.mocked(api.addOnboardingTask).mockReturnValue(new Promise<OnboardingTask>((r) => { resolveAdd = r; }));
+    const { input } = await openDetail();
+    fireEvent.change(input, { target: { value: 'Task A' } });
+    fireEvent.click(screen.getByRole('button', { name: /^add$/i }));
+    await waitFor(() => expect(api.addOnboardingTask).toHaveBeenCalledTimes(1));
+    // Type the NEXT task while the first save is still in flight.
+    fireEvent.change(input, { target: { value: 'Next task' } });
+    resolveAdd({} as OnboardingTask);
+    // Flush the async onSuccess chain before asserting — asserting on the
+    // pre-flush DOM would race ahead of the (buggy) clear and pass vacuously.
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(input.value).toBe('Next task');
   });
 });

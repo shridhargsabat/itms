@@ -112,6 +112,14 @@ export default function Requests() {
     },
   });
 
+  // R3-FE-13 (#263): guard every card action on the shared mutation's
+  // pending state so a double-click (or a click on a second card while one
+  // action is in flight) can never double-fire.
+  const runAction = (id: string, fn: 'approve' | 'reject' | 'cancel' | 'progress' | 'complete') => {
+    if (mutate.isPending) return;
+    mutate.mutate({ id, fn });
+  };
+
   const list = useMemo(() => requests.data?.items ?? [], [requests.data]);
 
   // #287: notification deep link ?open=<id> — resolve the single request and
@@ -180,6 +188,28 @@ export default function Requests() {
           </Button>
         </div>
       )}
+      {/* R3-FE-14 (#264): a failed approve/reject/status action must never
+          fail silently — inline alert with Retry (re-fires the same
+          variables) and Dismiss. */}
+      {mutate.isError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl glass-card liquid-glass-subcard px-4 py-3">
+          <p className="text-sm text-secondary">
+            <span className="font-medium text-primary">Couldn&apos;t update that request</span>
+            {mutate.error instanceof Error ? ` — ${mutate.error.message}` : ''}.{' '}
+            The request is unchanged.
+          </p>
+          <div className="flex items-center gap-2">
+            {mutate.variables && (
+              <Button type="button" variant="secondary" size="sm" disabled={mutate.isPending} onClick={() => mutate.mutate(mutate.variables!)}>
+                Retry
+              </Button>
+            )}
+            <Button type="button" variant="ghost" size="sm" onClick={() => mutate.reset()}>
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      )}
       {pinnedRequest && (
         <div className="flex flex-col gap-2" aria-label="Linked request">
           <div className="flex items-center justify-between">
@@ -191,7 +221,9 @@ export default function Requests() {
           <RequestCard
             r={pinnedRequest}
             isAgent={isAgent}
-            onAction={(fn) => mutate.mutate({ id: pinnedRequest.id, fn })}
+            busy={mutate.isPending && mutate.variables?.id === pinnedRequest.id}
+            actionPending={mutate.isPending}
+            onAction={(fn) => runAction(pinnedRequest.id, fn)}
           />
         </div>
       )}
@@ -241,7 +273,9 @@ export default function Requests() {
             key={r.id}
             r={r}
             isAgent={isAgent}
-            onAction={(fn) => mutate.mutate({ id: r.id, fn })}
+            busy={mutate.isPending && mutate.variables?.id === r.id}
+            actionPending={mutate.isPending}
+            onAction={(fn) => runAction(r.id, fn)}
           />
         ))}
       </div>
@@ -276,10 +310,16 @@ export default function Requests() {
 function RequestCard({
   r,
   isAgent,
+  busy,
+  actionPending,
   onAction,
 }: {
   r: ServiceRequest;
   isAgent: boolean;
+  // R3-FE-13 (#263): busy = this card's action is in flight; actionPending
+  // freezes every card's actions while the shared mutation runs.
+  busy: boolean;
+  actionPending: boolean;
   onAction: (fn: 'approve' | 'reject' | 'cancel' | 'progress' | 'complete') => void;
 }) {
   const [confirmReject, setConfirmReject] = useState(false);
@@ -323,21 +363,24 @@ function RequestCard({
             <>
               <button
                 onClick={() => onAction('approve')}
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:opacity-90"
+                disabled={busy || actionPending}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <ThumbsUp className="h-3.5 w-3.5" /> Approve
+                <ThumbsUp className="h-3.5 w-3.5" /> {busy ? 'Working…' : 'Approve'}
               </button>
               {confirmReject ? (
                 <>
                   <button
                     onClick={() => onAction('reject')}
-                    className="rounded-lg bg-red-500 px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                    disabled={busy || actionPending}
+                    className="rounded-lg bg-red-500 px-2.5 py-1.5 text-[11px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                   >
-                    Confirm reject
+                    {busy ? 'Working…' : 'Confirm reject'}
                   </button>
                   <button
                     onClick={() => setConfirmReject(false)}
-                    className="rounded-lg border border-edge px-2.5 py-1.5 text-[11px] text-secondary"
+                    disabled={busy || actionPending}
+                    className="rounded-lg border border-edge px-2.5 py-1.5 text-[11px] text-secondary disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Cancel
                   </button>
@@ -345,7 +388,8 @@ function RequestCard({
               ) : (
                 <button
                   onClick={() => setConfirmReject(true)}
-                  className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 px-2.5 py-1.5 text-[11px] font-medium text-red-400 hover:bg-red-500/10"
+                  disabled={busy || actionPending}
+                  className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 px-2.5 py-1.5 text-[11px] font-medium text-red-400 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <ThumbsDown className="h-3.5 w-3.5" /> Reject
                 </button>
@@ -355,25 +399,28 @@ function RequestCard({
           {isAgent && r.status === 'APPROVED' && (
             <button
               onClick={() => onAction('progress')}
-              className="inline-flex items-center gap-1 rounded-lg bg-blue-500 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:opacity-90"
+              disabled={busy || actionPending}
+              className="inline-flex items-center gap-1 rounded-lg bg-blue-500 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Clock className="h-3.5 w-3.5" /> Start work
+              <Clock className="h-3.5 w-3.5" /> {busy ? 'Working…' : 'Start work'}
             </button>
           )}
           {isAgent && r.status === 'IN_PROGRESS' && (
             <button
               onClick={() => onAction('complete')}
-              className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1.5 text-[11px] font-semibold text-on-accent hover:opacity-90"
+              disabled={busy || actionPending}
+              className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1.5 text-[11px] font-semibold text-on-accent hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <CheckCircle2 className="h-3.5 w-3.5" /> Complete
+              <CheckCircle2 className="h-3.5 w-3.5" /> {busy ? 'Working…' : 'Complete'}
             </button>
           )}
           {!isAgent && (r.status === 'SUBMITTED' || r.status === 'APPROVED') && (
             <button
               onClick={() => onAction('cancel')}
-              className="inline-flex items-center gap-1 rounded-lg border border-edge px-2.5 py-1.5 text-[11px] text-muted hover:bg-elevated"
+              disabled={busy || actionPending}
+              className="inline-flex items-center gap-1 rounded-lg border border-edge px-2.5 py-1.5 text-[11px] text-muted hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <XCircle className="h-3.5 w-3.5" /> Cancel
+              <XCircle className="h-3.5 w-3.5" /> {busy ? 'Working…' : 'Cancel'}
             </button>
           )}
         </div>
@@ -432,6 +479,9 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
     });
 
   const pickItem = (id: string) => {
+    // R3-FE-15 (#265): re-selecting the already-chosen type must not wipe
+    // answers the user has already typed for it.
+    if (id === catalogId) return;
     setCatalogId(id);
     setErrors({});
     const it = items.find((i) => i.id === id);

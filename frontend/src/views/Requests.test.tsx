@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,9 +13,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const { mockGetRequests, mockGetRequest } = vi.hoisted(() => ({
+const { mockGetRequests, mockGetRequest, mockApproveRequest, mockRejectRequest } = vi.hoisted(() => ({
   mockGetRequests: vi.fn(),
   mockGetRequest: vi.fn(),
+  mockApproveRequest: vi.fn(),
+  mockRejectRequest: vi.fn(),
 }));
 
 // Live queries stubbed; getCachedUser stays real (localStorage-backed).
@@ -27,6 +29,8 @@ vi.mock('@/api/client', async (importOriginal) => {
     ...mod,
     getRequests: (...args: unknown[]) => mockGetRequests(...args),
     getRequest: (...args: unknown[]) => mockGetRequest(...args),
+    approveRequest: (...args: unknown[]) => mockApproveRequest(...args),
+    rejectRequest: (...args: unknown[]) => mockRejectRequest(...args),
     getCatalog: () => Promise.resolve([]),
   };
 });
@@ -138,5 +142,38 @@ describe('Requests failure state (#262)', () => {
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(await screen.findByText(/no pending approvals/i)).toBeInTheDocument();
     expect(screen.queryByText(/couldn't load requests/i)).not.toBeInTheDocument();
+  });
+});
+
+// R3-FE-13 (#263): card actions are pending-guarded — double-clicks fire
+// once and every action button disables while the mutation is in flight.
+// R3-FE-14 (#264): a failed action surfaces an alert with Retry/Dismiss.
+describe('Requests card action pending guard + failure feedback (#263 #264)', () => {
+  it('double-clicking Approve fires the mutation only once', async () => {
+    let resolveApprove!: (v: unknown) => void;
+    mockApproveRequest.mockReturnValue(new Promise((r) => { resolveApprove = r; }));
+    renderRequests('pending');
+    const approve = await screen.findByRole('button', { name: /approve/i });
+    fireEvent.click(approve);
+    await waitFor(() => expect(mockApproveRequest).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: /working/i })).toBeDisabled();
+    fireEvent.click(approve);
+    fireEvent.click(approve);
+    expect(mockApproveRequest).toHaveBeenCalledTimes(1);
+    resolveApprove({});
+  });
+
+  it('failed approve renders an alert and Retry re-fires the action', async () => {
+    mockApproveRequest
+      .mockRejectedValueOnce(new Error('already approved by someone else'))
+      .mockResolvedValue({});
+    renderRequests('pending');
+    fireEvent.click(await screen.findByRole('button', { name: /approve/i }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/couldn't update that request/i);
+    expect(alert).toHaveTextContent('already approved by someone else');
+    fireEvent.click(within(alert).getByRole('button', { name: /retry/i }));
+    await waitFor(() => expect(mockApproveRequest).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText(/couldn't update that request/i)).not.toBeInTheDocument());
   });
 });

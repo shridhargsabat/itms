@@ -65,9 +65,15 @@ export default function KnowledgeBase() {
   const openArticle = !openOnPage ? openArticleQuery.data : undefined;
   const canned = useQuery({ queryKey: ['kb-canned'], queryFn: () => listCanned() });
 
+  // R3-FE-11 (#261): deletes need an explicit confirm step + pending guard —
+  // a single click (or double-click) must never fire a DELETE directly.
+  const [confirmDelArticle, setConfirmDelArticle] = useState<string | null>(null);
+  const [confirmDelCanned, setConfirmDelCanned] = useState<string | null>(null);
+
   const delArticle = useMutation({
     mutationFn: (id: string) => deleteKbArticle(id),
     onSuccess: (_data, id) => {
+      setConfirmDelArticle(null);
       qc.invalidateQueries({ queryKey: ['kb-articles'] });
       // R4-CT-06 delta (#325): clear ?open= when the deleted article is the
       // open one and purge its fetched entry once the observer has moved
@@ -94,7 +100,7 @@ export default function KnowledgeBase() {
   }, [openId, pendingPurge, qc]);
   const delCanned = useMutation({
     mutationFn: (id: string) => deleteCanned(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['kb-canned'] }); },
+    onSuccess: () => { setConfirmDelCanned(null); qc.invalidateQueries({ queryKey: ['kb-canned'] }); },
   });
 
   // R4-CT-06 (#325): one card chrome for list rows and the fetched deep-link
@@ -132,12 +138,26 @@ export default function KnowledgeBase() {
             Edit
           </Button>
         )}
-        {isAdmin && (
-          <Button type="button" onClick={() => delArticle.mutate(a.id)}
+        {isAdmin && (confirmDelArticle === a.id ? (
+          <span className="flex items-center gap-1.5">
+            <Button type="button" variant="danger" size="sm" className="px-2 py-1 text-[11px]"
+              disabled={delArticle.isPending}
+              onClick={() => { if (!delArticle.isPending) delArticle.mutate(a.id); }}>
+              {delArticle.isPending ? 'Deleting…' : 'Confirm'}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="border border-edge px-2 py-1 text-[11px] text-secondary"
+              disabled={delArticle.isPending}
+              onClick={() => setConfirmDelArticle(null)}>
+              Cancel
+            </Button>
+          </span>
+        ) : (
+          <Button type="button" aria-label={`Delete ${a.title}`} onClick={() => setConfirmDelArticle(a.id)}
+            disabled={delArticle.isPending}
             variant="ghost" size="sm" className="border border-edge px-2 py-1 text-red-400 hover:bg-red-500/10">
             <Trash2 className="h-3.5 w-3.5" />
           </Button>
-        )}
+        ))}
       </div>
     </div>
   );
@@ -191,6 +211,32 @@ export default function KnowledgeBase() {
           />
         </form>
       </FilterBar>
+
+      {/* R3-FE-11 (#261): delete failures surface inline — never a dead click. */}
+      {delArticle.isError && (
+        <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl glass-card liquid-glass-subcard px-4 py-3">
+          <p className="text-sm text-secondary">
+            <span className="font-medium text-primary">Couldn&apos;t delete article</span>
+            {delArticle.error instanceof Error ? ` — ${delArticle.error.message}` : ''}.{' '}
+            The article is unchanged.
+          </p>
+          <Button type="button" variant="ghost" size="sm" onClick={() => delArticle.reset()}>
+            Dismiss
+          </Button>
+        </div>
+      )}
+      {delCanned.isError && (
+        <div role="alert" className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl glass-card liquid-glass-subcard px-4 py-3">
+          <p className="text-sm text-secondary">
+            <span className="font-medium text-primary">Couldn&apos;t delete canned response</span>
+            {delCanned.error instanceof Error ? ` — ${delCanned.error.message}` : ''}.{' '}
+            Nothing was removed.
+          </p>
+          <Button type="button" variant="ghost" size="sm" onClick={() => delCanned.reset()}>
+            Dismiss
+          </Button>
+        </div>
+      )}
 
       {tab === 'canned' && (
         <div className="mt-3 flex items-center gap-2">
@@ -302,12 +348,26 @@ export default function KnowledgeBase() {
                     <h3 className="text-sm font-semibold text-primary">{c.title}</h3>
                     <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-xs text-muted">{c.body}</p>
                   </div>
-                  {isAdmin && (
-                    <Button type="button" onClick={() => delCanned.mutate(c.id)}
+                  {isAdmin && (confirmDelCanned === c.id ? (
+                    <span className="flex items-center gap-1.5">
+                      <Button type="button" variant="danger" size="sm" className="px-2 py-1 text-[11px]"
+                        disabled={delCanned.isPending}
+                        onClick={() => { if (!delCanned.isPending) delCanned.mutate(c.id); }}>
+                        {delCanned.isPending ? 'Deleting…' : 'Confirm'}
+                      </Button>
+                      <Button type="button" variant="ghost" size="sm" className="border border-edge px-2 py-1 text-[11px] text-secondary"
+                        disabled={delCanned.isPending}
+                        onClick={() => setConfirmDelCanned(null)}>
+                        Cancel
+                      </Button>
+                    </span>
+                  ) : (
+                    <Button type="button" aria-label={`Delete canned response ${c.title}`} onClick={() => setConfirmDelCanned(c.id)}
+                      disabled={delCanned.isPending}
                       variant="ghost" size="sm" className="border border-edge px-2 py-1 text-red-400 hover:bg-red-500/10">
                       <Trash2 className="h-3.5 w-3.5" />
                     </Button>
-                  )}
+                  ))}
                 </div>
               </div>
             ))}

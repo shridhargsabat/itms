@@ -146,6 +146,7 @@ export default function CalmRequests() {
             r={pinnedRequest}
             isAgent={isAgent}
             busy={mutate.isPending && mutate.variables?.id === pinnedRequest.id}
+            frozen={mutate.isPending}
             onAction={(fn) => mutate.mutate({ id: pinnedRequest.id, fn })}
           />
         </div>
@@ -186,6 +187,7 @@ export default function CalmRequests() {
               r={r}
               isAgent={isAgent}
               busy={mutate.isPending && mutate.variables?.id === r.id}
+              frozen={mutate.isPending}
               onAction={(fn) => mutate.mutate({ id: r.id, fn })}
             />
           ))}
@@ -215,9 +217,9 @@ export default function CalmRequests() {
 }
 
 function RequestCard({
-  r, isAgent, busy, onAction,
+  r, isAgent, busy, frozen, onAction,
 }: {
-  r: ServiceRequest; isAgent: boolean; busy: boolean;
+  r: ServiceRequest; isAgent: boolean; busy: boolean; frozen: boolean;
   onAction: (fn: Action) => void;
 }) {
   const [confirmReject, setConfirmReject] = useState(false);
@@ -251,35 +253,35 @@ function RequestCard({
         <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {isAgent && r.status === 'SUBMITTED' && (
             <>
-              <button type="button" className="calm-btn primary" style={{ minHeight: 32, padding: '4px 10px' }} disabled={busy} onClick={() => onAction('approve')}>
+              <button type="button" className="calm-btn primary" style={{ minHeight: 32, padding: '4px 10px' }} disabled={busy || frozen} onClick={() => onAction('approve')}>
                 <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" /> {busy ? 'Working…' : 'Approve'}
               </button>
               {confirmReject ? (
                 <>
-                  <button type="button" className="calm-btn danger" style={{ minHeight: 32, padding: '4px 10px' }} disabled={busy} onClick={() => onAction('reject')}>
+                  <button type="button" className="calm-btn danger" style={{ minHeight: 32, padding: '4px 10px' }} disabled={busy || frozen} onClick={() => onAction('reject')}>
                     Confirm reject
                   </button>
                   <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }} onClick={() => setConfirmReject(false)}>Cancel</button>
                 </>
               ) : (
-                <button type="button" className="calm-btn danger" style={{ minHeight: 32, padding: '4px 10px' }} disabled={busy} onClick={() => setConfirmReject(true)}>
+                <button type="button" className="calm-btn danger" style={{ minHeight: 32, padding: '4px 10px' }} disabled={busy || frozen} onClick={() => setConfirmReject(true)}>
                   <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" /> Reject
                 </button>
               )}
             </>
           )}
           {isAgent && r.status === 'APPROVED' && (
-            <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }} disabled={busy} onClick={() => onAction('progress')}>
+            <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }} disabled={busy || frozen} onClick={() => onAction('progress')}>
               <Clock className="h-3.5 w-3.5" aria-hidden="true" /> {busy ? 'Working…' : 'Start work'}
             </button>
           )}
           {isAgent && r.status === 'IN_PROGRESS' && (
-            <button type="button" className="calm-btn primary" style={{ minHeight: 32, padding: '4px 10px' }} disabled={busy} onClick={() => onAction('complete')}>
+            <button type="button" className="calm-btn primary" style={{ minHeight: 32, padding: '4px 10px' }} disabled={busy || frozen} onClick={() => onAction('complete')}>
               <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> {busy ? 'Working…' : 'Complete'}
             </button>
           )}
           {!isAgent && (r.status === 'SUBMITTED' || r.status === 'APPROVED') && (
-            <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }} disabled={busy} onClick={() => onAction('cancel')}>
+            <button type="button" className="calm-btn" style={{ minHeight: 32, padding: '4px 10px' }} disabled={busy || frozen} onClick={() => onAction('cancel')}>
               <XCircle className="h-3.5 w-3.5" aria-hidden="true" /> {busy ? 'Working…' : 'Cancel'}
             </button>
           )}
@@ -328,6 +330,8 @@ function CalmCreateRequest({ onClose, onCreated }: { onClose: () => void; onCrea
     });
 
   const pickItem = (id: string) => {
+    // R3-FE-15 (#265): re-selecting the current type keeps typed answers.
+    if (id === catalogId) return;
     setCatalogId(id);
     setErrors({});
     const it = items.find((i) => i.id === id);

@@ -130,6 +130,17 @@ describe('Requests FORM-05 subject defaulting', () => {
     expect(subjectInput().value).toBe('My custom subject');
   });
 
+  // R3-FE-15 (#265): re-selecting the SAME request type must not wipe
+  // answers already typed for it.
+  it('re-selecting the same type keeps typed answers', async () => {
+    await openModal();
+    await pickRequestType(/New Laptop Request/);
+    fireEvent.change(screen.getByLabelText(/employee name/i), { target: { value: 'Priya' } });
+
+    await pickRequestType(/New Laptop Request/);
+    expect((screen.getByLabelText(/employee name/i) as HTMLInputElement).value).toBe('Priya');
+  });
+
   it('submits subject, priority and Masters department answer via createRequest', async () => {
     vi.mocked(api.createRequest).mockResolvedValue({} as ServiceRequest);
     await openModal();

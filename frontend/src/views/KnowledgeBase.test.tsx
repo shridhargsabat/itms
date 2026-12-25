@@ -138,9 +138,13 @@ describe('KnowledgeBase ?open= deep link (R4-CT-06, #325)', () => {
     renderKb('/kb?open=kb-99');
     const title = await screen.findByText('Legacy printer fix');
     const card = title.closest('div.rounded-xl') as HTMLElement;
-    // Card buttons: Edit (text) + the icon-only delete button.
+    // Card buttons: Edit (text) + the icon-only delete button. R3-FE-11
+    // (#261): the trash click arms an inline Confirm — deletion fires only
+    // from Confirm, never from the trash click itself.
     const buttons = within(card).getAllByRole('button');
     fireEvent.click(buttons[buttons.length - 1]);
+    expect(api.deleteKbArticle).not.toHaveBeenCalled();
+    fireEvent.click(within(card).getByRole('button', { name: /^confirm$/i }));
 
     await waitFor(() => expect(api.deleteKbArticle).toHaveBeenCalledWith('kb-99'));
     await waitFor(() => expect(screen.queryByText('Legacy printer fix')).not.toBeInTheDocument());
@@ -235,5 +239,54 @@ describe('KnowledgeBase article/canned submit-time validation (R3-FE-36, #293)',
     expect(await screen.findByText('Title is required')).toBeInTheDocument();
     expect(screen.getByText('Body is required')).toBeInTheDocument();
     expect(api.createCanned).not.toHaveBeenCalled();
+  });
+});
+
+// R3-FE-11 (#261): KB deletes require an inline confirm, fire once even on
+// a double-clicked Confirm, and surface failures instead of dead-clicking.
+describe('KnowledgeBase delete confirm + pending guard + feedback (#261)', () => {
+  it('article delete: trash alone does not delete; double-clicked Confirm fires once', async () => {
+    let resolveDel!: (v?: void) => void;
+    vi.mocked(api.deleteKbArticle).mockReturnValue(new Promise<void>((r) => { resolveDel = r; }));
+    renderKb('/kb');
+    await screen.findByText('VPN reset steps');
+    fireEvent.click(screen.getByRole('button', { name: /delete vpn reset steps/i }));
+    expect(api.deleteKbArticle).not.toHaveBeenCalled();
+    const confirm = await screen.findByRole('button', { name: /^confirm$/i });
+    fireEvent.click(confirm);
+    await waitFor(() => expect(api.deleteKbArticle).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: /deleting/i })).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(api.deleteKbArticle).toHaveBeenCalledTimes(1);
+    resolveDel(undefined);
+  });
+
+  it('article delete failure renders an alert that can be dismissed', async () => {
+    vi.mocked(api.deleteKbArticle).mockRejectedValue(new Error('article is linked from a ticket'));
+    renderKb('/kb');
+    await screen.findByText('VPN reset steps');
+    fireEvent.click(screen.getByRole('button', { name: /delete vpn reset steps/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^confirm$/i }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/couldn't delete article/i);
+    expect(alert).toHaveTextContent('article is linked from a ticket');
+    fireEvent.click(within(alert).getByRole('button', { name: /dismiss/i }));
+    await waitFor(() => expect(screen.queryByText(/couldn't delete article/i)).not.toBeInTheDocument());
+  });
+
+  it('canned delete also requires confirm and fires once', async () => {
+    vi.mocked(api.listCanned).mockResolvedValue([
+      { id: 'c-1', title: 'Greeting', body: 'Hello there', created_by: null, created_at: '2026-01-01T00:00:00Z' },
+    ]);
+    vi.mocked(api.deleteCanned).mockResolvedValue(undefined);
+    renderKb('/kb');
+    await screen.findByText('VPN reset steps');
+    fireEvent.click(await screen.findByRole('button', { name: /canned responses for agents/i }));
+    await screen.findByText('Greeting');
+    fireEvent.click(screen.getByRole('button', { name: /delete canned response greeting/i }));
+    expect(api.deleteCanned).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: /^confirm$/i }));
+    await waitFor(() => expect(api.deleteCanned).toHaveBeenCalledWith('c-1'));
+    expect(api.deleteCanned).toHaveBeenCalledTimes(1);
   });
 });

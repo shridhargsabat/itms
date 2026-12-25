@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Masters from './Masters';
 import * as api from '@/api/client';
+import type { TicketTemplate } from '@/api/types';
 
 // RTL auto-cleanup is off in this repo — clean up explicitly.
 afterEach(() => {
@@ -36,6 +37,8 @@ vi.mock('@/api/client', async (importOriginal) => {
     getVendorCoverage: vi.fn(),
     listTemplates: vi.fn(),
     listClaims: vi.fn(),
+    updateMasterOption: vi.fn(),
+    createTemplate: vi.fn(),
   };
 });
 
@@ -235,6 +238,54 @@ describe('Masters Roles tab + role dropdowns from /api/v1/roles', () => {
     fireEvent.click(filter!);
     expect(await screen.findByRole('option', { name: 'Retired Role' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: 'Ops Lead' })).toBeInTheDocument();
+  });
+});
+
+// R3-FE-21 (#272): saving one lookup row clears only that row's draft —
+// other rows' in-progress edits survive. R3-FE-22 (#273): template-create
+// typing done during the in-flight save survives the success clear.
+describe('Masters lookup draft scope + template typing preserved (#272 #273)', () => {
+  it('lookup save clears only the saved row draft, keeping other rows edits', async () => {
+    vi.mocked(api.getMasters).mockResolvedValue({
+      department: [
+        { id: 'o1', family: 'department', code: 'ENG', label: 'Engineering', sort_order: 1, active: true, created_at: '' },
+        { id: 'o2', family: 'department', code: 'HR', label: 'Human Resources', sort_order: 2, active: true, created_at: '' },
+      ],
+      asset_category: [],
+      ticket_type: [],
+      ticket_priority: [],
+      ticket_status: [],
+    });
+    vi.mocked(api.updateMasterOption).mockResolvedValue({} as never);
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /departments/i }));
+    const engInput = await screen.findByDisplayValue('Engineering');
+    const hrInput = await screen.findByDisplayValue('Human Resources');
+    fireEvent.change(engInput, { target: { value: 'Engineering!' } });
+    fireEvent.change(hrInput, { target: { value: 'Human Resources!' } });
+    fireEvent.click(screen.getAllByRole('button', { name: /^save$/i })[0]);
+    await waitFor(() => expect(api.updateMasterOption).toHaveBeenCalledWith('o1', { label: 'Engineering!', sort_order: 1 }));
+    // Row 2's unsaved edit must still be there after row 1's save succeeds.
+    await waitFor(() => expect(screen.getByDisplayValue('Human Resources!')).toBeInTheDocument());
+  });
+
+  it('template create preserves name/description typed during the save', async () => {
+    let resolveCreate!: (v: TicketTemplate) => void;
+    vi.mocked(api.createTemplate).mockReturnValue(new Promise<TicketTemplate>((r) => { resolveCreate = r; }));
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /ticket templates/i }));
+    const nameInput = (await screen.findByPlaceholderText(/new-hire setup/i)) as HTMLInputElement;
+    const descInput = (await screen.findByPlaceholderText(/steps\/details/i)) as HTMLTextAreaElement;
+    fireEvent.change(nameInput, { target: { value: 'New hire' } });
+    fireEvent.change(descInput, { target: { value: 'Steps' } });
+    fireEvent.click(screen.getByRole('button', { name: /create template/i }));
+    await waitFor(() => expect(api.createTemplate).toHaveBeenCalledTimes(1));
+    // Keep typing the NEXT template while the first create is in flight.
+    fireEvent.change(nameInput, { target: { value: 'New hire v2' } });
+    fireEvent.change(descInput, { target: { value: 'Steps v2' } });
+    resolveCreate({} as TicketTemplate);
+    await waitFor(() => expect(nameInput.value).toBe('New hire v2'));
+    await waitFor(() => expect(descInput.value).toBe('Steps v2'));
   });
 });
 
