@@ -1,14 +1,17 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
   FileUp,
   Loader2,
+  Trash2,
   TriangleAlert,
   Upload,
 } from 'lucide-react';
 import {
+  ApiError,
   createAsset,
+  deleteStagedDocument,
   linkInvoiceDocument,
   parseInvoicePdf,
 } from '@/api/client';
@@ -96,19 +99,121 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
   const [rawPreview, setRawPreview] = useState('');
   const [created, setCreated] = useState<boolean[]>([]);
   const [parseFailed, setParseFailed] = useState(false);
+  // #424 follow-through: staged-document removal feedback. `removeStatus`
+  // is the brief confirmation shown back on the initial choose-file step;
+  // `removeError` is an inline alert inside the drafts view (409 linked /
+  // network failure) that preserves the entered drafts.
+  const [removeStatus, setRemoveStatus] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  // Refs mirror the staged/linked state for cleanup paths that must read
+  // the LATEST values outside render: the unmount effect and the
+  // manual-switch/Cancel wrappers. `linkedRef` flips true only after
+  // linkInvoiceDocument resolves — a linked document must never be deleted
+  // (the backend proves it with 409), so every cleanup path checks it.
+  const stagedRef = useRef<string | null>(null);
+  const linkedRef = useRef(false);
+
+  /**
+   * Best-effort discard of the currently staged document: fire-and-forget,
+   * never throws, never fires twice (the ref is cleared before the call),
+   * and never fires once the document is linked. Used when the user
+   * switches to manual entry, cancels, replaces the file, or unmounts.
+   */
+  const cleanupStagedBestEffort = useCallback(() => {
+    const docId = stagedRef.current;
+    if (!docId || linkedRef.current) return;
+    stagedRef.current = null;
+    try {
+      void deleteStagedDocument(docId).catch(() => undefined);
+    } catch {
+      // Best-effort only — a synchronous throw (e.g. a test double without
+      // the export) must never break unmount/switch handling.
+    }
+  }, []);
+
+  // Unmount with a staged (not yet linked) document still present: clean
+  // it up best-effort so abandoned uploads don't orphan server-side.
+  useEffect(() => cleanupStagedBestEffort, [cleanupStagedBestEffort]);
+
+  // Cancel / switch-to-manual wrappers: discard the staged document
+  // best-effort first, then hand control back to the parent. The parent
+  // unmount also runs the effect above, but the ref guard makes the
+  // second call a no-op — and wrapping keeps the cleanup correct even
+  // when a parent keeps this component mounted.
+  const handleCancel = () => {
+    cleanupStagedBestEffort();
+    onDone();
+  };
+  const handleSwitchManual = () => {
+    cleanupStagedBestEffort();
+    onSwitchManual();
+  };
+
+  /** Reset to the initial choose-file step after a staged doc is gone. */
+  const resetToInitialStep = (status: string | null) => {
+    setDrafts([]);
+    setCreated([]);
+    setDocumentId(null);
+    setRawPreview('');
+    setParseFailed(false);
+    setRemoveError(null);
+    setRemoveStatus(status);
+    stagedRef.current = null;
+    linkedRef.current = false;
+    parseMutation.reset();
+  };
+
+  // Explicit "Remove file" action. 204 → reset + status line; 404 →
+  // already gone, reset quietly (no alert, no status); 409 (linked) and
+  // network failures → inline alert, drafts preserved, button re-enabled
+  // so the user can retry.
+  const deleteMutation = useMutation({
+    mutationFn: (docId: string) => deleteStagedDocument(docId),
+  });
+  const handleRemoveFile = () => {
+    const docId = stagedRef.current ?? documentId;
+    if (!docId || linkedRef.current || deleteMutation.isPending) return;
+    setRemoveError(null);
+    setRemoveStatus(null);
+    deleteMutation.mutate(docId, {
+      onSuccess: () => resetToInitialStep('File removed.'),
+      onError: (err) => {
+        if (err instanceof ApiError && err.status === 404) {
+          resetToInitialStep(null);
+          return;
+        }
+        setRemoveError(
+          err instanceof Error ? err.message : 'Failed to remove the file. Please try again.',
+        );
+      },
+    });
+  };
 
   const result = parseMutation.data;
   const uploading = parseMutation.isPending;
 
   const handleFile = (file: File | undefined) => {
     if (!file) return;
+    // Replacing the file discards the previously staged document
+    // best-effort (never a linked one) instead of orphaning it.
+    cleanupStagedBestEffort();
     // Reset to the fresh-parse state each time a new file is chosen.
     setDrafts([]);
     setCreated([]);
     setParseFailed(false);
     setDocumentId(null);
+    setRemoveStatus(null);
+    setRemoveError(null);
+    linkedRef.current = false;
     parseMutation.mutate(file, {
       onSuccess: (r: InvoiceParseResult) => {
+        // The backend stores the PDF before parsing, so even an unusable
+        // result stages a document — remember its id so the switch-manual,
+        // replace, cancel, and unmount cleanups can discard it.
+        if (r.documentId) {
+          setDocumentId(r.documentId);
+          stagedRef.current = r.documentId;
+        }
         const usable = r.drafts && r.drafts.length > 0 && !r.parseError;
         if (!usable) {
           setParseFailed(true);
@@ -116,7 +221,6 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
         }
         setDrafts(r.drafts.map(toDraftForm));
         setCreated(r.drafts.map(() => false));
-        setDocumentId(r.documentId);
         setSource(r.source);
         setRawPreview(r.rawPreview);
       },
@@ -148,6 +252,8 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
       if (documentId) {
         // Attach the parsed invoice PDF to the newly created asset.
         await linkInvoiceDocument(documentId, createdAsset.id);
+        // Linked: every staged-cleanup path must leave this document alone.
+        linkedRef.current = true;
       }
       return { index, createdAsset };
     },
@@ -182,7 +288,7 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
         <p className="max-w-xs text-xs text-muted">
           The backend will OCR / extract each line item and prep drafts for review.
         </p>
-        <Button type="button" variant="secondary" onClick={onDone}>
+        <Button type="button" variant="secondary" onClick={handleCancel}>
           Cancel
         </Button>
       </div>
@@ -204,7 +310,7 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
           </p>
         )}
         <div className="flex gap-2">
-          <Button type="button" variant="secondary" onClick={onDone}>
+          <Button type="button" variant="secondary" onClick={handleCancel}>
             Cancel
           </Button>
           <Button
@@ -215,7 +321,7 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
           >
             Try another file
           </Button>
-          <Button type="button" variant="primary" onClick={onSwitchManual}>
+          <Button type="button" variant="primary" onClick={handleSwitchManual}>
             Fill manually
           </Button>
         </div>
@@ -228,12 +334,17 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
           <Upload className="h-6 w-6 text-accent" />
         </div>
         <p className="text-sm font-medium text-primary">Upload an invoice PDF</p>
+        {removeStatus && (
+          <p role="status" className="text-sm text-secondary">
+            {removeStatus}
+          </p>
+        )}
         <p className="max-w-xs text-xs text-muted">
           Line items are extracted into editable drafts. Each draft becomes its own
           asset with the invoice attached.
         </p>
         <div className="flex gap-2">
-          <Button type="button" variant="secondary" onClick={onDone}>
+          <Button type="button" variant="secondary" onClick={handleCancel}>
             Cancel
           </Button>
           <Button type="button" leftIcon={<FileUp className="h-4 w-4" />} onClick={pickFile}>
@@ -253,16 +364,38 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
             <span className="rounded-full border border-edge bg-elevated px-2 py-0.5">
               {source === 'digital' ? 'PDF text' : 'OCR'}
             </span>
-            <Button
-              type="button"
-              variant="text"
-              size="sm"
-              className="ml-auto px-0"
-              onClick={pickFile}
-            >
-              Replace PDF
-            </Button>
+            <div className="ml-auto flex items-center gap-2">
+              {documentId && !created.some(Boolean) && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+                  loading={deleteMutation.isPending}
+                  disabled={createMutation.isPending}
+                  onClick={handleRemoveFile}
+                >
+                  Remove file
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="text"
+                size="sm"
+                className="px-0"
+                disabled={deleteMutation.isPending}
+                onClick={pickFile}
+              >
+                Replace PDF
+              </Button>
+            </div>
           </div>
+        )}
+
+        {removeError && (
+          <p role="alert" className="text-xs text-red-700 dark:text-red-400">
+            {removeError}
+          </p>
         )}
 
         {drafts.map((draft, i) => {
@@ -399,7 +532,7 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
                     <Button
                       type="button"
                       variant="secondary"
-                      onClick={() => onDone()}
+                      onClick={handleCancel}
                     >
                       Cancel
                     </Button>

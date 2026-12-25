@@ -622,6 +622,17 @@ export const linkInvoiceDocument = (docId: string, assetId: string) =>
     method: 'POST',
   });
 
+/**
+ * Discard a staged (parsed, not yet linked) document — #424 follow-through.
+ * 204 No Content on success (apiFetch returns undefined without parsing a
+ * body); 404 when the staged document is already gone; 409 ApiError with the
+ * server message when the document is already linked to an asset.
+ */
+export const deleteStagedDocument = (docId: string) =>
+  apiFetch<void>(`/assets/parse-invoice/${encodeURIComponent(docId)}`, {
+    method: 'DELETE',
+  });
+
 /** List documents attached to an asset. */
 export const listAssetDocuments = (assetId: string) =>
   apiFetch<AssetDocument[]>(`/assets/${assetId}/documents`);

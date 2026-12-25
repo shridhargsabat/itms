@@ -28,6 +28,7 @@ vi.mock('@/api/client', async (importOriginal) => {
     parseInvoicePdf: vi.fn(),
     createAsset: vi.fn(),
     linkInvoiceDocument: vi.fn(),
+    deleteStagedDocument: vi.fn(),
   };
 });
 
@@ -51,6 +52,7 @@ const CREATED: Asset = {
 
 beforeEach(() => {
   vi.mocked(api.linkInvoiceDocument).mockResolvedValue({ ok: true });
+  vi.mocked(api.deleteStagedDocument).mockResolvedValue(undefined);
 });
 
 function renderUpload(onDone = vi.fn(), onSwitchManual = vi.fn()) {
@@ -116,5 +118,142 @@ describe('InvoiceAssetUpload per-draft create guard (#339)', () => {
     expect(await screen.findByText(/asset created and invoice attached/i)).toBeInTheDocument();
     await waitFor(() => expect(buttons[1]).not.toBeDisabled());
     expect(vi.mocked(api.linkInvoiceDocument)).toHaveBeenCalledWith('doc-1', 'a-new');
+    // A linked document must never be deleted on unmount.
+    expect(vi.mocked(api.deleteStagedDocument)).not.toHaveBeenCalled();
+  });
+});
+
+describe('InvoiceAssetUpload staged-document removal (#424 follow-through)', () => {
+  async function stageOneDraft(container: HTMLElement) {
+    vi.mocked(api.parseInvoicePdf).mockResolvedValue({
+      drafts: [
+        { name: 'Dell XPS 15', serialNumber: 'SN-XPS', category: 'LAPTOP', confidence: {} },
+      ],
+      source: 'digital',
+      rawPreview: '',
+      documentId: 'doc-1',
+    });
+    pickPdf(container);
+    return screen.findByRole('button', { name: /remove file/i });
+  }
+
+  it('shows Remove file only once a document is staged, then resets to step 1 on 204', async () => {
+    const { container } = renderUpload();
+    expect(screen.queryByRole('button', { name: /remove file/i })).not.toBeInTheDocument();
+    const removeBtn = await stageOneDraft(container);
+    fireEvent.click(removeBtn);
+    expect(await screen.findByText('Upload an invoice PDF')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('File removed.');
+    expect(vi.mocked(api.deleteStagedDocument)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.deleteStagedDocument)).toHaveBeenCalledWith('doc-1');
+    expect(screen.queryByRole('button', { name: /remove file/i })).not.toBeInTheDocument();
+  });
+
+  it('409 (linked) surfaces the server message inline and preserves the drafts', async () => {
+    vi.mocked(api.deleteStagedDocument).mockRejectedValue(
+      new api.ApiError(409, 'document is linked to an asset — unlink it from the asset instead'),
+    );
+    const { container } = renderUpload();
+    const removeBtn = await stageOneDraft(container);
+    // Edit a draft first so preservation is observable.
+    const nameInput = screen.getByDisplayValue('Dell XPS 15');
+    fireEvent.change(nameInput, { target: { value: 'Edited Name' } });
+    fireEvent.click(removeBtn);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('document is linked to an asset');
+    // Form preserved: edited draft still present, Remove re-enabled for retry.
+    expect(screen.getByDisplayValue('Edited Name')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /remove file/i })).not.toBeDisabled();
+    expect(vi.mocked(api.deleteStagedDocument)).toHaveBeenCalledTimes(1);
+  });
+
+  it('404 resets quietly — back to step 1 with no alert', async () => {
+    vi.mocked(api.deleteStagedDocument).mockRejectedValue(
+      new api.ApiError(404, 'document not found'),
+    );
+    const { container } = renderUpload();
+    const removeBtn = await stageOneDraft(container);
+    fireEvent.click(removeBtn);
+    expect(await screen.findByText('Upload an invoice PDF')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(vi.mocked(api.deleteStagedDocument)).toHaveBeenCalledWith('doc-1');
+  });
+
+  it('network error keeps entered data and shows an inline alert with retry', async () => {
+    vi.mocked(api.deleteStagedDocument).mockRejectedValue(new Error('Failed to fetch'));
+    const { container } = renderUpload();
+    const removeBtn = await stageOneDraft(container);
+    fireEvent.change(screen.getByDisplayValue('Dell XPS 15'), {
+      target: { value: 'Edited Name' },
+    });
+    fireEvent.click(removeBtn);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to fetch');
+    expect(screen.getByDisplayValue('Edited Name')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /remove file/i })).not.toBeDisabled();
+  });
+
+  it('pending guard prevents a double DELETE', async () => {
+    let resolveDelete!: () => void;
+    vi.mocked(api.deleteStagedDocument).mockImplementation(
+      () => new Promise<void>((resolve) => { resolveDelete = resolve; }),
+    );
+    const { container } = renderUpload();
+    const removeBtn = await stageOneDraft(container);
+    fireEvent.click(removeBtn);
+    await waitFor(() => expect(removeBtn).toHaveAttribute('aria-busy', 'true'));
+    expect(removeBtn).toBeDisabled();
+    fireEvent.click(removeBtn);
+    expect(vi.mocked(api.deleteStagedDocument)).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveDelete();
+    });
+    expect(await screen.findByText('Upload an invoice PDF')).toBeInTheDocument();
+    expect(vi.mocked(api.deleteStagedDocument)).toHaveBeenCalledTimes(1);
+  });
+
+  it('never deletes after a successful link (button hides, unmount is a no-op)', async () => {
+    vi.mocked(api.parseInvoicePdf).mockResolvedValue({
+      drafts: [
+        { name: 'Dell XPS 15', serialNumber: 'SN-XPS', category: 'LAPTOP', confidence: {} },
+        { name: 'HP Monitor', serialNumber: 'SN-MON', category: 'LAPTOP', confidence: {} },
+      ],
+      source: 'digital',
+      rawPreview: '',
+      documentId: 'doc-1',
+    });
+    vi.mocked(api.createAsset).mockResolvedValue(CREATED);
+    const { container, unmount } = renderUpload();
+    pickPdf(container);
+    const [firstCreate] = await screen.findAllByRole('button', { name: /add this asset/i });
+    fireEvent.click(firstCreate);
+    expect(await screen.findByText(/asset created and invoice attached/i)).toBeInTheDocument();
+    expect(vi.mocked(api.linkInvoiceDocument)).toHaveBeenCalledWith('doc-1', 'a-new');
+    expect(screen.queryByRole('button', { name: /remove file/i })).not.toBeInTheDocument();
+    unmount();
+    expect(vi.mocked(api.deleteStagedDocument)).not.toHaveBeenCalled();
+  });
+
+  it('unmount with a staged (unlinked) document cleans it up best-effort', async () => {
+    const { container, unmount } = renderUpload();
+    await stageOneDraft(container);
+    unmount();
+    expect(vi.mocked(api.deleteStagedDocument)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.deleteStagedDocument)).toHaveBeenCalledWith('doc-1');
+  });
+
+  it('switching to manual entry from a staged-but-unusable parse cleans up best-effort', async () => {
+    vi.mocked(api.parseInvoicePdf).mockResolvedValue({
+      drafts: [],
+      source: 'digital',
+      rawPreview: '',
+      documentId: 'doc-unusable',
+      parseError: 'No readable text found in the PDF',
+    });
+    const { container, onSwitchManual } = renderUpload();
+    pickPdf(container);
+    expect(await screen.findByText(/couldn't auto-extract this invoice/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /fill manually/i }));
+    expect(onSwitchManual).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.deleteStagedDocument)).toHaveBeenCalledWith('doc-unusable');
   });
 });
