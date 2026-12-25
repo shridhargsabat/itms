@@ -17,7 +17,7 @@
 use axum::extract::{DefaultBodyLimit, Extension, Multipart, Path, State};
 use axum::http::{header, StatusCode};
 use axum::response::Response;
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post};
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -545,12 +545,65 @@ pub async fn download_document(
     Ok(res)
 }
 
+/// DELETE /api/v1/assets/parse-invoice/{doc_id} — #424: remove a STAGED
+/// (unlinked) document. A linked document is never deleted here (409);
+/// unlink it from its asset instead. Row first, file best-effort after
+/// (same order as `assets::bulk_delete`), then one audit row.
+pub async fn delete_staged_document(
+    State(state): State<AppState>,
+    Extension(actor_id): Extension<Uuid>,
+    Path(doc_id): Path<Uuid>,
+) -> Result<StatusCode, AppError> {
+    let row: Option<(Option<Uuid>, String, String)> = sqlx::query_as(
+        "SELECT asset_id, storage_path, filename FROM asset_documents WHERE id = $1",
+    )
+    .bind(doc_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some((asset_id, storage_path, filename)) = row else {
+        return Err(AppError::not_found("document not found"));
+    };
+    if asset_id.is_some() {
+        return Err(AppError::new(
+            StatusCode::CONFLICT,
+            "document is linked to an asset — unlink it from the asset instead",
+        ));
+    }
+    let deleted = sqlx::query("DELETE FROM asset_documents WHERE id = $1 AND asset_id IS NULL")
+        .bind(doc_id)
+        .execute(&state.pool)
+        .await?;
+    if deleted.rows_affected() != 1 {
+        // Lost a race: the doc was linked (or removed) between lookup and
+        // delete — the staged-only guard still holds via the WHERE clause.
+        return Err(AppError::new(
+            StatusCode::CONFLICT,
+            "document is linked to an asset — unlink it from the asset instead",
+        ));
+    }
+    // Best-effort: a missing file must not fail the request.
+    let _ = std::fs::remove_file(&storage_path);
+
+    sqlx::query(
+        "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
+         VALUES ($1, 'DOCUMENT_DELETED', 'asset_document', $2, $3)",
+    )
+    .bind(actor_id)
+    .bind(doc_id)
+    .bind(json!({ "via": "parse-invoice-delete", "filename": filename }))
+    .execute(&state.pool)
+    .await?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
 pub fn mutations_router() -> axum::Router<AppState> {
     axum::Router::new()
         .route("/parse-invoice", post(parse_invoice).layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES)))
+        .route("/parse-invoice/{doc_id}", delete(delete_staged_document))
         .route("/parse-invoice/{doc_id}/link/{asset_id}", post(link_document))
-        // Both are ADMIN-only mutations (parse does OCR/costly work + stores a
-        // file; link binds a doc to an asset). require_auth already ran on the
+        // All are ADMIN-only mutations (parse does OCR/costly work + stores a
+        // file; link binds a doc to an asset; delete removes a staged doc). require_auth already ran on the
         // enclosing router, so the role extension is populated.
         .route_layer(axum::middleware::from_fn(crate::routes::auth::require_admin))
 }
@@ -812,5 +865,227 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(linked, Some(asset_id));
+    }
+    // ── #424: staged-document DELETE (DB-backed) ─────────────────────────
+
+    async fn insert_doc424_user(pool: &sqlx::PgPool) -> Uuid {
+        let marker = Uuid::new_v4().simple().to_string();
+        sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('Doc424 Tester', $1, 'ADMIN', 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(format!("doc424-{marker}@example.com"))
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn delete_staged_document_removes_row_and_file() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let user = insert_doc424_user(&pool).await;
+        let doc_id = Uuid::new_v4();
+        let path = std::env::temp_dir().join(format!("itms_doc424_{}.pdf", Uuid::new_v4()));
+        std::fs::write(&path, b"%PDF-fake").unwrap();
+        let path_str = path.to_string_lossy().to_string();
+        sqlx::query(
+            "INSERT INTO asset_documents (id, asset_id, filename, content_type, size_bytes, storage_path, uploaded_by) \
+             VALUES ($1, NULL, 'inv424.pdf', 'application/pdf', 9, $2, $3)",
+        )
+        .bind(doc_id)
+        .bind(&path_str)
+        .bind(user)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let status = delete_staged_document(State(state), Extension(user), Path(doc_id))
+            .await
+            .unwrap();
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM asset_documents WHERE id = $1)")
+                .bind(doc_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!exists, "staged doc row must be gone");
+        assert!(!path.exists(), "staged doc file must be removed");
+
+        // Audit row: DOCUMENT_DELETED for this doc, attributed to the actor.
+        let audit: (Uuid, serde_json::Value) = sqlx::query_as(
+            "SELECT actor_id, diff FROM audit_logs \
+             WHERE action = 'DOCUMENT_DELETED' AND target_type = 'asset_document' AND target_id = $1",
+        )
+        .bind(doc_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(audit.0, user);
+        assert_eq!(audit.1["via"], "parse-invoice-delete");
+        assert_eq!(audit.1["filename"], "inv424.pdf");
+
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = $1")
+            .bind(doc_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn delete_linked_document_is_409_and_keeps_row_and_file() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let user = insert_doc424_user(&pool).await;
+        let marker = Uuid::new_v4().simple().to_string();
+        let asset_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO assets (asset_tag, name, category, serial_number) \
+             VALUES ($1, 'doc424 asset', 'LAPTOP', $2) RETURNING id",
+        )
+        .bind(format!("AST424-{marker}"))
+        .bind(format!("SN424-{marker}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let doc_id = Uuid::new_v4();
+        let path = std::env::temp_dir().join(format!("itms_doc424_linked_{}.pdf", Uuid::new_v4()));
+        std::fs::write(&path, b"%PDF-fake").unwrap();
+        let path_str = path.to_string_lossy().to_string();
+        sqlx::query(
+            "INSERT INTO asset_documents (id, asset_id, filename, content_type, size_bytes, storage_path, uploaded_by) \
+             VALUES ($1, $2, 'linked424.pdf', 'application/pdf', 9, $3, $4)",
+        )
+        .bind(doc_id)
+        .bind(asset_id)
+        .bind(&path_str)
+        .bind(user)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let err = delete_staged_document(State(state), Extension(user), Path(doc_id))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::CONFLICT);
+        assert_eq!(
+            err.message,
+            "document is linked to an asset — unlink it from the asset instead"
+        );
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM asset_documents WHERE id = $1)")
+                .bind(doc_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(exists, "linked doc row must survive");
+        assert!(path.exists(), "linked doc file must survive");
+
+        let _ = std::fs::remove_file(&path);
+        sqlx::query("DELETE FROM asset_documents WHERE id = $1")
+            .bind(doc_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM assets WHERE id = $1")
+            .bind(asset_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn delete_unknown_document_is_404() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let user = insert_doc424_user(&pool).await;
+        let err = delete_staged_document(State(state), Extension(user), Path(Uuid::new_v4()))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::NOT_FOUND);
+        assert_eq!(err.message, "document not found");
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn delete_staged_document_missing_file_still_204() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let user = insert_doc424_user(&pool).await;
+        let doc_id = Uuid::new_v4();
+        let missing =
+            std::env::temp_dir().join(format!("itms_doc424_missing_{}.pdf", Uuid::new_v4()));
+        assert!(!missing.exists());
+        sqlx::query(
+            "INSERT INTO asset_documents (id, asset_id, filename, content_type, size_bytes, storage_path, uploaded_by) \
+             VALUES ($1, NULL, 'gone424.pdf', 'application/pdf', 9, $2, $3)",
+        )
+        .bind(doc_id)
+        .bind(missing.to_string_lossy().to_string())
+        .bind(user)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let status = delete_staged_document(State(state), Extension(user), Path(doc_id))
+            .await
+            .unwrap();
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM asset_documents WHERE id = $1)")
+                .bind(doc_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!exists, "staged doc row must be gone even without a file");
+
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = $1")
+            .bind(doc_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(user)
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 }
