@@ -139,6 +139,7 @@ pub fn router() -> Router<AppState> {
                 .route("/", post(create_asset))
                 .route("/{id}", patch(update_asset))
                 .route("/{id}/assign", patch(assign_asset))
+                .route("/{id}/extend-warranty", post(extend_warranty))
                 .route("/import", post(import_assets).layer(DefaultBodyLimit::max(10 * 1024 * 1024)))
                 .route("/bulk/status", patch(bulk_update_status))
                 .route("/bulk/assign", patch(bulk_assign))
@@ -693,6 +694,50 @@ async fn update_asset(
             "purchase_date": updated.purchase_date, "warranty_expiry": updated.warranty_expiry,
             "unit_cost": updated.unit_cost, "expected_eol": updated.expected_eol,
         }
+    }))
+    .execute(&state.pool)
+    .await?;
+
+    Ok(Json(updated))
+}
+
+/// POST /api/v1/assets/{id}/extend-warranty — B4 (#445): +12 months of
+/// cover from max(today, current expiry) so lapsed cover restarts today
+/// and live cover stacks. ADMIN-only (same route_layer as create/update).
+/// 404 for unknown id; audit row `WARRANTY_EXTENDED` with old/new expiry.
+async fn extend_warranty(
+    State(state): State<AppState>,
+    Path(asset_id): Path<Uuid>,
+    Extension(actor_id): Extension<Uuid>,
+) -> Result<Json<Asset>, AppError> {
+    let old_expiry: Option<Option<NaiveDate>> = sqlx::query_scalar(
+        "SELECT warranty_expiry FROM assets WHERE id = $1",
+    )
+    .bind(asset_id)
+    .fetch_optional(&state.pool)
+    .await?;
+    let Some(old_expiry) = old_expiry else {
+        return Err(AppError::not_found("asset not found"));
+    };
+
+    let updated: Asset = sqlx::query_as::<_, Asset>(&format!(
+        "UPDATE assets SET warranty_expiry = (GREATEST(CURRENT_DATE, COALESCE(warranty_expiry, CURRENT_DATE)) \
+            + INTERVAL '12 months')::date, updated_at = NOW() \
+         WHERE id = $1 {ASSET_RETURNING}"
+    ))
+    .bind(asset_id)
+    .fetch_one(&state.pool)
+    .await?;
+
+    sqlx::query(
+        "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
+         VALUES ($1, 'WARRANTY_EXTENDED', 'asset', $2, $3)",
+    )
+    .bind(actor_id)
+    .bind(asset_id)
+    .bind(json!({
+        "old": {"warranty_expiry": old_expiry},
+        "new": {"warranty_expiry": updated.warranty_expiry},
     }))
     .execute(&state.pool)
     .await?;
@@ -3107,5 +3152,199 @@ mod r3_ops21_bulk_tx_tests {
             .execute(&pool)
             .await
             .unwrap();
+    }
+}
+
+// ── B4 (#445): extend-warranty tests ─────────────────────────────────────────
+#[cfg(test)]
+mod b4_extend_warranty_tests {
+    use super::*;
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        match std::env::var("TEST_DATABASE_URL") {
+            Ok(url) => match sqlx::postgres::PgPoolOptions::new()
+                .max_connections(5)
+                .connect(&url)
+                .await
+            {
+                Ok(pool) => {
+                    sqlx::migrate!("./migrations")
+                        .run(&pool)
+                        .await
+                        .expect("test DB migrations must apply");
+                    Some(pool)
+                }
+                Err(e) => {
+                    eprintln!("b4 assets: skipping DB test ({e})");
+                    None
+                }
+            },
+            Err(_) => {
+                eprintln!("b4 assets: skipping DB test (TEST_DATABASE_URL unset)");
+                None
+            }
+        }
+    }
+
+    fn test_state(pool: &PgPool) -> AppState {
+        AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        }
+    }
+
+    async fn mk_user(pool: &PgPool, marker: &str, label: &str, role: &str) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ($1, $2, $3, 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(format!("b4w-{label}-{marker}"))
+        .bind(format!("b4w-{label}-{marker}@example.com"))
+        .bind(role)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn bearer(pool: &PgPool, user: Uuid) -> String {
+        let token = format!("b4w-{}-{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+        sqlx::query(
+            "INSERT INTO sessions (user_id, token_hash, expires_at) \
+             VALUES ($1, $2, NOW() + INTERVAL '1 hour')",
+        )
+        .bind(user)
+        .bind(crate::auth::hash_token(&token))
+        .execute(pool)
+        .await
+        .unwrap();
+        token
+    }
+
+    async fn mk_asset(pool: &PgPool, marker: &str, label: &str, expiry: Option<NaiveDate>) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO assets (asset_tag, name, category, serial_number, status, warranty_expiry) \
+             VALUES ($1, $2, 'LAPTOP', $3, 'IN_STOCK', $4) RETURNING id",
+        )
+        .bind(format!("B4W-{marker}-{label}"))
+        .bind(format!("b4w asset {label} {marker}"))
+        .bind(format!("SER-B4W-{marker}-{label}"))
+        .bind(expiry)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    /// +12 months from max(today, existing): lapsed restarts today, live stacks.
+    #[tokio::test]
+    async fn extend_warranty_adds_twelve_months_from_max() {
+        let Some(pool) = test_pool().await else { return };
+        let state = test_state(&pool);
+        let actor = mk_user(&pool, &Uuid::new_v4().simple().to_string(), "actor", "ADMIN").await;
+        let marker = Uuid::new_v4().simple().to_string();
+        let today = chrono::Utc::now().date_naive();
+        let lapsed = today - chrono::Days::new(10);
+        let live = today + chrono::Days::new(400);
+
+        for (label, before, expected_base) in [
+            ("lapsed", Some(lapsed), today),
+            ("live", Some(live), live),
+            ("none", None, today),
+        ] {
+            let asset = mk_asset(&pool, &marker, label, before).await;
+            let Json(updated) = extend_warranty(State(state.clone()), Path(asset), Extension(actor))
+                .await
+                .expect("extend must succeed");
+            // Postgres date + '12 months': same day-of-month a year on (with
+            // Feb-29 clamping handled identically by PG; today is not Feb 29
+            // in these runs — compare via PG itself for the exact value).
+            let expected: NaiveDate = sqlx::query_scalar(
+                "SELECT ($1::date + INTERVAL '12 months')::date",
+            )
+            .bind(expected_base)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(updated.warranty_expiry, Some(expected), "case {label}");
+            let audits: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'WARRANTY_EXTENDED' AND actor_id = $2",
+            )
+            .bind(asset)
+            .bind(actor)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(audits, 1, "case {label}");
+            let _ = sqlx::query("DELETE FROM audit_logs WHERE target_id = $1")
+                .bind(asset)
+                .execute(&pool)
+                .await;
+            let _ = sqlx::query("DELETE FROM assets WHERE id = $1")
+                .bind(asset)
+                .execute(&pool)
+                .await;
+        }
+
+        // Unknown id -> 404.
+        let err = extend_warranty(State(state.clone()), Path(Uuid::new_v4()), Extension(actor))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::NOT_FOUND);
+
+        let _ = sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("%{marker}%"))
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(actor)
+            .execute(&pool)
+            .await;
+    }
+
+    /// Router-level gate: unauth 401, EMPLOYEE 403, ADMIN 200.
+    #[tokio::test]
+    async fn extend_warranty_gate_unauth_employee_admin() {
+        let Some(pool) = test_pool().await else { return };
+        let marker = Uuid::new_v4().simple().to_string();
+        let admin = mk_user(&pool, &marker, "admin", "ADMIN").await;
+        let emp = mk_user(&pool, &marker, "emp", "EMPLOYEE").await;
+        let admin_tok = bearer(&pool, admin).await;
+        let emp_tok = bearer(&pool, emp).await;
+        let asset = mk_asset(&pool, &marker, "gate", None).await;
+
+        let state = test_state(&pool);
+        let app = crate::routes::api_router(state.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let handle = tokio::spawn(async move {
+            axum::serve(listener, app.with_state(state).into_make_service())
+                .await
+                .unwrap();
+        });
+        let client = reqwest::Client::new();
+        let url = format!("{base}/assets/{asset}/extend-warranty");
+
+        let res = client.post(&url).send().await.unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+        let res = client.post(&url).bearer_auth(&emp_tok).send().await.unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::FORBIDDEN);
+
+        let res = client.post(&url).bearer_auth(&admin_tok).send().await.unwrap();
+        assert_eq!(res.status(), reqwest::StatusCode::OK);
+
+        handle.abort();
+        let _ = sqlx::query("DELETE FROM audit_logs WHERE target_id = $1")
+            .bind(asset)
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM assets WHERE id = $1")
+            .bind(asset)
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("%{marker}%"))
+            .execute(&pool)
+            .await;
     }
 }

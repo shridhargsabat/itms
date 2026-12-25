@@ -448,6 +448,11 @@ pub struct OnboardingTask {
     pub due_date: Option<NaiveDate>,
     pub status: String,
     pub asset_id: Option<Uuid>,
+    /// B4 (#445): optional license link — completing the task allocates /
+    /// revokes a seat on this license. `#[sqlx(default)]` so pre-0035
+    /// SELECT lists that omit the column still decode.
+    #[sqlx(default)]
+    pub license_id: Option<Uuid>,
     pub note: Option<String>,
     pub completed_by: Option<Uuid>,
     pub completed_at: Option<DateTime<Utc>>,
@@ -479,6 +484,9 @@ pub struct CreateTaskInput {
     /// GL-CT-04 (#346): "" = None, same as ticket payloads.
     #[serde(default, deserialize_with = "empty_string_as_none_uuid")]
     pub asset_id: Option<Uuid>,
+    /// B4 (#445): "" = None, same semantics as asset_id.
+    #[serde(default, deserialize_with = "empty_string_as_none_uuid")]
+    pub license_id: Option<Uuid>,
     #[serde(default)]
     pub note: Option<String>,
 }
@@ -503,6 +511,9 @@ pub struct UpdateTaskRequest {
     /// GL-CT-04 (#346): "" = clear, same as ticket payloads.
     #[serde(default, deserialize_with = "double_option_uuid")]
     pub asset_id: Option<Option<Uuid>>,
+    /// B4 (#445): None = unchanged, Some(None) = clear, "" = clear.
+    #[serde(default, deserialize_with = "double_option_uuid")]
+    pub license_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "double_option")]
     pub note: Option<Option<String>>,
     pub status: Option<String>,
