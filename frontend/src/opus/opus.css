@@ -880,3 +880,82 @@
   [data-family="opus"] .op-req-actions .op-btn { flex: none; }
   [data-family="opus"] .op-kb-card-head { flex-wrap: wrap; }
 }
+
+/* F8 (#454): Reports — grouped nav + article, typed table, print. */
+[data-family="opus"] .op-reports { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 56px; align-items: start; min-width: 0; }
+[data-family="opus"] .op-reports-nav h1 { font-family: "Outfit Variable", sans-serif; font-size: 30px; letter-spacing: -0.01em; margin: 0 0 20px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-reports-nav h2 { font-size: 14px; color: var(--op-soft); margin: 16px 0 4px; }
+[data-family="opus"] .op-reports-nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+[data-family="opus"] .op-reports-nav button { width: 100%; min-height: var(--op-ctl); padding: 10px 14px; border: 0; border-radius: var(--op-radius); background: none; color: var(--op-ink); font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+[data-family="opus"] .op-reports-nav button:hover { background: var(--op-hover); }
+[data-family="opus"] .op-reports-nav button[aria-current] { background: var(--op-tint); font-weight: 600; }
+[data-family="opus"] .op-reports-nav button:focus-visible { outline: 2px solid var(--op-focus); outline-offset: 2px; }
+[data-family="opus"] .op-reports-pick { display: none; }
+[data-family="opus"] .op-reports-pick > span { font-size: 14px; font-weight: 600; color: var(--op-soft); }
+[data-family="opus"] .op-reports-article { min-width: 0; max-width: 100%; }
+[data-family="opus"] .op-reports-article > header h2 { font-family: "Outfit Variable", sans-serif; font-size: 30px; letter-spacing: -0.01em; margin: 0 0 6px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-reports-article > header p { color: var(--op-soft); margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-reports-finding { background: var(--op-field); border-radius: 18px; padding: 20px 24px; font-size: 20px; line-height: 1.35; font-weight: 550; margin: 20px 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-reports-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; min-width: 0; }
+[data-family="opus"] .op-reports-tools .op-find { flex: 0 1 280px; min-width: 0; }
+[data-family="opus"] .op-reports-actions { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+[data-family="opus"] .op-reports-copyerr { color: var(--op-bad); font-weight: 600; margin: 4px 0 10px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-reports-scroll { overflow-x: auto; min-width: 0; max-width: 100%; }
+[data-family="opus"] .op-reports-scroll:focus-visible { outline: 2px solid var(--op-focus); outline-offset: 2px; }
+[data-family="opus"] .op-reports table { width: 100%; border-collapse: collapse; font-size: 15px; }
+[data-family="opus"] .op-reports th, [data-family="opus"] .op-reports td { text-align: start; padding: 11px 18px 11px 0; border-bottom: 1px solid var(--op-line); vertical-align: top; }
+[data-family="opus"] .op-reports th { color: var(--op-soft); font-weight: 600; font-size: 14px; vertical-align: bottom; border-color: var(--op-line-strong); }
+[data-family="opus"] .op-reports td { font-variant-numeric: tabular-nums; }
+[data-family="opus"] .op-reports td:first-child { font-weight: 600; white-space: nowrap; }
+[data-family="opus"] .op-reports .op-reports-num { text-align: end; }
+[data-family="opus"] .op-reports-foot { color: var(--op-soft); font-size: 14px; margin-top: 14px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-reports-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; margin-bottom: 16px; border: 1px solid var(--op-bad); border-radius: var(--op-radius); background: var(--op-surface); color: var(--op-bad); min-width: 0; }
+[data-family="opus"] .op-reports-alert-text { flex: 1 1 200px; min-width: 0; display: grid; gap: 4px; }
+[data-family="opus"] .op-reports-alert-text p { margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-reports-alert-title { font-weight: 600; }
+[data-family="opus"] .op-reports-panel { border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); padding: 20px; display: grid; gap: 8px; justify-items: start; margin-bottom: 16px; min-width: 0; color: var(--op-bad); }
+[data-family="opus"] .op-reports-panel h2 { font-family: "Outfit Variable", sans-serif; font-size: 22px; margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-reports-panel p { margin: 0; color: var(--op-ink); overflow-wrap: anywhere; }
+[data-family="opus"] .op-reports-skelbox { display: grid; gap: 10px; }
+[data-family="opus"] .op-reports-skel { height: 56px; border-radius: var(--op-radius); background: var(--op-tint); }
+[data-family="opus"] .op-reports-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; }
+[data-family="opus"] .op-reports-filter { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--op-soft); min-width: 0; }
+[data-family="opus"] .op-reports-refresh { font-size: 12px; color: var(--op-soft); }
+[data-family="opus"] .op-rep-list { display: grid; gap: 12px; min-width: 0; }
+[data-family="opus"] .op-rep-card { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); padding: 18px 20px; background: var(--op-surface); min-width: 0; max-width: 100%; box-sizing: border-box; }
+[data-family="opus"] .op-rep-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; min-width: 0; }
+[data-family="opus"] .op-rep-main { flex: 1; min-width: 0; }
+[data-family="opus"] .op-rep-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; min-width: 0; }
+[data-family="opus"] .op-rep-title span { overflow-wrap: anywhere; min-width: 0; }
+[data-family="opus"] .op-rep-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; font-size: 13px; color: var(--op-soft); min-width: 0; }
+[data-family="opus"] .op-rep-pill { border: 1px solid var(--op-line-strong); border-radius: 6px; padding: 1px 7px; max-width: 100%; overflow-wrap: anywhere; }
+[data-family="opus"] .op-rep-tag { font-family: ui-monospace, monospace; border: 1px solid var(--op-line-strong); border-radius: 6px; padding: 1px 7px; max-width: 100%; overflow-wrap: anywhere; }
+[data-family="opus"] .op-rep-count { flex-shrink: 0; text-align: end; }
+[data-family="opus"] .op-rep-countnum { font-size: 22px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--op-bad); }
+[data-family="opus"] .op-rep-countlabel { font-size: 12px; color: var(--op-soft); }
+[data-family="opus"] .op-rep-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; min-width: 0; }
+[data-family="opus"] .op-rep-chip { font-family: ui-monospace, monospace; font-size: 13px; background: var(--op-tint); border-radius: 6px; padding: 2px 8px; max-width: 100%; overflow-wrap: anywhere; }
+@media (max-width: 860px) {
+  [data-family="opus"] .op-reports { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  [data-family="opus"] .op-reports-nav > div { display: none; }
+  [data-family="opus"] .op-reports-nav h1 { margin: 0; }
+  [data-family="opus"] .op-reports-pick { display: grid; gap: 6px; min-width: 0; }
+}
+@media (max-width: 640px) {
+  [data-family="opus"] .op-reports-scroll td:not(:first-child) { min-width: 96px; }
+  [data-family="opus"] .op-reports-tools .op-find { flex: 1 1 100%; }
+  [data-family="opus"] .op-reports-actions { flex: 1 1 100%; }
+}
+@media print {
+  [data-family="opus"] .op-topbar { display: none !important; }
+  [data-family="opus"] .op-reports-nav { display: none !important; }
+  [data-family="opus"] .op-reports-pick { display: none !important; }
+  [data-family="opus"] .op-reports-tools { display: none !important; }
+  [data-family="opus"] .op-reports-copyerr { display: none !important; }
+  [data-family="opus"] .op-toast-area { display: none !important; }
+  [data-family="opus"] .op-main { padding: 0; max-width: none; }
+  [data-family="opus"] .op-reports { display: block; }
+  [data-family="opus"] .op-reports-scroll { overflow: visible; }
+  [data-family="opus"] .op-reports table { font-size: 10px; }
+  [data-family="opus"] .op-reports-finding { padding: 8px 0; background: none; }
+}

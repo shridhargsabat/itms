@@ -52,6 +52,7 @@ import type {
   WarrantyAlert,
   QrScanResult,
   RepeatIncident,
+  ReportPayload,
   Vendor,
   VendorClaim,
   VendorCoverage,
@@ -1084,6 +1085,15 @@ export const getRepeatIncidents = (params?: { days?: number; min_count?: number;
   if (params?.ticket_type) q.set('ticket_type', params.ticket_type);
   return apiFetch<RepeatIncident[]>(`/reports/repeat-incidents${q.toString() ? `?${q}` : ''}`);
 };
+
+/**
+ * B3 report suite (#444): GET /reports/{id}?days=7|28 (staff-tier).
+ * `days` is parsed server-side for EVERY id (reports.rs parse_days), so
+ * callers must send it only for dated reports, and only `7|28` — an undated
+ * id with a bad `days` still 422s.
+ */
+export const getReport = (id: string, days?: 7 | 28) =>
+  apiFetch<ReportPayload>(`/reports/${encodeURIComponent(id)}${days ? `?days=${days}` : ''}`);
 
 // ── Phase 2 (#65): QR scan audit ────────────────────────────────────────────
 export const scanAudit = (id: string) =>

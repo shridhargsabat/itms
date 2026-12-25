@@ -890,6 +890,34 @@ export interface RepeatIncident {
   ticketNumbers: string[];
 }
 
+// ── B3 report suite (#444): GET /reports/{id} ───────────────────────────────
+// Wire shape mirrors backend ReportResponse (reports.rs) — note `generated_for`
+// is snake_case on the wire (no rename_all) and `ReportColumn.type` is the
+// serde-renamed `type` field, not `col_type`.
+
+export type ReportColumnType = 'text' | 'number' | 'money' | 'date' | 'percent';
+
+export interface ReportColumn {
+  name: string;
+  type: ReportColumnType;
+}
+
+export type ReportCell = string | number | null;
+
+export type ReportGroup = 'Tickets' | 'Devices' | 'Software' | 'People';
+
+export interface ReportPayload {
+  id: string;
+  title: string;
+  about: string;
+  group: ReportGroup;
+  dated: boolean;
+  columns: ReportColumn[];
+  rows: ReportCell[][];
+  summary: string;
+  generated_for: string;
+}
+
 // ── Phase 2 (#65): QR scan audit ────────────────────────────────────────────
 
 export interface QrScanResult {

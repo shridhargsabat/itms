@@ -231,3 +231,34 @@ describe('opus.css a11y polish (QA baseline D1+D2)', () => {
     expect(col).toContain('min-height: var(--op-ctl)');
   });
 });
+
+describe('opus.css reports print block (F8, #454)', () => {
+  const printBlock = css.match(/@media print\s*{([\s\S]*?)\n}/)?.[1] ?? '';
+
+  it('hides chrome (topbar, reports nav, mobile picker, tools, toasts) when printing', () => {
+    expect(printBlock).toContain('[data-family="opus"] .op-topbar');
+    expect(printBlock).toContain('[data-family="opus"] .op-reports-nav');
+    expect(printBlock).toContain('[data-family="opus"] .op-reports-pick');
+    expect(printBlock).toContain('[data-family="opus"] .op-reports-tools');
+    expect(printBlock).toContain('[data-family="opus"] .op-toast-area');
+    expect(printBlock).toContain('display: none !important');
+  });
+
+  it('unclips the table scroll region and flattens the finding band', () => {
+    const scroll = printBlock.match(/\.op-reports-scroll\s*{([^}]*)}/)?.[1] ?? '';
+    expect(scroll).toContain('overflow: visible');
+    const finding = printBlock.match(/\.op-reports-finding\s*{([^}]*)}/)?.[1] ?? '';
+    expect(finding).toContain('background: none');
+    const table = printBlock.match(/\.op-reports table\s*{([^}]*)}/)?.[1] ?? '';
+    expect(table).toContain('font-size: 10px');
+    const main = printBlock.match(/\.op-main\s*{([^}]*)}/)?.[1] ?? '';
+    expect(main).toContain('padding: 0');
+    expect(main).toContain('max-width: none');
+  });
+
+  it('keeps the reports table scrollable in its own region on phones', () => {
+    const body = ruleBody('op-reports-scroll');
+    expect(body).toContain('overflow-x: auto');
+    expect(css).toContain('.op-reports-scroll td:not(:first-child)');
+  });
+});
