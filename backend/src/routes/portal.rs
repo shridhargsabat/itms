@@ -1,12 +1,16 @@
 // Employee self-service portal (Opus B5, issue #446).
 //
-// Every handler scopes by the SESSION user (`Extension(actor_id)` from
-// `require_auth`) — a client-supplied user id is never trusted: the ticket
-// create body may carry a forged `requester_id`, which is parsed and then
-// ignored (the requester is always the caller). Cross-user reads return
-// empty results / 404, never another user's rows.
+// Every handler except `portal_apps` scopes by the SESSION user
+// (`Extension(actor_id)` from `require_auth`) — a client-supplied user id
+// is never trusted: the ticket create body may carry a forged
+// `requester_id`, which is parsed and then ignored (the requester is
+// always the caller). Cross-user reads return empty results / 404, never
+// another user's rows. Exception: `portal_apps` (`GET /apps`, F12 prep
+// #474) is the any-authenticated catalogue behind the `require_auth` nest
+// layer — it takes no actor and returns the whole active-license +
+// discovered-app catalogue (filtered by `q` when given).
 
-use axum::extract::{Extension, State};
+use axum::extract::{Extension, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
@@ -31,6 +35,7 @@ pub fn router() -> Router<AppState> {
         .route("/tickets", post(create_portal_ticket))
         .route("/tickets/{id}/status", patch(portal_ticket_status))
         .route("/team", get(team))
+        .route("/apps", get(portal_apps))
 }
 
 /// One of my active seats, flattened with its license summary (shared by
@@ -389,19 +394,46 @@ async fn portal_ticket_status(
     Ok(Json(updated))
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize)]
+struct NextMove {
+    /// Stored onboarding `event_type`: `ONBOARDING` (joins) or
+    /// `OFFBOARDING` (leaves) — F12 maps these to its Joins/Leaves chips.
+    pub kind: String,
+    pub date: Option<NaiveDate>,
+}
+
+#[derive(Debug, Serialize)]
 struct TeamPerson {
     pub id: Uuid,
     pub name: String,
     pub email: String,
     pub department: String,
+    pub role_code: String,
+    /// Display name from `roles.name` for `role_code` (fallback: the code
+    /// itself when the role row is absent).
+    pub role: String,
+    /// The single formatted location path (`site / building / floor / room`)
+    /// across this person's assigned assets; `None` when they hold no
+    /// located asset or their assets sit at more than one distinct path.
+    /// (`users` has no site column — this is derived, never invented.)
+    pub site: Option<String>,
+    /// Their current onboarding/offboarding event (email-matched, latest
+    /// open first — the `fetch_my_onboarding` rule), if any.
+    pub next_move: Option<NextMove>,
 }
 
-#[derive(Debug, Serialize, sqlx::FromRow)]
+#[derive(Debug, Serialize)]
 struct ItContact {
     pub id: Uuid,
     pub name: String,
     pub email: String,
+    pub role_code: String,
+    /// Display name from `roles.name` (fallback: the code).
+    pub role: String,
+    /// Single formatted location path across assigned assets (see
+    /// `TeamPerson::site`); `None` when none or multiple.
+    pub site: Option<String>,
+    pub next_move: Option<NextMove>,
 }
 
 /// GET /api/v1/portal/team — my department's colleagues (excluding me) and
@@ -421,12 +453,14 @@ async fn team(
         return Err(AppError::not_found("user not found"));
     };
 
+    // Raw person rows: (id, name, email, role_code, department).
+    type PersonRow = (Uuid, String, String, String, String);
     // A blank department must not "match" every other blank-department user.
-    let colleagues = if department.trim().is_empty() {
+    let colleague_rows: Vec<PersonRow> = if department.trim().is_empty() {
         Vec::new()
     } else {
-        sqlx::query_as::<_, TeamPerson>(
-            "SELECT id, name, email, department FROM users \
+        sqlx::query_as(
+            "SELECT id, name, email, role, department FROM users \
              WHERE department = $1 AND id != $2 AND active = TRUE ORDER BY name",
         )
         .bind(&department)
@@ -435,17 +469,114 @@ async fn team(
         .await?
     };
 
-    let candidates = sqlx::query_as::<_, (Uuid, String, String, String)>(
-        "SELECT id, name, email, role FROM users WHERE active = TRUE ORDER BY name",
+    let candidates = sqlx::query_as::<_, PersonRow>(
+        "SELECT id, name, email, role, department FROM users WHERE active = TRUE ORDER BY name",
     )
     .fetch_all(pool)
     .await?;
-    let it_contacts: Vec<ItContact> = candidates
+    let contact_rows: Vec<PersonRow> = candidates
         .into_iter()
-        .filter(|(_, _, _, role)| {
+        .filter(|(_, _, _, role, _)| {
             crate::roles::tier_allows_staff(crate::roles::tier_of(role).as_deref())
         })
-        .map(|(id, name, email, _)| ItContact { id, name, email })
+        .collect();
+
+    // Enrichment (F12 prep #474, blueprint row 17): role display names from
+    // the roles master, each person's site derived from their assigned
+    // assets' locations, and each person's next onboarding/offboarding move.
+    let role_names: std::collections::HashMap<String, String> =
+        sqlx::query_as::<_, (String, String)>("SELECT code, name FROM roles")
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .collect();
+    let display_role = |code: &str| {
+        role_names
+            .get(code)
+            .cloned()
+            .unwrap_or_else(|| code.to_string())
+    };
+
+    let person_ids: Vec<Uuid> = colleague_rows
+        .iter()
+        .chain(&contact_rows)
+        .map(|(id, ..)| *id)
+        .collect();
+    let site_rows: Vec<(Uuid, String)> = sqlx::query_as(
+        "SELECT a.assigned_to_user_id, \
+                concat_ws(' / ', NULLIF(l.site, ''), NULLIF(l.building, ''), \
+                                   NULLIF(l.floor, ''), NULLIF(l.room, '')) \
+         FROM assets a JOIN locations l ON l.id = a.location_id \
+         WHERE a.assigned_to_user_id = ANY($1::uuid[]) AND a.status != 'RETIRED'",
+    )
+    .bind(&person_ids)
+    .fetch_all(pool)
+    .await?;
+    // Single distinct non-empty path per person; a second distinct path
+    // collapses the entry to None (multi-site people show no single site).
+    let mut sites: std::collections::HashMap<Uuid, Option<String>> =
+        std::collections::HashMap::new();
+    for (uid, path) in site_rows {
+        if path.is_empty() {
+            continue;
+        }
+        match sites.entry(uid) {
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert(Some(path));
+            }
+            std::collections::hash_map::Entry::Occupied(mut e) => {
+                if e.get().as_deref() != Some(path.as_str()) {
+                    e.insert(None);
+                }
+            }
+        }
+    }
+
+    let emails: Vec<String> = colleague_rows
+        .iter()
+        .chain(&contact_rows)
+        .map(|(_, _, email, ..)| email.to_lowercase())
+        .collect();
+    let move_rows: Vec<(String, String, Option<NaiveDate>)> = sqlx::query_as(
+        "SELECT LOWER(person_email), event_type, start_date FROM onboarding_events \
+         WHERE LOWER(person_email) = ANY($1::text[]) \
+         ORDER BY CASE WHEN status = 'OPEN' THEN 0 ELSE 1 END, created_at DESC",
+    )
+    .bind(&emails)
+    .fetch_all(pool)
+    .await?;
+    let mut moves: std::collections::HashMap<String, NextMove> =
+        std::collections::HashMap::new();
+    for (email, kind, date) in move_rows {
+        moves.entry(email).or_insert(NextMove { kind, date });
+    }
+
+    // (`moves.get(..).cloned()`, never `remove`: a staff colleague appears in
+    // BOTH lists and must carry the move in each.)
+    let colleagues: Vec<TeamPerson> = colleague_rows
+        .into_iter()
+        .map(|(id, name, email, role_code, dept)| TeamPerson {
+            site: sites.get(&id).cloned().flatten(),
+            next_move: moves.get(&email.to_lowercase()).cloned(),
+            role: display_role(&role_code),
+            id,
+            name,
+            email,
+            department: dept,
+            role_code,
+        })
+        .collect();
+    let it_contacts: Vec<ItContact> = contact_rows
+        .into_iter()
+        .map(|(id, name, email, role_code, _dept)| ItContact {
+            site: sites.get(&id).cloned().flatten(),
+            next_move: moves.get(&email.to_lowercase()).cloned(),
+            role: display_role(&role_code),
+            id,
+            name,
+            email,
+            role_code,
+        })
         .collect();
 
     Ok(Json(json!({
@@ -453,6 +584,28 @@ async fn team(
         "colleagues": colleagues,
         "it_contacts": it_contacts,
     })))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PortalAppsQuery {
+    pub q: Option<String>,
+}
+
+/// GET /api/v1/portal/apps?q= — the employee "Can I use this app?" catalogue
+/// (F12 prep #474). Unlike `GET /apps/check` (B1), an empty/missing `q`
+/// returns the WHOLE catalogue — active licenses (verdict YES) + every
+/// discovered app (verdict by status) — because the portal page lists
+/// everything before the employee types. Rows/verdicts come from the shared
+/// `apps::fetch_app_checks` read (`// TRANSLATION`: same business rule, wider
+/// cap); `/apps` list stays staff-tier and `/apps/check` keeps its
+/// empty→`[]` contract untouched.
+async fn portal_apps(
+    State(state): State<AppState>,
+    Query(q): Query<PortalAppsQuery>,
+) -> Result<Json<Vec<super::apps::AppCheckResult>>, AppError> {
+    let needle = q.q.as_deref().unwrap_or("").trim();
+    let rows = super::apps::fetch_app_checks(&state.pool, needle, 500).await?;
+    Ok(Json(rows))
 }
 
 // ── Tests (B5 #446) ──────────────────────────────────────────────────────────
@@ -814,6 +967,40 @@ mod tests {
         let admin = mk_user(&pool, &marker, "admin", "ADMIN", "IT", true).await;
         let inactive_staff = mk_user(&pool, &marker, "idead", "AGENT", "ENG", false).await;
 
+        // Enrichment seeds (#474 row 17): B's single located asset → site;
+        // admin's two locations → site null (multi-site); B has an open
+        // OFFBOARDING move; staff has none.
+        let loc1: Uuid = sqlx::query_scalar(
+            "INSERT INTO locations (site, building) VALUES ($1, 'B1') RETURNING id",
+        )
+        .bind(format!("F12Site-{marker}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let loc2: Uuid = sqlx::query_scalar(
+            "INSERT INTO locations (site, building) VALUES ($1, 'B2') RETURNING id",
+        )
+        .bind(format!("F12Other-{marker}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let asset_b = mk_asset(&pool, &marker, "tb1", Some(b), "ASSIGNED").await;
+        sqlx::query("UPDATE assets SET location_id = $1 WHERE id = $2")
+            .bind(loc1).bind(asset_b).execute(&pool).await.unwrap();
+        let asset_admin1 = mk_asset(&pool, &marker, "ta1", Some(admin), "ASSIGNED").await;
+        let asset_admin2 = mk_asset(&pool, &marker, "ta2", Some(admin), "ASSIGNED").await;
+        sqlx::query("UPDATE assets SET location_id = $1 WHERE id = ANY($2::uuid[])")
+            .bind(loc1).bind([asset_admin1]).execute(&pool).await.unwrap();
+        sqlx::query("UPDATE assets SET location_id = $1 WHERE id = $2")
+            .bind(loc2).bind(asset_admin2).execute(&pool).await.unwrap();
+        let b_email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+            .bind(b).fetch_one(&pool).await.unwrap();
+        sqlx::query(
+            "INSERT INTO onboarding_events (event_type, person_name, person_email, start_date) \
+             VALUES ('OFFBOARDING', 'Leaver', $1, '2099-01-01')",
+        )
+        .bind(&b_email).execute(&pool).await.unwrap();
+
         let Json(v) = team(State(state), Extension(a)).await.unwrap();
         assert_eq!(v["department"], json!("ENG"));
         let ids = |key: &str| -> Vec<String> {
@@ -831,7 +1018,37 @@ mod tests {
         assert!(!contacts.contains(&a.to_string()));
         assert!(!contacts.contains(&inactive_staff.to_string()));
 
+        // Enrichment (#474 row 17): role display names come from `roles`;
+        // site is the single located asset path (multi-site → null);
+        // next_move is the email-matched open event.
+        let by_id = |key: &str, id: Uuid| {
+            v[key].as_array().unwrap().iter()
+                .find(|p| p["id"] == json!(id.to_string()))
+                .unwrap_or_else(|| panic!("{key} row for {id}"))
+                .clone()
+        };
+        let agent_name: String = sqlx::query_scalar("SELECT name FROM roles WHERE code = 'AGENT'")
+            .fetch_one(&pool).await.unwrap();
+        let employee_name: String =
+            sqlx::query_scalar("SELECT name FROM roles WHERE code = 'EMPLOYEE'")
+                .fetch_one(&pool).await.unwrap();
+        let brow = by_id("colleagues", b);
+        assert_eq!(brow["role_code"], json!("EMPLOYEE"));
+        assert_eq!(brow["role"], json!(employee_name));
+        assert_eq!(brow["site"], json!(format!("F12Site-{marker} / B1")));
+        assert_eq!(brow["next_move"]["kind"], json!("OFFBOARDING"));
+        assert_eq!(brow["next_move"]["date"], json!("2099-01-01"));
+        let srow = by_id("it_contacts", staff);
+        assert_eq!(srow["role_code"], json!("AGENT"));
+        assert_eq!(srow["role"], json!(agent_name));
+        assert!(srow["site"].is_null(), "staff holds no located asset");
+        assert!(srow["next_move"].is_null(), "staff has no move event");
+        let arow = by_id("it_contacts", admin);
+        assert!(arow["site"].is_null(), "two distinct locations → no single site");
+
         cleanup(&pool, &marker, &[]).await;
+        sqlx::query("DELETE FROM locations WHERE site LIKE $1")
+            .bind(format!("%{marker}%")).execute(&pool).await.ok();
     }
 
     #[tokio::test]
@@ -896,6 +1113,114 @@ mod tests {
         cleanup(&pool, &marker, &[lic]).await;
     }
 
+    /// F12 prep (#474): the portal Apps-check catalogue browses ALL rows on
+    /// empty q (licenses YES + discovered apps by status) and filters on q —
+    /// the behaviour `/apps/check` deliberately does NOT have (empty→[]).
+    #[tokio::test]
+    async fn portal_apps_browse_all_and_search() {
+        let Some(pool) = test_pool().await else { return };
+        let state = test_state(pool.clone());
+        let marker = Uuid::new_v4().simple().to_string();
+        let lic = mk_license(&pool, &marker, "appscat", 5).await;
+        for (label, status) in [
+            ("ok", "APPROVED"),
+            ("no", "BLOCKED"),
+            ("rev", "IN_REVIEW"),
+            ("new", "NEW"),
+        ] {
+            sqlx::query(
+                "INSERT INTO discovered_apps (name, purpose, status) VALUES ($1, $2, $3)",
+            )
+            .bind(format!("F12App{label}-{marker}"))
+            .bind(format!("purpose {label}"))
+            .bind(status)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        let q = |s: Option<&str>| Query(PortalAppsQuery { q: s.map(str::to_string) });
+        fn find<'a>(
+            rows: &'a [super::super::apps::AppCheckResult],
+            needle: &str,
+        ) -> &'a super::super::apps::AppCheckResult {
+            rows.iter()
+                .find(|r| r.name.to_lowercase().contains(needle))
+                .unwrap_or_else(|| panic!("missing row for {needle}: {rows:?}"))
+        }
+
+        // Browse-all: empty q returns the catalogue, verdicts by status.
+        let Json(all) = portal_apps(State(state.clone()), q(None)).await.unwrap();
+        let lic_row = find(&all, "appscat");
+        assert_eq!(lic_row.verdict, "YES", "license rides as APPROVED");
+        assert_eq!(lic_row.reason, "Approved for work.");
+        assert_eq!(find(&all, "f12appok").verdict, "YES");
+        assert_eq!(find(&all, "f12appno").verdict, "NO");
+        assert_eq!(find(&all, "f12appno").reason, "Please stop using it.");
+        assert_eq!(find(&all, "f12apprev").verdict, "NOT_YET");
+        assert_eq!(find(&all, "f12apprev").reason, "IT is checking it now.");
+        assert_eq!(find(&all, "f12appnew").reason, "Nobody has checked it yet.");
+        assert_eq!(find(&all, "f12appok").what, "purpose ok");
+
+        // Whitespace-only q also browses (same needle trim as /apps/check).
+        // Marker-filtered, never global lengths: concurrent tests share
+        // this DB and insert their own licenses/discovered_apps between
+        // the two calls, so whole-catalogue counts can legitimately drift.
+        let Json(ws) = portal_apps(State(state.clone()), q(Some("  ")))
+            .await
+            .unwrap();
+        let marked_names = |rows: &[super::super::apps::AppCheckResult]| {
+            let mut names: Vec<String> = rows
+                .iter()
+                .filter(|r| r.name.contains(&marker))
+                .map(|r| r.name.clone())
+                .collect();
+            names.sort();
+            names
+        };
+        let all_marked = marked_names(&all);
+        let ws_marked = marked_names(&ws);
+        assert_eq!(
+            all_marked.len(),
+            5,
+            "seeded marker rows in browse-all (1 license + 4 apps): {all_marked:?}"
+        );
+        assert_eq!(
+            ws_marked.len(),
+            5,
+            "seeded marker rows in whitespace browse-all: {ws_marked:?}"
+        );
+        assert_eq!(
+            ws_marked, all_marked,
+            "whitespace q = browse-all (marker rows)"
+        );
+
+        // Search filters; a needle matching nothing returns [].
+        let Json(hit) = portal_apps(State(state.clone()), q(Some(&marker)))
+            .await
+            .unwrap();
+        assert!(hit.iter().all(|r| r.name.contains(&marker)));
+        assert_eq!(
+            marked_names(&hit),
+            all_marked,
+            "search by marker = marker rows"
+        );
+        let Json(miss) = portal_apps(
+            State(state),
+            q(Some(&format!("nomatch-{marker}"))),
+        )
+        .await
+        .unwrap();
+        assert!(miss.is_empty(), "no-match search returns []");
+
+        sqlx::query("DELETE FROM discovered_apps WHERE name LIKE $1")
+            .bind(format!("%{marker}%"))
+            .execute(&pool)
+            .await
+            .ok();
+        cleanup(&pool, &marker, &[lic]).await;
+    }
+
     /// Router gates through the real api_router: unauth 401; employee 200 on
     /// portal reads + ticket create; employee 403 on grant-seat; staff 200.
     #[tokio::test]
@@ -938,7 +1263,7 @@ mod tests {
         });
         let client = reqwest::Client::new();
 
-        for path in ["/portal/summary", "/portal/assets", "/portal/licenses", "/portal/team"] {
+        for path in ["/portal/summary", "/portal/assets", "/portal/licenses", "/portal/team", "/portal/apps"] {
             let res = client.get(format!("{base}{path}")).send().await.unwrap();
             assert_eq!(res.status(), reqwest::StatusCode::UNAUTHORIZED, "unauth {path}");
             let res = client.get(format!("{base}{path}")).bearer_auth(&emp_token).send().await.unwrap();
