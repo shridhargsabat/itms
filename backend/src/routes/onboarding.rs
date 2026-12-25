@@ -517,6 +517,10 @@ async fn update_task(
         }
     }
 
+    // R3-OPS-22 (#251): task update + asset auto-move/history/audit in ONE
+    // transaction — if the asset write fails, the task flip rolls back so a
+    // retry re-attempts the whole move instead of skipping a DONE task.
+    let mut tx = pool.begin().await?;
     let task = sqlx::query_as::<_, OnboardingTask>(
         "UPDATE onboarding_tasks SET \
             title = COALESCE($3, title), \
@@ -543,7 +547,7 @@ async fn update_task(
     .bind(body.note.is_some())
     .bind(body.note.flatten())
     .bind(new_status)
-    .fetch_one(pool)
+    .fetch_one(&mut *tx)
     .await?;
 
     // Auto asset transitions when an ASSET/RETURN task flips to DONE:
@@ -557,7 +561,7 @@ async fn update_task(
                  JOIN onboarding_tasks t ON t.event_id = e.id WHERE t.id = $1",
             )
             .bind(task_id)
-            .fetch_optional(pool)
+            .fetch_optional(&mut *tx)
             .await?;
             if let Some((event_type, person_email)) = ev {
                 if event_type == "ONBOARDING" {
@@ -565,13 +569,13 @@ async fn update_task(
                         "SELECT id, name FROM users WHERE email = $1 AND active = TRUE",
                     )
                     .bind(&person_email)
-                    .fetch_optional(pool)
+                    .fetch_optional(&mut *tx)
                     .await?;
                     if let Some((uid, uname)) = target {
                         let from_status: String =
                             sqlx::query_scalar("SELECT status FROM assets WHERE id = $1")
                                 .bind(asset_id)
-                                .fetch_one(pool)
+                                .fetch_one(&mut *tx)
                                 .await?;
                         sqlx::query(
                             "UPDATE assets SET status = 'ASSIGNED', assigned_to_user_id = $2, updated_at = NOW() \
@@ -579,7 +583,7 @@ async fn update_task(
                         )
                         .bind(asset_id)
                         .bind(uid)
-                        .execute(pool)
+                        .execute(&mut *tx)
                         .await?;
                         sqlx::query(
                             "INSERT INTO asset_lifecycle_events (asset_id, from_status, to_status, actor_id, note) \
@@ -589,21 +593,21 @@ async fn update_task(
                         .bind(from_status)
                         .bind(actor_id)
                         .bind(format!("auto-assigned via onboarding checklist → {uname}"))
-                        .execute(pool)
+                        .execute(&mut *tx)
                         .await?;
                     }
                 } else {
                     let from_status: String =
                         sqlx::query_scalar("SELECT status FROM assets WHERE id = $1")
                             .bind(asset_id)
-                            .fetch_one(pool)
+                            .fetch_one(&mut *tx)
                             .await?;
                     sqlx::query(
                         "UPDATE assets SET status = 'IN_STOCK', assigned_to_user_id = NULL, updated_at = NOW() \
                          WHERE id = $1",
                     )
                     .bind(asset_id)
-                    .execute(pool)
+                    .execute(&mut *tx)
                     .await?;
                     sqlx::query(
                         "INSERT INTO asset_lifecycle_events (asset_id, from_status, to_status, actor_id, note) \
@@ -613,7 +617,7 @@ async fn update_task(
                     .bind(from_status)
                     .bind(actor_id)
                     .bind("returned via offboarding checklist")
-                    .execute(pool)
+                    .execute(&mut *tx)
                     .await?;
                 }
             }
@@ -621,7 +625,7 @@ async fn update_task(
     }
 
     write(
-        pool,
+        &mut *tx,
         Some(actor_id),
         "ONBOARDING_TASK_UPDATE",
         "onboarding_task",
@@ -629,6 +633,7 @@ async fn update_task(
         json!({"title": task.title, "status": task.status}),
     )
     .await?;
+    tx.commit().await?;
 
     Ok(Json(json!({ "task": task })))
 }
@@ -1015,5 +1020,226 @@ mod r3_ops25_tests {
                 axum::http::StatusCode::UNPROCESSABLE_ENTITY
             );
         }
+    }
+}
+
+// ── R3-OPS-22 (#251): update_task asset auto-move is transactional ────────
+#[cfg(test)]
+mod r3_ops22_tx_tests {
+    use super::*;
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://itms:***@localhost:5432/itms_test".to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r3_ops22: skipping — no test DB ({e})");
+                None
+            }
+        }
+    }
+
+    fn done_update() -> UpdateTaskRequest {
+        UpdateTaskRequest {
+            title: None,
+            category: None,
+            due_date: None,
+            asset_id: None,
+            note: None,
+            status: Some("DONE".to_string()),
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_asset_move_rolls_back_task_flip() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let mk_user = |label: &str, pool: sqlx::PgPool, marker: String| {
+            let label = label.to_string();
+            async move {
+                sqlx::query_scalar::<_, Uuid>(
+                    "INSERT INTO users (name, email, role, department, password_hash, active) \
+                     VALUES ($1, $2, 'EMPLOYEE', 'IT', 'test-hash', TRUE) RETURNING id",
+                )
+                .bind(format!("ops22-{label}-{marker}"))
+                .bind(format!("ops22-{label}-{marker}@example.com"))
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+            }
+        };
+        let actor = mk_user("actor", pool.clone(), marker.clone()).await;
+        let person = mk_user("person", pool.clone(), marker.clone()).await;
+        let person_email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
+            .bind(person)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let asset: Uuid = sqlx::query_scalar(
+            "INSERT INTO assets (asset_tag, name, category, serial_number, status) \
+             VALUES ($1, 'ops22 laptop', 'LAPTOP', $2, 'IN_STOCK') RETURNING id",
+        )
+        .bind(format!("OPS22-{marker}"))
+        .bind(format!("SER-OPS22-{marker}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let event: Uuid = sqlx::query_scalar(
+            "INSERT INTO onboarding_events (event_type, person_name, person_email, created_by) \
+             VALUES ('ONBOARDING', 'Ops22 Person', $1, $2) RETURNING id",
+        )
+        .bind(&person_email)
+        .bind(actor)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let task: Uuid = sqlx::query_scalar(
+            "INSERT INTO onboarding_tasks (event_id, title, category, asset_id) \
+             VALUES ($1, 'issue laptop', 'ASSET', $2) RETURNING id",
+        )
+        .bind(event)
+        .bind(asset)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        // Force the lifecycle-history INSERT (the step after the asset
+        // UPDATE) to fail for this asset only.
+        sqlx::query("DROP TRIGGER IF EXISTS ops22_fail_trg ON asset_lifecycle_events")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "CREATE OR REPLACE FUNCTION ops22_fail() RETURNS trigger AS $$ \
+             BEGIN RAISE EXCEPTION 'ops22 forced failure'; END; $$ LANGUAGE plpgsql",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(&format!(
+            "CREATE TRIGGER ops22_fail_trg BEFORE INSERT ON asset_lifecycle_events \
+             FOR EACH ROW WHEN (NEW.asset_id = '{asset}') EXECUTE FUNCTION ops22_fail()"
+        ))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let res = update_task(
+            State(state.clone()),
+            Extension(actor),
+            Path(task),
+            Json(done_update()),
+        )
+        .await;
+        assert!(
+            res.is_err(),
+            "forced lifecycle failure must error the whole update"
+        );
+
+        let (task_status, completed_at): (String, Option<chrono::DateTime<chrono::Utc>>) =
+            sqlx::query_as("SELECT status, completed_at FROM onboarding_tasks WHERE id = $1")
+                .bind(task)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            task_status, "PENDING",
+            "task flip must roll back with the asset move"
+        );
+        assert!(completed_at.is_none());
+        let (asset_status, assignee): (String, Option<Uuid>) =
+            sqlx::query_as("SELECT status, assigned_to_user_id FROM assets WHERE id = $1")
+                .bind(asset)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(asset_status, "IN_STOCK");
+        assert!(assignee.is_none());
+        let hist: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = $1")
+                .bind(asset)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(hist, 0);
+
+        sqlx::query("DROP TRIGGER IF EXISTS ops22_fail_trg ON asset_lifecycle_events")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DROP FUNCTION IF EXISTS ops22_fail()")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        // Retry now succeeds end-to-end (the pre-fix bug stranded DONE tasks).
+        let Json(body) = update_task(
+            State(state.clone()),
+            Extension(actor),
+            Path(task),
+            Json(done_update()),
+        )
+        .await
+        .expect("retry after trigger removal must succeed");
+        assert_eq!(body["task"]["status"], "DONE");
+        let (asset_status, assignee): (String, Option<Uuid>) =
+            sqlx::query_as("SELECT status, assigned_to_user_id FROM assets WHERE id = $1")
+                .bind(asset)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(asset_status, "ASSIGNED");
+        assert_eq!(assignee, Some(person));
+        let hist: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = $1 AND to_status = 'ASSIGNED'")
+                .bind(asset)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(hist, 1);
+
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = $1")
+            .bind(task)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM asset_lifecycle_events WHERE asset_id = $1")
+            .bind(asset)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM assets WHERE id = $1")
+            .bind(asset)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM onboarding_events WHERE id = $1")
+            .bind(event)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("ops22-%-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 }

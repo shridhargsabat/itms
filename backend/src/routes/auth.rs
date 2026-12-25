@@ -123,16 +123,33 @@ pub async fn login(
             return Err(AppError::new(StatusCode::UNAUTHORIZED, "invalid email or password"));
         }
     };
+    // R3-SEC-02 (#230): inactive accounts take the SAME path as active
+    // ones — full argon verify first (dummy when no hash), then the
+    // failed-attempt rate buckets, so disabled accounts are neither
+    // enumerable by latency nor exempt from throttling. A wrong password
+    // on an inactive account is indistinguishable from any other wrong
+    // password (401); only correct credentials reveal the 403 below.
+    let valid = match &password_hash {
+        Some(h) => verify_password(&body.password, h),
+        None => {
+            let _ = verify_password(&body.password, DUMMY_HASH);
+            false
+        }
+    };
     if !active {
+        rate_limited_public(&state, &ip)?;
+        rate_limited_account(&state, &email)?;
+        if valid {
+            return Err(AppError::new(
+                StatusCode::FORBIDDEN,
+                "account disabled — contact your administrator",
+            ));
+        }
         return Err(AppError::new(
-            StatusCode::FORBIDDEN,
-            "account disabled — contact your administrator",
+            StatusCode::UNAUTHORIZED,
+            "invalid email or password",
         ));
     }
-    let valid = password_hash
-        .as_deref()
-        .map(|h| verify_password(&body.password, h))
-        .unwrap_or(false);
     if !valid {
         // #86: count FAILED attempts per IP; 11th failure within 15 min → 429
         rate_limited_public(&state, &ip)?;
@@ -1395,6 +1412,119 @@ mod csrf_db_tests {
             .execute(&pool)
             .await
             .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(uid)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+}
+
+// ── R3-SEC-02 (#230): inactive login is argon-checked + rate-limited ──────
+#[cfg(test)]
+mod r3_sec02_inactive_login_tests {
+    use super::*;
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://itms:***@localhost:5432/itms_test".to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r3_sec02: skipping — no test DB ({e})");
+                None
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn inactive_login_verifies_then_rate_limits() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let email = format!("sec02-{marker}@example.com");
+        let password = format!("sec02-correct-pw-{marker}");
+        let hash = crate::auth::hash_password(&password).expect("hash test password");
+        let uid: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active, theme) \
+             VALUES ('Sec02 Tester', $1, 'EMPLOYEE', 'IT', $2, FALSE, 'light') RETURNING id",
+        )
+        .bind(&email)
+        .bind(&hash)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let peer: SocketAddr = "127.0.0.1:41002".parse().unwrap();
+        let attempt = |state: AppState, email: String, pw: String, peer: SocketAddr| async move {
+            login(
+                State(state),
+                ConnectInfo(peer),
+                HeaderMap::new(),
+                Json(LoginRequest {
+                    email,
+                    password: pw,
+                }),
+            )
+            .await
+        };
+
+        // Correct password on an inactive account: argon runs (valid=true),
+        // then 403 — and the attempt counts into the rate buckets.
+        let err = attempt(state.clone(), email.clone(), password.clone(), peer)
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::FORBIDDEN);
+        assert_eq!(err.message, "account disabled — contact your administrator");
+
+        // Wrong password on the same inactive account is indistinguishable
+        // from any other wrong password.
+        let err = attempt(
+            state.clone(),
+            email.clone(),
+            format!("wrong-pw-{marker}"),
+            peer,
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNAUTHORIZED);
+        assert_eq!(err.message, "invalid email or password");
+
+        // Inactive attempts are NOT exempt from the per-account throttle:
+        // attempts 3–5 still 403, the 6th is 429.
+        let mut statuses = Vec::new();
+        for _ in 0..4 {
+            match attempt(state.clone(), email.clone(), password.clone(), peer).await {
+                Ok(_) => statuses.push(StatusCode::OK),
+                Err(e) => statuses.push(e.status),
+            }
+        }
+        assert_eq!(
+            statuses,
+            vec![
+                StatusCode::FORBIDDEN,
+                StatusCode::FORBIDDEN,
+                StatusCode::FORBIDDEN,
+                StatusCode::TOO_MANY_REQUESTS
+            ],
+            "inactive login must become rate-limited like any failed login"
+        );
+
         sqlx::query("DELETE FROM users WHERE id = $1")
             .bind(uid)
             .execute(&pool)

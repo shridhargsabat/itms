@@ -418,12 +418,17 @@ async fn assign_seat(
     Json(body): Json<AssignSeatRequest>,
 ) -> Result<(StatusCode, Json<LicenseAllocation>), AppError> {
     let pool = &state.pool;
-    let lic =
-        sqlx::query_as::<_, (String, i32, bool)>("SELECT name, seats_total, active FROM licenses WHERE id = $1")
-            .bind(id)
-            .fetch_optional(pool)
-            .await?
-            .ok_or_else(|| AppError::not_found("license not found"))?;
+    // R3-OPS-23 (#252): seat count + insert must be serialized — take the
+    // license row lock (SELECT … FOR UPDATE) inside one transaction so two
+    // concurrent assigns on the last seat cannot both pass the count check.
+    let mut tx = pool.begin().await?;
+    let lic = sqlx::query_as::<_, (String, i32, bool)>(
+        "SELECT name, seats_total, active FROM licenses WHERE id = $1 FOR UPDATE",
+    )
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(|| AppError::not_found("license not found"))?;
 
     // GL-INV-BE-05 (#346): seats cannot be assigned to an inactive license.
     if !lic.2 {
@@ -436,7 +441,7 @@ async fn assign_seat(
     let user_ok =
         sqlx::query_as::<_, (String,)>("SELECT name FROM users WHERE id = $1 AND active = TRUE")
             .bind(body.user_id)
-            .fetch_optional(pool)
+            .fetch_optional(&mut *tx)
             .await?
             .ok_or_else(|| AppError::not_found("user not found or inactive"))?;
 
@@ -444,7 +449,7 @@ async fn assign_seat(
         "SELECT COUNT(*) FROM license_allocations WHERE license_id = $1 AND revoked_at IS NULL",
     )
     .bind(id)
-    .fetch_one(pool)
+    .fetch_one(&mut *tx)
     .await?;
     if used >= lic.1 as i64 {
         return Err(AppError::new(
@@ -458,7 +463,7 @@ async fn assign_seat(
     )
     .bind(id)
     .bind(body.user_id)
-    .fetch_optional(pool)
+    .fetch_optional(&mut *tx)
     .await?;
     if dup.is_some() {
         return Err(AppError::new(
@@ -475,11 +480,11 @@ async fn assign_seat(
     )
     .bind(id)
     .bind(body.user_id)
-    .fetch_one(pool)
+    .fetch_one(&mut *tx)
     .await?;
 
     write(
-        pool,
+        &mut *tx,
         Some(actor_id),
         "LICENSE_ASSIGN",
         "license",
@@ -487,6 +492,7 @@ async fn assign_seat(
         json!({"name": lic.0, "user": user_ok.0}),
     )
     .await?;
+    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(alloc)))
 }
 
@@ -935,5 +941,123 @@ mod r3_ops25_tests {
         let err = push_license_filters(&mut qb, &q).unwrap_err();
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(err.message, "scope must be all, expired or expiring");
+    }
+}
+
+// ── R3-OPS-23 (#252): concurrent assign_seat cannot over-allocate ─────────
+#[cfg(test)]
+mod r3_ops23_concurrent_assign_tests {
+    use super::*;
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://itms:***@localhost:5432/itms_test".to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(10)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r3_ops23: skipping — no test DB ({e})");
+                None
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn concurrent_assign_on_last_seat_yields_one_success_one_conflict() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let mk_user = |label: &str, pool: sqlx::PgPool, marker: String| {
+            let label = label.to_string();
+            async move {
+                sqlx::query_scalar::<_, Uuid>(
+                    "INSERT INTO users (name, email, role, department, password_hash) \
+                     VALUES ($1, $2, 'EMPLOYEE', 'IT', 'test-hash') RETURNING id",
+                )
+                .bind(format!("ops23-{label}-{marker}"))
+                .bind(format!("ops23-{label}-{marker}@example.com"))
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+            }
+        };
+        let actor = mk_user("actor", pool.clone(), marker.clone()).await;
+        for round in 0..5 {
+            let lic: Uuid = sqlx::query_scalar(
+                "INSERT INTO licenses (name, seats_total, active) VALUES ($1, 1, TRUE) RETURNING id",
+            )
+            .bind(format!("ops23 lic {marker}-{round}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            let u1 = mk_user(&format!("a{round}"), pool.clone(), marker.clone()).await;
+            let u2 = mk_user(&format!("b{round}"), pool.clone(), marker.clone()).await;
+            let (s1, s2) = (state.clone(), state.clone());
+            let h1 = tokio::spawn(async move {
+                assign_seat(
+                    State(s1),
+                    Extension(actor),
+                    Path(lic),
+                    Json(AssignSeatRequest { user_id: u1 }),
+                )
+                .await
+            });
+            let h2 = tokio::spawn(async move {
+                assign_seat(
+                    State(s2),
+                    Extension(actor),
+                    Path(lic),
+                    Json(AssignSeatRequest { user_id: u2 }),
+                )
+                .await
+            });
+            let r1 = h1.await.unwrap();
+            let r2 = h2.await.unwrap();
+            let oks = [r1.is_ok(), r2.is_ok()].iter().filter(|v| **v).count();
+            assert_eq!(oks, 1, "round {round}: exactly one assign must win");
+            let loser = if r1.is_err() { r1.err() } else { r2.err() }.unwrap();
+            assert_eq!(loser.status, StatusCode::CONFLICT, "round {round}");
+            let used: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM license_allocations WHERE license_id = $1 AND revoked_at IS NULL",
+            )
+            .bind(lic)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                used, 1,
+                "round {round}: seats_total=1 must never be exceeded"
+            );
+            sqlx::query("DELETE FROM audit_logs WHERE target_id = $1")
+                .bind(lic)
+                .execute(&pool)
+                .await
+                .unwrap();
+            sqlx::query("DELETE FROM licenses WHERE id = $1")
+                .bind(lic)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("ops23-%-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 }

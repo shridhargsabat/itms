@@ -438,37 +438,63 @@ async fn create_request(
     let details = body.details.unwrap_or_else(|| json!({}));
     validate_catalog_required(&catalog.2, &details)?;
 
-    // Request number: REQ-YYYY-NNNN
-    let seq: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM service_requests WHERE created_at >= date_trunc('year', NOW())",
-    )
-    .fetch_one(pool)
-    .await?;
-    let year = chrono::Utc::now().format("%Y");
-    let request_number = format!("REQ-{year}-{:04}", seq + 1);
-
+    // Request number: REQ-YYYY-NNNN. R3-OPS-16 (#245): COUNT(*)+1 raced
+    // under concurrency (loser 500 instead of a distinct number). Allocate
+    // from the yearly MAX numeric suffix and retry on unique conflict
+    // (ON CONFLICT DO NOTHING — same shape as tickets), so concurrent
+    // creates both succeed with distinct numbers.
     let agent = pick_agent(pool).await?;
-    let req = sqlx::query_as::<_, ServiceRequest>(
-        "INSERT INTO service_requests \
-            (request_number, catalog_item_id, requester_id, subject, details, priority, status, assignee_id) \
-         VALUES ($1, $2, $3, $4, $5, $6, \
-                 CASE WHEN $7 THEN 'SUBMITTED' ELSE 'APPROVED' END, \
-                 $8) \
-         RETURNING id, request_number, catalog_item_id, requester_id, subject, details, priority, status, \
-                   assignee_id, approved_by, approved_at, created_at, updated_at, \
-                   NULL::text AS requester_name, NULL::text AS assignee_name, \
-                   NULL::text AS catalog_name, NULL::text AS catalog_code",
-    )
-    .bind(&request_number)
-    .bind(body.catalog_item_id)
-    .bind(actor_id)
-    .bind(subject)
-    .bind(details)
-    .bind(priority.clone())
-    .bind(catalog.1) // approval_required
-    .bind(agent)
-    .fetch_one(pool)
-    .await?;
+    let year = chrono::Utc::now().format("%Y").to_string();
+    let mut req: Option<ServiceRequest> = None;
+    for attempt in 0..10 {
+        let seq: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(MAX((substring(request_number FROM '([0-9]+)$'))::bigint), 0) + 1 \
+             FROM service_requests WHERE request_number LIKE $1",
+        )
+        .bind(format!("REQ-{year}-%"))
+        .fetch_one(pool)
+        .await?;
+        let n = seq + attempt;
+        let request_number = format!("REQ-{year}-{n:04}");
+        let inserted: Option<ServiceRequest> = sqlx::query_as::<_, ServiceRequest>(
+            "INSERT INTO service_requests \
+                (request_number, catalog_item_id, requester_id, subject, details, priority, status, assignee_id) \
+             VALUES ($1, $2, $3, $4, $5, $6, \
+                     CASE WHEN $7 THEN 'SUBMITTED' ELSE 'APPROVED' END, \
+                     $8) \
+             ON CONFLICT (request_number) DO NOTHING \
+             RETURNING id, request_number, catalog_item_id, requester_id, subject, details, priority, status, \
+                       assignee_id, approved_by, approved_at, created_at, updated_at, \
+                       NULL::text AS requester_name, NULL::text AS assignee_name, \
+                       NULL::text AS catalog_name, NULL::text AS catalog_code",
+        )
+        .bind(&request_number)
+        .bind(body.catalog_item_id)
+        .bind(actor_id)
+        .bind(subject)
+        .bind(&details)
+        .bind(&priority)
+        .bind(catalog.1) // approval_required
+        .bind(agent)
+        .fetch_optional(pool)
+        .await?;
+        match inserted {
+            Some(r) => {
+                req = Some(r);
+                break;
+            }
+            None => {
+                tracing::warn!("request number collision, retrying");
+            }
+        }
+    }
+    let req = req.ok_or_else(|| {
+        AppError::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "could not allocate a unique request number",
+        )
+    })?;
+    let request_number = req.request_number.clone();
 
     // No approval needed → effectively pre-approved by the system.
     let status_note = if catalog.1 {
@@ -1349,5 +1375,129 @@ mod r3_p2_regression_tests {
         .unwrap_err();
         assert_eq!(err.status, StatusCode::CONFLICT);
         assert_eq!(err.message, "catalog code already exists");
+    }
+}
+
+// ── R3-OPS-16 (#245): concurrent creates get distinct request numbers ─────
+#[cfg(test)]
+mod r3_ops16_concurrent_create_tests {
+    use super::*;
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://itms:***@localhost:5432/itms_test".to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(10)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r3_ops16: skipping — no test DB ({e})");
+                None
+            }
+        }
+    }
+
+    fn input(item: Uuid, subject: String) -> CreateRequestInput {
+        CreateRequestInput {
+            catalog_item_id: item,
+            subject,
+            details: None,
+            priority: "MEDIUM".to_string(),
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn concurrent_creates_both_succeed_with_distinct_numbers() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let requester: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('Ops16 Requester', $1, 'EMPLOYEE', 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(format!("ops16-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let item: Uuid = sqlx::query_scalar(
+            "INSERT INTO request_catalog_items (code, name, active) VALUES ($1, 'ops16 item', TRUE) RETURNING id",
+        )
+        .bind(format!("OPS16-{marker}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+        let mut created_ids: Vec<Uuid> = Vec::new();
+        for round in 0..5 {
+            let (s1, s2) = (state.clone(), state.clone());
+            let (m1, m2) = (marker.clone(), marker.clone());
+            let h1 = tokio::spawn(async move {
+                create_request(
+                    State(s1),
+                    Extension(requester),
+                    Json(input(item, format!("ops16 a {m1}-{round}"))),
+                )
+                .await
+            });
+            let h2 = tokio::spawn(async move {
+                create_request(
+                    State(s2),
+                    Extension(requester),
+                    Json(input(item, format!("ops16 b {m2}-{round}"))),
+                )
+                .await
+            });
+            let (r1, r2) = (h1.await.unwrap(), h2.await.unwrap());
+            let (_, Json(req1)) =
+                r1.unwrap_or_else(|e| panic!("round {round} create A failed: {e:?}"));
+            let (_, Json(req2)) =
+                r2.unwrap_or_else(|e| panic!("round {round} create B failed: {e:?}"));
+            assert_ne!(
+                req1.request_number, req2.request_number,
+                "round {round}: concurrent creates must not share a number"
+            );
+            created_ids.push(req1.id);
+            created_ids.push(req2.id);
+        }
+
+        sqlx::query("DELETE FROM notifications WHERE ref_id = ANY($1)")
+            .bind(&created_ids)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = ANY($1)")
+            .bind(&created_ids)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM service_requests WHERE id = ANY($1)")
+            .bind(&created_ids)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM request_catalog_items WHERE id = $1")
+            .bind(item)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(requester)
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 }
