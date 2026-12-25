@@ -92,18 +92,24 @@ interface SeatFigures {
   over: number;
   free: number;
   aging: number;
-  /** allocations loaded? false while the detail query is in flight/failed */
+  /** allocations loaded (or settled-error fallback)? false only while in flight */
   agingKnown: boolean;
+  /** detail fetch settled with an error — aging is unknown, not zero */
+  agingFailed: boolean;
   saving: number;
 }
 
-function seatFigures(l: License, allocations: LicenseAllocation[] | null): SeatFigures {
+function seatFigures(
+  l: License,
+  allocations: LicenseAllocation[] | null,
+  agingFailed = false,
+): SeatFigures {
   const over = Math.max(0, l.seats_used - l.seats_total);
   const free = Math.max(0, l.seats_total - l.seats_used);
   const aging = allocations ? agingAllocations(allocations).length : 0;
   const saving =
     over > 0 || !l.cost_per_seat ? 0 : (free + aging) * l.cost_per_seat;
-  return { used: l.seats_used, total: l.seats_total, over, free, aging, agingKnown: allocations !== null, saving };
+  return { used: l.seats_used, total: l.seats_total, over, free, aging, agingKnown: allocations !== null, agingFailed, saving };
 }
 
 function plural(n: number, one: string, many?: string): string {
@@ -173,16 +179,24 @@ export default function OpusLicenses() {
     })),
   });
   const detailStamp = detailQueries.map((q) => q.dataUpdatedAt).join(',');
+  const detailErrorStamp = detailQueries.map((q) => (q.isError ? q.errorUpdatedAt : 0)).join(',');
+  // A settled detail error is "known" for the row action (fall back to the
+  // summary free-seat figures) but flagged agingFailed so the row alerts +
+  // retries and the hero does not silently pretend aging was counted.
+  const detailErrorIds = new Set(
+    detailIds.filter((_id, i) => detailQueries[i]?.isError),
+  );
   const allocationsById = useMemo(() => {
     const m = new Map<string, LicenseAllocation[]>();
     detailIds.forEach((id, i) => {
       const data = detailQueries[i]?.data;
       if (data) m.set(id, data.allocations);
+      else if (detailQueries[i]?.isError) m.set(id, []);
     });
     return m;
-    // detailStamp stands in for detailQueries (identity changes each render).
+    // detailStamp/detailErrorStamp stand in for detailQueries (identity changes each render).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detailIds, detailStamp]);
+  }, [detailIds, detailStamp, detailErrorStamp]);
   const detailsPending = detailQueries.some((q) => q.isPending);
 
   const refresh = () => {
@@ -274,7 +288,7 @@ export default function OpusLicenses() {
     const m = new Map<string, number>();
     for (const l of summaryItems) {
       if (!l.active || !l.cost_per_seat) continue;
-      const s = seatFigures(l, allocationsById.get(l.id) ?? null);
+      const s = seatFigures(l, allocationsById.get(l.id) ?? null, detailErrorIds.has(l.id));
       if (s.saving > 0) m.set(l.currency, (m.get(l.currency) ?? 0) + s.saving);
     }
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
@@ -290,7 +304,7 @@ export default function OpusLicenses() {
   const rows = useMemo(() => {
     const withFigs = pageItems.map((l) => ({
       l,
-      f: seatFigures(l, allocationsById.get(l.id) ?? null),
+      f: seatFigures(l, allocationsById.get(l.id) ?? null, detailErrorIds.has(l.id)),
     }));
     withFigs.sort(
       (a, b) =>
@@ -332,8 +346,9 @@ export default function OpusLicenses() {
             by dropping empty paid seats and reclaiming seats assigned 60+ days ago.
           </p>
           <p className="op-quiet" style={{ margin: '6px 0 0', fontSize: 13 }}>
-            Empty seats count across the register; aging seats count licenses with a cost
-            per seat. Amounts are grouped by currency{detailsPending && summaryQ.data ? ' — still counting aging seats' : ''}.
+            Both empty and aging seats need a cost per seat to count. Amounts are grouped
+            by currency{detailsPending && summaryQ.data ? ' — still counting aging seats' : ''}
+            {detailErrorIds.size > 0 ? ' — aging seats couldn’t be checked for some licenses' : ''}.
           </p>
         </header>
         {isAdmin && (
@@ -423,6 +438,10 @@ export default function OpusLicenses() {
                   patchSeats(l, l.seats_total - f.free, `${f.free} empty ${plural(f.free, 'seat')} dropped from ${l.name}`)
                 }
                 onReclaim={() => openReclaim(l)}
+                onRetryDetail={() => {
+                  const i = detailIds.indexOf(l.id);
+                  if (i >= 0) void detailQueries[i]?.refetch();
+                }}
               />
             ))}
           </ul>
@@ -525,6 +544,7 @@ function LicenseRow({
   onAddSeats,
   onDropSeats,
   onReclaim,
+  onRetryDetail,
 }: {
   l: License;
   f: SeatFigures;
@@ -535,6 +555,7 @@ function LicenseRow({
   onAddSeats: () => void;
   onDropSeats: () => void;
   onReclaim: () => void;
+  onRetryDetail: () => void;
 }) {
   const dl = daysLeft(l.expiry_date);
   const summary = f.over > 0
@@ -611,6 +632,14 @@ function LicenseRow({
         <Badge v="Over limit" />
       ) : (
         <Badge v="In balance" />
+      )}
+      {f.agingFailed && (
+        <div role="alert" className="op-lic-alertline">
+          <span>Couldn’t check aging seats for {l.name}.</span>
+          <button type="button" className="op-btn" onClick={onRetryDetail}>
+            Retry
+          </button>
+        </div>
       )}
       {seatsError && (
         <p role="alert" className="op-dialog-error op-lic-rowerr">

@@ -294,6 +294,41 @@ describe('OpusLicenses', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('a failed detail fetch does not strand the row on “Checking seats…” — Drop falls back to summary seats, with an in-row alert + Retry and an honest hero note', async () => {
+    const base = mockDetail.getMockImplementation();
+    mockDetail.mockImplementation(async (id: string) => {
+      if (id === 'lic-figma') throw new Error('detail boom');
+      return base!(id);
+    });
+    renderLicenses();
+    // Figma falls back to its summary free seats (15 empty) instead of
+    // stranding on Checking seats… / Reclaim.
+    expect(await screen.findByRole('button', { name: 'Drop 15 empty seats from Figma' })).toBeTruthy();
+    expect(screen.queryByText(/Checking seats…/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Reclaim .* seats/ })).toBeNull();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Couldn’t check aging seats for Figma');
+    const retry = within(alert).getByRole('button', { name: 'Retry' });
+    const before = mockDetail.mock.calls.filter((c) => c[0] === 'lic-figma').length;
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(mockDetail.mock.calls.filter((c) => c[0] === 'lic-figma').length).toBeGreaterThan(before),
+    );
+    // Hero loses only Figma's aging term (15 free × 2000 + Notion 6 × 500)
+    // and says aging couldn't be checked — no silent omission.
+    expect(await screen.findByRole('heading', { name: /INR 33,000/ })).toBeTruthy();
+    expect(screen.getByText(/aging seats couldn’t be checked for some licenses/)).toBeTruthy();
+  });
+
+  it('a failed seats PATCH surfaces a role=alert in the row', async () => {
+    mockUpdate.mockRejectedValue(new Error('seats locked'));
+    renderLicenses();
+    fireEvent.click(await screen.findByRole('button', { name: 'Drop 6 empty seats from Notion' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('Couldn’t update seats for Notion');
+    expect(alert.textContent).toContain('seats locked');
+  });
+
   it('search is debounced into the server search param and tabs use the server scope param', async () => {
     renderLicenses();
     await screen.findByRole('button', { name: /Figma,/ });
