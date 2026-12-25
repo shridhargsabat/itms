@@ -5,11 +5,14 @@
 //
 // Honesty note (licenses): `license_allocations.last_used_at` (migration
 // 0034) is NULL for every pre-existing row, so an "inactive" seat is then
-// really only "assigned >60 days ago". Trim items therefore carry
-// `savings_basis`: "unused" only when the counted inactive seats are
-// backed by a real last_used_at, otherwise "assigned" — copy must never
-// claim "not used" for assigned_at-only rows. The top-level response
-// carries the same basis for the items that were produced.
+// really only "assigned >60 days ago". A trim item's saving counts ALL
+// free + inactive seats, so its basis is "unused" only when EVERY counted
+// inactive seat is backed by a real last_used_at (`inactive_unused ==
+// inactive`; free-only licenses, 0 == 0, are vacuously "unused"), and
+// "assigned" otherwise — copy must never claim "unused" for a saving that
+// includes assigned_at-only seats. The top-level `savings_basis` is
+// "unused" only when there is ≥1 trim item and every trim item is
+// "unused", else "assigned".
 
 use axum::{
     extract::{Query, State},
@@ -119,8 +122,10 @@ pub struct TodayItem {
     /// LICENSES trim items only: yearly saving of free + inactive seats.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub savings: Option<f64>,
-    /// LICENSES trim items only: "unused" when backed by last_used_at,
-    /// else "assigned" (assigned_at-only evidence — see module note).
+    /// LICENSES trim items only: "unused" only when every counted
+    /// inactive seat has last_used_at evidence (inactive_unused ==
+    /// inactive), else "assigned" (assigned_at-only evidence — see
+    /// module note).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub savings_basis: Option<String>,
 }
@@ -138,8 +143,8 @@ pub struct TodayResponse {
     pub items: Vec<TodayItem>,
     pub upcoming: Vec<UpcomingItem>,
     /// Basis behind every LICENSES saving in `items` (see module note):
-    /// "unused" if any trim item was backed by last_used_at, else
-    /// "assigned".
+    /// "unused" only when there is ≥1 trim item and every trim item is
+    /// "unused", else "assigned".
     pub savings_basis: String,
 }
 
@@ -151,7 +156,14 @@ struct Scored {
 }
 
 fn sort_scored(mut v: Vec<Scored>) -> Vec<TodayItem> {
-    v.sort_by_key(|s| s.due);
+    // Option's own ordering puts None FIRST; the contract here is
+    // NULLs last, so compare explicitly instead of sort_by_key.
+    v.sort_by(|a, b| match (a.due, b.due) {
+        (None, None) => std::cmp::Ordering::Equal,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (Some(x), Some(y)) => x.cmp(&y),
+    });
     v.into_iter().map(|s| s.item).collect()
 }
 
@@ -197,7 +209,10 @@ type WarrantyRow = (Uuid, String, String, String, Option<String>, NaiveDate, i32
 /// GET /api/v1/insights/today — staff tier (route_layer).
 async fn today(State(state): State<AppState>) -> Result<Json<TodayResponse>, AppError> {
     let pool = &state.pool;
-    let mut savings_basis = "assigned".to_string();
+    // Top-level basis aggregation: "unused" only if ≥1 trim item fired
+    // and every trim item is "unused" (see module note).
+    let mut trim_any = false;
+    let mut trim_all_unused = true;
 
     // PEOPLE — prototype: Leaver with daysUntil <= 3 and open steps.
     // ITMS spelling: event_type 'OFFBOARDING', start_date is the last day.
@@ -315,13 +330,18 @@ async fn today(State(state): State<AppState>) -> Result<Json<TodayResponse>, App
         // delta computed in SQL against CURRENT_DATE like every other rule.
         let renews_soon = days_until_expiry.map(|d| (0..=30).contains(&d)).unwrap_or(false);
         if saving > 0.0 && renews_soon {
-            let basis = if inactive_unused > 0 {
+            // The saving counts free + ALL inactive seats, so "unused"
+            // is honest only when every inactive seat has last_used_at
+            // evidence. Free-only (inactive == inactive_unused == 0)
+            // satisfies that vacuously; a mixed license does not.
+            let basis = if inactive_unused == inactive {
                 "unused"
             } else {
                 "assigned"
             };
-            if basis == "unused" {
-                savings_basis = "unused".to_string();
+            trim_any = true;
+            if basis != "unused" {
+                trim_all_unused = false;
             }
             let why = if basis == "unused" {
                 format!(
@@ -428,6 +448,11 @@ async fn today(State(state): State<AppState>) -> Result<Json<TodayResponse>, App
 
     let upcoming = upcoming(pool).await?;
 
+    let savings_basis = if trim_any && trim_all_unused {
+        "unused".to_string()
+    } else {
+        "assigned".to_string()
+    };
     Ok(Json(TodayResponse {
         items,
         upcoming,
@@ -661,7 +686,8 @@ async fn overview(
     .map(|(agent_id, name, count)| OpenByAgent { agent_id, name, count })
     .collect();
 
-    // Active allocations only (revoked_at IS NULL), at cost_per_seat.
+    // Active allocations only (revoked_at IS NULL) on active licenses,
+    // at cost_per_seat.
     let software_by_department: Vec<SoftwareByDepartment> =
         sqlx::query_as::<_, (String, f64)>(
             "SELECT u.department AS department, \
@@ -669,7 +695,7 @@ async fn overview(
              FROM license_allocations a \
              JOIN licenses l ON l.id = a.license_id \
              JOIN users u ON u.id = a.user_id \
-             WHERE a.revoked_at IS NULL \
+             WHERE a.revoked_at IS NULL AND l.active = TRUE \
              GROUP BY u.department \
              ORDER BY yearly_cost DESC, u.department ASC",
         )
@@ -817,6 +843,20 @@ mod tests {
         assert_eq!(parse_days(None).unwrap(), 28);
         assert_eq!(parse_days(Some("7")).unwrap(), 7);
         assert_eq!(parse_days(Some("28")).unwrap(), 28);
+    }
+
+    #[test]
+    fn sort_scored_puts_none_last() {
+        let d = |day: u32| NaiveDate::from_ymd_opt(2026, 12, day);
+        let sorted = sort_scored(vec![
+            item("none1", "APPS", "none1".to_string(), "w".to_string(), "a", "/x".to_string(), None),
+            item("late", "APPS", "late".to_string(), "w".to_string(), "a", "/x".to_string(), d(20)),
+            item("early", "APPS", "early".to_string(), "w".to_string(), "a", "/x".to_string(), d(10)),
+            item("none2", "APPS", "none2".to_string(), "w".to_string(), "a", "/x".to_string(), None),
+            item("mid", "APPS", "mid".to_string(), "w".to_string(), "a", "/x".to_string(), d(15)),
+        ]);
+        let keys: Vec<&str> = sorted.iter().map(|i| i.key.as_str()).collect();
+        assert_eq!(keys, vec!["early", "mid", "late", "none1", "none2"]);
     }
 
     /// Most recent weekday (Mon–Fri) on or before today — always inside a
@@ -1048,8 +1088,10 @@ mod tests {
             .unwrap();
 
         // ── licenses: over-limit, trim (assigned basis), trim (unused
-        // basis), far-expiry decoy, department-cost license, commitment
-        // license (expiry in month+2, renewal_cost set).
+        // basis), trim (mixed evidence → assigned), trim (free-only →
+        // unused), far-expiry decoy, department-cost license, inactive
+        // department decoy, commitment license (expiry in month+2,
+        // renewal_cost set).
         let over_id: Uuid = sqlx::query_scalar(
             "INSERT INTO licenses (name, seats_total, cost_per_seat, expiry_date) \
              VALUES ($1, 1, 100, CURRENT_DATE + 200) RETURNING id",
@@ -1100,6 +1142,44 @@ mod tests {
         .execute(&pool)
         .await
         .unwrap();
+        // MixedLic: 2 inactive seats, only 1 with last_used_at evidence
+        // (inactive=2, inactive_unused=1) → basis must be "assigned".
+        let mixed_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO licenses (name, seats_total, cost_per_seat, expiry_date) \
+             VALUES ($1, 4, 10, CURRENT_DATE + 12) RETURNING id",
+        )
+        .bind(format!("MixedLic {marker}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO license_allocations (license_id, user_id, assigned_at) \
+             VALUES ($1, $2, NOW() - INTERVAL '61 days')",
+        )
+        .bind(mixed_id)
+        .bind(user2)
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO license_allocations (license_id, user_id, assigned_at, last_used_at) \
+             VALUES ($1, $2, NOW() - INTERVAL '90 days', NOW() - INTERVAL '61 days')",
+        )
+        .bind(mixed_id)
+        .bind(user3)
+        .execute(&pool)
+        .await
+        .unwrap();
+        // FreeOnlyLic: no allocations at all (inactive=0,
+        // inactive_unused=0) → basis "unused", saving is free seats only.
+        sqlx::query_scalar::<_, Uuid>(
+            "INSERT INTO licenses (name, seats_total, cost_per_seat, expiry_date) \
+             VALUES ($1, 3, 20, CURRENT_DATE + 15) RETURNING id",
+        )
+        .bind(format!("FreeOnlyLic {marker}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
         // FarLic carries no cost_per_seat: outside the 30d trim window it
         // must fire nothing, and a NULL cost keeps it out of the
         // commitments delta when +40d lands in the month+2 bucket.
@@ -1121,6 +1201,22 @@ mod tests {
         .unwrap();
         sqlx::query("INSERT INTO license_allocations (license_id, user_id) VALUES ($1, $2)")
             .bind(dept_lic)
+            .bind(agent)
+            .execute(&pool)
+            .await
+            .unwrap();
+        // Inactive decoy for software_by_department: a 777-cost seat on
+        // the same fresh department must NOT count toward yearly_cost.
+        let inactive_dept_lic: Uuid = sqlx::query_scalar(
+            "INSERT INTO licenses (name, seats_total, cost_per_seat, expiry_date, active) \
+             VALUES ($1, 5, 777, CURRENT_DATE + 200, FALSE) RETURNING id",
+        )
+        .bind(format!("InactiveDeptLic {marker}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO license_allocations (license_id, user_id) VALUES ($1, $2)")
+            .bind(inactive_dept_lic)
             .bind(agent)
             .execute(&pool)
             .await
@@ -1274,8 +1370,69 @@ mod tests {
         assert_eq!(unused.savings, Some(100.0), "free 1 + inactive 1, ×50");
         assert_eq!(unused.savings_basis.as_deref(), Some("unused"));
         assert!(unused.why.contains("unused seats"), "why: {}", unused.why);
+        // MixedLic: inactive=2 but only 1 seat has last_used_at evidence,
+        // while the saving counts both — basis must be "assigned" and the
+        // copy must not claim "unused".
+        let mixed = find("Trim MixedLic", &resp).expect("trim (mixed) fires");
+        assert_eq!(mixed.savings, Some(40.0), "free 2 + inactive 2, ×10");
+        assert_eq!(mixed.savings_basis.as_deref(), Some("assigned"));
+        assert!(
+            mixed.why.contains("assigned over 60 days ago") && !mixed.why.contains("unused"),
+            "honest wording for mixed license: {}",
+            mixed.why
+        );
+        // FreeOnlyLic: no allocations (inactive=0, inactive_unused=0) —
+        // basis is vacuously "unused" and the copy must not talk about
+        // seats assigned over 60 days ago.
+        let free_only = find("Trim FreeOnlyLic", &resp).expect("trim (free-only) fires");
+        assert_eq!(free_only.savings, Some(60.0), "free 3 + inactive 0, ×20");
+        assert_eq!(free_only.savings_basis.as_deref(), Some("unused"));
+        assert!(
+            free_only.why.contains("unused seats")
+                && !free_only.why.contains("assigned over 60 days ago"),
+            "honest wording for free-only license: {}",
+            free_only.why
+        );
         assert!(find(&format!("FarLic {marker}"), &resp).is_none(), "renewal >30d must not fire");
-        assert_eq!(resp.savings_basis, "unused");
+        // Top-level is all-or-any: TrimLic and MixedLic are "assigned",
+        // so the top-level basis is "assigned" despite the unused items.
+        assert_eq!(
+            resp.savings_basis, "assigned",
+            "any assigned trim item downgrades the top-level basis"
+        );
+
+        // ── top-level basis staging (marker licenses only) ──
+        // Delete the assigned-basis marker licenses (allocations cascade
+        // with the license): every remaining marker trim item is
+        // "unused", so the top-level basis flips to "unused". (Assumes
+        // no other assigned-basis trim rows in this test DB, as the
+        // previous top-level assertion did.)
+        sqlx::query("DELETE FROM licenses WHERE name IN ($1, $2)")
+            .bind(format!("TrimLic {marker}"))
+            .bind(format!("MixedLic {marker}"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        let staged = today(State(state.clone())).await.unwrap().0;
+        assert!(find("Trim UnusedLic", &staged).is_some(), "unused item survives staging");
+        assert!(find("Trim FreeOnlyLic", &staged).is_some(), "free-only item survives staging");
+        assert_eq!(staged.savings_basis, "unused", "all trim items unused -> unused");
+        // Drop the free-only item and flip UnusedLic to assigned_at-only
+        // evidence: now every marker trim item is "assigned".
+        sqlx::query("DELETE FROM licenses WHERE name = $1")
+            .bind(format!("FreeOnlyLic {marker}"))
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE license_allocations SET last_used_at = NULL WHERE license_id = $1")
+            .bind(unused_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let staged = today(State(state.clone())).await.unwrap().0;
+        let flipped = find("Trim UnusedLic", &staged).expect("flipped item still fires");
+        assert_eq!(flipped.savings_basis.as_deref(), Some("assigned"));
+        assert_eq!(staged.savings_basis, "assigned", "all trim items assigned -> assigned");
 
         // WARRANTY
         let w = find(&format!("WarFire {marker} loses cover in 14 days"), &resp)
@@ -1422,7 +1579,9 @@ mod tests {
         assert_eq!(mine.count, 2);
         assert_eq!(mine.name, agent_name);
 
-        // software_by_department: fresh department, one 100-cost seat.
+        // software_by_department: fresh department, one active 100-cost
+        // seat only — the inactive 777-cost license on the same
+        // department must be excluded (l.active filter).
         let dept = ov
             .software_by_department
             .iter()
