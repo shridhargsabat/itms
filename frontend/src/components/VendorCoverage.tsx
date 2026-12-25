@@ -7,7 +7,7 @@ import { cn, formatDateOnly } from '@/lib/utils';
 /**
  * Shared derived vendor-coverage view (GET /vendors/{id}/coverage) for every
  * design family — Masters renders this inline in the vendor's expanded pane
- * in glass, Calm and Console instead of triplicating the breakdown.
+ * in glass, Calm, Console and Neu instead of triplicating the breakdown.
  * `variant` only swaps surface/text classes (same pattern as RolesManager);
  * the query, stats and derivation footnote are identical everywhere.
  *
@@ -16,7 +16,7 @@ import { cn, formatDateOnly } from '@/lib/utils';
  * assignee's `users.department`), so Unassigned rows are first-class and
  * the footnote says so where the counts render.
  */
-export type VendorCoverageVariant = 'glass' | 'calm' | 'console';
+export type VendorCoverageVariant = 'glass' | 'calm' | 'console' | 'neu';
 
 interface VariantCls {
   wrap: string;
@@ -96,6 +96,27 @@ const VARIANT_CLS: Record<VendorCoverageVariant, VariantCls> = {
     track: '',
     trackStyle: { height: 6, width: 80, flexShrink: 0, overflow: 'hidden', borderRadius: 4, background: '#1e2a38' },
     fillStyle: { background: 'var(--con-accent)' },
+  },
+  neu: {
+    wrap: '',
+    wrapStyle: { borderTop: '1px solid var(--neu-line)', padding: '12px 16px' },
+    title: '',
+    titleStyle: { fontSize: 11, fontWeight: 650, color: 'var(--neu-ink)' },
+    muted: 'neu-mut',
+    mutedStyle: { fontSize: 11 },
+    alert: 'neu-alert',
+    skel: 'neu-skel',
+    dt: '',
+    dtStyle: { fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--neu-muted)' },
+    dd: '',
+    ddStyle: { fontSize: 14, fontWeight: 600, color: 'var(--neu-ink)' },
+    rowLabel: '',
+    rowLabelStyle: { minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12, color: 'var(--neu-body)' },
+    count: '',
+    countStyle: { flexShrink: 0, textAlign: 'right', fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: 'var(--neu-ink)' },
+    track: '',
+    trackStyle: { height: 6, width: 80, flexShrink: 0, overflow: 'hidden', borderRadius: 99, background: 'var(--neu-line-soft)' },
+    fillStyle: { background: 'var(--neu-accent)' },
   },
 };
 

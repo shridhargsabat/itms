@@ -7,19 +7,20 @@ import Select from '@/components/Select';
 import Modal from '@/components/Modal';
 import { CalmModal } from '@/calm/CalmDialog';
 import { ConsoleModal } from '@/console/ConsoleDialog';
+import { NeuModal } from '@/neu/NeuDialog';
 import { createRole, deleteRole, getRoles, updateRole } from '@/api/client';
 import MasterToolbar from '@/components/MasterToolbar';
 import type { Role, RoleTier } from '@/api/types';
 
 /**
  * Shared role master (GET/POST/PATCH/DELETE /api/v1/roles) for every design
- * family — Masters renders this in glass, Calm and Console instead of
+ * family — Masters renders this in glass, Calm, Console and Neu instead of
  * triplicating the UI. `variant` only swaps the shell classes / dialog
  * primitive; the form, validation and contract are identical everywhere.
  * Mutations are admin-only server-side (`require_admin`); Masters itself is
  * admin-gated, and `readOnly` exists for any non-admin embedding.
  */
-export type RolesManagerVariant = 'glass' | 'calm' | 'console';
+export type RolesManagerVariant = 'glass' | 'calm' | 'console' | 'neu';
 
 const TIER_HELP: Record<RoleTier, string> = {
   admin: 'Full access — can manage users, roles and all master data.',
@@ -66,6 +67,15 @@ const VARIANT_CLS: Record<
     alert: 'con-alert',
     err: 'con-fielderr',
   },
+  neu: {
+    wrap: 'neu-tblwrap',
+    table: 'neu-tbl',
+    th: '',
+    td: '',
+    pill: 'neu-pill neutral',
+    alert: 'neu-alert',
+    err: 'neu-fielderr',
+  },
 };
 
 function RoleDialog({
@@ -93,6 +103,13 @@ function RoleDialog({
       <ConsoleModal label={title} onClose={onClose} pending={pending}>
         {children}
       </ConsoleModal>
+    );
+  }
+  if (variant === 'neu') {
+    return (
+      <NeuModal label={title} onClose={onClose} pending={pending}>
+        {children}
+      </NeuModal>
     );
   }
   return (
@@ -311,7 +328,7 @@ export default function RolesManager({
         </div>
       ) : (
         <div className={cls.wrap}>
-          <div className="overflow-x-auto">
+          <div className={variant === 'neu' ? 'neu-tblscroll' : 'overflow-x-auto'}>
           <table className={cls.table}>
             <thead>
               <tr>

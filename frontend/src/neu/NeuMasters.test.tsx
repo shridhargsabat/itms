@@ -23,6 +23,7 @@ const h = vi.hoisted(() => ({
   createLocation: vi.fn(), updateLocation: vi.fn(), deleteLocation: vi.fn(), listLocationAssets: vi.fn(),
   createTemplate: vi.fn(), updateTemplate: vi.fn(), deleteTemplate: vi.fn(),
   listClaims: vi.fn(), createClaim: vi.fn(), deleteClaim: vi.fn(),
+  getRoles: vi.fn(), createRole: vi.fn(), updateRole: vi.fn(), deleteRole: vi.fn(),
 }));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
@@ -57,6 +58,13 @@ beforeEach(() => {
   h.listTemplates.mockResolvedValue([]);
   h.listLocationAssets.mockResolvedValue([]);
   h.listClaims.mockResolvedValue([]);
+  h.getRoles.mockResolvedValue([
+    { code: 'ADMIN', name: 'Administrator', description: 'Built-in admin', tier: 'admin', is_system: true, active: true, user_count: 2 },
+    { code: 'OPS_LEAD', name: 'Ops Lead', description: 'Ops staff', tier: 'staff', is_system: false, active: true, user_count: 3 },
+  ]);
+  h.createRole.mockResolvedValue({ code: 'OPS_LEAD', name: 'Ops Lead', description: '', tier: 'staff', is_system: false, active: true, user_count: 0 });
+  h.updateRole.mockResolvedValue({ code: 'OPS_LEAD', name: 'Ops Lead', description: '', tier: 'staff', is_system: false, active: true, user_count: 3 });
+  h.deleteRole.mockResolvedValue(undefined);
 });
 
 describe('NeuMasters (admin)', () => {
@@ -232,7 +240,24 @@ describe('NeuMasters (admin)', () => {
     expect(screen.getByRole('heading', { name: 'Departments' })).toBeTruthy();
     expect(screen.getByText('Unassigned (no assignee)')).toBeTruthy();
     expect(screen.getByText(/Derived from current assets/)).toBeTruthy();
+    // Neu variant: footnote carries neu-mut, not glass muted utilities.
+    expect(screen.getByText(/Derived from current assets/)).toHaveClass('neu-mut');
     expect(h.getVendorCoverage).toHaveBeenCalledWith('v-1');
+  });
+
+  it('Roles tab renders RolesManager with neu chrome (not glass)', async () => {
+    renderMasters();
+    await screen.findByText('Ada Lovelace');
+    fireEvent.click(screen.getByRole('tab', { name: /Roles/ }));
+    expect(await screen.findByText('OPS_LEAD')).toBeTruthy();
+    const table = screen.getByText('OPS_LEAD').closest('table');
+    expect(table).toHaveClass('neu-tbl');
+    expect(table?.closest('.neu-tblwrap')).not.toBeNull();
+    expect(screen.getByLabelText('Tier: staff')).toHaveClass('neu-pill', 'neutral');
+    expect(document.querySelector('.liquid-glass-subcard')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /new role/i }));
+    const dialog = await screen.findByRole('dialog', { name: 'New role' });
+    expect(dialog).toHaveClass('neu-modal');
   });
 
   it('a rejected disable toggle shows an inline alert above the table (not swallowed)', async () => {
