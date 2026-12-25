@@ -16,11 +16,14 @@ import UpdateToast from '@/components/UpdateToast';
  * joins between People and Reports with F6, #452). Every other visible
  * route stays reachable through the More menu, gated by the same
  * visibleNavGroups role tiers as the other shells. Dashboard
- * (/analytics, F2 #448) and Apps (/apps, F6 #452) are not
- * visibleNavGroups leaves — both data endpoints are staff-tier
- * (insights/overview; apps list route_layer require_staff), so they gate
- * on isStaffUser instead of the nav tree; `/apps` itself is opus-only
- * (OpusAppsGate redirects every other family to `/`).
+ * (/analytics, F2 #448), Apps (/apps, F6 #452) and Reports (/reports,
+ * F8 #454) are not visibleNavGroups staff gates — Dashboard and Apps are
+ * staff-tier data endpoints (insights/overview; apps list route_layer
+ * require_staff), and the B3 report suite is staff-tier too
+ * (reports.rs suite_router), so all three gate on isStaffUser instead of
+ * the nav tree (`/reports` carries no `staff` flag in nav.ts — hiding it
+ * here is Opus-only and leaves the other families untouched); `/apps`
+ * itself is opus-only (OpusAppsGate redirects every other family to `/`).
  */
 const PRIMARY: Array<{ to: string; label: string; end?: boolean }> = [
   { to: '/', label: 'Today', end: true },
@@ -137,7 +140,7 @@ export default function OpusShell() {
   for (const g of groups) for (const c of g.children) visibleByPath.set(c.to, c);
   const staff = isStaffUser(user, roles.data);
   const primaries = PRIMARY.filter((p) =>
-    p.to === '/analytics' || p.to === '/apps' ? staff : visibleByPath.has(p.to),
+    p.to === '/analytics' || p.to === '/apps' || p.to === '/reports' ? staff : visibleByPath.has(p.to),
   );
   const rest: NavChild[] = [];
   for (const g of groups) for (const c of g.children) if (!PRIMARY_PATHS.has(c.to)) rest.push(c);

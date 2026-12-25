@@ -88,9 +88,10 @@ describe('OpusShell', () => {
     setUser('EMPLOYEE');
     renderShell();
     expect(await screen.findByRole('link', { name: 'Today' })).toBeTruthy();
-    // Dashboard (/analytics) and Apps (/apps) are staff-tier data — hidden.
+    // Dashboard (/analytics), Apps (/apps) and Reports (/reports) are staff-tier data — hidden.
     expect(screen.queryByRole('link', { name: 'Dashboard' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Apps' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Reports' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Licenses' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /more/i }));
     expect(screen.getByRole('menuitem', { name: /Requests/ })).toBeTruthy();
