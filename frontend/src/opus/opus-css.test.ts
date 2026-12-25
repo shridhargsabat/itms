@@ -104,3 +104,43 @@ describe('opus.css family scoping', () => {
     expect(css).toMatch(/\.op-choice button\s*{[^}]*display:\s*inline-flex/s);
   });
 });
+
+/** Body of a single-class rule (`[data-family="opus"] .op-x { … }`). */
+function ruleBody(cls: string): string {
+  return css.match(new RegExp(`\\.${cls}\\s*{([^}]*)}`))?.[1] ?? '';
+}
+
+describe('opus.css safe-area insets (#468)', () => {
+  it('.op-topbar clears the iOS status bar and landscape insets', () => {
+    const body = ruleBody('op-topbar');
+    expect(body).toContain('calc(10px + env(safe-area-inset-top))');
+    expect(body).toContain('env(safe-area-inset-left)');
+    expect(body).toContain('env(safe-area-inset-right)');
+  });
+
+  it('.op-main carries the bottom inset and landscape insets', () => {
+    const body = ruleBody('op-main');
+    expect(body).toContain('calc(96px + env(safe-area-inset-bottom))');
+    expect(body).toContain('env(safe-area-inset-left)');
+    expect(body).toContain('env(safe-area-inset-right)');
+  });
+
+  it('bottom-anchored surfaces carry the bottom (and top/side) insets', () => {
+    // Toast area is fixed at the bottom of the viewport.
+    const toast = ruleBody('op-toast-area');
+    expect(toast).toContain('calc(20px + env(safe-area-inset-bottom))');
+    expect(toast).toContain('env(safe-area-inset-left)');
+    expect(toast).toContain('env(safe-area-inset-right)');
+    // Modal wrap (the centred dialog's fixed frame) and the drawer.
+    const wrap = ruleBody('op-modal-wrap');
+    expect(wrap).toContain('calc(12px + env(safe-area-inset-top))');
+    expect(wrap).toContain('calc(12px + env(safe-area-inset-bottom))');
+    expect(wrap).toContain('env(safe-area-inset-left)');
+    expect(wrap).toContain('env(safe-area-inset-right)');
+    const drawer = ruleBody('op-drawer');
+    expect(drawer).toContain('calc(10px + env(safe-area-inset-top))');
+    expect(drawer).toContain('calc(20px + env(safe-area-inset-bottom))');
+    expect(drawer).toContain('env(safe-area-inset-left)');
+    expect(drawer).toContain('env(safe-area-inset-right)');
+  });
+});

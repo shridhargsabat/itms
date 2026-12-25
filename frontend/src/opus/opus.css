@@ -182,7 +182,9 @@
 [data-family="opus"] .op-topbar {
   position: sticky; top: 0; z-index: 40;
   display: flex; align-items: center; gap: 12px;
-  padding: 10px max(4vw, 16px);
+  /* viewport-fit=cover + black-translucent status bar (#468): keep the bar
+     clear of the iOS status bar and the landscape notch/home-indicator. */
+  padding: calc(10px + env(safe-area-inset-top)) max(4vw, 16px, env(safe-area-inset-left), env(safe-area-inset-right)) 10px;
   background: var(--op-bg);
   border-bottom: 1px solid var(--op-line);
 }
@@ -236,7 +238,7 @@
   color: var(--op-ink); text-decoration: none; background: transparent; border: 0; cursor: pointer; font: inherit; text-align: start; width: calc(100% + 20px);
 }
 [data-family="opus"] .op-menu-row:hover { background: var(--op-hover); }
-[data-family="opus"] .op-main { padding: 24px max(4vw, 16px) 96px; max-width: 1360px; margin-inline: auto; width: 100%; box-sizing: border-box; }
+[data-family="opus"] .op-main { padding: 24px max(4vw, 16px, env(safe-area-inset-left), env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)); max-width: 1360px; margin-inline: auto; width: 100%; box-sizing: border-box; }
 [data-family="opus"] .op-main.flush { padding: 0; max-width: none; }
 
 /* — Primitives (ported from prototype shared/ui.tsx) — */
@@ -298,8 +300,8 @@
 
 /* — Toast (undo) — */
 [data-family="opus"] .op-toast-area {
-  position: fixed; inset: auto 0 20px; display: grid; justify-items: center;
-  pointer-events: none; z-index: 90; padding-inline: 12px;
+  position: fixed; inset: auto 0 calc(20px + env(safe-area-inset-bottom)); display: grid; justify-items: center;
+  pointer-events: none; z-index: 90; padding-inline: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
 }
 [data-family="opus"] .op-toast {
   display: flex; align-items: center; gap: 4px; padding-inline-start: 16px;
@@ -314,10 +316,10 @@
 [data-family="opus"] .op-drawer-scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); z-index: 80; }
 [data-family="opus"] .op-modal-wrap {
   position: fixed; inset: 0; z-index: 81; display: grid; place-items: center;
-  padding: 12px; overflow-y: auto; pointer-events: none;
+  padding: calc(12px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-left), env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)); overflow-y: auto; pointer-events: none;
 }
 [data-family="opus"] .op-modal {
-  pointer-events: auto; width: min(560px, 100%); max-height: calc(100dvh - 24px);
+  pointer-events: auto; width: min(560px, 100%); max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-y: auto; background: var(--op-surface); color: var(--op-ink);
   border-radius: var(--op-radius-lg); box-shadow: 0 24px 64px rgb(0 0 0 / 0.3);
 }
@@ -327,7 +329,7 @@
 [data-family="opus"] .op-drawer {
   position: fixed; top: 0; right: 0; z-index: 81; height: 100dvh; width: min(500px, 100vw);
   overflow-y: auto; background: var(--op-surface); color: var(--op-ink);
-  box-shadow: -24px 0 64px rgb(0 0 0 / 0.3); padding: 10px 20px 20px; box-sizing: border-box;
+  box-shadow: -24px 0 64px rgb(0 0 0 / 0.3); padding: calc(10px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); box-sizing: border-box;
 }
 [data-family="opus"] .op-dialog-error { color: var(--op-bad); font-size: 14px; }
 [data-family="opus"] .op-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
