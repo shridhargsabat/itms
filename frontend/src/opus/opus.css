@@ -720,3 +720,36 @@
   [data-family="opus"] .op-asset-editgrid { grid-template-columns: 1fr; }
   [data-family="opus"] .op-warr-exp { text-align: start; }
 }
+
+/* F5 (#451): Licenses — savings hero, seat meters, reclaim dialog. */
+[data-family="opus"] .op-lic { min-width: 0; }
+[data-family="opus"] .op-lic-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; margin-bottom: 20px; min-width: 0; }
+[data-family="opus"] .op-lic-hero { flex: 1 1 320px; min-width: 0; background: var(--op-field); color: var(--op-ink); border-radius: 24px; padding: clamp(20px, 4vw, 40px); }
+[data-family="opus"] .op-lic-hero h1 { font-family: "Outfit Variable", sans-serif; font-size: clamp(30px, 4.6vw, 54px); font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; margin: 6px 0 10px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-lic-hero h1 small { font-size: 0.45em; font-weight: 500; color: var(--op-soft); }
+[data-family="opus"] .op-lic-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; min-width: 0; }
+[data-family="opus"] .op-lic-toolbar .op-find { flex: 1 1 220px; min-width: 0; }
+[data-family="opus"] .op-lic-rows { list-style: none; margin: 0; padding: 0; }
+[data-family="opus"] .op-lic-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 16px 8px; border-bottom: 1px solid var(--op-line); min-width: 0; }
+[data-family="opus"] .op-lic-main { flex: 1 1 280px; min-width: 0; display: grid; gap: 8px; }
+[data-family="opus"] .op-lic-name { font-size: 18px; }
+[data-family="opus"] .op-lic-summary { margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-lic-factsline { margin: 0; color: var(--op-soft); font-size: 13px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-lic-rowerr { flex-basis: 100%; margin: 0; }
+[data-family="opus"] .op-lic-alertline { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); padding: 10px 14px; margin: 0; min-width: 0; }
+[data-family="opus"] .op-lic-aging { color: var(--op-warn); font-weight: 600; }
+[data-family="opus"] .op-lic-parthead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+[data-family="opus"] .op-lic-allocrow { align-items: center; }
+[data-family="opus"] .op-lic-checklist { display: grid; gap: 8px; min-width: 0; }
+[data-family="opus"] .op-lic-checkrow { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--op-line); border-radius: var(--op-radius); cursor: pointer; min-width: 0; }
+[data-family="opus"] .op-lic-checkrow:hover { background: var(--op-hover); }
+[data-family="opus"] .op-lic-checkrow input { flex: none; margin-top: 2px; }
+[data-family="opus"] .op-lic-checkrow b { overflow-wrap: anywhere; }
+[data-family="opus"] .op-lic-checksub { display: block; color: var(--op-soft); font-size: 13px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-lic-form { display: grid; gap: 12px; min-width: 0; }
+[data-family="opus"] .op-lic-formgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-width: 0; }
+[data-family="opus"] .op-lic-formgrid > * { min-width: 0; }
+@media (max-width: 640px) {
+  [data-family="opus"] .op-lic-formgrid { grid-template-columns: 1fr; }
+  [data-family="opus"] .op-lic-row .op-btn { flex: none; }
+}

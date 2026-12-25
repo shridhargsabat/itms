@@ -594,6 +594,9 @@ export interface LicenseAllocation {
   license_id: string;
   user_id: string;
   assigned_at: string;
+  /** DB column exists (insights aging) but the licenses API does not send
+   * it yet; when present it is the aging basis instead of assigned_at. */
+  last_used_at?: string | null;
   revoked_at: string | null;
   user_name?: string | null;
   user_email?: string | null;
