@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, FileText, Gauge, Layers, Leaf, Moon, Palette, Shell, Sparkles, SquareTerminal, Sun, Terminal, Zap } from 'lucide-react';
+import { Check, FileText, Flower2, Gauge, Layers, Leaf, Moon, MoonStar, Palette, Shell, Sparkles, SquareTerminal, Sun, Terminal, Zap } from 'lucide-react';
 import Modal from '@/components/Modal';
 import { Button } from '@/components/Button';
 import { cn } from '@/lib/utils';
@@ -138,6 +138,24 @@ export const THEMES: ThemeMeta[] = [
     wrapperClass: '',
     glass: false,
   },
+  {
+    value: 'opus-light',
+    label: 'Opus',
+    description: 'Warm peach field, aubergine ink, magenta accent — the Opus workspace family.',
+    icon: Flower2,
+    // No skin class: ThemePreview stamps data-family="opus" on the wrapper
+    // so opus.css resolves the real --t-* palette for the preview.
+    wrapperClass: '',
+    glass: false,
+  },
+  {
+    value: 'opus-dark',
+    label: 'Opus Dark',
+    description: 'Opus workspace after dark — deep plum surfaces, peach accent.',
+    icon: MoonStar,
+    wrapperClass: 'dark',
+    glass: false,
+  },
 ];
 
 /**
@@ -151,7 +169,13 @@ export const THEMES: ThemeMeta[] = [
 function ThemePreview({ theme }: { theme: ThemeMeta }) {
   return (
     <div
-      data-family={theme.value === 'neu-light' ? 'neu' : undefined}
+      data-family={
+        theme.value === 'neu-light'
+          ? 'neu'
+          : theme.value === 'opus-light' || theme.value === 'opus-dark'
+            ? 'opus'
+            : undefined
+      }
       className={cn('rounded-lg border p-2.5', theme.wrapperClass)}
       style={{ borderColor: 'var(--t-edge)', backgroundColor: 'var(--t-base)' }}
     >
@@ -224,7 +248,7 @@ export default function ThemeManager({
 
   const NEW_ORDER: ThemeMode[] = ['paper', 'console', 'bold', 'shell', 'terminal', 'clarity', 'clarity-dark'];
   const CLASSIC_ORDER: ThemeMode[] = ['light', 'dark', 'system', 'ledgerly-light', 'ledgerly'];
-  const DESIGN_ORDER: ThemeMode[] = ['calm-light', 'ops-console', 'neu-light'];
+  const DESIGN_ORDER: ThemeMode[] = ['calm-light', 'ops-console', 'neu-light', 'opus-light', 'opus-dark'];
   const sections = [
     { heading: 'Design', values: DESIGN_ORDER },
     { heading: 'New', values: NEW_ORDER },

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_THEME, THEME_REGISTRY, familyForTheme, isThemeFamily, skinForTheme, type ThemeMode } from './theme-registry';
 
-const ALL: ThemeMode[] = ['light','dark','ledgerly','ledgerly-light','system','paper','console','bold','shell','terminal','clarity','clarity-dark','calm-light','ops-console','neu-light'];
-const GLASS_ONLY: ThemeMode[] = ALL.filter((m) => m !== 'calm-light' && m !== 'ops-console' && m !== 'neu-light');
+const ALL: ThemeMode[] = ['light','dark','ledgerly','ledgerly-light','system','paper','console','bold','shell','terminal','clarity','clarity-dark','calm-light','ops-console','neu-light','opus-light','opus-dark'];
+const GLASS_ONLY: ThemeMode[] = ALL.filter((m) => m !== 'calm-light' && m !== 'ops-console' && m !== 'neu-light' && m !== 'opus-light' && m !== 'opus-dark');
 describe('theme registry', () => {
-  it('covers exactly 15 modes with default calm-light', () => {
+  it('covers exactly 17 modes with default calm-light', () => {
     expect(Object.keys(THEME_REGISTRY).sort()).toEqual([...ALL].sort());
     expect(DEFAULT_THEME).toBe('calm-light');
     expect(familyForTheme(DEFAULT_THEME)).toBe('calm');
@@ -12,7 +12,7 @@ describe('theme registry', () => {
   it('has no duplicate mode values', () => {
     const values = Object.values(THEME_REGISTRY).map((m) => m.value);
     expect(new Set(values).size).toBe(values.length);
-    expect(new Set(ALL).size).toBe(15);
+    expect(new Set(ALL).size).toBe(17);
   });
   it('assigns the glass family to all 12 pre-redesign modes', () => {
     GLASS_ONLY.forEach((m) => expect(THEME_REGISTRY[m].family).toBe('glass'));
@@ -54,6 +54,31 @@ describe('theme registry', () => {
     expect(familyForTheme('neu-light')).toBe('neu');
     expect(isThemeFamily('neu')).toBe(true);
     expect(skinForTheme('neu-light')).toBe('neu');
+  });
+  it('registers the opus-light/opus-dark design-family modes (F1, #447)', () => {
+    const light = THEME_REGISTRY['opus-light'];
+    expect(light.label).toBe('Opus');
+    expect(light.family).toBe('opus');
+    expect(light.group).toBe('design');
+    expect(light.dark).toBe(false);
+    expect(light.classes).toEqual([]);
+    expect(light.themeColor).toBe('#ffcdbd');
+    // F1: login stays the legacy skin until an opus login skin lands.
+    expect(light.skin).toBe('legacy');
+    expect(light.glass).toBe(false);
+    const dark = THEME_REGISTRY['opus-dark'];
+    expect(dark.label).toBe('Opus Dark');
+    expect(dark.family).toBe('opus');
+    expect(dark.dark).toBe(true);
+    expect(dark.classes).toEqual(['dark']);
+    expect(dark.themeColor).toBe('#1c1120');
+    expect(dark.skin).toBe('legacy');
+    expect(dark.glass).toBe(false);
+    expect(familyForTheme('opus-light')).toBe('opus');
+    expect(familyForTheme('opus-dark')).toBe('opus');
+    expect(isThemeFamily('opus')).toBe(true);
+    expect(skinForTheme('opus-light')).toBe('legacy');
+    expect(skinForTheme('opus-dark')).toBe('legacy');
   });
   it('resolves families and rejects unknown family strings', () => {
     expect(familyForTheme('calm-light')).toBe('calm');

@@ -176,6 +176,32 @@ export interface VelocityResponse {
   points: VelocityPoint[];
 }
 
+/** One staff "needs you" item from GET /insights/today (Opus F1, #447). */
+export interface TodayItem {
+  key: string;
+  topic: string;
+  title: string;
+  why: string;
+  action: string;
+  link: string;
+  savings?: number;
+  savings_basis?: string;
+}
+
+/** One dated upcoming event from GET /insights/today. */
+export interface UpcomingItem {
+  date: string;
+  kind: string;
+  text: string;
+  link: string;
+}
+
+export interface TodayResponse {
+  items: TodayItem[];
+  upcoming: UpcomingItem[];
+  savings_basis: string;
+}
+
 export interface Asset {
   id: string;
   asset_tag: string;

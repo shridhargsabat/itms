@@ -217,13 +217,13 @@ pub struct ThemeRequest {
     pub theme: String,
 }
 
-const VALID_THEMES: [&str; 15] = [
+const VALID_THEMES: [&str; 17] = [
     "light", "dark", "ledgerly", "ledgerly-light", "system", "paper",
     "console", "bold", "shell", "terminal", "clarity", "clarity-dark",
-    // Design-family modes (P0/P6): calm-light = calm family, ops-console =
-    // console family, neu-light = neu family. `console` above stays the
-    // glass-family skin mode.
-    "calm-light", "ops-console", "neu-light",
+    // Design-family modes (P0/P6/F1): calm-light = calm family, ops-console =
+    // console family, neu-light = neu family, opus-light/opus-dark = opus
+    // family. `console` above stays the glass-family skin mode.
+    "calm-light", "ops-console", "neu-light", "opus-light", "opus-dark",
 ];
 
 fn is_valid_theme(t: &str) -> bool {
@@ -239,7 +239,7 @@ pub async fn set_theme(
     if !is_valid_theme(&theme) {
         return Err(AppError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
-            "theme must be one of: light, dark, ledgerly, ledgerly-light, system, paper, console, bold, shell, terminal, clarity, clarity-dark, calm-light, ops-console, neu-light",
+            "theme must be one of: light, dark, ledgerly, ledgerly-light, system, paper, console, bold, shell, terminal, clarity, clarity-dark, calm-light, ops-console, neu-light, opus-light, opus-dark",
         ));
     }
     sqlx::query("UPDATE users SET theme = $1 WHERE id = $2")

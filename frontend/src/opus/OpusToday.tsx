@@ -1,0 +1,196 @@
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { getInsightsToday } from '@/api/client';
+import type { TodayItem, UpcomingItem } from '@/api/types';
+import { Choice } from '@/opus/ui';
+
+/**
+ * Opus Today landing at `/` (F1, #447): the staff "things need you" inbox
+ * over GET /api/v1/insights/today. Action/upcoming links navigate as-is —
+ * they may carry `open=<uuid>` deep links, which the destination opus views
+ * consume in later slices (glass Tickets already does).
+ */
+
+const TOPIC_LABELS: Record<string, string> = {
+  TICKETS: 'Tickets',
+  LICENSES: 'Licenses',
+  WARRANTY: 'Warranty',
+  APPS: 'Apps',
+  ONBOARDING: 'People',
+};
+
+const topicLabel = (t: string) => TOPIC_LABELS[t] ?? t;
+
+function savingsLine(item: TodayItem): string | null {
+  if (item.savings == null) return null;
+  const amount = `$${Math.round(item.savings).toLocaleString()}/yr`;
+  // Honesty wording (B2): "unused" only when every counted seat carries
+  // last_used_at evidence; otherwise the saving is seats assigned 60+ days
+  // ago. Never claim more than the API basis supports.
+  const basis = item.savings_basis === 'unused' ? 'unused seats' : 'seats assigned over 60 days ago';
+  return `Could save ${amount} — ${basis}`;
+}
+
+function fmtDate(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString(undefined, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+}
+
+function relativeDay(iso: string): string {
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return '';
+  const days = Math.round((d.getTime() - today) / 86_400_000);
+  if (days === 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  if (days > 1) return `in ${days} days`;
+  if (days === -1) return 'yesterday';
+  return `${-days} days ago`;
+}
+
+function groupUpcoming(upcoming: UpcomingItem[]): Array<{ date: string; rows: UpcomingItem[] }> {
+  const out: Array<{ date: string; rows: UpcomingItem[] }> = [];
+  for (const u of upcoming) {
+    const last = out[out.length - 1];
+    if (last && last.date === u.date) last.rows.push(u);
+    else out.push({ date: u.date, rows: [u] });
+  }
+  return out;
+}
+
+export default function OpusToday() {
+  const navigate = useNavigate();
+  const [topic, setTopic] = useState<'All' | string>('All');
+  const q = useQuery({ queryKey: ['insights-today'], queryFn: getInsightsToday });
+
+  const items = useMemo(() => q.data?.items ?? [], [q.data]);
+  const topics = useMemo(() => [...new Set(items.map((i) => i.topic))], [items]);
+  const current = topic !== 'All' && topics.includes(topic) ? topic : 'All';
+  const shown = items.filter((i) => current === 'All' || i.topic === current);
+  const counts = useMemo(() => {
+    const c: Partial<Record<string, number>> = { All: items.length };
+    for (const t of topics) c[t] = items.filter((i) => i.topic === t).length;
+    return c;
+  }, [items, topics]);
+  const groups = useMemo(() => groupUpcoming(q.data?.upcoming ?? []), [q.data]);
+
+  if (q.isPending) {
+    return (
+      <div className="op-today" role="status" aria-label="Loading today">
+        <header>
+          <h1>Today</h1>
+          <p className="op-quiet">Loading what needs you…</p>
+        </header>
+      </div>
+    );
+  }
+
+  if (q.isError) {
+    return (
+      <div className="op-today">
+        <header>
+          <h1>Today</h1>
+        </header>
+        <div>
+          <div className="op-alert" role="alert">
+            <span>Today couldn’t load. Check your connection and try again.</span>
+            <button type="button" className="op-btn" onClick={() => void q.refetch()}>
+              Retry
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const n = items.length;
+  return (
+    <>
+      <div className="op-today">
+        <header>
+          <p className="op-quiet" style={{ margin: 0 }}>
+            {new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
+          </p>
+          <h1>
+            {n === 0
+              ? 'Nothing needs you right now'
+              : n === 1
+                ? '1 thing needs you today'
+                : `${n} things need you today`}
+          </h1>
+          {n > 0 && (
+            <Choice
+              label="Topic"
+              options={['All', ...topics]}
+              value={current}
+              onChange={setTopic}
+              counts={counts}
+              optionLabels={{ All: 'All', ...Object.fromEntries(topics.map((t) => [t, topicLabel(t)])) }}
+            />
+          )}
+        </header>
+        <ul className="op-todo">
+          {shown.map((i) => (
+            <li key={i.key}>
+              <div>
+                <b>{i.title}</b>
+                <p>{i.why}</p>
+                {savingsLine(i) && <p className="op-save">{savingsLine(i)}</p>}
+              </div>
+              <button
+                type="button"
+                className="op-btn"
+                aria-label={`${i.action}: ${i.title}`}
+                onClick={() => navigate(i.link)}
+              >
+                {i.action}
+              </button>
+            </li>
+          ))}
+          {n === 0 && (
+            <li>
+              <div>
+                <b>You are all caught up</b>
+                <p>Overdue tickets, leavers, renewals and risky apps will appear here.</p>
+              </div>
+            </li>
+          )}
+        </ul>
+      </div>
+
+      {groups.length > 0 && (
+        <section className="op-ahead">
+          <h2>Coming up in the next two weeks</h2>
+          <ol>
+            {groups.map((g) => (
+              <li key={g.date}>
+                <time dateTime={g.date}>
+                  <b>{fmtDate(g.date)}</b>
+                  <small className="op-quiet">{relativeDay(g.date)}</small>
+                </time>
+                <ul>
+                  {g.rows.map((u, idx) => (
+                    <li key={`${u.kind}-${u.text}-${idx}`}>
+                      <button type="button" className="op-text-btn" onClick={() => navigate(u.link)}>
+                        {u.text}
+                      </button>
+                      <small className="op-quiet">{topicLabel(u.kind)}</small>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </>
+  );
+}
