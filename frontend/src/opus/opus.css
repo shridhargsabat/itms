@@ -10,7 +10,7 @@
   --op-surface: #ffffff;
   --op-ink: #33162f;
   --op-body-ink: #33162f;
-  --op-soft: #75566f;
+  --op-soft: #6d4f66;
   --op-line: #eee2ea;
   --op-line-strong: #cbb3c5;
   --op-hover: #fbf3f7;
@@ -45,7 +45,7 @@
   --t-edge2: #cbb3c5;
   --t-primary: #33162f;
   --t-secondary: #5d3a57;
-  --t-muted: #75566f;
+  --t-muted: #6d4f66;
   --t-accent: #5b1f52;
   --t-accent-strong: #7a2f6e;
   --t-on-accent: #ffffff;
@@ -110,7 +110,9 @@
    outrank the glass token blocks (see adding-a-design-family.md). The
    --color-accent aliases are re-declared here because @theme substitutes
    var(--t-accent) at :root. Contrast (light, on --t-base #fff6f1): primary
-   #33162f ≈ 14:1, secondary #5d3a57 ≈ 8:1, muted #75566f ≈ 5.8:1,
+   #33162f ≈ 14:1, secondary #5d3a57 ≈ 8:1, muted #6d4f66 ≈ 6.6:1
+   (≈5:1 on the peach --op-field hero band — QA baseline D1, was 4.44:1
+   at #75566f),
    on-accent #fff on #5b1f52 ≈ 11.9:1. Dark (on #1c1120): primary ≈ 15.7:1,
    secondary #e8d5e5 ≈ 12:1, muted #c3a6bb ≈ 8.3:1, on-accent #33162f on
    #ffc2b0 ≈ 10.5:1 — all AA. */
@@ -124,7 +126,7 @@
   --t-edge2: #cbb3c5;
   --t-primary: #33162f;
   --t-secondary: #5d3a57;
-  --t-muted: #75566f;
+  --t-muted: #6d4f66;
   --t-accent: #5b1f52;
   --t-accent-strong: #7a2f6e;
   --t-on-accent: #ffffff;
@@ -194,7 +196,7 @@
   background: var(--op-bg);
   border-bottom: 1px solid var(--op-line);
 }
-[data-family="opus"] .op-brand { display: flex; align-items: center; gap: 10px; flex: none; text-decoration: none; color: var(--op-ink); }
+[data-family="opus"] .op-brand { display: flex; align-items: center; gap: 10px; flex: none; text-decoration: none; color: var(--op-ink); min-width: var(--op-ctl); min-height: var(--op-ctl); }
 [data-family="opus"] .op-logo {
   width: 36px; height: 36px; border-radius: 12px; flex: none;
   display: grid; place-items: center;
@@ -297,7 +299,7 @@
 [data-family="opus"] .op-choice { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 [data-family="opus"] .op-choice::-webkit-scrollbar { display: none; }
 [data-family="opus"] .op-choice button {
-  flex: none; min-height: var(--op-ctl); padding: 4px 12px; border-radius: var(--op-radius);
+  flex: none; min-height: var(--op-ctl); min-width: var(--op-ctl); padding: 4px 12px; border-radius: var(--op-radius);
   outline-offset: -2px; background: transparent; border: 0; cursor: pointer;
   color: var(--op-ink); font-family: inherit; font-size: 15px;
   display: inline-flex; align-items: center; justify-content: center;
@@ -310,7 +312,7 @@
   padding-inline: 12px; border: 1px solid var(--op-line-strong); border-radius: var(--op-radius);
   background: var(--op-surface); color: var(--op-soft);
 }
-[data-family="opus"] .op-find input { flex: 1; min-width: 0; border: 0; background: none; outline: 0; width: 100%; padding: 4px 0; color: var(--op-ink); font: inherit; }
+[data-family="opus"] .op-find input { flex: 1; min-width: 0; min-height: var(--op-ctl); border: 0; background: none; outline: 0; width: 100%; padding: 4px 0; color: var(--op-ink); font: inherit; }
 [data-family="opus"] .op-find input::placeholder { color: var(--op-soft); opacity: 1; }
 [data-family="opus"] .op-find:focus-within { outline: 2px solid var(--op-focus); outline-offset: 1px; }
 [data-family="opus"] .op-empty { padding: 48px 16px; text-align: center; }
@@ -498,7 +500,7 @@
   position: relative; display: grid; gap: 6px; text-align: center; min-width: 0;
   background: none; border: 0; color: inherit; font: inherit; cursor: default; padding: 0;
 }
-[data-family="opus"] .op-column[aria-pressed] { cursor: pointer; }
+[data-family="opus"] .op-column[aria-pressed] { cursor: pointer; min-height: var(--op-ctl); }
 [data-family="opus"] .op-col-area {
   height: 190px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
   border-bottom: 1px solid var(--op-line-strong); padding-top: 22px; overflow: visible;
