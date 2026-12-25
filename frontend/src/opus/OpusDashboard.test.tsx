@@ -1,0 +1,208 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import OpusDashboard from './OpusDashboard';
+import type { DashboardMetrics, InsightsOverviewResponse } from '@/api/types';
+
+// jsdom lacks ResizeObserver; the Lines chart measures its plot with one.
+if (!window.ResizeObserver) {
+  window.ResizeObserver = class {
+    private cb: ResizeObserverCallback;
+    constructor(cb: ResizeObserverCallback) {
+      this.cb = cb;
+    }
+    observe() {
+      this.cb([{ contentRect: { width: 600 } }] as unknown as ResizeObserverEntry[], this as unknown as ResizeObserver);
+    }
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver;
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const { mockOverview, mockMetrics } = vi.hoisted(() => ({
+  mockOverview: vi.fn(),
+  mockMetrics: vi.fn(),
+}));
+vi.mock('@/api/client', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/api/client')>();
+  return {
+    ...mod,
+    getInsightsOverview: (...a: unknown[]) => mockOverview(...a),
+    getDashboardMetrics: (...a: unknown[]) => mockMetrics(...a),
+  };
+});
+
+function commitments(totals: Array<[number, number]>): InsightsOverviewResponse['commitments'] {
+  const months: string[] = [];
+  let y = 2026;
+  let mo = 12;
+  for (let i = 0; i < 12; i++) {
+    months.push(`${y}-${String(mo).padStart(2, '0')}`);
+    mo++;
+    if (mo > 12) {
+      mo = 1;
+      y++;
+    }
+  }
+  return months.map((month, i) => {
+    const [devices, software] = totals[i] ?? [0, 0];
+    return { month, devices, software, total: devices + software };
+  });
+}
+
+const OVERVIEW_28: InsightsOverviewResponse = {
+  tickets_daily: [
+    { date: '2026-12-21', opened: 3, solved: 1 },
+    { date: '2026-12-22', opened: 5, solved: 4 },
+    { date: '2026-12-23', opened: 2, solved: 2 },
+  ],
+  warranty_cover: { covered: 6, ending_soon: 2, expired: 2 },
+  tickets_by_type: [
+    { key: 'INCIDENT', count: 6 },
+    { key: 'SERVICE_REQUEST', count: 4 },
+  ],
+  open_by_agent: [
+    { agent_id: 'a1', name: 'Ada Agent', count: 5 },
+    { agent_id: 'a2', name: 'Ben Agent', count: 3 },
+  ],
+  software_by_department: [
+    { department: 'IT', yearly_cost: 12400 },
+    { department: 'Finance', yearly_cost: 3600 },
+  ],
+  commitments: commitments([
+    [2000, 1000],
+    [0, 6000],
+  ]),
+  generated_at: '2026-12-25T00:00:00Z',
+};
+
+const OVERVIEW_7: InsightsOverviewResponse = {
+  ...OVERVIEW_28,
+  tickets_daily: [{ date: '2026-12-23', opened: 4, solved: 2 }],
+};
+
+const METRICS: DashboardMetrics = {
+  overdue_tickets: 2,
+  asset_count: 12,
+  open_tickets: 7,
+  high_priority_count: 3,
+  in_stock_count: 4,
+  warranty_alerts_count: 2,
+  onboarding_overdue: 0,
+  open_requests: 0,
+  license_alerts: 0,
+  tickets_by_priority: [{ key: 'OPEN', count: 7 }],
+  assets_by_status: [
+    { key: 'IN_STOCK', count: 4 },
+    { key: 'ASSIGNED', count: 5 },
+    { key: 'MAINTENANCE', count: 1 },
+    { key: 'RETIRED', count: 2 },
+  ],
+};
+
+const EMPTY_OVERVIEW: InsightsOverviewResponse = {
+  tickets_daily: [],
+  warranty_cover: { covered: 0, ending_soon: 0, expired: 0 },
+  tickets_by_type: [],
+  open_by_agent: [],
+  software_by_department: [],
+  commitments: commitments([]),
+  generated_at: '2026-12-25T00:00:00Z',
+};
+
+function renderDash(withTicketsRoute = false) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={['/analytics']}>
+        {withTicketsRoute ? (
+          <Routes>
+            <Route path="/analytics" element={<OpusDashboard />} />
+            <Route path="/tickets" element={<div>tickets landing</div>} />
+          </Routes>
+        ) : (
+          <OpusDashboard />
+        )}
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  mockOverview.mockImplementation(async (days: number) => (days === 7 ? OVERVIEW_7 : OVERVIEW_28));
+  mockMetrics.mockResolvedValue(METRICS);
+});
+
+describe('OpusDashboard', () => {
+  it('renders the five real figures and every chart card from the overview + metrics', async () => {
+    renderDash();
+    expect(await screen.findByRole('heading', { name: 'Dashboard' })).toBeTruthy();
+    // Figures mapped onto real fields.
+    expect(await screen.findByText('Open tickets')).toBeTruthy();
+    expect(screen.getByText('2 overdue now')).toBeTruthy();
+    expect(screen.getByText('Tickets solved')).toBeTruthy();
+    expect(screen.getByText('10 opened')).toBeTruthy();
+    expect(screen.getByText('High-priority tickets')).toBeTruthy();
+    expect(screen.getByText('across all statuses')).toBeTruthy();
+    expect(screen.getByText('Devices in service')).toBeTruthy();
+    expect(screen.getByText('2 out of cover')).toBeTruthy();
+    expect(screen.getByText('Software cost')).toBeTruthy();
+    expect(screen.getByText('$16,000')).toBeTruthy();
+    expect(screen.getByText('2 departments spending')).toBeTruthy();
+    // Cards + chart labels.
+    expect(screen.getByRole('heading', { name: 'Tickets opened and solved' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: /tickets opened and solved per weekday/i })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Warranty cover' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: /Covered: 6, Ends within 90 days: 2, Out of cover: 2/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'What people ask about' })).toBeTruthy();
+    expect(screen.getByText('Incident')).toBeTruthy();
+    expect(screen.getByText('Service Request')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Open tickets by agent' })).toBeTruthy();
+    expect(screen.getByText('Ada Agent')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Software cost by department' })).toBeTruthy();
+    expect(screen.getByText('$12,400')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '$9,000 to plan for over 12 months' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Dec: \$3\.0K\. Devices \$2,000, renewals \$1,000/ })).toBeTruthy();
+    // Default period is Last 28 days → days=28 query.
+    expect(mockOverview).toHaveBeenCalledWith(28);
+  });
+
+  it('period switch refetches the overview with days=7', async () => {
+    renderDash();
+    expect(await screen.findByText('10 opened')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    expect(await screen.findByText('4 opened')).toBeTruthy();
+    expect(mockOverview).toHaveBeenCalledWith(7);
+    expect(screen.getByRole('button', { name: 'Last 7 days' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('agent bars navigate to /tickets', async () => {
+    renderDash(true);
+    const row = await screen.findByRole('button', { name: /Ada Agent/ });
+    fireEvent.click(row);
+    expect(await screen.findByText('tickets landing')).toBeTruthy();
+  });
+
+  it('error state: inline role=alert with retry inside the page', async () => {
+    mockOverview.mockRejectedValueOnce(new Error('boom'));
+    renderDash();
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/couldn’t load/i);
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText('10 opened')).toBeTruthy();
+  });
+
+  it('empty state when the overview carries no activity', async () => {
+    mockOverview.mockResolvedValue(EMPTY_OVERVIEW);
+    mockMetrics.mockResolvedValue({ ...METRICS, open_tickets: 0, overdue_tickets: 0, high_priority_count: 0, assets_by_status: [] });
+    renderDash();
+    expect(await screen.findByText(/No dashboard data yet/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('Tickets opened and solved')).toBeNull());
+  });
+});

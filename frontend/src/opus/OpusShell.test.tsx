@@ -51,6 +51,7 @@ function renderShell(path = '/') {
         <Routes>
           <Route element={<OpusShell />}>
             <Route path="/" element={<div>today page</div>} />
+            <Route path="/analytics" element={<div>analytics page</div>} />
             <Route path="/tickets" element={<div>tickets page</div>} />
             <Route path="/assets" element={<div>devices page</div>} />
           </Route>
@@ -68,7 +69,7 @@ describe('OpusShell', () => {
   it('renders prototype-order primaries for an admin and keeps every route reachable via More', async () => {
     setUser('ADMIN');
     renderShell();
-    for (const label of ['Today', 'Tickets', 'Devices', 'Warranty', 'Licenses', 'People', 'Reports']) {
+    for (const label of ['Today', 'Dashboard', 'Tickets', 'Devices', 'Warranty', 'Licenses', 'People', 'Reports']) {
       expect(await screen.findByRole('link', { name: label })).toBeTruthy();
     }
     // /apps has no route until F6 — the link must not render yet.
@@ -88,6 +89,8 @@ describe('OpusShell', () => {
     setUser('EMPLOYEE');
     renderShell();
     expect(await screen.findByRole('link', { name: 'Today' })).toBeTruthy();
+    // Dashboard (/analytics) is staff-tier data (insights/overview) — hidden.
+    expect(screen.queryByRole('link', { name: 'Dashboard' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Licenses' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /more/i }));
     expect(screen.getByRole('menuitem', { name: /Requests/ })).toBeTruthy();
@@ -95,6 +98,14 @@ describe('OpusShell', () => {
     expect(screen.queryByRole('menuitem', { name: /Masters/ })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /Settings/ })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /Audit Log/ })).toBeNull();
+  });
+
+  it('marks Dashboard aria-current on /analytics for staff (F2)', async () => {
+    setUser('AGENT');
+    renderShell('/analytics');
+    const link = await screen.findByRole('link', { name: 'Dashboard' });
+    expect(link.getAttribute('aria-current')).toBe('page');
+    expect(link.getAttribute('href')).toBe('/analytics');
   });
 
   it('account menu shows name/role, portal link for staff only, sign out', async () => {

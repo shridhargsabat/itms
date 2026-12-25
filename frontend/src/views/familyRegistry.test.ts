@@ -5,9 +5,10 @@ const ROUTES = Object.keys(GLASS_VIEWS) as RouteKey[];
 
 describe('family view registry', () => {
   it('registers every routed view exactly once', () => {
-    expect(ROUTES).toHaveLength(22);
+    expect(ROUTES).toHaveLength(23);
     expect(new Set(ROUTES).size).toBe(ROUTES.length);
     expect(ROUTES).toContain('DASHBOARD');
+    expect(ROUTES).toContain('ANALYTICS');
     expect(ROUTES).toContain('ASSETS');
     expect(ROUTES).toContain('TICKETS');
     expect(ROUTES).toContain('NOT_FOUND');
@@ -19,15 +20,15 @@ describe('family view registry', () => {
   });
 
   it('calm overrides dashboard/assets/tickets (P1) + licenses/warranty/labels/requests (P2-A) + cmdb/masters/settings (P2-B) + account/notifications/onboarding/audit (P2-C) + kb/reports/scan (P2-D) + password-flow/oauth-callback/offline/not-found (P2-E) and falls back to glass elsewhere; console overrides dashboard/assets/tickets (P3-A) + licenses/warranty/labels/requests/cmdb/masters (P3-B) + settings/account/notifications/onboarding/audit (P3-C) + kb/reports/scan/password-flow/oauth-callback/offline/not-found (P3-D) and falls back elsewhere', () => {
-    const calmRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY'];
-    const consoleRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY'];
+    const calmRoutes = ['ACCOUNT', 'ANALYTICS', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY'];
+    const consoleRoutes = ['ACCOUNT', 'ANALYTICS', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY'];
     expect(Object.keys(FAMILY_VIEWS.calm).sort()).toEqual(calmRoutes);
     expect(Object.keys(FAMILY_VIEWS.console).sort()).toEqual(consoleRoutes);
     // Neu (P6 slice 1 + N2 + N3 + N4 + N5 + N6 + N7): DASHBOARD + ASSETS/TICKETS + LICENSES/
     // WARRANTY/LABELS/REQUESTS + CMDB/MASTERS/SETTINGS + ACCOUNT/NOTIFICATIONS/
     // ONBOARDING/AUDIT + KB/REPORTS/SCAN + PASSWORD_FLOW/OAUTH_CALLBACK/OFFLINE/
     // NOT_FOUND — every route except LOGIN (which is a skin, not a registry view).
-    const neuRoutes = ['ACCOUNT', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY'];
+    const neuRoutes = ['ACCOUNT', 'ANALYTICS', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY'];
     expect(Object.keys(FAMILY_VIEWS.neu).sort()).toEqual(neuRoutes);
     ROUTES.forEach((r) => {
       if (!calmRoutes.includes(r)) {
@@ -59,11 +60,12 @@ describe('family view registry', () => {
     expect(resolveFamilyView('LOGIN', 'neu')).toBe(GLASS_VIEWS.LOGIN);
   });
 
-  it('opus family registers only DASHBOARD (F1); other routes fall back to glass', () => {
-    expect(Object.keys(FAMILY_VIEWS.opus).sort()).toEqual(['DASHBOARD']);
+  it('opus family registers DASHBOARD + ANALYTICS (F1/F2); other routes fall back to glass', () => {
+    expect(Object.keys(FAMILY_VIEWS.opus).sort()).toEqual(['ANALYTICS', 'DASHBOARD']);
     expect(resolveFamilyView('DASHBOARD', 'opus')).not.toBe(GLASS_VIEWS.DASHBOARD);
+    expect(resolveFamilyView('ANALYTICS', 'opus')).not.toBe(GLASS_VIEWS.ANALYTICS);
     ROUTES.forEach((r) => {
-      if (r !== 'DASHBOARD') expect(resolveFamilyView(r, 'opus')).toBe(GLASS_VIEWS[r]);
+      if (r !== 'DASHBOARD' && r !== 'ANALYTICS') expect(resolveFamilyView(r, 'opus')).toBe(GLASS_VIEWS[r]);
     });
   });
 
