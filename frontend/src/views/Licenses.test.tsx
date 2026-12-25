@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Licenses from './Licenses';
 import type { License } from '@/api/types';
 
+// jsdom lacks scrollIntoView; the shared Select calls it when opening.
+window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
 // RTL auto-cleanup needs globals (off in this repo), so clean up explicitly.
 afterEach(cleanup);
 afterEach(() => {
@@ -50,6 +53,7 @@ const licState = vi.hoisted(() => ({ fail: false }));
 const mockDeleteLicense = vi.hoisted(() => vi.fn());
 const mockGetLicenseDetail = vi.hoisted(() => vi.fn());
 const mockRevokeSeat = vi.hoisted(() => vi.fn());
+const mockAssignSeat = vi.hoisted(() => vi.fn());
 const mockListUsers = vi.hoisted(() => vi.fn());
 
 vi.mock('@/api/client', async (importOriginal) => {
@@ -67,7 +71,7 @@ vi.mock('@/api/client', async (importOriginal) => {
     getLicenseAlerts: () => Promise.resolve(ALERTS),
     getLicenseDetail: (...args: unknown[]) => mockGetLicenseDetail(...args),
     revokeSeat: (...args: unknown[]) => mockRevokeSeat(...args),
-    assignSeat: () => Promise.resolve({}),
+    assignSeat: (...args: unknown[]) => mockAssignSeat(...args),
     listUsers: (...args: unknown[]) => mockListUsers(...args),
     deleteLicense: (...args: unknown[]) => mockDeleteLicense(...args),
   };
@@ -79,6 +83,8 @@ beforeEach(() => {
   mockListUsers.mockReset();
   mockListUsers.mockResolvedValue({ items: [], total: 0 });
   mockRevokeSeat.mockReset();
+  mockAssignSeat.mockReset();
+  mockAssignSeat.mockResolvedValue({});
 });
 
 function setUser(role: string) {
@@ -224,5 +230,51 @@ describe('Licenses delete/revoke pending guards + error feedback (#256 #257)', (
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(/couldn't revoke seat/i);
     expect(alert).toHaveTextContent('seat already revoked');
+  });
+});
+
+// #258 (R3-FE-08): the seat picker must offer only ACTIVE, unallocated
+// users (the backend 404s/400s otherwise), and a failed assign must
+// surface in the modal instead of failing silently.
+describe('Licenses seat picker (#258)', () => {
+  const USERS = [
+    { id: 'u-active', email: 'active@x.com', name: 'Active Amina', role: 'EMPLOYEE', department: 'IT', active: true, created_at: '' },
+    { id: 'u-inactive', email: 'gone@x.com', name: 'Inactive Ivan', role: 'EMPLOYEE', department: 'IT', active: false, created_at: '' },
+    { id: 'u9', email: 'priya@x.com', name: 'Priya Nair', role: 'EMPLOYEE', department: 'IT', active: true, created_at: '' },
+  ];
+
+  async function openAssignPicker() {
+    mockGetLicenseDetail.mockResolvedValue({
+      license: licA,
+      allocations: [
+        { id: 'al-1', license_id: 'a', user_id: 'u9', assigned_at: '', revoked_at: null, user_name: 'Priya Nair', user_email: 'priya@x.com' },
+      ],
+    });
+    mockListUsers.mockResolvedValue({ items: USERS, total: USERS.length });
+    renderLicenses();
+    await screen.findAllByTestId('license-card');
+    fireEvent.click(screen.getByRole('button', { name: /alpha suite/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /assign seat/i }));
+    // Picker trigger shows its placeholder while no user is chosen.
+    fireEvent.click(await screen.findByText(/choose a user/i));
+  }
+
+  it('offers only active, unallocated users', async () => {
+    await openAssignPicker();
+    expect(await screen.findByRole('option', { name: /active amina/i })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /inactive ivan/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /priya nair/i })).not.toBeInTheDocument();
+  });
+
+  it('failed assign renders an alert inside the modal', async () => {
+    mockAssignSeat.mockRejectedValue(new Error('user is inactive'));
+    await openAssignPicker();
+    fireEvent.click(await screen.findByRole('option', { name: /active amina/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^assign$/i }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/couldn't assign seat/i);
+    expect(alert).toHaveTextContent('user is inactive');
+    expect(mockAssignSeat.mock.calls[0][0]).toBe('a');
+    expect(mockAssignSeat.mock.calls[0][1]).toBe('u-active');
   });
 });

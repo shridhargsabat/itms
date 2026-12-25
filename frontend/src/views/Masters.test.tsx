@@ -37,6 +37,7 @@ vi.mock('@/api/client', async (importOriginal) => {
     getVendorCoverage: vi.fn(),
     listTemplates: vi.fn(),
     listClaims: vi.fn(),
+    createClaim: vi.fn(),
     updateMasterOption: vi.fn(),
     createTemplate: vi.fn(),
   };
@@ -79,6 +80,10 @@ beforeEach(() => {
   });
   vi.mocked(api.listTemplates).mockResolvedValue([]);
   vi.mocked(api.listClaims).mockResolvedValue([]);
+  vi.mocked(api.createClaim).mockResolvedValue({
+    id: 'c-1', vendor_id: 'v-1', asset_id: null, ticket_id: null, asset_tag: null, asset_name: null, ticket_number: null,
+    issue: 'Power port dead', outcome: null, replacement: false, created_at: '', vendor_name: 'Acme Systems',
+  });
 });
 
 function renderMasters() {
@@ -312,5 +317,43 @@ describe('Masters vendor coverage (glass)', () => {
     expect(screen.getByText(/Derived from current assets/)).toBeInTheDocument();
     expect(api.getVendorCoverage).toHaveBeenCalledWith('v-1');
     expect(coverageBtn).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
+// #274 (R3-FE-23): the claim form validates at submit with a FieldError —
+// no native `required` bubble, no silent disabled submit.
+describe('Masters claim form validation (glass, #274)', () => {
+  it('empty submit shows a focused FieldError and never calls createClaim', async () => {
+    vi.mocked(api.listVendors).mockResolvedValue([
+      {
+        id: 'v-1', name: 'Acme Systems', contact_name: null, contact_email: null, contact_phone: null,
+        support_link: null, amc_expiry: '2027-03-31', created_at: '', updated_at: '',
+      },
+    ]);
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /vendors/i }));
+    expect(await screen.findByText('Acme Systems')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Acme Systems'));
+    fireEvent.click(await screen.findByRole('button', { name: /add claim/i }));
+
+    const issue = screen.getByLabelText(/issue/i) as HTMLTextAreaElement;
+    const form = issue.closest('form') as HTMLFormElement;
+    expect(form.noValidate).toBe(true);
+    expect(issue.required).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /log claim/i }));
+    expect(await screen.findByText('Issue is required')).toBeInTheDocument();
+    expect(issue).toHaveAttribute('aria-invalid', 'true');
+    expect(issue).toHaveAttribute('aria-describedby', 'claim-issue-error');
+    expect(document.activeElement).toBe(issue);
+    expect(api.createClaim).not.toHaveBeenCalled();
+
+    // Typing clears the error; a valid submit goes through (trimmed).
+    fireEvent.change(issue, { target: { value: '  Power port dead  ' } });
+    expect(screen.queryByText('Issue is required')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /log claim/i }));
+    await waitFor(() => expect(api.createClaim).toHaveBeenCalledWith(
+      expect.objectContaining({ vendor_id: 'v-1', issue: 'Power port dead' }),
+    ));
   });
 });

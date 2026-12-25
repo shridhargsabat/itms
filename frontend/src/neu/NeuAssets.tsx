@@ -48,7 +48,18 @@ function NeuAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void 
     setConfirmDelete(false);
   }, [asset.id, asset.assigned_to_user_id, asset.name, asset.status, asset.category, asset.serial_number]);
 
-  const usersQ = useQuery({ queryKey: ['users'], queryFn: () => listUsers({ limit: 1000 }), enabled: isAdmin });
+  // #254 (R3-FE-04): searchable assignee picker (server `search` + total)
+  // instead of one capped, unsearchable page of users.
+  const [assignSearch, setAssignSearch] = useState('');
+  // #254 round 2: debounce the term ~300ms (house pattern) so typing does
+  // not fire a server search per keystroke and collapse the options list.
+  const [debouncedAssignSearch, setDebouncedAssignSearch] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedAssignSearch(assignSearch.trim()), 300);
+    return () => clearTimeout(t);
+  }, [assignSearch]);
+  const assignSearchTerm = debouncedAssignSearch;
+  const usersQ = useQuery({ queryKey: ['users', assignSearchTerm], queryFn: () => listUsers({ limit: 500, search: assignSearchTerm || undefined }), enabled: isAdmin });
   const docsQ = useQuery({ queryKey: ['asset-docs', asset.id], queryFn: () => listAssetDocuments(asset.id) });
   const mastersQ = useQuery({ queryKey: ['masters'], queryFn: getMasters, staleTime: 30_000 });
   const categoryOptions = assetCategoryOptions(mastersQ.data?.asset_category);
@@ -155,6 +166,10 @@ function NeuAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void 
       {isAdmin && (
         <>
           <h3 style={{ fontSize: 13, fontWeight: 650, marginTop: 24, marginBottom: 8 }}>Assign</h3>
+          <label className="neu-field" style={{ marginBottom: 8 }}>Search users
+            <input name="assign-user-search" type="search" className="neu-input" value={assignSearch} disabled={pending}
+              onChange={(e) => { setAssignSearch(e.target.value); setAssignUserId(''); }} placeholder="Search by name or email…" />
+          </label>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <Select
@@ -172,6 +187,14 @@ function NeuAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void 
               {assignM.isPending ? 'Saving…' : 'Assign'}
             </button>
           </div>
+          {(usersQ.data?.total ?? 0) > (usersQ.data?.items.length ?? 0) && (
+            <p role="status" className="neu-mut" style={{ fontSize: 12, marginTop: 6 }}>
+              Showing first {usersQ.data?.items.length} of {usersQ.data?.total} users — refine the search to narrow the list.
+            </p>
+          )}
+          {assignSearchTerm && (usersQ.data?.items.length ?? 0) === 0 && !usersQ.isLoading && (
+            <p role="status" className="neu-mut" style={{ fontSize: 12, marginTop: 6 }}>No users match “{assignSearchTerm}”.</p>
+          )}
 
           <h3 style={{ fontSize: 13, fontWeight: 650, marginTop: 24, marginBottom: 8 }}>Edit asset</h3>
           <form

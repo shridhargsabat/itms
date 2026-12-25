@@ -167,6 +167,46 @@ describe('CalmMasters (admin)', () => {
     expect(await screen.findByText('No vendors yet')).toBeTruthy();
   });
 
+  // #274 (R3-FE-23): claim form validates at submit with a FieldError —
+  // no native `required` bubble, no silently-disabled submit button.
+  it('claim form: empty submit shows a focused FieldError, createClaim untouched', async () => {
+    h.listVendors.mockResolvedValue([
+      {
+        id: 'v-1', name: 'Acme Systems', contact_name: null, contact_email: null, contact_phone: null,
+        support_link: null, amc_expiry: '2027-03-31', created_at: '', updated_at: '',
+      },
+    ]);
+    h.createClaim.mockResolvedValue({
+      id: 'c-1', vendor_id: 'v-1', asset_tag: null, asset_name: null, ticket_number: null,
+      issue: 'Power port dead', outcome: null, replacement: false, created_at: '', vendor_name: 'Acme Systems',
+    });
+    renderMasters();
+    await screen.findByText('Ada Lovelace');
+    fireEvent.click(screen.getByRole('tab', { name: /Vendors/ }));
+    expect(await screen.findByText('Acme Systems')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Acme Systems details' }));
+    fireEvent.click(await screen.findByRole('button', { name: /add claim/i }));
+
+    const issue = screen.getByLabelText(/issue/i) as HTMLTextAreaElement;
+    const form = issue.closest('form') as HTMLFormElement;
+    expect(form.noValidate).toBe(true);
+    expect(issue.required).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: /log claim/i }));
+    expect(await screen.findByText('Issue is required')).toBeTruthy();
+    expect(issue).toHaveAttribute('aria-invalid', 'true');
+    expect(issue).toHaveAttribute('aria-describedby', 'calm-claim-issue-error');
+    expect(document.activeElement).toBe(issue);
+    expect(h.createClaim).not.toHaveBeenCalled();
+
+    fireEvent.change(issue, { target: { value: 'Power port dead' } });
+    expect(screen.queryByText('Issue is required')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /log claim/i }));
+    await waitFor(() => expect(h.createClaim).toHaveBeenCalledWith(
+      expect.objectContaining({ vendor_id: 'v-1', issue: 'Power port dead' }),
+    ));
+  });
+
   it('Coverage action opens the shared VendorCoverage breakdown for the vendor', async () => {
     h.listVendors.mockResolvedValue([
       {

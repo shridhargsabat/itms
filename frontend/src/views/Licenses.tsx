@@ -447,8 +447,11 @@ function LicenseDetailModal({
   const allocations = detail.data?.allocations ?? [];
   const userList = Array.isArray(users.data) ? users.data : (users.data?.items ?? []);
   const available = allocations.length < lic.seats_total;
+  // #258 (R3-FE-08): the backend requires an ACTIVE user for a seat
+  // (licenses.rs assign checks users.active) — inactive accounts must not
+  // be offered, and already-allocated users are excluded too.
   const assignableUsers = userList.filter(
-    (u) => !allocations.some((a) => a.user_id === u.id),
+    (u) => u.active !== false && !allocations.some((a) => a.user_id === u.id),
   );
   const dl = daysLeft(lic.expiry_date);
 
@@ -503,6 +506,21 @@ function LicenseDetailModal({
               The seat is still assigned.
             </p>
             <Button type="button" variant="ghost" size="sm" onClick={() => revoke.reset()}>
+              Dismiss
+            </Button>
+          </div>
+        )}
+
+        {/* #258 (R3-FE-08): a failed assign (404/400 — e.g. inactive user)
+            must surface inside the modal instead of failing silently. */}
+        {assign.isError && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+            <p className="text-xs text-secondary">
+              <span className="font-medium text-red-700 dark:text-red-400">Couldn&apos;t assign seat</span>
+              {assign.error instanceof Error ? ` — ${assign.error.message}` : ''}.{' '}
+              The seat is still unassigned.
+            </p>
+            <Button type="button" variant="ghost" size="sm" onClick={() => assign.reset()}>
               Dismiss
             </Button>
           </div>

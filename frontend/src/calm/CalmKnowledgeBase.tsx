@@ -403,7 +403,7 @@ export default function CalmKnowledgeBase() {
             </div>
           )}
           {canned.isLoading ? (
-            <div style={{ display: 'grid', gap: 8 }} aria-label="Loading canned responses">
+            <div role="status" style={{ display: 'grid', gap: 8 }} aria-label="Loading canned responses">
               {[0, 1].map((i) => <div key={i} className="calm-skel" style={{ height: 56 }} />)}
             </div>
           ) : canned.isError ? (

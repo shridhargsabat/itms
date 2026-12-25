@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -224,6 +224,85 @@ describe('Assets list failure (#253)', () => {
     expect(screen.queryByText('No assets found')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(await screen.findByText('AST-10014')).toBeInTheDocument();
+  });
+});
+
+// #254 (R3-FE-04): the bulk-assign picker searches users server-side and
+// says so when the returned page is only part of the matches (the old
+// limit:1000 page was silently clamped to 500 with no search at all).
+describe('Assets bulk-assign user search (#254)', () => {
+  async function openBulkAssign() {
+    renderAssets();
+    fireEvent.click(await screen.findByLabelText('Select AST-10014'));
+    fireEvent.click(await screen.findByRole('button', { name: /assign…/i }));
+    return screen.getByLabelText(/search users/i);
+  }
+
+  it('typing searches users on the server and narrows the options', async () => {
+    vi.mocked(api.listUsers).mockImplementation((params) =>
+      Promise.resolve(
+        params?.search === 'arjun'
+          ? { items: [ARJUN], total: 1 }
+          : { items: [PRIYA, ARJUN], total: 2 },
+      ),
+    );
+    const search = await openBulkAssign();
+    fireEvent.change(search, { target: { value: 'arjun' } });
+    await waitFor(() => expect(api.listUsers).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 500, search: 'arjun' }),
+    ));
+    fireEvent.click(screen.getByText(/select user/i));
+    expect(await screen.findByRole('option', { name: /arjun mehta/i })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /priya sharma/i })).not.toBeInTheDocument();
+  });
+
+  it('shows an honest cap notice when the page is part of the total', async () => {
+    vi.mocked(api.listUsers).mockResolvedValue({ items: [PRIYA], total: 612 });
+    await openBulkAssign();
+    expect(await screen.findByText(/showing first 1 of 612 users/i)).toBeInTheDocument();
+  });
+
+  // #254 round 2: the search is debounced (~300ms, house pattern) so
+  // multi-char typing issues ONE server search, not one per keystroke.
+  it('debounces bulk-assign search: multi-char typing issues one search call after 300ms', async () => {
+    const search = await openBulkAssign();
+    vi.mocked(api.listUsers).mockClear();
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(search, { target: { value: 'a' } });
+      fireEvent.change(search, { target: { value: 'ar' } });
+      fireEvent.change(search, { target: { value: 'arjun' } });
+      // Nothing yet — the debounce window has not elapsed.
+      expect(vi.mocked(api.listUsers).mock.calls.filter(
+        (c) => (c[0] as { search?: string } | undefined)?.search,
+      )).toHaveLength(0);
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+      const searches = vi.mocked(api.listUsers).mock.calls
+        .map((c) => (c[0] as { search?: string } | undefined)?.search)
+        .filter(Boolean);
+      expect(searches).toEqual(['arjun']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // #254 round 2: while the debounced search is still fetching, the
+  // empty result set must not flash a false "No users match" message.
+  it('does not flash "No users match" while the user search is loading', async () => {
+    vi.mocked(api.listUsers).mockImplementation((params) =>
+      params?.search === 'zzz'
+        ? new Promise(() => {}) // never settles — query stays loading
+        : Promise.resolve({ items: [PRIYA, ARJUN], total: 2 }),
+    );
+    const search = await openBulkAssign();
+    vi.useFakeTimers();
+    try {
+      fireEvent.change(search, { target: { value: 'zzz' } });
+      await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+      expect(screen.queryByText(/no users match/i)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

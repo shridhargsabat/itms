@@ -336,9 +336,11 @@ function ConsoleLicenseDrawer({
   const err = assign.error ?? revoke.error;
 
   const allocations = detail.data?.allocations ?? [];
-  const userList = (Array.isArray(users.data) ? users.data : (users.data?.items ?? [])) as { id: string; name?: string | null; email: string }[];
+  const userList = (Array.isArray(users.data) ? users.data : (users.data?.items ?? [])) as { id: string; name?: string | null; email: string; active?: boolean }[];
   const available = allocations.length < lic.seats_total;
-  const assignableUsers = userList.filter((u) => !allocations.some((a) => a.user_id === u.id));
+  // #258 (R3-FE-08): backend requires an ACTIVE user for a seat —
+  // inactive accounts must not be offered (already-allocated excluded too).
+  const assignableUsers = userList.filter((u) => u.active !== false && !allocations.some((a) => a.user_id === u.id));
   const dl = daysLeft(lic.expiry_date);
 
   return (

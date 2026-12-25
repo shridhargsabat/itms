@@ -17,9 +17,12 @@ import type { AuditLogEntry } from '@/api/types';
 // destructive ones get the red chip treatment.
 const DESTRUCTIVE_ACTION = /delete|destroy|revoke|remove/i;
 
-// getAuditLog has no server-side filter params, so filters run client-side.
-// When any filter is active we pull a wider window (500 recent events) and
-// paginate the matches locally instead of filtering a single server page.
+// getAuditLog has no server-side filter params (backend audit.rs accepts
+// only limit/offset/sort/order), so filters run client-side. When any filter
+// is active we pull a wider window (500 recent events) and paginate the
+// matches locally instead of filtering a single server page. #278: that
+// window is a hard limit — the UI must say so wherever filtered results (or
+// their absence) are shown, never imply a global search.
 const FILTER_WINDOW = 500;
 
 async function copyText(value: string): Promise<boolean> {
@@ -311,6 +314,15 @@ export default function AuditLog() {
         )}
       </FilterBar>
 
+      {/* #278: filtered search covers only the FILTER_WINDOW most recent
+          events (no server-side filter params exist) — say so up front. */}
+      {hasFilters && (
+        <p role="status" className="text-xs text-muted">
+          Filters search only the {FILTER_WINDOW} most recent events — older matches won&apos;t appear.
+          Clear the filters to browse every event page by page.
+        </p>
+      )}
+
       {/* #277: a 403 (staff-only backend) is a permission state, never an
           empty log; other failures get error + Retry. */}
       {!isLoading && isError && (error instanceof ApiError && error.status === 403 ? (
@@ -353,7 +365,7 @@ export default function AuditLog() {
             reset();
           }}
           loading={isLoading}
-          emptyMessage={hasFilters ? 'No audit entries match the current filters.' : 'No audit entries yet.'}
+          emptyMessage={hasFilters ? `No matches among the ${FILTER_WINDOW} most recent events. Clear the filters to browse every event page by page.` : 'No audit entries yet.'}
           caption="Audit log"
           renderExpanded={(e) => <DiffBlock diff={e.diff} />}
         />

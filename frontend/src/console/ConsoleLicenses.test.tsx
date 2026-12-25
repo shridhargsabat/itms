@@ -158,6 +158,27 @@ describe('ConsoleLicenses', () => {
     expect(screen.getByRole('dialog', { name: /License Microsoft 365/ })).toBeTruthy();
   });
 
+  // #258: the picker offers ACTIVE, unallocated users only (backend
+  // requires an active user) — inactive accounts never appear as options.
+  it('seat picker offers only active, unallocated users (#258)', async () => {
+    h.listUsers.mockResolvedValue({
+      items: [
+        { id: 'u2', name: 'Bea', email: 'bea@x.com', active: true },
+        { id: 'u3', name: 'Gone Gary', email: 'gary@x.com', active: false },
+        { id: 'u9', name: 'Ada', email: 'ada@x.com', active: true },
+      ],
+      total: 3,
+    });
+    renderLicenses();
+    fireEvent.click(await screen.findByText('Microsoft 365'));
+    await screen.findByRole('dialog', { name: /License Microsoft 365/ });
+    fireEvent.click(await screen.findByRole('button', { name: /Assign seat/ }));
+    fireEvent.click(screen.getByLabelText('User to assign'));
+    expect(await screen.findByRole('option', { name: /Bea/ })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /Gone Gary/ })).toBeNull();
+    expect(screen.queryByRole('option', { name: /Ada/ })).toBeNull();
+  });
+
   it('blocks drawer dismissal while an assign is pending', async () => {
     h.assignSeat.mockReturnValue(new Promise(() => {}));
     renderLicenses();

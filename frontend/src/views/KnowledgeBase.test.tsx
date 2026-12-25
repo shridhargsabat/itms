@@ -196,6 +196,17 @@ describe('KnowledgeBase canned failure (#259)', () => {
     expect(await screen.findByText(/no canned responses yet/i)).toBeInTheDocument();
     expect(screen.queryByText(/couldn't load canned responses/i)).not.toBeInTheDocument();
   });
+
+  // #260 (R3-FE-10): while listCanned is in flight the tab must show a
+  // loading status, not a blank pane (undefined data hit neither branch).
+  it('shows a role=status loading state while canned responses load (#260)', async () => {
+    vi.mocked(api.listCanned).mockReturnValue(new Promise(() => {}));
+    renderKb('/kb');
+    fireEvent.click(await screen.findByRole('button', { name: /canned responses for agents/i }));
+    const loading = await screen.findByText(/loading canned responses/i);
+    expect(loading.getAttribute('role')).toBe('status');
+    expect(screen.queryByText(/no canned responses yet/i)).not.toBeInTheDocument();
+  });
 });
 
 describe('KnowledgeBase article/canned submit-time validation (R3-FE-36, #293)', () => {
