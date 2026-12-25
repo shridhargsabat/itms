@@ -9,7 +9,7 @@
           var m = localStorage.getItem('itms_theme') || 'calm-light';
           // Unknown strings fall through to the calm-light branch (same as
           // missing) — mirrors getThemeMode()'s DEFAULT_THEME fallback.
-          var known = ['paper', 'console', 'bold', 'shell', 'terminal', 'clarity', 'clarity-dark', 'ledgerly', 'ledgerly-light', 'light', 'dark', 'system', 'calm-light', 'ops-console', 'neu-light'];
+          var known = ['paper', 'console', 'bold', 'shell', 'terminal', 'clarity', 'clarity-dark', 'ledgerly', 'ledgerly-light', 'light', 'dark', 'system', 'calm-light', 'ops-console', 'neu-light', 'opus-light', 'opus-dark'];
           if (known.indexOf(m) === -1) m = 'calm-light';
           var d = document.documentElement;
           var c = '#ffffff';
@@ -56,6 +56,15 @@
             // maps the --t-* tokens under [data-family="neu"]).
             c = '#e2e5e8';
             fam = 'neu';
+          } else if (m === 'opus-light') {
+            // Warm peach field; no legacy skin class (opus.css maps the
+            // --t-* tokens under [data-family="opus"]).
+            c = '#ffcdbd';
+            fam = 'opus';
+          } else if (m === 'opus-dark') {
+            d.classList.add('dark');
+            c = '#1c1120';
+            fam = 'opus';
           } else {
             var dark =
               m === 'dark' ||

@@ -57,6 +57,7 @@ import type {
   VendorInput,
   ClaimInput,
   VelocityResponse,
+  TodayResponse,
   Role,
   CreateRoleInput,
   UpdateRoleInput,
@@ -457,6 +458,7 @@ export const setThemePref = (theme: string) =>
   });
 
 // ---- dashboard ----
+export const getInsightsToday = () => apiFetch<TodayResponse>('/insights/today');
 export const getDashboardMetrics = () => apiFetch<DashboardMetrics>('/dashboard/metrics');
 export const getVelocity = (range: '7d' | '30d') => {
   const q = new URLSearchParams();

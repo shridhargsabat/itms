@@ -1,5 +1,5 @@
 /**
- * Theme registry: single source of truth for all 15 theme modes.
+ * Theme registry: single source of truth for all 17 theme modes.
  *
  * Consumed by Tasks 2, 6, 12, 13. Legacy entries (group 'classic') copy
  * labels verbatim from ThemeManager.tsx and theme colors from theme.ts —
@@ -7,7 +7,8 @@
  *
  * Two axes live here:
  * - skin (`skin` + `classes`): the CSS token set a mode paints with.
- * - family (`family`): the design direction (calm | glass | console | neu) that
+ * - family (`family`): the design direction (calm | glass | console | neu |
+ *   opus) that
  *   selects per-route view components via views/familyRegistry.tsx. All 12
  *   pre-redesign modes are family 'glass' (today's views, pixel-identical).
  *
@@ -32,12 +33,14 @@ export type ThemeMode =
   | 'clarity-dark'
   | 'calm-light'
   | 'ops-console'
-  | 'neu-light';
+  | 'neu-light'
+  | 'opus-light'
+  | 'opus-dark';
 
 /** Design family axis: which per-family view set a route resolves to. */
-export type ThemeFamily = 'calm' | 'glass' | 'console' | 'neu';
+export type ThemeFamily = 'calm' | 'glass' | 'console' | 'neu' | 'opus';
 
-export const THEME_FAMILIES: readonly ThemeFamily[] = ['calm', 'glass', 'console', 'neu'];
+export const THEME_FAMILIES: readonly ThemeFamily[] = ['calm', 'glass', 'console', 'neu', 'opus'];
 
 export function isThemeFamily(v: unknown): v is ThemeFamily {
   return typeof v === 'string' && (THEME_FAMILIES as readonly string[]).includes(v);
@@ -232,6 +235,32 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     classes: [],
     themeColor: '#e2e5e8',
     skin: 'neu',
+    glass: false,
+  },
+  // Opus family (prototype port F1, #447): warm peach field, aubergine ink.
+  // No legacy skin class — opus.css maps the --t-* tokens under
+  // [data-family="opus"] (dark via the .dark class). Login stays the legacy
+  // skin until an opus login skin lands in a later slice.
+  'opus-light': {
+    value: 'opus-light',
+    label: 'Opus',
+    group: 'design',
+    family: 'opus',
+    dark: false,
+    classes: [],
+    themeColor: '#ffcdbd',
+    skin: 'legacy',
+    glass: false,
+  },
+  'opus-dark': {
+    value: 'opus-dark',
+    label: 'Opus Dark',
+    group: 'design',
+    family: 'opus',
+    dark: true,
+    classes: ['dark'],
+    themeColor: '#1c1120',
+    skin: 'legacy',
     glass: false,
   },
 };

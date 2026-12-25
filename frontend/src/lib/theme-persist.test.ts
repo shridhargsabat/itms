@@ -114,6 +114,18 @@ describe('design-family axis', () => {
     expect(document.documentElement.classList.contains('theme-console')).toBe(false);
   });
 
+  it('opus-light sets data-family=opus with no skin classes; opus-dark adds .dark', () => {
+    setThemeModeLocal('opus-light');
+    expect(getThemeMode()).toBe('opus-light');
+    expect(getThemeFamily()).toBe('opus');
+    expect(document.documentElement.getAttribute('data-family')).toBe('opus');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    setThemeModeLocal('opus-dark');
+    expect(getThemeMode()).toBe('opus-dark');
+    expect(getThemeFamily()).toBe('opus');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+  });
+
   it('existing modes keep data-family=glass (zero visual change by default)', () => {
     setThemeModeLocal('light');
     expect(getThemeFamily()).toBe('glass');

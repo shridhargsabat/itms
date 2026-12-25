@@ -5,6 +5,8 @@ import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource/space-grotesk/500.css';
 import '@fontsource/space-grotesk/700.css';
+import '@fontsource-variable/instrument-sans';
+import '@fontsource-variable/outfit';
 import { StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -14,10 +16,12 @@ import './index.css';
 import '@/calm/calm.css';
 import '@/console/console.css';
 import '@/neu/neu.css';
+import '@/opus/opus.css';
 import Layout from '@/components/Layout';
 import CalmShell from '@/calm/CalmShell';
 import ConsoleShell from '@/console/ConsoleShell';
 import NeuShell from '@/neu/NeuShell';
+import OpusShell from '@/opus/OpusShell';
 import OfflineBanner from '@/components/OfflineBanner';
 import RouteErrorBoundary from '@/components/RouteErrorBoundary';
 import { RequireAuth } from '@/components/RequireAuth';
@@ -56,12 +60,13 @@ const queryClient = new QueryClient({
 });
 
 /** Authed shell: calm gets CalmShell, console gets ConsoleShell, neu gets
- *  NeuShell, glass keeps Layout. */
+ *  NeuShell, opus gets OpusShell, glass keeps Layout. */
 function AppShell() {
   const family = useThemeFamily();
   if (family === 'calm') return <CalmShell />;
   if (family === 'console') return <ConsoleShell />;
   if (family === 'neu') return <NeuShell />;
+  if (family === 'opus') return <OpusShell />;
   return <Layout />;
 }
 

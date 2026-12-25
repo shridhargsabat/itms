@@ -59,6 +59,14 @@ describe('family view registry', () => {
     expect(resolveFamilyView('LOGIN', 'neu')).toBe(GLASS_VIEWS.LOGIN);
   });
 
+  it('opus family registers only DASHBOARD (F1); other routes fall back to glass', () => {
+    expect(Object.keys(FAMILY_VIEWS.opus).sort()).toEqual(['DASHBOARD']);
+    expect(resolveFamilyView('DASHBOARD', 'opus')).not.toBe(GLASS_VIEWS.DASHBOARD);
+    ROUTES.forEach((r) => {
+      if (r !== 'DASHBOARD') expect(resolveFamilyView(r, 'opus')).toBe(GLASS_VIEWS[r]);
+    });
+  });
+
   it('unknown families fall back to glass instead of throwing', () => {
     ROUTES.forEach((r) => {
       expect(resolveFamilyView(r, 'banana')).toBe(GLASS_VIEWS[r]);

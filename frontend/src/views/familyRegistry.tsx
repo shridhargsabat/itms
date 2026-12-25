@@ -143,6 +143,11 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     OFFLINE: lazy(() => import('@/neu/NeuOffline')),
     NOT_FOUND: lazy(() => import('@/neu/NeuNotFound')),
   },
+  // Opus (F1, #447): Today at `/` only so far; every other route falls back
+  // to the glass view inside OpusShell until its slice lands.
+  opus: {
+    DASHBOARD: lazy(() => import('@/opus/OpusToday')),
+  },
 };
 
 /**

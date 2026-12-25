@@ -26,14 +26,14 @@ describe('login theme menu', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
-  it('lists all 15 themes grouped design/new/classic, legacy included', () => {
+  it('lists all 17 themes grouped design/new/classic, legacy included', () => {
     render(<LoginThemeMenu />);
     fireEvent.click(screen.getByRole('button', { name: /login theme/i }));
     expect(screen.getByText('Design')).toBeInTheDocument();
     expect(screen.getByText('New')).toBeInTheDocument();
     expect(screen.getByText('Classic')).toBeInTheDocument();
     const items = screen.getAllByRole('menuitemradio');
-    expect(items).toHaveLength(15);
+    expect(items).toHaveLength(17);
     ['Paper', 'Bold', 'Shell', 'Terminal', 'Liquid Glass Light', 'Liquid Glass Dark',
       'Ledgerly Light', 'Clarity Dark'].forEach((label) =>
       expect(screen.getByRole('menuitemradio', { name: new RegExp(label) })).toBeInTheDocument());
