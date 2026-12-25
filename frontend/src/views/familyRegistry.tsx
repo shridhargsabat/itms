@@ -161,6 +161,8 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     WARRANTY: lazy(() => import('@/opus/OpusWarranty')),
     LICENSES: lazy(() => import('@/opus/OpusLicenses')),
     ONBOARDING: lazy(() => import('@/opus/OpusOnboarding')),
+    REQUESTS: lazy(() => import('@/opus/OpusRequests')),
+    KB: lazy(() => import('@/opus/OpusKnowledgeBase')),
   },
 };
 
