@@ -373,3 +373,10 @@
 [data-family="neu"] .neu-notice { background: var(--neu-warn-bg); color: var(--neu-warn); border: 1px solid var(--neu-line-soft); border-radius: var(--neu-radius-control); padding: 10px 14px; font-size: 13px; margin: 16px 0 0; overflow-wrap: anywhere; min-width: 0; box-sizing: border-box; }
 [data-family="neu"] .neu-login-divider { display: flex; align-items: center; gap: 8px; color: var(--neu-muted); font-size: 11px; margin: 16px 0; min-width: 0; }
 [data-family="neu"] .neu-login-dividerline { flex: 1; height: 1px; background: var(--neu-line-soft); min-width: 0; }
+
+/* Shared dashboard widgets (VelocityChart/ExpiringSoon/ServiceQueue) in Neu
+   variant: raised neumorphic surface, pressed pill, deep accent toggle. */
+[data-family="neu"] .dash-panel { background: var(--neu-surface); border-radius: var(--neu-radius-panel); box-shadow: var(--neu-shadow-raised); }
+[data-family="neu"] .dash-row { background: var(--neu-surface); box-shadow: var(--neu-shadow-raised); }
+[data-family="neu"] .dash-pill { background: var(--neu-surface); box-shadow: var(--neu-shadow-pressed); }
+[data-family="neu"] .dash-toggle-on { background: var(--neu-accent); color: #ffffff; }

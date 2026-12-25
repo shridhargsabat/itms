@@ -256,3 +256,10 @@ html[data-family="console"] {
 [data-family="console"] .con-center h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--con-ink); margin: 0; }
 [data-family="console"] .con-center p { max-width: 384px; font-size: 14px; color: var(--con-body); margin: 0; overflow-wrap: anywhere; }
 [data-family="console"] .con-center-cta { text-decoration: none; margin-top: 8px; }
+
+/* Shared dashboard widgets (VelocityChart/ExpiringSoon/ServiceQueue) in Console
+   variant: dark panel + line, amber accent for the active range toggle. */
+[data-family="console"] .dash-panel { background: var(--con-panel); border: 1px solid var(--con-line); border-radius: var(--con-radius-panel); }
+[data-family="console"] .dash-row { background: var(--con-panel-2); border: 1px solid var(--con-line-soft); }
+[data-family="console"] .dash-pill { background: var(--con-panel-2); border: 1px solid var(--con-line); }
+[data-family="console"] .dash-toggle-on { background: var(--con-accent); color: var(--con-on-accent); }
