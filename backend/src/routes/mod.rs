@@ -93,6 +93,8 @@ pub fn api_router(state: AppState) -> Router<AppState> {
         .route("/claims", get(vendors::list_claims).post(vendors::create_claim))
         .route("/claims/{id}", delete(vendors::delete_claim))
         .route("/reports/repeat-incidents", get(reports::repeat_incidents))
+        // Opus B3 (#444): report suite, staff-tier (suite_router route_layer)
+        .nest("/reports", reports::suite_router())
         // #53 Google SSO admin config (admin in-handler)
         .route("/admin/oauth", get(oauth::admin_get).put(oauth::admin_put))
         // CSRF: cookie-auth mutations need a same-authority Origin/Referer.
