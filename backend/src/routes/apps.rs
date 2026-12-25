@@ -463,9 +463,23 @@ pub async fn check_app(
     if needle.is_empty() {
         return Ok(Json(Vec::new()));
     }
+    Ok(Json(fetch_app_checks(&state.pool, needle, 50).await?))
+}
+
+/// Shared "Can I use this app?" catalogue read (B1 #442): case-insensitive
+/// substring match on license names (verdict YES — licensed for work by
+/// definition) UNION discovered-app names (verdict by status, what =
+/// purpose), sorted by name, capped at `limit`. `app_verdict` is the single
+/// verdict/reason source. An empty needle matches the whole catalogue
+/// (`%%`) — callers decide whether that is the right answer: `/apps/check`
+/// short-circuits it to `[]`, the employee portal catalogue
+/// (`GET /portal/apps`, F12 prep #474) browses it.
+pub(crate) async fn fetch_app_checks(
+    pool: &PgPool,
+    needle: &str,
+    limit: i64,
+) -> Result<Vec<AppCheckResult>, AppError> {
     let pat = format!("%{}%", super::tickets::escape_like(needle));
-    // Raw union first (licenses ride as APPROVED — they are licensed for
-    // work by definition); app_verdict is the single verdict/reason source.
     #[derive(FromRow)]
     struct RawRow {
         name: String,
@@ -483,12 +497,13 @@ pub async fn check_app(
              WHERE name ILIKE $1 ESCAPE '\\' \
          ) matched \
          ORDER BY name ASC, status ASC \
-         LIMIT 50",
+         LIMIT $2",
     )
     .bind(pat)
-    .fetch_all(&state.pool)
+    .bind(limit)
+    .fetch_all(pool)
     .await?;
-    let results = rows
+    Ok(rows
         .into_iter()
         .map(|r| {
             let (verdict, reason) = app_verdict(&r.status);
@@ -499,8 +514,7 @@ pub async fn check_app(
                 reason: reason.to_string(),
             }
         })
-        .collect();
-    Ok(Json(results))
+        .collect())
 }
 
 #[cfg(test)]
