@@ -224,6 +224,11 @@ pub struct CreateAssetRequest {
     /// #40: optional initial location
     #[serde(default, deserialize_with = "empty_string_as_none_uuid")]
     pub location_id: Option<Uuid>,
+    /// Optional initial assignee: Some → asset is created ASSIGNED to this
+    /// user (IN_STOCK/status-omitted derives ASSIGNED, import parity);
+    /// "" from a cleared select = None.
+    #[serde(default, deserialize_with = "empty_string_as_none_uuid")]
+    pub assigned_to_user_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -824,11 +829,12 @@ mod tests {
     fn empty_string_uuid_tolerance_is_consistent() {
         let create: CreateAssetRequest = serde_json::from_value(serde_json::json!({
             "name": "x", "category": "LAPTOP", "serial_number": "s",
-            "vendor_id": "", "location_id": "  "
+            "vendor_id": "", "location_id": "  ", "assigned_to_user_id": ""
         }))
         .expect("empty-string UUIDs on asset create must parse as None");
         assert_eq!(create.vendor_id, None);
         assert_eq!(create.location_id, None);
+        assert_eq!(create.assigned_to_user_id, None);
 
         let assign: AssignAssetRequest =
             serde_json::from_value(serde_json::json!({ "assigned_to_user_id": "" })).unwrap();
@@ -857,5 +863,11 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(ok.vendor_id, Some(id));
+        let ok_assignee: CreateAssetRequest = serde_json::from_value(serde_json::json!({
+            "name": "x", "category": "LAPTOP", "serial_number": "s",
+            "assigned_to_user_id": id.to_string()
+        }))
+        .unwrap();
+        assert_eq!(ok_assignee.assigned_to_user_id, Some(id));
     }
 }
