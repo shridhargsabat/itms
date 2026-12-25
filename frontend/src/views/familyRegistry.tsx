@@ -156,6 +156,7 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
   opus: {
     DASHBOARD: lazy(() => import('@/opus/OpusToday')),
     ANALYTICS: lazy(() => import('@/opus/OpusDashboard')),
+    TICKETS: lazy(() => import('@/opus/OpusTickets')),
   },
 };
 
