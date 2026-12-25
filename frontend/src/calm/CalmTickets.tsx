@@ -3,11 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowLeft, LoaderCircle, Search } from 'lucide-react';
 import {
-  createTicketComment, getTicket, getTicketComments, listTickets, patchTicketStatus, updateTicket,
+  getTicket, listAssets, listTickets, listUsers, patchTicketStatus, updateTicket,
 } from '@/api/client';
-import { ALLOWED_TICKET_TRANSITIONS, PRIORITIES } from '@/api/types';
-import type { Ticket, TicketStatus } from '@/api/types';
+import { ALLOWED_TICKET_TRANSITIONS, PRIORITIES, TICKET_TYPES } from '@/api/types';
+import type { Ticket, TicketStatus, UpdateTicketInput } from '@/api/types';
 import Select from '@/components/Select';
+import { ConvertToKbButton, TicketSlaPanel, TicketThread, useTicketStaff } from '@/components/TicketThread';
+import { isStaffRole } from '@/lib/roleLabel';
 import { formatDate } from '@/lib/utils';
 
 const GlassTickets = lazy(() => import('@/views/Tickets'));
@@ -53,13 +55,13 @@ const CHIPS: Array<{ label: string; status?: string }> = [
 
 function CalmTicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
   const qc = useQueryClient();
+  const { roles, isStaff, isAdmin } = useTicketStaff();
   const ticketQ = useQuery({ queryKey: ['ticket', id], queryFn: () => getTicket(id) });
-  const commentsQ = useQuery({ queryKey: ['ticket-comments', id], queryFn: () => getTicketComments(id), enabled: !!ticketQ.data });
-  const [body, setBody] = useState('');
   const [title, setTitle] = useState('');
   const [desc, setDesc] = useState('');
   const [status, setStatus] = useState('');
   const [priority, setPriority] = useState('');
+  const [ticketType, setTicketType] = useState('');
 
   useEffect(() => {
     if (ticketQ.data) {
@@ -67,33 +69,111 @@ function CalmTicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
       setDesc(ticketQ.data.description);
       setStatus(ticketQ.data.status);
       setPriority(ticketQ.data.priority);
+      setTicketType(ticketQ.data.ticket_type);
     }
   }, [ticketQ.data]);
+
+  // Staff pickers (glass drawer pattern): first 200 users/assets, staff
+  // tier only for assignees, current values pinned past page 1.
+  const usersQ = useQuery({ queryKey: ['users', 'picker'], queryFn: () => listUsers({ limit: 200 }), enabled: isStaff });
+  const assetsQ = useQuery({ queryKey: ['assets', 'picker'], queryFn: () => listAssets({ limit: 200 }), enabled: isStaff });
+  const staffUsers = (usersQ.data?.items ?? []).filter((u) => isStaffRole(u.role, roles) && u.active);
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['tickets'] });
     qc.invalidateQueries({ queryKey: ['ticket', id] });
+    qc.invalidateQueries({ queryKey: ['ticket-timeline', id] });
     qc.invalidateQueries({ queryKey: ['metrics'] });
+    qc.invalidateQueries({ queryKey: ['service-queue'] });
   };
   const statusM = useMutation({
     mutationFn: (st: TicketStatus) => patchTicketStatus(id, st),
     onSuccess: invalidate,
   });
+  // Optimistic priority/assignee/asset (glass editTicket pattern): apply
+  // immediately, roll back on error; the inline alert below surfaces it.
+  const optimisticEdit = (input: UpdateTicketInput) => {
+    const apply = (old: Ticket) => ({
+      ...old,
+      ...(input.priority !== undefined ? { priority: input.priority } : {}),
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.description !== undefined ? { description: input.description } : {}),
+      ...(input.ticket_type !== undefined ? { ticket_type: input.ticket_type as Ticket['ticket_type'] } : {}),
+      ...(input.assignee_id === undefined ? {} : {
+        assignee_id: input.assignee_id,
+        assignee_name: input.assignee_id === null
+          ? null
+          : (usersQ.data?.items.find((u) => u.id === input.assignee_id)?.name ?? old.assignee_name),
+      }),
+      ...(input.asset_id === undefined ? {} : {
+        asset_id: input.asset_id,
+        asset_tag: input.asset_id === null ? null : (assetsQ.data?.items.find((a) => a.id === input.asset_id)?.asset_tag ?? old.asset_tag),
+        asset_name: input.asset_id === null ? null : (assetsQ.data?.items.find((a) => a.id === input.asset_id)?.name ?? old.asset_name),
+      }),
+    });
+    return apply;
+  };
+  type OptCtx = { prevSingle?: Ticket; prevLists: Array<[readonly unknown[], unknown]> };
   const saveM = useMutation({
-    mutationFn: () => updateTicket(id, { title, description: desc, priority: priority as Ticket['priority'] }),
+    mutationFn: () => updateTicket(id, { title, description: desc, priority: priority as Ticket['priority'], ticket_type: ticketType as Ticket['ticket_type'] }),
+    onMutate: async () => {
+      await qc.cancelQueries({ queryKey: ['ticket', id] });
+      await qc.cancelQueries({ queryKey: ['tickets'] });
+      const ctx: OptCtx = {
+        prevSingle: qc.getQueryData<Ticket>(['ticket', id]),
+        prevLists: qc.getQueriesData<{ items: Ticket[]; total: number }>({ queryKey: ['tickets'] }) as Array<[readonly unknown[], unknown]>,
+      };
+      const apply = optimisticEdit({ title, description: desc, priority: priority as Ticket['priority'], ticket_type: ticketType });
+      qc.setQueryData<Ticket>(['ticket', id], (old) => (old ? apply(old) : old));
+      qc.setQueriesData<{ items: Ticket[]; total: number }>({ queryKey: ['tickets'] }, (old) =>
+        old ? { ...old, items: old.items.map((t) => (t.id === id ? apply(t) : t)) } : old);
+      return ctx;
+    },
+    onError: (_err, _vars, ctx) => {
+      const c = ctx as OptCtx | undefined;
+      c?.prevLists.forEach(([key, data]) => qc.setQueryData(key as readonly unknown[], data));
+      if (c && c.prevSingle !== undefined) qc.setQueryData<Ticket>(['ticket', id], c.prevSingle);
+    },
     onSuccess: invalidate,
   });
-  const commentM = useMutation({
-    mutationFn: () => createTicketComment(id, { body: body.trim() }),
-    onSuccess: () => { setBody(''); qc.invalidateQueries({ queryKey: ['ticket-comments', id] }); },
+  const editM = useMutation({
+    mutationFn: (input: UpdateTicketInput) => updateTicket(id, input),
+    onMutate: async (input) => {
+      await qc.cancelQueries({ queryKey: ['ticket', id] });
+      await qc.cancelQueries({ queryKey: ['tickets'] });
+      const ctx: OptCtx = {
+        prevSingle: qc.getQueryData<Ticket>(['ticket', id]),
+        prevLists: qc.getQueriesData<{ items: Ticket[]; total: number }>({ queryKey: ['tickets'] }) as Array<[readonly unknown[], unknown]>,
+      };
+      const apply = optimisticEdit(input);
+      qc.setQueryData<Ticket>(['ticket', id], (old) => (old ? apply(old) : old));
+      qc.setQueriesData<{ items: Ticket[]; total: number }>({ queryKey: ['tickets'] }, (old) =>
+        old ? { ...old, items: old.items.map((t) => (t.id === id ? apply(t) : t)) } : old);
+      return ctx;
+    },
+    onError: (_err, _vars, ctx) => {
+      const c = ctx as OptCtx | undefined;
+      c?.prevLists.forEach(([key, data]) => qc.setQueryData(key as readonly unknown[], data));
+      if (c && c.prevSingle !== undefined) qc.setQueryData<Ticket>(['ticket', id], c.prevSingle);
+    },
+    onSettled: invalidate,
   });
 
   const t = ticketQ.data;
-  const err = statusM.error ?? saveM.error ?? commentM.error;
+  const err = statusM.error ?? saveM.error ?? editM.error;
   // #319: a CLOSED ticket is read-only for edits/comments, but the status
-  // control stays live so it can be reopened (CLOSED→OPEN).
+  // control stays live so it can be reopened (CLOSED→OPEN) — staff only.
   const isClosed = t?.status === 'CLOSED';
+  const anyPending = statusM.isPending || saveM.isPending || editM.isPending;
   const editDisabled = isClosed || saveM.isPending;
+
+  const assetPickerOptions = [
+    { value: '', label: 'None (optional)' },
+    ...(t?.asset_id && !(assetsQ.data?.items ?? []).some((a) => a.id === t.asset_id)
+      ? [{ value: t.asset_id, label: `${t.asset_tag ?? ''} · ${t.asset_name ?? ''}` }]
+      : []),
+    ...(assetsQ.data?.items ?? []).map((a) => ({ value: a.id, label: `${a.asset_tag} · ${a.name}` })),
+  ];
 
   return (
     <div>
@@ -116,6 +196,7 @@ function CalmTicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
             <span className="calm-pill neutral">{t.status.replace(/_/g, ' ')}</span>
             <span className={`calm-pill ${slaText(t).cls}`}>{slaText(t).text}</span>
           </div>
+          <TicketSlaPanel ticket={t} variant="calm" />
           {t.description && <p style={{ fontSize: 14, lineHeight: 1.55, color: 'var(--calm-body)', whiteSpace: 'pre-wrap' }}>{t.description}</p>}
 
           <div style={{ marginTop: 16 }}>
@@ -128,68 +209,95 @@ function CalmTicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
 
           {err && <div role="alert" className="calm-alert" style={{ marginTop: 14 }}>{err instanceof Error ? err.message : 'Something went wrong.'}</div>}
 
-          <h2 style={{ fontSize: 14, fontWeight: 650, marginTop: 22, marginBottom: 8 }}>Change status</h2>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <Select
-                ariaLabel="Ticket status" value={status} disabled={statusM.isPending} onChange={setStatus}
-                options={[t.status, ...(ALLOWED_TICKET_TRANSITIONS[t.status] ?? [])].map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))}
-              />
-            </div>
-            <button
-              type="button" className="calm-btn primary" disabled={statusM.isPending || status === t.status}
-              onClick={() => statusM.mutate(status as TicketStatus)}
-            >
-              {statusM.isPending ? 'Saving…' : 'Update status'}
-            </button>
-          </div>
+          {isStaff && (
+            <>
+              <h2 style={{ fontSize: 14, fontWeight: 650, marginTop: 22, marginBottom: 8 }}>Change status</h2>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Select
+                    ariaLabel="Ticket status" value={status} disabled={anyPending} onChange={setStatus}
+                    options={[t.status, ...(ALLOWED_TICKET_TRANSITIONS[t.status] ?? [])].map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))}
+                  />
+                </div>
+                <button
+                  type="button" className="calm-btn primary" disabled={anyPending || status === t.status}
+                  onClick={() => statusM.mutate(status as TicketStatus)}
+                >
+                  {statusM.isPending ? 'Saving…' : 'Update status'}
+                </button>
+              </div>
+            </>
+          )}
 
-          {isClosed && (
+          {isClosed && isStaff && (
             <p role="note" className="calm-mut" style={{ fontSize: 13, marginTop: 14 }}>
               This ticket is closed. Reopen it above to make changes or add comments.
             </p>
           )}
 
-          <h2 style={{ fontSize: 14, fontWeight: 650, marginTop: 22, marginBottom: 8 }}>Edit ticket</h2>
-          <form
-            onSubmit={(e) => { e.preventDefault(); if (!editDisabled) saveM.mutate(); }}
-            style={{ display: 'grid', gap: 8 }}
-          >
-            <label style={{ fontSize: 12, color: 'var(--calm-muted)' }}>Title
-              <input className="calm-input" style={{ marginTop: 4 }} value={title} disabled={editDisabled} onChange={(e) => setTitle(e.target.value)} required />
-            </label>
-            <label style={{ fontSize: 12, color: 'var(--calm-muted)' }}>Description
-              <textarea className="calm-input" style={{ marginTop: 4, minHeight: 90 }} value={desc} disabled={editDisabled} onChange={(e) => setDesc(e.target.value)} />
-            </label>
-            <span><span style={{ fontSize: 12, color: 'var(--calm-muted)', display: 'block', marginBottom: 4 }}>Priority</span>
-              <Select ariaLabel="Priority" value={priority} disabled={editDisabled} onChange={setPriority} options={PRIORITIES.map((p) => ({ value: p, label: p }))} />
-            </span>
-            <button type="submit" className="calm-btn primary" disabled={editDisabled}>{saveM.isPending ? 'Saving…' : 'Save changes'}</button>
-          </form>
+          {isStaff && (
+            <>
+              <h2 style={{ fontSize: 14, fontWeight: 650, marginTop: 22, marginBottom: 8 }}>Edit ticket</h2>
+              <form
+                onSubmit={(e) => { e.preventDefault(); if (!editDisabled && !anyPending) saveM.mutate(); }}
+                style={{ display: 'grid', gap: 8 }}
+              >
+                <label style={{ fontSize: 12, color: 'var(--calm-muted)' }}>Title
+                  <input className="calm-input" style={{ marginTop: 4 }} value={title} disabled={editDisabled || anyPending} onChange={(e) => setTitle(e.target.value)} required />
+                </label>
+                <label style={{ fontSize: 12, color: 'var(--calm-muted)' }}>Description
+                  <textarea className="calm-input" style={{ marginTop: 4, minHeight: 90 }} value={desc} disabled={editDisabled || anyPending} onChange={(e) => setDesc(e.target.value)} />
+                </label>
+                <span><span style={{ fontSize: 12, color: 'var(--calm-muted)', display: 'block', marginBottom: 4 }}>Type</span>
+                  <Select ariaLabel="Ticket type" value={ticketType} disabled={editDisabled || anyPending} onChange={setTicketType} options={TICKET_TYPES.map((tp) => ({ value: tp, label: tp.replace(/_/g, ' ') }))} />
+                </span>
+                <span><span style={{ fontSize: 12, color: 'var(--calm-muted)', display: 'block', marginBottom: 4 }}>Priority</span>
+                  <Select ariaLabel="Priority" value={priority} disabled={editDisabled || anyPending} onChange={setPriority} options={PRIORITIES.map((p) => ({ value: p, label: p }))} />
+                </span>
+                <button type="submit" className="calm-btn primary" disabled={editDisabled || anyPending}>{saveM.isPending ? 'Saving…' : 'Save changes'}</button>
+              </form>
 
-          <h2 style={{ fontSize: 14, fontWeight: 650, marginTop: 24, marginBottom: 8 }}>Comments</h2>
-          {commentsQ.isLoading && <p className="calm-mut" style={{ fontSize: 13 }}>Loading comments…</p>}
-          {commentsQ.isError && <p role="alert" className="calm-mut" style={{ fontSize: 13 }}>Couldn&apos;t load comments.</p>}
-          {!commentsQ.isLoading && !commentsQ.isError && (commentsQ.data ?? []).length === 0 && (
-            <p className="calm-mut" style={{ fontSize: 13 }}>No comments yet.</p>
+              <div style={{ display: 'grid', gap: 8, marginTop: 18 }}>
+                <span><span style={{ fontSize: 12, color: 'var(--calm-muted)', display: 'block', marginBottom: 4 }}>Assignee</span>
+                  <Select
+                    searchable
+                    ariaLabel="Ticket assignee" value={t.assignee_id ?? ''} disabled={editM.isPending || isClosed}
+                    options={[
+                      { value: '', label: 'Unassigned' },
+                      ...(t.assignee_id && !staffUsers.some((u) => u.id === t.assignee_id)
+                        ? [{ value: t.assignee_id, label: t.assignee_name ?? 'Current assignee' }]
+                        : []),
+                      ...staffUsers.map((u) => ({ value: u.id, label: `${u.name} (${u.department})` })),
+                    ]}
+                    onChange={(v) => { if (v === (t.assignee_id ?? '')) return; editM.mutate({ assignee_id: v || null }); }}
+                  />
+                </span>
+                {usersQ.isError && (
+                  <div role="alert" className="calm-alert">
+                    Couldn&apos;t load users.{usersQ.error instanceof Error ? ` — ${usersQ.error.message}` : ''}{' '}
+                    <button type="button" className="calm-btn" onClick={() => void usersQ.refetch()}>Retry</button>
+                  </div>
+                )}
+                <span><span style={{ fontSize: 12, color: 'var(--calm-muted)', display: 'block', marginBottom: 4 }}>Linked asset</span>
+                  <Select
+                    searchable
+                    ariaLabel="Ticket linked asset" value={t.asset_id ?? ''} disabled={editM.isPending || isClosed}
+                    options={assetPickerOptions}
+                    onChange={(v) => { if (v === (t.asset_id ?? '')) return; editM.mutate({ asset_id: v || null }); }}
+                  />
+                </span>
+                {assetsQ.isError && (
+                  <div role="alert" className="calm-alert">
+                    Couldn&apos;t load assets.{assetsQ.error instanceof Error ? ` — ${assetsQ.error.message}` : ''}{' '}
+                    <button type="button" className="calm-btn" onClick={() => void assetsQ.refetch()}>Retry</button>
+                  </div>
+                )}
+              </div>
+            </>
           )}
-          {(commentsQ.data ?? []).map((c) => (
-            <div key={c.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--calm-line-soft)' }}>
-              <div style={{ fontSize: 12, color: 'var(--calm-muted)' }}>{c.author_name ?? 'Unknown'} · {formatDate(c.created_at)}</div>
-              <p style={{ fontSize: 13.5, marginTop: 3, color: 'var(--calm-body)', whiteSpace: 'pre-wrap' }}>{c.body}</p>
-            </div>
-          ))}
-          <form
-            onSubmit={(e) => { e.preventDefault(); if (body.trim() && !isClosed && !commentM.isPending) commentM.mutate(); }}
-            style={{ display: 'grid', gap: 8, marginTop: 14 }}
-          >
-            <label style={{ fontSize: 12, color: 'var(--calm-muted)' }}>Add a comment
-              <textarea className="calm-input" style={{ marginTop: 4, minHeight: 72 }} value={body} disabled={isClosed || commentM.isPending} onChange={(e) => setBody(e.target.value)} placeholder="Write a comment…" />
-            </label>
-            <button type="submit" className="calm-btn primary" disabled={commentM.isPending || isClosed || !body.trim()}>
-              {commentM.isPending ? 'Posting…' : 'Post comment'}
-            </button>
-          </form>
+
+          <TicketThread key={t.id} ticketId={id} variant="calm" isAdmin={isAdmin} isStaff={isStaff} readOnly={isClosed} />
+          <ConvertToKbButton ticket={t} variant="calm" isStaff={isStaff} />
         </>
       )}
     </div>

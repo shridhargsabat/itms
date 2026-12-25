@@ -26,7 +26,21 @@ const TICKET = {
   created_at: '2026-12-23T09:00:00Z', updated_at: '2026-12-23T09:00:00Z',
 };
 
-const { mockList, mockGet, mockUpdate, mockPatchStatus } = vi.hoisted(() => ({ mockList: vi.fn(), mockGet: vi.fn(), mockUpdate: vi.fn(), mockPatchStatus: vi.fn() }));
+const { mockList, mockGet, mockUpdate, mockPatchStatus, mockTimeline, mockUsers, mockAssets, mockSlaPolicy, mockRoles, mockCanned, mockUpload, mockDownload, mockDelAtt, mockDelComment, mockPostComment, mockConvert } = vi.hoisted(() => ({
+  mockList: vi.fn(), mockGet: vi.fn(), mockUpdate: vi.fn(), mockPatchStatus: vi.fn(),
+  mockTimeline: vi.fn(),
+  mockUsers: vi.fn(),
+  mockAssets: vi.fn(),
+  mockSlaPolicy: vi.fn(),
+  mockRoles: vi.fn(),
+  mockCanned: vi.fn(),
+  mockUpload: vi.fn(),
+  mockDownload: vi.fn(),
+  mockDelAtt: vi.fn(),
+  mockDelComment: vi.fn(),
+  mockPostComment: vi.fn(),
+  mockConvert: vi.fn(),
+}));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
   return {
@@ -34,6 +48,18 @@ vi.mock('@/api/client', async (importOriginal) => {
     listTickets: (...a: unknown[]) => mockList(...a),
     getTicket: (...a: unknown[]) => mockGet(...a),
     getTicketComments: () => Promise.resolve([]),
+    getTicketTimeline: (...a: unknown[]) => mockTimeline(...a),
+    listUsers: (...a: unknown[]) => mockUsers(...a),
+    listAssets: (...a: unknown[]) => mockAssets(...a),
+    getSlaPolicy: (...a: unknown[]) => mockSlaPolicy(...a),
+    getRoles: (...a: unknown[]) => mockRoles(...a),
+    listCanned: (...a: unknown[]) => mockCanned(...a),
+    uploadTicketAttachment: (...a: unknown[]) => mockUpload(...a),
+    downloadTicketAttachment: (...a: unknown[]) => mockDownload(...a),
+    deleteTicketAttachment: (...a: unknown[]) => mockDelAtt(...a),
+    deleteTicketComment: (...a: unknown[]) => mockDelComment(...a),
+    createTicketComment: (...a: unknown[]) => mockPostComment(...a),
+    convertTicketToArticle: (...a: unknown[]) => mockConvert(...a),
     updateTicket: (...a: unknown[]) => mockUpdate(...a),
     patchTicketStatus: (...a: unknown[]) => mockPatchStatus(...a),
   };
@@ -48,6 +74,19 @@ beforeEach(() => {
   isMobileBranch = true;
   mockList.mockResolvedValue({ items: [TICKET], total: 1 });
   mockGet.mockResolvedValue(TICKET);
+  mockTimeline.mockResolvedValue({ comments: [], changes: [], attachments: [] });
+  mockUsers.mockResolvedValue({ items: [{ id: 'u3', name: 'Meera Agent', email: 'meera@itms.local', role: 'AGENT', department: 'IT', active: true }, { id: 'u2', name: 'Budi', email: 'budi@itms.local', role: 'AGENT', department: 'IT', active: true }], total: 2 });
+  mockAssets.mockResolvedValue({ items: [{ id: 'a1', asset_tag: 'AST-1', name: 'Dell Laptop' }], total: 1 });
+  mockSlaPolicy.mockResolvedValue({ HIGH: { hours: 8, label: 'High' } });
+  mockRoles.mockResolvedValue([]);
+  mockCanned.mockResolvedValue([]);
+  mockUpload.mockResolvedValue({});
+  mockDownload.mockResolvedValue(new Blob(['x']));
+  mockDelAtt.mockResolvedValue(undefined);
+  mockDelComment.mockResolvedValue(undefined);
+  mockPostComment.mockResolvedValue({});
+  mockConvert.mockResolvedValue({ id: 'kb1' });
+  localStorage.removeItem('itms_user');
   mockUpdate.mockResolvedValue(TICKET);
   mockPatchStatus.mockResolvedValue(TICKET);
 });
@@ -180,5 +219,132 @@ describe('NeuTickets (desktop table)', () => {
     await screen.findByText('INC-0001');
     expect(mockList.mock.calls.some((c) => (c[0] as { priority?: string }).priority === 'HIGH')).toBe(true);
     expect(screen.getByText(/HIGH priority/)).toBeTruthy();
+  });
+});
+
+describe('NeuTickets detail parity (T5-T10)', () => {
+  const seedUser = (role: string, id = 'u2') => {
+    localStorage.setItem('itms_user', JSON.stringify({ id, email: 'budi@itms.local', name: 'Budi', role, department: 'IT' }));
+  };
+  const COMMENT = { id: 'cm1', author_id: 'u2', author_name: 'Budi', body: 'first timeline comment', created_at: '2026-12-23T10:00:00Z' };
+  const CHANGE = { kind: 'change', actor: 'System', action: 'TICKET_STATUS', at: '2026-12-23T11:00:00Z', details: { from: 'OPEN', to: 'IN_PROGRESS' } };
+  const ATT = { id: 'att1', ticket_id: 't1', uploader_id: 'u2', uploader_name: 'Budi', file_name: 'notes.txt', content_type: 'text/plain', size_bytes: 12, storage_key: 'k', created_at: '2026-12-23T12:00:00Z' };
+
+  it('EMPLOYEE sees the composer but no Change status / Edit / Assign / canned controls (T9)', async () => {
+    seedUser('EMPLOYEE', 'u9');
+    mockCanned.mockResolvedValue([{ id: 'c1', title: 'Greeting', body: 'Canned hello body', created_by: null, created_at: '2026-12-23T09:00:00Z' }]);
+    renderTickets('/tickets?open=t1');
+    expect(await screen.findByText('Black screen on power on.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Update status' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ticket status' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ticket assignee' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ticket linked asset' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Canned response/ })).toBeNull();
+    const composer = screen.getByPlaceholderText('Write a comment…') as HTMLTextAreaElement;
+    expect(composer.disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Post comment' })).toBeTruthy();
+    expect(mockPatchStatus.mock.calls.length).toBe(0);
+  });
+
+  it('staff see Change status, Edit, assign/asset pickers and the SLA policy panel (T5/T9/T10)', async () => {
+    seedUser('AGENT');
+    renderTickets('/tickets?open=t1');
+    expect(await screen.findByText('Black screen on power on.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Update status' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ticket assignee' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ticket linked asset' })).toBeTruthy();
+    expect(screen.getByText(/SLA · 8h policy/)).toBeTruthy();
+    expect(screen.getByTestId('ticket-sla-bar')).toBeTruthy();
+  });
+
+  it('renders the merged timeline: comments, change events and attachments (T6)', async () => {
+    seedUser('AGENT');
+    mockTimeline.mockResolvedValue({ comments: [COMMENT], changes: [CHANGE], attachments: [ATT] });
+    renderTickets('/tickets?open=t1');
+    expect(await screen.findByText('first timeline comment')).toBeTruthy();
+    expect(screen.getByText(/changed status/)).toBeTruthy();
+    expect(screen.getByText(/IN PROGRESS/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download notes.txt' })).toBeTruthy();
+  });
+
+  it('assigning a user and linking an asset PATCHes assignee_id / asset_id (T5)', async () => {
+    seedUser('AGENT');
+    renderTickets('/tickets?open=t1');
+    await screen.findByText('Black screen on power on.');
+    fireEvent.click(screen.getByRole('button', { name: 'Ticket assignee' }));
+    fireEvent.click(await screen.findByRole('option', { name: /Meera Agent/ }));
+    await waitFor(() => expect(mockUpdate.mock.calls.some((c) => (c[1] as { assignee_id?: string }).assignee_id === 'u3')).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Ticket linked asset' }));
+    fireEvent.click(await screen.findByRole('option', { name: /AST-1/ }));
+    await waitFor(() => expect(mockUpdate.mock.calls.some((c) => (c[1] as { asset_id?: string }).asset_id === 'a1')).toBe(true));
+  });
+
+  it('editing the type and saving PATCHes ticket_type (T5)', async () => {
+    seedUser('AGENT');
+    renderTickets('/tickets?open=t1');
+    await screen.findByText('Black screen on power on.');
+    fireEvent.click(screen.getByRole('button', { name: 'Ticket type' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'CHANGE' }));
+    fireEvent.submit(screen.getByRole('button', { name: 'Save changes' }).closest('form') as HTMLElement);
+    await waitFor(() => expect(mockUpdate.mock.calls.some((c) => (c[1] as { ticket_type?: string }).ticket_type === 'CHANGE')).toBe(true));
+  });
+
+  it('canned picker inserts the canned body into the composer (T8)', async () => {
+    seedUser('AGENT');
+    mockCanned.mockResolvedValue([{ id: 'c1', title: 'Greeting', body: 'Canned hello body', created_by: null, created_at: '2026-12-23T09:00:00Z' }]);
+    renderTickets('/tickets?open=t1');
+    await screen.findByText('Black screen on power on.');
+    fireEvent.click(await screen.findByRole('button', { name: /Canned response/ }));
+    fireEvent.click(await screen.findByRole('option', { name: /Greeting/ }));
+    expect((screen.getByPlaceholderText('Write a comment…') as HTMLTextAreaElement).value).toContain('Canned hello body');
+  });
+
+  it('attachment upload calls the API; an oversize file is rejected before upload (T7)', async () => {
+    seedUser('AGENT');
+    const { container } = renderTickets('/tickets?open=t1');
+    await screen.findByText('Black screen on power on.');
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const big = new File(['x'], 'big.pdf', { type: 'application/pdf' });
+    Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 });
+    fireEvent.change(input, { target: { files: [big] } });
+    expect(await screen.findByText(/10 MB limit/)).toBeTruthy();
+    expect(mockUpload.mock.calls.length).toBe(0);
+    const ok = new File(['hello'], 'ok.txt', { type: 'text/plain' });
+    fireEvent.change(input, { target: { files: [ok] } });
+    await waitFor(() => expect(mockUpload.mock.calls.length).toBe(1));
+  });
+
+  it('attachment download calls the API and delete requires inline confirm (T7)', async () => {
+    seedUser('AGENT');
+    mockTimeline.mockResolvedValue({ comments: [], changes: [], attachments: [ATT] });
+    URL.createObjectURL = vi.fn(() => 'blob:mock-url');
+    URL.revokeObjectURL = vi.fn();
+    renderTickets('/tickets?open=t1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Download notes.txt' }));
+    await waitFor(() => expect(mockDownload.mock.calls.some((c) => c[0] === 'att1')).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete attachment notes.txt' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(mockDelAtt.mock.calls.some((c) => c[1] === 'att1')).toBe(true));
+  });
+
+  it('deleting an own comment requires inline confirm then calls the API (T6)', async () => {
+    seedUser('AGENT');
+    mockTimeline.mockResolvedValue({ comments: [COMMENT], changes: [], attachments: [] });
+    renderTickets('/tickets?open=t1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete comment' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(mockDelComment.mock.calls.some((c) => c[1] === 'cm1')).toBe(true));
+  });
+
+  it('convert-to-KB opens the confirm and calls the API for RESOLVED tickets (T10)', async () => {
+    seedUser('AGENT');
+    mockGet.mockResolvedValue({ ...TICKET, status: 'RESOLVED' });
+    renderTickets('/tickets?open=t1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Convert to KB article' }));
+    expect(await screen.findByRole('alertdialog', { name: 'Convert to KB article' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Convert' }));
+    await waitFor(() => expect(mockConvert.mock.calls.length).toBeGreaterThan(0));
   });
 });
