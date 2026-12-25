@@ -60,8 +60,8 @@ describe('family view registry', () => {
     expect(resolveFamilyView('LOGIN', 'neu')).toBe(GLASS_VIEWS.LOGIN);
   });
 
-  it('opus family registers DASHBOARD + ANALYTICS + TICKETS + ASSETS + WARRANTY + LICENSES + ONBOARDING + REQUESTS + KB + REPORTS + CMDB + AUDIT (F1–F9a); other routes fall back to glass', () => {
-    expect(Object.keys(FAMILY_VIEWS.opus).sort()).toEqual(['ANALYTICS', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LICENSES', 'ONBOARDING', 'REPORTS', 'REQUESTS', 'TICKETS', 'WARRANTY']);
+  it('opus family registers DASHBOARD + ANALYTICS + TICKETS + ASSETS + WARRANTY + LICENSES + ONBOARDING + REQUESTS + KB + REPORTS + CMDB + AUDIT + MASTERS (F1–F9b); other routes fall back to glass', () => {
+    expect(Object.keys(FAMILY_VIEWS.opus).sort()).toEqual(['ANALYTICS', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LICENSES', 'MASTERS', 'ONBOARDING', 'REPORTS', 'REQUESTS', 'TICKETS', 'WARRANTY']);
     expect(resolveFamilyView('DASHBOARD', 'opus')).not.toBe(GLASS_VIEWS.DASHBOARD);
     expect(resolveFamilyView('ANALYTICS', 'opus')).not.toBe(GLASS_VIEWS.ANALYTICS);
     expect(resolveFamilyView('TICKETS', 'opus')).not.toBe(GLASS_VIEWS.TICKETS);
@@ -74,8 +74,9 @@ describe('family view registry', () => {
     expect(resolveFamilyView('REPORTS', 'opus')).not.toBe(GLASS_VIEWS.REPORTS);
     expect(resolveFamilyView('CMDB', 'opus')).not.toBe(GLASS_VIEWS.CMDB);
     expect(resolveFamilyView('AUDIT', 'opus')).not.toBe(GLASS_VIEWS.AUDIT);
+    expect(resolveFamilyView('MASTERS', 'opus')).not.toBe(GLASS_VIEWS.MASTERS);
     ROUTES.forEach((r) => {
-      if (r !== 'DASHBOARD' && r !== 'ANALYTICS' && r !== 'TICKETS' && r !== 'ASSETS' && r !== 'WARRANTY' && r !== 'LICENSES' && r !== 'ONBOARDING' && r !== 'REQUESTS' && r !== 'KB' && r !== 'REPORTS' && r !== 'CMDB' && r !== 'AUDIT') expect(resolveFamilyView(r, 'opus')).toBe(GLASS_VIEWS[r]);
+      if (r !== 'DASHBOARD' && r !== 'ANALYTICS' && r !== 'TICKETS' && r !== 'ASSETS' && r !== 'WARRANTY' && r !== 'LICENSES' && r !== 'ONBOARDING' && r !== 'REQUESTS' && r !== 'KB' && r !== 'REPORTS' && r !== 'CMDB' && r !== 'AUDIT' && r !== 'MASTERS') expect(resolveFamilyView(r, 'opus')).toBe(GLASS_VIEWS[r]);
     });
   });
 

@@ -166,6 +166,7 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     REPORTS: lazy(() => import('@/opus/OpusReports')),
     CMDB: lazy(() => import('@/opus/OpusCMDB')),
     AUDIT: lazy(() => import('@/opus/OpusAuditLog')),
+    MASTERS: lazy(() => import('@/opus/OpusMasters')),
   },
 };
 
