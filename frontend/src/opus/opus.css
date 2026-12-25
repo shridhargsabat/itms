@@ -959,3 +959,74 @@
   [data-family="opus"] .op-reports table { font-size: 10px; }
   [data-family="opus"] .op-reports-finding { padding: 8px 0; background: none; }
 }
+
+/* F9a (#455): CMDB + Audit Log — dense-table/pager patterns reused from Tickets. */
+[data-family="opus"] .op-audit { min-width: 0; }
+[data-family="opus"] .op-audit-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin-bottom: 12px; min-width: 0; }
+[data-family="opus"] .op-audit-filters .op-btn { flex: none; }
+[data-family="opus"] .op-audit-actorfld { flex: 1 1 160px; max-width: 260px; min-width: 0; }
+[data-family="opus"] .op-audit-datefld { flex: 0 1 170px; min-width: 0; }
+[data-family="opus"] .op-audit-fld { display: grid; gap: 4px; align-content: start; flex: 0 1 190px; min-width: 0; }
+[data-family="opus"] .op-audit-fld > label { font-size: 14px; font-weight: 600; }
+[data-family="opus"] .op-audit-scope { font-size: 12px; margin: 0 0 12px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-audit-targetcell { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+[data-family="opus"] .op-audit-mono { font-family: ui-monospace, "SF Mono", monospace; font-size: 13px; }
+[data-family="opus"] .op-audit-copybtn { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
+[data-family="opus"] .op-audit-pill { display: inline-block; max-width: 100%; overflow-wrap: anywhere; border-radius: 6px; padding: 1px 7px; border: 1px solid var(--op-line-strong); }
+[data-family="opus"] .op-audit-pill.bad { color: var(--op-bad); border-color: var(--op-bad); }
+[data-family="opus"] .op-audit-pill.neutral { color: var(--op-accent); background: var(--op-tint); }
+[data-family="opus"] .op-audit table td .op-audit-mono { color: var(--op-accent); }
+[data-family="opus"] .op-audit-diffcell { white-space: normal; }
+[data-family="opus"] .op-audit-diff { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55; background: var(--op-tint); border-radius: var(--op-radius); padding: 12px; max-height: 320px; overflow: auto; }
+[data-family="opus"] .op-cmdb { min-width: 0; }
+[data-family="opus"] .op-cmdb-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
+[data-family="opus"] .op-cmdb-panel { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); padding: 16px 18px; min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-cmdb-side { display: grid; gap: 16px; min-width: 0; }
+[data-family="opus"] .op-cmdb-panelhead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-width: 0; }
+[data-family="opus"] .op-cmdb-panelhead h2 { font-size: 13px; font-weight: 650; margin: 0; }
+[data-family="opus"] .op-cmdb-relhead { padding-bottom: 12px; border-bottom: 1px solid var(--op-line); }
+[data-family="opus"] .op-cmdb-relcount { margin-inline-start: auto; font-size: 12px; white-space: nowrap; }
+[data-family="opus"] .op-cmdb-stack { margin-top: 12px; min-width: 0; }
+[data-family="opus"] .op-cmdb-skelbox { display: grid; gap: 8px; margin-top: 12px; }
+[data-family="opus"] .op-cmdb-skel { height: 32px; border-radius: var(--op-radius); background: var(--op-tint); }
+[data-family="opus"] .op-cmdb-skel-lg { height: 80px; }
+[data-family="opus"] .op-cmdb-empty { display: grid; justify-items: center; gap: 6px; text-align: center; padding: 24px 12px; color: var(--op-soft); min-width: 0; }
+[data-family="opus"] .op-cmdb-empty p { margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-cmdb-panel-title { font-weight: 600; color: var(--op-ink); margin: 0; }
+[data-family="opus"] .op-cmdb-tblwrap { overflow-x: auto; }
+[data-family="opus"] .op-cmdb-table { min-width: 0; }
+[data-family="opus"] .op-cmdb-tag { font-family: ui-monospace, "SF Mono", monospace; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+[data-family="opus"] .op-cmdb-name { font-weight: 550; color: var(--op-ink); overflow-wrap: anywhere; }
+[data-family="opus"] .op-cmdb-emptycell { text-align: center; padding: 24px 12px; }
+[data-family="opus"] .op-cmdb-impacthead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+[data-family="opus"] .op-cmdb-countpill { margin-inline-start: auto; flex: none; font-size: 13px; font-weight: 600; color: var(--op-good); background: var(--op-tint); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
+[data-family="opus"] .op-cmdb-roottitle { font-family: "Outfit Variable", sans-serif; font-size: 18px; font-weight: 600; margin: 6px 0 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-cmdb-detailhead { font-size: 14px; font-weight: 650; margin: 0 0 8px; }
+[data-family="opus"] .op-cmdb-detailname { font-size: 17px; font-weight: 600; margin: 4px 0 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-cmdb-rootcat { font-size: 12px; text-transform: uppercase; margin: 2px 0 0; }
+[data-family="opus"] .op-cmdb-impactlist { margin-top: 12px; display: grid; min-width: 0; }
+[data-family="opus"] .op-cmdb-impactrow { display: flex; align-items: center; gap: 8px; padding: 8px 0 8px 10px; border-bottom: 1px solid var(--op-line); min-width: 0; }
+[data-family="opus"] .op-cmdb-noshink { flex: none; }
+[data-family="opus"] .op-cmdb-impactname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-family="opus"] .op-cmdb-impactcat { font-size: 11px; flex: none; }
+[data-family="opus"] .op-cmdb-depthpill { margin-inline-start: auto; flex: none; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--op-accent); background: var(--op-tint); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+[data-family="opus"] .op-cmdb-rellist { display: grid; gap: 8px; max-height: 320px; overflow-y: auto; min-width: 0; }
+[data-family="opus"] .op-cmdb-nomatch { text-align: center; font-size: 13px; margin: 0; }
+[data-family="opus"] .op-cmdb-relbtn { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; text-align: start; padding: 10px 12px; border: 1px solid var(--op-line); border-radius: var(--op-radius); background: var(--op-surface); color: var(--op-ink); font: inherit; cursor: pointer; min-width: 0; }
+[data-family="opus"] .op-cmdb-relbtn:hover { background: var(--op-hover); border-color: var(--op-line-strong); }
+[data-family="opus"] .op-cmdb-relside { display: grid; gap: 2px; flex: 1; min-width: 0; }
+[data-family="opus"] .op-cmdb-relname { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+[data-family="opus"] .op-cmdb-relpill { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 12px; font-weight: 600; color: var(--op-accent); background: var(--op-tint); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+@media (min-width: 1024px) {
+  [data-family="opus"] .op-cmdb-grid { grid-template-columns: 480px minmax(0, 1fr); }
+}
+@media (max-width: 1023px) {
+  /* Single-column layout: let the CI table scroll in its own region at a
+     readable width instead of crushing the Name column into the panel. */
+  [data-family="opus"] .op-cmdb-table { min-width: 560px; }
+}
+@media (max-width: 640px) {
+  [data-family="opus"] .op-audit-actorfld { flex: 1 1 100%; max-width: none; }
+  [data-family="opus"] .op-audit-fld { flex: 1 1 140px; }
+  [data-family="opus"] .op-audit-datefld { flex: 1 1 140px; }
+}
