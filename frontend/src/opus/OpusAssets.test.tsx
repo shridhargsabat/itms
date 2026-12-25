@@ -298,6 +298,19 @@ describe('OpusAssets', () => {
     expect(within(dialog).queryByText('Assign')).toBeNull();
   });
 
+  it('shows Edit for a retired asset so the restore path is reachable (Extend stays gated)', async () => {
+    renderAssets();
+    fireEvent.click(await screen.findByRole('button', { name: /Old HP EliteDesk, AST-0006/ }));
+    const dialog = await screen.findByRole('dialog', { name: /Old HP EliteDesk/ });
+    expect(within(dialog).queryByText('Extend cover 1 year')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Edit' }));
+    expect(await within(dialog).findByRole('button', { name: 'Save changes' })).toBeTruthy();
+    // Status options include the Retired → In stock restore path.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Status' }));
+    expect(await screen.findByRole('option', { name: 'In stock' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: 'Retired' })).toBeTruthy();
+  });
+
   it('deep-links ?open=<uuid> to the drawer', async () => {
     renderAssets('/assets?open=a2');
     const dialog = await screen.findByRole('dialog', { name: /HP ProBook 450/ });

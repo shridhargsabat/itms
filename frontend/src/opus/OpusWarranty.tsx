@@ -80,12 +80,13 @@ interface GroupSectionProps {
   assetById: Map<string, Asset>;
   isAdmin: boolean;
   extendingId: string | null;
+  extendPending: boolean;
   extendErrorById: Map<string, string>;
   onExtend: (a: WarrantyAlert) => void;
   onOpen: (a: WarrantyAlert) => void;
 }
 
-function GroupSection({ title, sub, items, assetById, isAdmin, extendingId, extendErrorById, onExtend, onOpen }: GroupSectionProps) {
+function GroupSection({ title, sub, items, assetById, isAdmin, extendingId, extendPending, extendErrorById, onExtend, onOpen }: GroupSectionProps) {
   const { page, setPage, pageRows, total } = useClientPagination(items, 20);
   const pageCount = Math.max(1, Math.ceil(total / 20));
   useEffect(() => {
@@ -132,7 +133,7 @@ function GroupSection({ title, sub, items, assetById, isAdmin, extendingId, exte
                     type="button"
                     className="op-btn primary"
                     aria-label={`Extend cover for ${a.name}, ${a.asset_tag}`}
-                    disabled={extending}
+                    disabled={extending || extendPending}
                     onClick={() => onExtend(a)}
                   >
                     {extending ? 'Extending…' : 'Extend 1 year'}
@@ -356,6 +357,7 @@ export default function OpusWarranty() {
                   assetById={assetById}
                   isAdmin={isAdmin}
                   extendingId={extendM.isPending ? (extendM.variables?.id ?? null) : null}
+                  extendPending={extendM.isPending}
                   extendErrorById={extendErrorById}
                   onExtend={(a) => extendM.mutate(a)}
                   onOpen={(a) => setSelectedAlert(a)}

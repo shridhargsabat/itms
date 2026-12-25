@@ -384,17 +384,19 @@ export function OpusAssetDrawer({ asset: assetProp, onClose, onToast }: DrawerPr
         {!editing && (
           <>
             <LifeBar asset={asset} />
-            {isAdmin && asset.status !== 'RETIRED' && (
+            {isAdmin && (
               <div className="op-asset-actions">
-                <button
-                  type="button"
-                  className="op-btn primary"
-                  disabled={extendM.isPending}
-                  onClick={() => extendM.mutate()}
-                >
-                  {extendM.isPending ? 'Extending…' : 'Extend cover 1 year'}
-                </button>
-                {isAdmin && !editing && (
+                {asset.status !== 'RETIRED' && (
+                  <button
+                    type="button"
+                    className="op-btn primary"
+                    disabled={extendM.isPending}
+                    onClick={() => extendM.mutate()}
+                  >
+                    {extendM.isPending ? 'Extending…' : 'Extend cover 1 year'}
+                  </button>
+                )}
+                {!editing && (
                   <button type="button" className="op-btn" disabled={pending} onClick={openEdit}>
                     Edit
                   </button>

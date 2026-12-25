@@ -166,6 +166,17 @@ describe('OpusWarranty', () => {
     expect(await screen.findByText(/Cover on AST-1001 extended by a year/)).toBeTruthy();
   });
 
+  it('disables every Extend button while one extend is pending (no double-extend)', async () => {
+    mockExtend.mockImplementation(() => new Promise(() => {}));
+    renderWarranty();
+    const first = await screen.findByRole('button', { name: /Extend cover for Dell Latitude 7440/ });
+    fireEvent.click(first);
+    await waitFor(() => expect(mockExtend).toHaveBeenCalledTimes(1));
+    expect(first).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Extend cover for HP ProBook 450/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Extend cover for Lenovo ThinkPad T14/ })).toBeDisabled();
+  });
+
   it('shows extend failures inline as an alert by the row', async () => {
     mockExtend.mockRejectedValue(new Error('Asset not found'));
     renderWarranty();
