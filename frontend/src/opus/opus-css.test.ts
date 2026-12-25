@@ -109,6 +109,20 @@ describe('opus.css family scoping', () => {
     expect(css).toMatch(/\[data-family="opus"\] \.op-mst-tblscroll\s*{[^}]*overflow-x:\s*auto/s);
     expect(css).toMatch(/\[data-family="opus"\] \.op-mst-tag\s*{[^}]*white-space:\s*nowrap/s);
   });
+
+  it('settings (F9c) redirect row + secret eye keep 44px targets and min-width 0 (no mobile overflow)', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-set-redirectinput\s*{[^}]*flex:\s*1/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-set-input\s*{[^}]*min-width:\s*0/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-set-eye\s*{[^}]*width:\s*44px/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-set-panel\s*{[^}]*box-sizing:\s*border-box/s);
+    // Shared ThemeManager modal must stay visible: its panel carries
+    // .liquid-glass-panel (display:none under opus) — the later equal-
+    // specificity .modal-panel display:flex re-show is load-bearing.
+    expect(css).toMatch(/\[data-family="opus"\] \.modal-panel\s*{[^}]*display:\s*flex/s);
+    const hideIdx = css.indexOf('[data-family="opus"] .liquid-glass-panel');
+    const showIdx = css.lastIndexOf('[data-family="opus"] .modal-panel');
+    expect(showIdx).toBeGreaterThan(hideIdx);
+  });
 });
 
 /** Body of a single-class rule (`[data-family="opus"] .op-x { … }`). */
