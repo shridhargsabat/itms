@@ -336,6 +336,7 @@ async fn create_asset(
             "category": &asset.category,
             "serial_number": &asset.serial_number,
             "status": &asset.status,
+            "assigned_to_user_id": &asset.assigned_to_user_id,
             "specs": &asset.specs,
         }
     }))
@@ -803,7 +804,28 @@ async fn insert_asset_with_tag_retry(
     let specs = body.specs.clone().unwrap_or_else(|| json!({}));
     // R3-OPS-10 (#239): re-normalize here too — this helper is the single
     // insert path, so direct callers get the same status allowlist.
-    let status = normalize_create_status(body.status.as_deref())?;
+    let requested_status = normalize_create_status(body.status.as_deref())?;
+    // Initial-assignee parity with CSV import (#335): ASSIGNED needs an
+    // assignee; IN_STOCK/omitted + assignee derives ASSIGNED;
+    // MAINTENANCE/RETIRED cannot hold an assignee. Same resolver + messages.
+    let status = resolve_import_status(Some(&requested_status), body.assigned_to_user_id.is_some())
+        .map_err(|msg| AppError::new(StatusCode::UNPROCESSABLE_ENTITY, msg))?;
+    // Same active-user guard (and message) as PATCH /assets/{id}/assign —
+    // a dangling FK would otherwise 500.
+    if let Some(user_id) = body.assigned_to_user_id {
+        let user_exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND active = TRUE)",
+        )
+        .bind(user_id)
+        .fetch_one(pool)
+        .await?;
+        if !user_exists {
+            return Err(AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "assigned_to_user_id does not reference an existing active user",
+            ));
+        }
+    }
 
     for attempt in 0..3 {
         let asset_tag = allocate_next_asset_tag(pool).await?;
@@ -825,8 +847,8 @@ async fn insert_asset_with_tag_retry(
             }
         }
         let result = sqlx::query_as::<_, Asset>(&format!(
-            "INSERT INTO assets (asset_tag, name, category, serial_number, status, specs, purchase_date, warranty_expiry, unit_cost, expected_eol, vendor_id, location_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) {ASSET_RETURNING}"
+            "INSERT INTO assets (asset_tag, name, category, serial_number, status, specs, purchase_date, warranty_expiry, unit_cost, expected_eol, vendor_id, location_id, assigned_to_user_id) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) {ASSET_RETURNING}"
         ))
         .bind(&asset_tag)
         .bind(&body.name)
@@ -840,6 +862,7 @@ async fn insert_asset_with_tag_retry(
         .bind(body.expected_eol)
         .bind(body.vendor_id)
         .bind(body.location_id)
+        .bind(body.assigned_to_user_id)
         .fetch_one(pool)
         .await;
 
@@ -1808,6 +1831,7 @@ mod asset_tag_tests {
             expected_eol: None,
             vendor_id: None,
             location_id: None,
+            assigned_to_user_id: None,
         }
     }
 
@@ -2368,6 +2392,185 @@ mod asset_tag_tests {
             .expect("cleanup audit");
         sqlx::query("DELETE FROM assets WHERE serial_number = ANY($1)")
             .bind([serial_dup, other_serial])
+            .execute(&pool)
+            .await
+            .expect("cleanup assets");
+        sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("gl334-%-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .expect("cleanup users");
+    }
+
+    /// Initial assignee on create (import parity #335): ASSIGNED needs an
+    /// assignee, IN_STOCK/omitted + assignee derives ASSIGNED,
+    /// MAINTENANCE/RETIRED + assignee and unknown/inactive assignees are
+    /// 422 and persist nothing; no assignee + IN_STOCK is unchanged.
+    #[tokio::test]
+    async fn create_asset_with_initial_assignee_status_matrix() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let _tag_guard = ASSET_TAG_LOCK.lock().await;
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = test_state(&pool);
+        let actor = seed_gl_user(&pool, &marker, "actor", true).await;
+        let target = seed_gl_user(&pool, &marker, "target", true).await;
+        let inactive = seed_gl_user(&pool, &marker, "inactive", false).await;
+        let mut created_ids: Vec<Uuid> = Vec::new();
+
+        // ASSIGNED + valid assignee → 201 ASSIGNED with the assignee stored.
+        let serial = format!("SER-CA-{marker}-1");
+        let mut body = create_body(format!("ca-assigned-{marker}"), serial.clone());
+        body.status = Some("ASSIGNED".into());
+        body.assigned_to_user_id = Some(target);
+        let (code, Json(created)) =
+            create_asset(State(state.clone()), Extension(actor), Json(body))
+                .await
+                .expect("ASSIGNED + assignee create");
+        assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(created.status, "ASSIGNED");
+        assert_eq!(created.assigned_to_user_id, Some(target));
+        created_ids.push(created.id);
+        let (row_status, row_assignee): (String, Option<Uuid>) =
+            sqlx::query_as("SELECT status, assigned_to_user_id FROM assets WHERE id = $1")
+                .bind(created.id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(row_status, "ASSIGNED");
+        assert_eq!(row_assignee, Some(target));
+        let audit_assignee: Option<String> = sqlx::query_scalar(
+            "SELECT diff::text FROM audit_logs WHERE target_id = $1 AND action = 'ASSET_CREATE' \
+             ORDER BY created_at DESC LIMIT 1",
+        )
+        .bind(created.id)
+        .fetch_optional(&pool)
+        .await
+        .unwrap()
+        .and_then(|diff: String| {
+            let v: serde_json::Value = serde_json::from_str(&diff).unwrap();
+            v["new"]["assigned_to_user_id"].as_str().map(str::to_string)
+        });
+        assert_eq!(audit_assignee, Some(target.to_string()));
+
+        // ASSIGNED + no assignee → 422, nothing persisted.
+        let serial_no_assignee = format!("SER-CA-{marker}-2");
+        let mut body = create_body(
+            format!("ca-noassignee-{marker}"),
+            serial_no_assignee.clone(),
+        );
+        body.status = Some("ASSIGNED".into());
+        let err = create_asset(State(state.clone()), Extension(actor), Json(body))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "status ASSIGNED requires an assignee");
+
+        // IN_STOCK + assignee → stored ASSIGNED (import parity).
+        let mut body = create_body(format!("ca-stock-{marker}"), format!("SER-CA-{marker}-3"));
+        body.status = Some("IN_STOCK".into());
+        body.assigned_to_user_id = Some(target);
+        let (code, Json(created)) =
+            create_asset(State(state.clone()), Extension(actor), Json(body))
+                .await
+                .expect("IN_STOCK + assignee create");
+        assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(created.status, "ASSIGNED");
+        assert_eq!(created.assigned_to_user_id, Some(target));
+        created_ids.push(created.id);
+
+        // Status omitted + assignee → stored ASSIGNED.
+        let mut body = create_body(format!("ca-omitted-{marker}"), format!("SER-CA-{marker}-4"));
+        body.assigned_to_user_id = Some(target);
+        let (_, Json(created)) = create_asset(State(state.clone()), Extension(actor), Json(body))
+            .await
+            .expect("omitted status + assignee create");
+        assert_eq!(created.status, "ASSIGNED");
+        assert_eq!(created.assigned_to_user_id, Some(target));
+        created_ids.push(created.id);
+
+        // Unknown user id → 422 with the assign-endpoint message.
+        let mut body = create_body(format!("ca-unknown-{marker}"), format!("SER-CA-{marker}-5"));
+        body.assigned_to_user_id = Some(Uuid::new_v4());
+        let err = create_asset(State(state.clone()), Extension(actor), Json(body))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            err.message,
+            "assigned_to_user_id does not reference an existing active user"
+        );
+
+        // Inactive user → 422, same message.
+        let mut body = create_body(
+            format!("ca-inactive-{marker}"),
+            format!("SER-CA-{marker}-6"),
+        );
+        body.status = Some("ASSIGNED".into());
+        body.assigned_to_user_id = Some(inactive);
+        let err = create_asset(State(state.clone()), Extension(actor), Json(body))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            err.message,
+            "assigned_to_user_id does not reference an existing active user"
+        );
+
+        // MAINTENANCE / RETIRED + assignee → 422, nothing persisted.
+        for (status, n) in [("MAINTENANCE", 7_u32), ("RETIRED", 8_u32)] {
+            let serial = format!("SER-CA-{marker}-{n}");
+            let mut body = create_body(format!("ca-{status}-{marker}"), serial.clone());
+            body.status = Some(status.into());
+            body.assigned_to_user_id = Some(target);
+            let err = create_asset(State(state.clone()), Extension(actor), Json(body))
+                .await
+                .unwrap_err();
+            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY, "for {status}");
+            assert_eq!(
+                err.message,
+                format!("status {status} is inconsistent with an assignee"),
+                "for {status}"
+            );
+            let persisted: bool =
+                sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)")
+                    .bind(&serial)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap();
+            assert!(!persisted, "{status} + assignee must not persist a row");
+        }
+        let persisted: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)")
+                .bind(&serial_no_assignee)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(
+            !persisted,
+            "ASSIGNED without assignee must not persist a row"
+        );
+
+        // No assignee + IN_STOCK → unchanged regression.
+        let mut body = create_body(format!("ca-plain-{marker}"), format!("SER-CA-{marker}-9"));
+        body.status = Some("IN_STOCK".into());
+        let (code, Json(created)) =
+            create_asset(State(state.clone()), Extension(actor), Json(body))
+                .await
+                .expect("plain IN_STOCK create");
+        assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(created.status, "IN_STOCK");
+        assert_eq!(created.assigned_to_user_id, None);
+        created_ids.push(created.id);
+
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = ANY($1)")
+            .bind(&created_ids)
+            .execute(&pool)
+            .await
+            .expect("cleanup audit");
+        sqlx::query("DELETE FROM assets WHERE serial_number LIKE $1")
+            .bind(format!("SER-CA-{marker}-%"))
             .execute(&pool)
             .await
             .expect("cleanup assets");
