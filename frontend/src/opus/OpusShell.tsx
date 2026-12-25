@@ -32,6 +32,9 @@ const PRIMARY: Array<{ to: string; label: string; end?: boolean }> = [
 
 const PRIMARY_PATHS = new Set(PRIMARY.map((p) => p.to));
 
+// flipped to true by F12 (#458) when /portal routes land
+export const OPUS_PORTAL_AVAILABLE = false;
+
 /** Popover menu: Escape/outside-click close, focus returns to the trigger. */
 function OpusMenu({
   label,
@@ -214,7 +217,7 @@ export default function OpusShell() {
                     {roleLabel(user?.role, roles.data)} · build {__BUILD_SHA__}
                   </small>
                 </div>
-                {staff && (
+                {staff && OPUS_PORTAL_AVAILABLE && (
                   <NavLink to="/portal" className="op-btn primary" role="menuitem" onClick={close}>
                     Go to my portal
                   </NavLink>

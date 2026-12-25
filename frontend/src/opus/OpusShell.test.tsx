@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import OpusShell from './OpusShell';
+import OpusShell, { OPUS_PORTAL_AVAILABLE } from './OpusShell';
 
 afterEach(() => {
   cleanup();
@@ -108,13 +108,23 @@ describe('OpusShell', () => {
     expect(link.getAttribute('href')).toBe('/analytics');
   });
 
-  it('account menu shows name/role, portal link for staff only, sign out', async () => {
+  it('account menu shows name/role, hides portal link while unavailable, sign out; opens and closes', async () => {
+    expect(OPUS_PORTAL_AVAILABLE).toBe(false);
     setUser('AGENT');
     renderShell();
     fireEvent.click(await screen.findByRole('button', { name: /account: Ada Admin/i }));
     expect(await screen.findByText(/IT Support Engineer/)).toBeTruthy();
-    expect(screen.getByRole('menuitem', { name: /go to my portal/i })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /go to my portal/i })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: /account settings/i })).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: /sign out/i })).toBeTruthy();
+    // Escape closes the account menu and focus returns to the trigger.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menuitem', { name: /account settings/i })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /account: Ada Admin/i }));
+    // Re-opening after close still works.
+    fireEvent.click(screen.getByRole('button', { name: /account: Ada Admin/i }));
+    expect(screen.getByRole('menuitem', { name: /account settings/i })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /go to my portal/i })).toBeNull();
   });
 
   it('hides the portal link for employees', async () => {
