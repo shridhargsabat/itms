@@ -601,12 +601,21 @@ function EventDetailModal({
   const [newCat, setNewCat] = useState<OnboardingTaskCategory>('OTHER');
 
   const addTask = useMutation({
-    mutationFn: () => addOnboardingTask(ev.id, { title: newTitle, category: newCat }),
-    onSuccess: () => {
-      setNewTitle('');
+    // R3-FE-18 (#269): capture the submitted title as mutation variables so
+    // onSuccess only clears the input when it still holds the submitted
+    // text — typing done during the in-flight save is preserved.
+    mutationFn: (vars: { title: string; category: OnboardingTaskCategory }) => addOnboardingTask(ev.id, vars),
+    onSuccess: (_data, vars) => {
+      setNewTitle((prev) => (prev === vars.title ? '' : prev));
       onChanged();
     },
   });
+  const submitTask = () => {
+    // R3-FE-19 (#270): the pending guard covers every entry path — a second
+    // Enter/click while the create is in flight must not duplicate the task.
+    if (addTask.isPending || !newTitle.trim()) return;
+    addTask.mutate({ title: newTitle, category: newCat });
+  };
 
   return (
     <Modal onClose={onClose} title={ev.person_name}>
@@ -695,7 +704,7 @@ function EventDetailModal({
               if (e.key !== 'Enter') return;
               // IME-safe: ignore Enter used to confirm IME composition (keyCode 229 covers Safari ordering quirk)
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-              if (newTitle.trim()) addTask.mutate();
+              if (newTitle.trim()) submitTask();
             }}
           />
           <Select
@@ -705,8 +714,8 @@ function EventDetailModal({
             className="w-32"
           />
           <Button
-            onClick={() => newTitle.trim() && addTask.mutate()}
-            disabled={!newTitle.trim()}
+            onClick={submitTask}
+            disabled={!newTitle.trim() || addTask.isPending}
             loading={addTask.isPending}
             variant="primary"
             size="sm"

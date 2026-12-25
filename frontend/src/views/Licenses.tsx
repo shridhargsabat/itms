@@ -96,7 +96,9 @@ export default function Licenses() {
 
   const del = useMutation({
     mutationFn: (id: string) => deleteLicense(id),
-    onSuccess: refresh,
+    // R3-FE-06 (#256): clear the confirm pair on success; failures keep it
+    // (and surface via the alert below) so the user can retry or cancel.
+    onSuccess: () => { setConfirmDel(null); refresh(); },
   });
 
   // utilization summary
@@ -196,6 +198,20 @@ export default function Licenses() {
         ))}
       </FilterBar>
 
+      {/* R3-FE-06 (#256): a failed delete must surface, never dead-click. */}
+      {del.isError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl glass-card liquid-glass-subcard px-4 py-3">
+          <p className="text-sm text-secondary">
+            <span className="font-medium text-primary">Couldn&apos;t delete license</span>
+            {del.error instanceof Error ? ` — ${del.error.message}` : ''}.{' '}
+            The license is unchanged.
+          </p>
+          <Button type="button" variant="ghost" size="sm" onClick={() => del.reset()}>
+            Dismiss
+          </Button>
+        </div>
+      )}
+
       {/* list */}
       <div className="flex flex-col gap-3">
         {pageQ.isLoading && (
@@ -259,7 +275,8 @@ export default function Licenses() {
             isAdmin={isAdmin}
             onOpen={() => setSelected(l)}
             onEdit={(e) => { setSelected(null); setEditing(e); }}
-            onDelete={() => del.mutate(l.id)}
+            onDelete={() => { if (!del.isPending) del.mutate(l.id); }}
+            deletePending={del.isPending}
             confirmDel={confirmDel === l.id}
             setConfirmDel={(v) => setConfirmDel(v ? l.id : null)}
           />
@@ -304,6 +321,7 @@ function LicenseCard({
   onOpen,
   onEdit,
   onDelete,
+  deletePending,
   confirmDel,
   setConfirmDel,
 }: {
@@ -312,6 +330,9 @@ function LicenseCard({
   onOpen: () => void;
   onEdit: (l: License) => void;
   onDelete: () => void;
+  // R3-FE-06 (#256): while a delete is in flight the Confirm/No pair is
+  // disabled so a double-click cannot double-fire the DELETE.
+  deletePending: boolean;
   confirmDel: boolean;
   setConfirmDel: (v: boolean) => void;
 }) {
@@ -346,11 +367,11 @@ function LicenseCard({
               </Button>
               {confirmDel ? (
                 <>
-                  <button onClick={onDelete} className="rounded-lg bg-red-500 px-2 py-1.5 text-[11px] font-semibold text-white">Confirm</button>
-                  <button onClick={() => setConfirmDel(false)} className="rounded-lg border border-edge px-2 py-1.5 text-[11px] text-secondary">No</button>
+                  <button onClick={onDelete} disabled={deletePending} className="rounded-lg bg-red-500 px-2 py-1.5 text-[11px] font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{deletePending ? 'Deleting…' : 'Confirm'}</button>
+                  <button onClick={() => setConfirmDel(false)} disabled={deletePending} className="rounded-lg border border-edge px-2 py-1.5 text-[11px] text-secondary disabled:cursor-not-allowed disabled:opacity-50">No</button>
                 </>
               ) : (
-                <Button onClick={() => setConfirmDel(true)} variant="ghost" size="icon" className="border border-edge p-1.5 text-red-700 dark:text-red-400 hover:bg-red-500/10" title="Delete">
+                <Button onClick={() => setConfirmDel(true)} disabled={deletePending} variant="ghost" size="icon" className="border border-edge p-1.5 text-red-700 dark:text-red-400 hover:bg-red-500/10" title="Delete">
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               )}
@@ -473,6 +494,20 @@ function LicenseDetailModal({
         </div>
         {lic.notes && <p className="rounded-lg glass-dense p-2.5 text-xs text-secondary">{lic.notes}</p>}
 
+        {/* R3-FE-07 (#257): a failed revoke must surface inside the modal. */}
+        {revoke.isError && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2">
+            <p className="text-xs text-secondary">
+              <span className="font-medium text-red-700 dark:text-red-400">Couldn&apos;t revoke seat</span>
+              {revoke.error instanceof Error ? ` — ${revoke.error.message}` : ''}.{' '}
+              The seat is still assigned.
+            </p>
+            <Button type="button" variant="ghost" size="sm" onClick={() => revoke.reset()}>
+              Dismiss
+            </Button>
+          </div>
+        )}
+
         {/* allocations */}
         <div>
           <div className="mb-2 flex items-center justify-between">
@@ -521,11 +556,11 @@ function LicenseDetailModal({
                 </div>
                 {isAdmin && (confirmRevoke === a.user_id ? (
                   <div className="flex gap-1.5">
-                    <button onClick={() => revoke.mutate(a.user_id)} className="rounded-lg bg-red-500 px-2 py-1 text-xs font-semibold text-white">Confirm</button>
-                    <button onClick={() => setConfirmRevoke(null)} className="rounded-lg border border-edge px-2 py-1 text-xs text-secondary">No</button>
+                    <button onClick={() => { if (!revoke.isPending) revoke.mutate(a.user_id); }} disabled={revoke.isPending} className="rounded-lg bg-red-500 px-2 py-1 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">{revoke.isPending ? 'Revoking…' : 'Confirm'}</button>
+                    <button onClick={() => setConfirmRevoke(null)} disabled={revoke.isPending} className="rounded-lg border border-edge px-2 py-1 text-xs text-secondary disabled:cursor-not-allowed disabled:opacity-50">No</button>
                   </div>
                 ) : (
-                  <button onClick={() => setConfirmRevoke(a.user_id)} className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 px-2 py-1 text-xs text-red-700 dark:text-red-400 hover:bg-red-500/10">
+                  <button onClick={() => setConfirmRevoke(a.user_id)} disabled={revoke.isPending} className="inline-flex items-center gap-1 rounded-lg border border-red-500/30 px-2 py-1 text-xs text-red-700 dark:text-red-400 hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50">
                     <UserMinus className="h-3 w-3" /> Revoke
                   </button>
                 ))}

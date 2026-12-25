@@ -330,6 +330,8 @@ function NeuCreateRequest({ onClose, onCreated }: { onClose: () => void; onCreat
     });
 
   const pickItem = (id: string) => {
+    // R3-FE-15 (#265): re-selecting the current type keeps typed answers.
+    if (id === catalogId) return;
     setCatalogId(id);
     setErrors({});
     const it = items.find((i) => i.id === id);

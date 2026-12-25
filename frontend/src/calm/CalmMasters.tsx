@@ -410,7 +410,19 @@ function LookupTab({ family, options, loading, isError, error, onRetry }: {
 
   const saveMut = useMutation({
     mutationFn: (o: { id: string; body: { label?: string; sort_order?: number; active?: boolean } }) => updateMasterOption(o.id, o.body),
-    onSuccess: () => { invalidate(); setDrafts({}); },
+    onSuccess: (_data, vars) => {
+      invalidate();
+      // R3-FE-21 (#272): clear only the saved row's draft (label/sort_order
+      // saves); the active-toggle path leaves its row draft untouched.
+      if ('label' in vars.body || 'sort_order' in vars.body) {
+        setDrafts((prev) => {
+          if (!(vars.id in prev)) return prev;
+          const next = { ...prev };
+          delete next[vars.id];
+          return next;
+        });
+      }
+    },
   });
   const createMut = useMutation({
     mutationFn: () => createMasterOption({ family, code: newRow.code.trim().toUpperCase(), label: newRow.label.trim(), sort_order: newRow.sort_order }),
