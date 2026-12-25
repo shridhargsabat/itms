@@ -407,6 +407,31 @@ async fn add_task(
         return Err(AppError::new(axum::http::StatusCode::BAD_REQUEST, "invalid category"));
     }
 
+    // R3-OPS-12 (#241): unchecked FKs (path event_id, body asset_id)
+    // surfaced as 500 FK violations. Event is a path resource → 404;
+    // a body FK miss → 422 (assets.rs vendor/location parity).
+    let event_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM onboarding_events WHERE id = $1)")
+            .bind(event_id)
+            .fetch_one(pool)
+            .await?;
+    if !event_exists {
+        return Err(AppError::not_found("onboarding event not found"));
+    }
+    if let Some(asset_id) = body.asset_id {
+        let asset_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)")
+                .bind(asset_id)
+                .fetch_one(pool)
+                .await?;
+        if !asset_exists {
+            return Err(AppError::new(
+                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid asset_id",
+            ));
+        }
+    }
+
     let task = sqlx::query_as::<_, OnboardingTask>(
         "INSERT INTO onboarding_tasks (event_id, title, category, due_date, asset_id, note) \
          VALUES ($1, $2, $3, $4, $5, $6) \
@@ -455,6 +480,40 @@ async fn update_task(
     if let Some(st) = &new_status {
         if !matches!(st.as_str(), "PENDING" | "DONE") {
             return Err(AppError::new(axum::http::StatusCode::BAD_REQUEST, "status must be PENDING or DONE"));
+        }
+    }
+
+    // R3-OPS-08 (#237): apply the add_task validations on update — a bogus
+    // category hit the DB CHECK as a 500, an empty title was stored
+    // verbatim. Both 422 (assets.rs update parity); asset_id FK likewise.
+    if let Some(title) = body.title.as_deref() {
+        if title.trim().is_empty() {
+            return Err(AppError::new(
+                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+                "title must not be empty",
+            ));
+        }
+    }
+    if let Some(cat) = body.category.as_deref() {
+        let cat = cat.trim().to_uppercase();
+        if !matches!(cat.as_str(), "ASSET" | "LICENSE" | "ACCESS" | "RETURN" | "DATA_WIPE" | "OTHER") {
+            return Err(AppError::new(
+                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid category",
+            ));
+        }
+    }
+    if let Some(Some(asset_id)) = body.asset_id {
+        let asset_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)")
+                .bind(asset_id)
+                .fetch_one(pool)
+                .await?;
+        if !asset_exists {
+            return Err(AppError::new(
+                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid asset_id",
+            ));
         }
     }
 
@@ -834,6 +893,92 @@ mod r3_p1_regression_tests {
         assert_eq!(res.status(), reqwest::StatusCode::NO_CONTENT);
 
         server.abort();
+    }
+
+    // ── R3-OPS-08 (#237) + R3-OPS-12 (#241): update_task validations, ──────
+    // add_task FK existence. Bogus category/empty title were 500/verbatim;
+    // random event/asset ids were 500 FK violations.
+
+    fn task_input(title: &str, asset_id: Option<Uuid>) -> CreateTaskInput {
+        CreateTaskInput {
+            title: title.to_string(),
+            category: "ACCESS".to_string(),
+            due_date: None,
+            asset_id,
+            note: None,
+        }
+    }
+
+    fn task_update(title: Option<&str>, category: Option<&str>, asset_id: Option<Option<Uuid>>) -> UpdateTaskRequest {
+        UpdateTaskRequest {
+            title: title.map(str::to_string),
+            category: category.map(str::to_string),
+            due_date: None,
+            asset_id,
+            note: None,
+            status: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn update_task_validation_and_add_task_fk_checks() {
+        let Some(pool) = test_pool().await else { return };
+        let state = test_state(pool.clone());
+        let admin = create_user(&pool, "ob-p2-admin", "ADMIN").await;
+        let marker = Uuid::new_v4().simple().to_string();
+        let event = create_event(&pool, admin, &format!("r3p2 event {marker}")).await;
+        let task = create_task(&pool, event, &format!("r3p2 task {marker}")).await;
+        let random = Uuid::new_v4();
+
+        // #237: bogus category → 422, stored category untouched.
+        let err = update_task(
+            State(state.clone()), Extension(admin), Path(task),
+            Json(task_update(None, Some("bogus"), None)),
+        ).await.unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "invalid category");
+        let stored: String = sqlx::query_scalar("SELECT category FROM onboarding_tasks WHERE id = $1")
+            .bind(task).fetch_one(&pool).await.unwrap();
+        assert_eq!(stored, "ACCESS");
+
+        // #237: empty title → 422.
+        let err = update_task(
+            State(state.clone()), Extension(admin), Path(task),
+            Json(task_update(Some("   "), None, None)),
+        ).await.unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "title must not be empty");
+
+        // Same-site FK: random asset_id on update → 422, not 500.
+        let err = update_task(
+            State(state.clone()), Extension(admin), Path(task),
+            Json(task_update(None, None, Some(Some(random)))),
+        ).await.unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "invalid asset_id");
+
+        // #241: random path event_id → 404.
+        let err = add_task(
+            State(state.clone()), Extension(admin), Path(random),
+            Json(task_input("r3p2 orphan task", None)),
+        ).await.unwrap_err();
+        assert_eq!(err.status, StatusCode::NOT_FOUND);
+
+        // #241: real event + random asset_id → 422.
+        let err = add_task(
+            State(state.clone()), Extension(admin), Path(event),
+            Json(task_input("r3p2 orphan asset task", Some(random))),
+        ).await.unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "invalid asset_id");
+
+        // Valid add still works.
+        let (code, Json(created)) = add_task(
+            State(state.clone()), Extension(admin), Path(event),
+            Json(task_input(&format!("r3p2 valid {marker}"), None)),
+        ).await.unwrap();
+        assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(created.event_id, event);
     }
 }
 

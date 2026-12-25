@@ -42,6 +42,27 @@ fn invalid_money(v: f64) -> bool {
     !v.is_finite() || v < 0.0
 }
 
+/// R3-OPS-10 (#239): create-side status normalization — absent/blank
+/// defaults to IN_STOCK, anything else must be a known lifecycle status
+/// (trimmed + uppercased, so `' assigned '` stores ASSIGNED). Garbage
+/// previously persisted verbatim.
+fn normalize_create_status(status: Option<&str>) -> Result<String, AppError> {
+    let status = status
+        .map(|s| s.trim().to_uppercase())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "IN_STOCK".to_string());
+    if !matches!(
+        status.as_str(),
+        "IN_STOCK" | "ASSIGNED" | "MAINTENANCE" | "RETIRED"
+    ) {
+        return Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("invalid status '{status}'"),
+        ));
+    }
+    Ok(status)
+}
+
 /// RETURNING clause mirroring ASSET_SELECT's columns (assigned_user_name is
 /// always NULL on a freshly inserted/updated row here).
 const ASSET_RETURNING: &str = "RETURNING id, asset_tag, name, category, serial_number, status, \
@@ -265,6 +286,24 @@ async fn create_asset(
             ));
         }
     }
+    // R3-OPS-10 (#239): name/category/status validated on create (update/
+    // import already did). Trimmed values are what gets validated AND
+    // stored; status is normalized to its canonical uppercase form.
+    body.name = body.name.trim().to_string();
+    if body.name.is_empty() {
+        return Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "name must not be empty",
+        ));
+    }
+    body.category = body.category.trim().to_string();
+    if body.category.is_empty() {
+        return Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "category must not be empty",
+        ));
+    }
+    body.status = Some(normalize_create_status(body.status.as_deref())?);
     // GL-CT-05 (#346): category reads from the masters lookup when the
     // family is seeded (parity with update/import); empty family = fallback.
     // Validate == store: normalise to the trimmed value before binding, so
@@ -591,7 +630,20 @@ async fn update_asset(
         qb = qb.bind(b);
     }
     qb = qb.bind(asset_id);
-    let updated: Asset = qb.fetch_one(&state.pool).await?;
+    let updated: Asset = qb
+        .fetch_one(&state.pool)
+        .await
+        // R3-OPS-20 (#249): PATCH onto a taken serial_number → 409, not 500.
+        .map_err(|e| {
+            if matches!(&e, sqlx::Error::Database(db)
+                if db.is_unique_violation()
+                    && db.constraint() == Some("assets_serial_number_key"))
+            {
+                AppError::new(StatusCode::CONFLICT, "serial_number already exists")
+            } else {
+                AppError::from(e)
+            }
+        })?;
 
     // Lifecycle event for the status change (if any).
     if let Some(to) = &new_status {
@@ -749,7 +801,9 @@ async fn insert_asset_with_tag_retry(
     actor_id: Option<Uuid>,
 ) -> Result<Asset, AppError> {
     let specs = body.specs.clone().unwrap_or_else(|| json!({}));
-    let status = body.status.clone().unwrap_or_else(|| "IN_STOCK".to_string());
+    // R3-OPS-10 (#239): re-normalize here too — this helper is the single
+    // insert path, so direct callers get the same status allowlist.
+    let status = normalize_create_status(body.status.as_deref())?;
 
     for attempt in 0..3 {
         let asset_tag = allocate_next_asset_tag(pool).await?;
@@ -759,6 +813,15 @@ async fn insert_asset_with_tag_retry(
                 .bind(location_id).fetch_one(pool).await?;
             if !ok {
                 return Err(AppError::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid location_id"));
+            }
+        }
+        // R3-OPS-11 (#240): vendor_id existence — bound raw before, so a
+        // random vendor UUID was a 500 FK violation (update checks both).
+        if let Some(vendor_id) = body.vendor_id {
+            let ok: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM vendors WHERE id = $1)")
+                .bind(vendor_id).fetch_one(pool).await?;
+            if !ok {
+                return Err(AppError::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid vendor_id"));
             }
         }
         let result = sqlx::query_as::<_, Asset>(&format!(
@@ -803,6 +866,18 @@ async fn insert_asset_with_tag_retry(
             {
                 tracing::warn!("asset tag {asset_tag} collided, retrying");
                 continue;
+            }
+            // R3-OPS-20 (#249): duplicate serial_number (the
+            // assets.serial_number UNIQUE in 0001_init.sql) is a 409
+            // conflict, not a 500 — asset_tag above stays the retry case.
+            Err(sqlx::Error::Database(db_err))
+                if db_err.is_unique_violation()
+                    && db_err.constraint() == Some("assets_serial_number_key") =>
+            {
+                return Err(AppError::new(
+                    StatusCode::CONFLICT,
+                    "serial_number already exists",
+                ));
             }
             Err(err) => return Err(err.into()),
         }
@@ -1641,6 +1716,26 @@ mod asset_tag_tests {
         assert!(!invalid_money(42.5));
     }
 
+    /// R3-OPS-10 (#239): create status normalization — absent/blank →
+    /// IN_STOCK, known statuses trimmed+uppercased, garbage → 422.
+    #[test]
+    fn normalize_create_status_defaults_and_rejects_garbage() {
+        assert_eq!(normalize_create_status(None).unwrap(), "IN_STOCK");
+        assert_eq!(normalize_create_status(Some("")).unwrap(), "IN_STOCK");
+        assert_eq!(normalize_create_status(Some("  ")).unwrap(), "IN_STOCK");
+        assert_eq!(
+            normalize_create_status(Some(" assigned ")).unwrap(),
+            "ASSIGNED"
+        );
+        assert_eq!(
+            normalize_create_status(Some("MAINTENANCE")).unwrap(),
+            "MAINTENANCE"
+        );
+        let err = normalize_create_status(Some("GARBAGE")).unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "invalid status 'GARBAGE'");
+    }
+
     // ── Pure derivation (#246) ────────────────────────────────────────────
 
     #[test]
@@ -2139,6 +2234,135 @@ mod asset_tag_tests {
             .execute(&pool)
             .await
             .expect("cleanup asset");
+        sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("gl334-%-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .expect("cleanup users");
+    }
+
+    /// R3-OPS-10/11/20 (#239/#240/#249): create_asset validation (empty
+    /// name/category, garbage status → 422, nothing persisted), unknown
+    /// vendor_id → 422 (was 500 FK), duplicate serial → 409 on both the
+    /// create insert and a PATCH onto a taken serial.
+    #[tokio::test]
+    async fn create_asset_validation_vendor_fk_and_duplicate_serial() {
+        let Some(pool) = test_pool().await else { return };
+        let _tag_guard = ASSET_TAG_LOCK.lock().await;
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = test_state(&pool);
+        let actor = seed_gl_user(&pool, &marker, "actor", true).await;
+
+        // Empty name → 422.
+        let bad = create_body("   ".into(), format!("SER-P2-{marker}-noname"));
+        let err = create_asset(State(state.clone()), Extension(actor), Json(bad))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "name must not be empty");
+
+        // Empty category → 422.
+        let mut bad = create_body(
+            format!("r3p2-{marker}"),
+            format!("SER-P2-{marker}-nocat"),
+        );
+        bad.category = "  ".into();
+        let err = create_asset(State(state.clone()), Extension(actor), Json(bad))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "category must not be empty");
+
+        // Garbage status → 422, nothing persisted.
+        let serial_bad_status = format!("SER-P2-{marker}-badstatus");
+        let mut bad = create_body(format!("r3p2-{marker}"), serial_bad_status.clone());
+        bad.status = Some("GARBAGE".into());
+        let err = create_asset(State(state.clone()), Extension(actor), Json(bad))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "invalid status 'GARBAGE'");
+        let persisted: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)")
+                .bind(&serial_bad_status)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!persisted, "rejected status must not persist a row");
+
+        // Unknown vendor_id → 422 (was 500 FK violation).
+        let serial_vendor = format!("SER-P2-{marker}-vendor");
+        let mut bad = create_body(format!("r3p2-{marker}"), serial_vendor.clone());
+        bad.vendor_id = Some(Uuid::new_v4());
+        let err = create_asset(State(state.clone()), Extension(actor), Json(bad))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "invalid vendor_id");
+        let persisted: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)")
+                .bind(&serial_vendor)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!persisted, "unknown-vendor create must not persist a row");
+
+        // Valid create, then duplicate serial → 409 on create and on PATCH.
+        let serial_dup = format!("SER-P2-{marker}-dup");
+        let first = create_body(format!("r3p2-first-{marker}"), serial_dup.clone());
+        let (code, Json(created)) =
+            create_asset(State(state.clone()), Extension(actor), Json(first))
+                .await
+                .expect("first create");
+        assert_eq!(code, StatusCode::CREATED);
+
+        let dup = create_body(format!("r3p2-second-{marker}"), serial_dup.clone());
+        let err = create_asset(State(state.clone()), Extension(actor), Json(dup))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::CONFLICT);
+        assert_eq!(err.message, "serial_number already exists");
+
+        let other_serial = format!("SER-P2-{marker}-other");
+        let other = create_body(format!("r3p2-other-{marker}"), other_serial.clone());
+        let (_, Json(other_asset)) =
+            create_asset(State(state.clone()), Extension(actor), Json(other))
+                .await
+                .expect("other create");
+        let patch = UpdateAssetRequest {
+            name: None,
+            category: None,
+            serial_number: Some(serial_dup.clone()),
+            status: None,
+            specs: None,
+            purchase_date: None,
+            warranty_expiry: None,
+            unit_cost: None,
+            expected_eol: None,
+            vendor_id: None,
+            location_id: None,
+        };
+        let err = update_asset(
+            State(state.clone()),
+            Path(other_asset.id),
+            Extension(actor),
+            Json(patch),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::CONFLICT);
+        assert_eq!(err.message, "serial_number already exists");
+
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = ANY($1)")
+            .bind([created.id, other_asset.id])
+            .execute(&pool)
+            .await
+            .expect("cleanup audit");
+        sqlx::query("DELETE FROM assets WHERE serial_number = ANY($1)")
+            .bind([serial_dup, other_serial])
+            .execute(&pool)
+            .await
+            .expect("cleanup assets");
         sqlx::query("DELETE FROM users WHERE email LIKE $1")
             .bind(format!("gl334-%-{marker}@example.com"))
             .execute(&pool)

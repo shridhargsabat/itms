@@ -289,6 +289,27 @@ async fn update_license(
             .await?
             .ok_or_else(|| AppError::not_found("license not found"))?;
 
+    // R3-OPS-09 (#238): apply the create-side validations on update —
+    // a bogus license_type hit the DB CHECK as a 500, and an empty name
+    // was stored verbatim. Both are 422 here, messages as on create.
+    if let Some(name) = body.name.as_deref() {
+        if name.trim().is_empty() {
+            return Err(AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "name is required",
+            ));
+        }
+    }
+    if let Some(lt) = body.license_type.as_deref() {
+        let lt = lt.trim().to_uppercase();
+        if !matches!(lt.as_str(), "SUBSCRIPTION" | "PERPETUAL" | "OPEN_SOURCE") {
+            return Err(AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "license_type must be SUBSCRIPTION, PERPETUAL or OPEN_SOURCE",
+            ));
+        }
+    }
+
     // seats_total must never drop below currently-assigned count
     if let Some(seats) = body.seats_total {
         let used: i64 = sqlx::query_scalar(
@@ -840,6 +861,33 @@ mod r3_p1_regression_tests {
             .unwrap_err();
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(err.message, "cost_per_seat must be >= 0");
+
+        // R3-OPS-09 (#238): bogus license_type → 422 (was DB CHECK 500);
+        // empty name → 422 (was stored verbatim).
+        let mut body = base_update();
+        body.license_type = Some("bogus".to_string());
+        let err = update_license(State(state.clone()), Extension(actor), Path(lic), Json(body))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(
+            err.message,
+            "license_type must be SUBSCRIPTION, PERPETUAL or OPEN_SOURCE"
+        );
+
+        let mut body = base_update();
+        body.name = Some("   ".to_string());
+        let err = update_license(State(state.clone()), Extension(actor), Path(lic), Json(body))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "name is required");
+        let stored: String = sqlx::query_scalar("SELECT name FROM licenses WHERE id = $1")
+            .bind(lic)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(stored, format!("lic422 license {marker}"));
 
         let mut body = base_update();
         body.seats_total = Some(0);

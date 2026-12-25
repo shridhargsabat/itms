@@ -31,7 +31,7 @@ fn require_admin(role: &str) -> Result<(), AppError> {
     Ok(())
 }
 
-#[derive(Serialize, FromRow)]
+#[derive(Serialize, FromRow, Debug)]
 pub struct Vendor {
     id: Uuid,
     name: String,
@@ -44,7 +44,7 @@ pub struct Vendor {
     updated_at: chrono::DateTime<Utc>,
 }
 
-#[derive(Serialize, FromRow)]
+#[derive(Serialize, FromRow, Debug)]
 pub struct Claim {
     id: Uuid,
     vendor_id: Uuid,
@@ -87,6 +87,20 @@ fn validate(v: &VendorInput) -> Result<(), AppError> {
     Ok(())
 }
 
+/// locations.rs parity: a unique violation on the vendors.name UNIQUE
+/// (0017_vendors.sql) is a 409 conflict, not a 500.
+fn unique_violation(e: &sqlx::Error) -> bool {
+    matches!(e, sqlx::Error::Database(db) if db.is_unique_violation())
+}
+
+fn vendor_name_conflict(e: sqlx::Error) -> AppError {
+    if unique_violation(&e) {
+        AppError::new(StatusCode::CONFLICT, "vendor name already exists")
+    } else {
+        AppError::from(e)
+    }
+}
+
 /// GET /vendors — all vendors (any authed user; asset detail needs the name).
 /// Intentionally unpaginated: small master data (<100 rows), fetched whole
 /// for dropdowns and asset-detail lookups.
@@ -121,7 +135,9 @@ pub async fn create_vendor(
     .bind(body.amc_expiry)
     .bind(_actor)
     .fetch_one(&state.pool)
-    .await?;
+    .await
+    // R3-OPS-18 (#247): duplicate vendor name → 409, not 500.
+    .map_err(vendor_name_conflict)?;
     let row = sqlx::query_as::<_, Vendor>(&format!("{VENDOR_SELECT} WHERE id = $1"))
         .bind(id)
         .fetch_one(&state.pool)
@@ -154,7 +170,9 @@ pub async fn update_vendor(
     .bind(body.amc_expiry)
     .bind(id)
     .fetch_optional(&state.pool)
-    .await?;
+    .await
+    // Same-site (#247): renaming onto an existing vendor name is also 409.
+    .map_err(vendor_name_conflict)?;
     let Some(updated) = updated else {
         return Err(AppError::new(StatusCode::NOT_FOUND, "vendor not found"));
     };
@@ -433,6 +451,34 @@ pub async fn create_claim(
         .await?;
     if !vendor_exists {
         return Err(AppError::new(StatusCode::BAD_REQUEST, "vendor not found"));
+    }
+    // R3-OPS-13 (#242): asset_id/ticket_id were bound unchecked → 500 FK
+    // violations. Same EXISTS shape as the vendor check above.
+    if let Some(asset_id) = body.asset_id {
+        let asset_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)")
+                .bind(asset_id)
+                .fetch_one(&state.pool)
+                .await?;
+        if !asset_exists {
+            return Err(AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "asset not found",
+            ));
+        }
+    }
+    if let Some(ticket_id) = body.ticket_id {
+        let ticket_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM tickets WHERE id = $1)")
+                .bind(ticket_id)
+                .fetch_one(&state.pool)
+                .await?;
+        if !ticket_exists {
+            return Err(AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "ticket not found",
+            ));
+        }
     }
     let id: Uuid = sqlx::query_scalar(
         "INSERT INTO vendor_claims (vendor_id, asset_id, ticket_id, issue, outcome, replacement, created_by) \
@@ -868,6 +914,165 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.status, StatusCode::NOT_FOUND);
         assert_eq!(err.message, "vendor not found");
+    }
+
+    /// R3-OPS-18 (#247): second create with the same vendor name → 409,
+    /// not 500 (vendors.name UNIQUE, 0017_vendors.sql). Rename onto an
+    /// existing name is 409 too.
+    #[tokio::test]
+    async fn duplicate_vendor_name_is_409() {
+        let Some(pool) = test_pool().await else { return };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let actor: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('Dup Tester', $1, 'AGENT', 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(format!("dup-vendor-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let input = |name: String| VendorInput {
+            name,
+            contact_name: None,
+            contact_email: None,
+            contact_phone: None,
+            support_link: None,
+            amc_expiry: None,
+        };
+        let name = format!("DupVendor-{marker}");
+        let (code, Json(vendor)) = create_vendor(
+            State(state.clone()),
+            Extension(actor),
+            Extension("AGENT".to_string()),
+            Json(input(name.clone())),
+        )
+        .await
+        .unwrap();
+        assert_eq!(code, StatusCode::CREATED);
+
+        let err = create_vendor(
+            State(state.clone()),
+            Extension(actor),
+            Extension("AGENT".to_string()),
+            Json(input(name.clone())),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::CONFLICT);
+        assert_eq!(err.message, "vendor name already exists");
+
+        // Rename a second vendor onto the taken name → 409 as well.
+        let other: Uuid = sqlx::query_scalar("INSERT INTO vendors (name) VALUES ($1) RETURNING id")
+            .bind(format!("DupOther-{marker}"))
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let err = update_vendor(
+            State(state.clone()),
+            Path(other),
+            Extension(actor),
+            Extension("AGENT".to_string()),
+            Json(input(name)),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::CONFLICT);
+        assert_eq!(err.message, "vendor name already exists");
+        let _ = vendor;
+    }
+
+    /// R3-OPS-13 (#242): random claim asset_id/ticket_id → 422, not a 500
+    /// FK violation; a valid asset+ticket claim still creates.
+    #[tokio::test]
+    async fn create_claim_rejects_unknown_asset_and_ticket() {
+        let Some(pool) = test_pool().await else { return };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let actor: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('Claim Tester', $1, 'AGENT', 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(format!("claim-actor-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let vendor_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO vendors (name) VALUES ($1) RETURNING id",
+        )
+        .bind(format!("ClaimVendor-{marker}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let asset_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO assets (asset_tag, name, category, serial_number) \
+             VALUES ($1, 'claim asset', 'LAPTOP', $2) RETURNING id",
+        )
+        .bind(format!("ASTCLM-{marker}"))
+        .bind(format!("SNCLM-{marker}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let ticket_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, status) \
+             VALUES ($1, 'claim ticket', 'cov', $2, 'OPEN') RETURNING id",
+        )
+        .bind(format!("INC-{marker}"))
+        .bind(actor)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let claim = |asset: Option<Uuid>, ticket: Option<Uuid>| ClaimInput {
+            vendor_id,
+            asset_id: asset,
+            ticket_id: ticket,
+            issue: "r3p2 claim issue".to_string(),
+            outcome: None,
+            replacement: false,
+        };
+        let random = Uuid::new_v4();
+
+        let err = create_claim(
+            State(state.clone()),
+            Extension(actor),
+            Extension("AGENT".to_string()),
+            Json(claim(Some(random), None)),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "asset not found");
+
+        let err = create_claim(
+            State(state.clone()),
+            Extension(actor),
+            Extension("AGENT".to_string()),
+            Json(claim(None, Some(random))),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "ticket not found");
+
+        let (code, Json(created)) = create_claim(
+            State(state),
+            Extension(actor),
+            Extension("AGENT".to_string()),
+            Json(claim(Some(asset_id), Some(ticket_id))),
+        )
+        .await
+        .unwrap();
+        assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(created.asset_id, Some(asset_id));
+        assert_eq!(created.ticket_id, Some(ticket_id));
     }
 }
 
