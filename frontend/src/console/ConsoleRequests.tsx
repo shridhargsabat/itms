@@ -115,7 +115,7 @@ export default function ConsoleRequests() {
             onClick={() => setTab(t.id)}
           >
             {t.label}
-            {t.badge != null && t.badge > 0 && <span className="con-pill bad" style={{ marginLeft: 6 }}>{t.badge}</span>}
+            {t.badge != null && t.badge > 0 && <span className="con-pill bad">{t.badge}</span>}
           </button>
         ))}
       </div>

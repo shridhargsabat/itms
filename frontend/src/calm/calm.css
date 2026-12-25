@@ -134,7 +134,8 @@ html[data-family="calm"] {
 [data-family="calm"] .calm-fact { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--calm-line-soft); font-size: 13px; }
 [data-family="calm"] .calm-fact .fk { color: var(--calm-muted); }
 [data-family="calm"] .calm-fact .fv { color: var(--calm-ink); font-weight: 550; text-align: right; min-width: 0; }
-[data-family="calm"] .calm-chip { border: 1px solid #dde0da; background: #fff; border-radius: 99px; padding: 7px 13px; font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--calm-body); min-height: 36px; white-space: nowrap; }
+[data-family="calm"] .calm-chip { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #dde0da; background: #fff; border-radius: 99px; padding: 7px 13px; font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--calm-body); min-height: 36px; white-space: nowrap; }
+[data-family="calm"] .calm-chip svg { flex-shrink: 0; }
 [data-family="calm"] .calm-chip.on { background: var(--calm-accent); border-color: var(--calm-accent); color: #fff; }
 /* min-width:0 + max-width:100% + border-box: as a grid item the card must
    shrink below its content's min-content (the nowrap ellipsis title) or it

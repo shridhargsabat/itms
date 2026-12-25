@@ -71,6 +71,24 @@ describe('ConsoleOnboarding', () => {
     expect(screen.getAllByTestId('tab-badge')[1].textContent).toBe('0');
   });
 
+  it('tab pills are a single row: arrow icon + label + tab-badge inside each tab button', async () => {
+    renderOnboarding();
+    await screen.findByText('Priya Sharma');
+    const onTab = screen.getByRole('tab', { name: /^Onboarding/ });
+    const offTab = screen.getByRole('tab', { name: /^Offboarding/ });
+    // Icon lives inside the pill (the .con-chip inline-flex row), not stacked above the label.
+    expect(onTab.querySelector('svg')).toBeTruthy();
+    expect(offTab.querySelector('svg')).toBeTruthy();
+    expect(onTab.textContent).toContain('Onboarding');
+    expect(offTab.textContent).toContain('Offboarding');
+    const badges = screen.getAllByTestId('tab-badge');
+    expect(badges).toHaveLength(2);
+    expect(onTab.contains(badges[0])).toBe(true);
+    expect(offTab.contains(badges[1])).toBe(true);
+    expect(badges[0].textContent).toBe('1');
+    expect(badges[1].textContent).toBe('0');
+  });
+
   it('shows the skeleton while loading, never the empty state', () => {
     h.getOnboardingEvents.mockReturnValue(new Promise(() => {}));
     renderOnboarding();
