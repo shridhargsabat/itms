@@ -11,16 +11,25 @@ const ASSET = {
   status: 'ASSIGNED', assigned_to_user_id: null, assigned_user_name: 'Ada', specs: { RAM: '16GB' },
   purchase_date: '2026-01-15', warranty_expiry: '2029-01-15', unit_cost: 1000, expected_eol: null,
   created_at: '2026-01-15T00:00:00Z', updated_at: '2026-12-01T00:00:00Z',
-  location_name: 'HQ / Floor 2', vendor_name: 'Dell',
+  location_name: 'HQ / Floor 2', vendor_name: 'Dell', vendor_id: 'v1',
 };
 
-const { mockList, mockUpdate, mockDocs, mockUsers } = vi.hoisted(() => ({ mockList: vi.fn(), mockUpdate: vi.fn(), mockDocs: vi.fn(), mockUsers: vi.fn() }));
+const { mockList, mockUpdate, mockDocs, mockUsers, mockDelete, mockBulkAssign, mockBulkStatus, mockExport, mockLifecycle, mockMoves, mockClaims, mockCreateClaim, mockVendors } = vi.hoisted(() => ({ mockList: vi.fn(), mockUpdate: vi.fn(), mockDocs: vi.fn(), mockUsers: vi.fn(), mockDelete: vi.fn(), mockBulkAssign: vi.fn(), mockBulkStatus: vi.fn(), mockExport: vi.fn(), mockLifecycle: vi.fn(), mockMoves: vi.fn(), mockClaims: vi.fn(), mockCreateClaim: vi.fn(), mockVendors: vi.fn() }));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
   return {
     ...mod,
     listAssets: (...a: unknown[]) => mockList(...a),
     updateAsset: (...a: unknown[]) => mockUpdate(...a),
+    bulkDeleteAssets: (...a: unknown[]) => mockDelete(...a),
+    bulkAssignAssets: (...a: unknown[]) => mockBulkAssign(...a),
+    bulkUpdateAssetStatus: (...a: unknown[]) => mockBulkStatus(...a),
+    exportAssetsCsv: (...a: unknown[]) => mockExport(...a),
+    getAssetLifecycle: (...a: unknown[]) => mockLifecycle(...a),
+    listAssetMoves: (...a: unknown[]) => mockMoves(...a),
+    listClaims: (...a: unknown[]) => mockClaims(...a),
+    createClaim: (...a: unknown[]) => mockCreateClaim(...a),
+    listVendors: (...a: unknown[]) => mockVendors(...a),
     getMasters: () => Promise.resolve({ asset_category: [{ id: 'c1', family: 'asset_category', code: 'LAPTOP', label: 'Laptop', sort_order: 1, active: true, created_at: '' }], location: [], status: [], department: [] }),
     listLocations: () => Promise.resolve([]),
     listUsers: (...a: unknown[]) => mockUsers(...a),
@@ -33,6 +42,8 @@ window.matchMedia = ((query: string): MediaQueryList => ({
   addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {},
   dispatchEvent: () => false,
 })) as unknown as typeof window.matchMedia;
+// The shared Select calls scrollIntoView when its menu opens (jsdom has none).
+window.HTMLElement.prototype.scrollIntoView = vi.fn();
 
 function renderAssets() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -45,6 +56,15 @@ beforeEach(() => {
   mockDocs.mockResolvedValue([]);
   mockUpdate.mockResolvedValue(ASSET);
   mockUsers.mockResolvedValue({ items: [], total: 0 });
+  mockDelete.mockResolvedValue({ updated: 1 });
+  mockBulkAssign.mockResolvedValue({ updated: 1 });
+  mockBulkStatus.mockResolvedValue({ updated: 1 });
+  mockExport.mockResolvedValue(undefined);
+  mockLifecycle.mockResolvedValue([]);
+  mockMoves.mockResolvedValue([]);
+  mockClaims.mockResolvedValue([]);
+  mockCreateClaim.mockResolvedValue({ id: 'c-new' });
+  mockVendors.mockResolvedValue([{ id: 'v1', name: 'Dell' }]);
 });
 
 describe('CalmAssets', () => {
@@ -219,5 +239,115 @@ describe('CalmAssets', () => {
     await screen.findByRole('dialog', { name: /Asset AST-0001/ });
     const link = await screen.findByRole('link', { name: 'Download' });
     expect(link.getAttribute('href')).toContain('/assets/as1/documents/d1/download');
+  });
+
+  // A1: bulk select (select-all indeterminate) + bulk status/assign/delete/export.
+  it('select-all is indeterminate when partially selected and bulk actions call the bulk APIs', async () => {
+    const a2 = { ...ASSET, id: 'as2', asset_tag: 'AST-0002', name: 'HP ProBook' };
+    mockList.mockResolvedValue({ items: [ASSET, a2], total: 2 });
+    renderAssets();
+    await screen.findByText('Dell Latitude');
+    const selectAll = screen.getByLabelText('Select all assets') as HTMLInputElement;
+    fireEvent.click(screen.getByLabelText('Select AST-0001'));
+    // Toggling a row checkbox must not open the drawer.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(selectAll.indeterminate).toBe(true);
+    expect(await screen.findByText('1 selected')).toBeTruthy();
+
+    fireEvent.click(selectAll);
+    expect(await screen.findByText('2 selected')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Status…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Update status' }));
+    await waitFor(() => expect(mockBulkStatus).toHaveBeenCalledWith(['as1', 'as2'], 'IN_STOCK'));
+    await waitFor(() => expect(screen.queryByText('2 selected')).toBeNull());
+
+    fireEvent.click(screen.getByLabelText('Select all assets'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Assign…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Unassign' }));
+    await waitFor(() => expect(mockBulkAssign).toHaveBeenCalledWith(['as1', 'as2'], null));
+    await waitFor(() => expect(screen.queryByText('2 selected')).toBeNull());
+
+    fireEvent.click(screen.getByLabelText('Select all assets'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Export CSV' }));
+    await waitFor(() => expect(mockExport).toHaveBeenCalledWith({ ids: ['as1', 'as2'] }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(mockDelete).toHaveBeenCalledWith(['as1', 'as2']));
+  });
+
+  // A2: drawer renders lifecycle/moves/claims and create-claim posts.
+  it('drawer renders lifecycle, moves and claims, and Log claim posts a new claim', async () => {
+    mockLifecycle.mockResolvedValue([
+      { id: 'e1', asset_id: 'as1', from_status: 'IN_STOCK', to_status: 'ASSIGNED', actor_id: null, actor_name: null, note: null, created_at: '2026-02-01T00:00:00Z' },
+    ]);
+    mockMoves.mockResolvedValue([
+      { id: 'm1', asset_id: 'as1', from_location_id: null, to_location_id: null, from_location_name: 'HQ', to_location_name: 'Branch', actor_id: null, actor_name: 'Ada', note: 'Moved for repair', created_at: '2026-02-02T00:00:00Z' },
+    ]);
+    mockClaims.mockResolvedValue([
+      { id: 'c1', vendor_id: 'v1', asset_id: 'as1', ticket_id: null, issue: 'Power port dead', outcome: null, replacement: false, created_at: '2026-02-03T00:00:00Z', asset_tag: 'AST-0001', asset_name: 'Dell Latitude', ticket_number: null, vendor_name: 'Dell' },
+    ]);
+    renderAssets();
+    fireEvent.click(await screen.findByText('Dell Latitude'));
+    const dialog = await screen.findByRole('dialog', { name: /Asset AST-0001/ });
+    expect(await screen.findByText(/IN STOCK → ASSIGNED/)).toBeTruthy();
+    expect(dialog.textContent).toContain('Lifecycle History');
+    expect(dialog.textContent).toContain('Asset moves');
+    expect(dialog.textContent).toContain('HQ → Branch');
+    expect(dialog.textContent).toContain('Vendor Claims');
+    expect(dialog.textContent).toContain('Power port dead');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Claim vendor' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Dell' }));
+    fireEvent.change(screen.getByLabelText('Claim issue'), { target: { value: 'Screen flickers' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Log claim' }));
+    await waitFor(() => expect(mockCreateClaim).toHaveBeenCalledWith(
+      { vendor_id: 'v1', asset_id: 'as1', issue: 'Screen flickers', replacement: false },
+    ));
+  });
+
+  // A3: spec rows can be edited and removed.
+  it('editing a spec value saves the updated specs', async () => {
+    renderAssets();
+    fireEvent.click(await screen.findByText('Dell Latitude'));
+    await screen.findByRole('dialog', { name: /Asset AST-0001/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit spec RAM' }));
+    const valueInput = await screen.findByLabelText('Edit spec value RAM');
+    fireEvent.change(valueInput, { target: { value: '32GB' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save spec RAM' }));
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('as1', { specs: { RAM: '32GB' } }));
+  });
+
+  it('removing a spec drops the key from the saved specs', async () => {
+    renderAssets();
+    fireEvent.click(await screen.findByText('Dell Latitude'));
+    await screen.findByRole('dialog', { name: /Asset AST-0001/ });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove spec RAM' }));
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledWith('as1', { specs: {} }));
+  });
+
+  // A4: template CSV download is offered alongside Import (admins only).
+  it('renders the Download template CSV button for admins', async () => {
+    renderAssets();
+    await screen.findByText('AST-0001');
+    expect(screen.getByRole('button', { name: /Download template CSV/ })).toBeTruthy();
+  });
+
+  it('hides bulk selection, template download and admin drawer controls for non-admins', async () => {
+    localStorage.setItem('itms_user', JSON.stringify({ id: 'u2', email: 'e@x.com', name: 'E', role: 'EMPLOYEE', department: 'IT' }));
+    renderAssets();
+    await screen.findByText('Dell Latitude');
+    expect(screen.queryByLabelText('Select all assets')).toBeNull();
+    expect(screen.queryByLabelText('Select AST-0001')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Download template CSV/ })).toBeNull();
+
+    fireEvent.click(screen.getByText('Dell Latitude'));
+    await screen.findByRole('dialog', { name: /Asset AST-0001/ });
+    expect(screen.queryByRole('button', { name: 'Delete asset' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove spec RAM' })).toBeNull();
+    // Claims list stays visible; only create-claim is admin-gated.
+    expect(screen.getByText('Vendor Claims')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Log claim' })).toBeNull();
   });
 });
