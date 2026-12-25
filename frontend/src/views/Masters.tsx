@@ -8,6 +8,7 @@ import { TABLE_SPEC } from '@/components/tableSpec';
 import DataTable, { type Column } from '@/components/DataTable';
 import EmptyState from '@/components/EmptyState';
 import FilterBar from '@/components/FilterBar';
+import MasterToolbar from '@/components/MasterToolbar';
 import Modal from '@/components/Modal';
 import PageHeader from '@/components/PageHeader';
 import { AssetStatusBadge } from '@/components/TicketBadge';
@@ -343,48 +344,42 @@ function UsersTab() {
 
   return (
     <div className="space-y-4">
-      <FilterBar>
-        {/* M9: search landmark (contents = zero layout change; filter is live). */}
-        <form role="search" onSubmit={(e) => e.preventDefault()} className="contents">
-          <input name="search"
-            type="search"
-            inputMode="search"
-            aria-label="Search users"
-            className={cn(inputCls, 'w-full sm:w-56')}
-            placeholder="Search name or email…"
-            value={search}
-            onChange={(e) => updateParam('search', e.target.value)}
-          />
-        </form>
-        <Select
-          className="w-full sm:w-auto sm:min-w-[130px]"
-          value={role}
-          onChange={(v) => updateParam('role', v)}
-          options={[
-            { value: '', label: 'All Roles' },
-            ...roleList.map((r) => ({ value: r.code, label: r.name || r.code })),
-            ...(role && !roleList.some((r) => r.code === role) ? [{ value: role, label: role }] : []),
-          ]}
-        />
-        <Select
-          className="w-full sm:w-auto sm:min-w-[150px]"
-          value={department}
-          onChange={(v) => updateParam('department', v)}
-          options={[
-            { value: '', label: 'All Departments' },
-            ...departments.filter((d) => d.active).map((d) => ({ value: d.code, label: d.label })),
-          ]}
-        />
-        <Button
-          type="button"
-          onClick={openCreate}
-          className="ml-auto"
-          variant="primary"
-          leftIcon={<Plus className="h-4 w-4" />}
-        >
-          New User
-        </Button>
-      </FilterBar>
+      <MasterToolbar
+        search={{
+          value: search,
+          onChange: (v) => updateParam('search', v),
+          placeholder: 'Search name or email…',
+          label: 'Search users',
+        }}
+        filters={[
+          {
+            value: role,
+            onChange: (v) => updateParam('role', v),
+            ariaLabel: 'Filter by role',
+            minWidth: '130px',
+            options: [
+              { value: '', label: 'All Roles' },
+              ...roleList.map((r) => ({ value: r.code, label: r.name || r.code })),
+              ...(role && !roleList.some((r) => r.code === role) ? [{ value: role, label: role }] : []),
+            ],
+          },
+          {
+            value: department,
+            onChange: (v) => updateParam('department', v),
+            ariaLabel: 'Filter by department',
+            minWidth: '150px',
+            options: [
+              { value: '', label: 'All Departments' },
+              ...departments.filter((d) => d.active).map((d) => ({ value: d.code, label: d.label })),
+            ],
+          },
+        ]}
+        actions={
+          <Button type="button" onClick={openCreate} variant="primary" leftIcon={<Plus className="h-4 w-4" />}>
+            New User
+          </Button>
+        }
+      />
 
       {users.isError ? (
         <LoadError title="Couldn't load users" error={users.error} onRetry={() => users.refetch()} />
@@ -574,6 +569,12 @@ function LookupTab({
   const [drafts, setDrafts] = useState<Record<string, { label: string; sort_order: number }>>({});
   const [newRow, setNewRow] = useState({ code: '', label: '', sort_order: 0 });
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  useEffect(() => setSearch(''), [family]);
+  const needle = search.trim().toLowerCase();
+  const filtered = needle
+    ? (options ?? []).filter((o) => o.label.toLowerCase().includes(needle) || o.code.toLowerCase().includes(needle))
+    : (options ?? []);
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['masters'] });
 
@@ -614,6 +615,14 @@ function LookupTab({
 
   return (
     <div className="space-y-3">
+      <MasterToolbar
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search label or code…',
+          label: 'Search options',
+        }}
+      />
       {isError ? (
         <LoadError title="Couldn't load options" error={error} onRetry={onRetry} />
       ) : !loading && (options ?? []).length === 0 ? (
@@ -621,6 +630,17 @@ function LookupTab({
           icon={Database}
           title="No options yet"
           description="Add the first option below to populate this dropdown."
+        />
+      ) : !loading && needle && filtered.length === 0 ? (
+        <EmptyState
+          icon={Database}
+          title="No options match your search."
+          description="Try a different label or code."
+          action={(
+            <Button type="button" variant="secondary" size="sm" onClick={() => setSearch('')}>
+              Clear search
+            </Button>
+          )}
         />
       ) : (
       <ScrollX className={TABLE_SPEC.shell} innerClassName={TABLE_SPEC.tableScroll}>
@@ -635,7 +655,7 @@ function LookupTab({
             </tr>
           </thead>
           <tbody className={TABLE_SPEC.tbody}>
-            {(options ?? []).map((o) => {
+            {filtered.map((o) => {
               const d = drafts[o.id] ?? { label: o.label, sort_order: o.sort_order };
               const dirty = d.label !== o.label || d.sort_order !== o.sort_order;
               return (
@@ -763,6 +783,7 @@ function TemplatesTab() {
   // R3-FE-37 (#293): submit-time FieldError for Name (mirrors the sibling
   // Users/Vendors forms) instead of a silently disabled submit button.
   const [nameError, setNameError] = useState<string | undefined>(undefined);
+  const [search, setSearch] = useState('');
   // Small master data — intentionally unpaginated (backend stays array-bodied).
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => listTemplates() });
 
@@ -805,8 +826,35 @@ function TemplatesTab() {
     (editing ? save.mutate({ name, ticket_type: tt, priority: prio, description: desc, active: editing.active }) : create.mutate({ name, ticket_type: tt, priority: prio, description: desc }));
   };
 
+  const needle = search.trim().toLowerCase();
+  const filteredTemplates = needle
+    ? (templates.data ?? []).filter((t) =>
+        [t.name, t.ticket_type, t.priority, t.description].some((v) => v?.toLowerCase().includes(needle)))
+    : (templates.data ?? []);
+
   return (
     <div className="space-y-4">
+      <MasterToolbar
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search templates by name or type…',
+          label: 'Search templates',
+        }}
+        actions={(
+          <Button
+            type="button"
+            variant="primary"
+            leftIcon={<Plus className="h-4 w-4" />}
+            onClick={() => {
+              setEditing(null); setName(''); setDesc(''); setNameError(undefined);
+              document.getElementById('template-name')?.focus();
+            }}
+          >
+            New template
+          </Button>
+        )}
+      />
       <div className="rounded-xl glass-card p-4">
         <h2 className="text-sm font-semibold text-primary">{editing ? 'Edit template' : 'New template'}</h2>
         <p className="mt-0.5 text-xs text-muted">Standard intakes — requesters pick these in the New Ticket form.</p>
@@ -857,7 +905,19 @@ function TemplatesTab() {
         {templates.isError && (
           <LoadError title="Couldn't load templates" error={templates.error} onRetry={() => templates.refetch()} />
         )}
-        {templates.data?.map((t) => (
+        {!templates.isError && (templates.data?.length ?? 0) > 0 && needle && filteredTemplates.length === 0 && (
+          <EmptyState
+            icon={ClipboardList}
+            title="No templates match your search."
+            description="Try a different name or type."
+            action={(
+              <Button type="button" variant="secondary" size="sm" onClick={() => setSearch('')}>
+                Clear search
+              </Button>
+            )}
+          />
+        )}
+        {filteredTemplates.map((t) => (
           <div key={t.id} className={cn('rounded-xl glass-card p-3.5', !t.active && 'opacity-60')}>
             <div className="flex flex-wrap items-center gap-2">
               <ClipboardList className="h-4 w-4 text-secondary" />
@@ -924,6 +984,7 @@ function VendorsTab() {
   const [form, setForm] = useState<VendorInput>({ name: '', contact_name: '', contact_email: '', contact_phone: '', support_link: '', amc_expiry: '' });
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; contact_email?: string }>({});
+  const [search, setSearch] = useState('');
 
   const save = useMutation({
     mutationFn: (v: { id?: string; input: VendorInput }) =>
@@ -959,21 +1020,47 @@ function VendorsTab() {
     setOpen(true);
   };
 
+  const needle = search.trim().toLowerCase();
+  const filteredVendors = needle
+    ? (vendors.data ?? []).filter((v) =>
+        [v.name, v.contact_name, v.contact_email].some((f) => f?.toLowerCase().includes(needle)))
+    : (vendors.data ?? []);
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-xs text-muted">Vendor records + AMC dates — asset detail shows the vendor and its claim/repair log</p>
-        <Button onClick={() => { setEditing(null); setForm({ name: '', contact_name: '', contact_email: '', contact_phone: '', support_link: '', amc_expiry: '' }); setError(''); setFieldErrors({}); setOpen(true); }}
-          variant="primary" size="sm" leftIcon={<Plus className="h-4 w-4" />}>
-          Add vendor
-        </Button>
-      </div>
+      <MasterToolbar
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search vendor, contact or email…',
+          label: 'Search vendors',
+        }}
+        actions={(
+          <Button onClick={() => { setEditing(null); setForm({ name: '', contact_name: '', contact_email: '', contact_phone: '', support_link: '', amc_expiry: '' }); setError(''); setFieldErrors({}); setOpen(true); }}
+            variant="primary" size="sm" leftIcon={<Plus className="h-4 w-4" />}>
+            Add vendor
+          </Button>
+        )}
+      />
+      <p className="text-xs text-muted">Vendor records + AMC dates — asset detail shows the vendor and its claim/repair log</p>
 
       <div className="space-y-2">
         {vendors.isError && (
           <LoadError title="Couldn't load vendors" error={vendors.error} onRetry={() => vendors.refetch()} />
         )}
-        {vendors.data?.map((v) => (
+        {!vendors.isLoading && !vendors.isError && (vendors.data?.length ?? 0) > 0 && needle && filteredVendors.length === 0 && (
+          <EmptyState
+            icon={Database}
+            title="No vendors match your search."
+            description="Try a different vendor, contact or email."
+            action={(
+              <Button type="button" variant="secondary" size="sm" onClick={() => setSearch('')}>
+                Clear search
+              </Button>
+            )}
+          />
+        )}
+        {filteredVendors.map((v) => (
           <div key={v.id} className="rounded-xl glass-card">
             <div className="flex flex-wrap items-center justify-between gap-3 p-3">
               <button className="min-w-0 basis-full text-left sm:flex-1 sm:basis-auto" onClick={() => setExpanded(expanded === v.id ? null : v.id)}>
@@ -1242,29 +1329,24 @@ function LocationsTab() {
   const rows = locations.data ?? [];
   return (
     <div className="space-y-3">
-      <FilterBar>
-        {/* M9: search landmark (contents = zero layout change; query is live). */}
-        <form role="search" onSubmit={(e) => e.preventDefault()} className="contents">
-          <input name="search"
-            type="search"
-            inputMode="search"
-            aria-label="Search locations"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search site / building / floor / room…"
-            className={cn(inputCls, 'min-w-0 flex-1')}
-          />
-        </form>
-        <Button
-          onClick={() => { setEditing(null); setForm(EMPTY_LOCATION); setError(''); setOpen(true); }}
-          variant="primary"
-          size="sm"
-          className="shrink-0"
-          leftIcon={<Plus className="h-4 w-4" />}
-        >
-          Add location
-        </Button>
-      </FilterBar>
+      <MasterToolbar
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search site / building / floor / room…',
+          label: 'Search locations',
+        }}
+        actions={(
+          <Button
+            onClick={() => { setEditing(null); setForm(EMPTY_LOCATION); setError(''); setOpen(true); }}
+            variant="primary"
+            size="sm"
+            leftIcon={<Plus className="h-4 w-4" />}
+          >
+            Add location
+          </Button>
+        )}
+      />
 
       {/* #275: while the save modal is open its scrim covers this tab-level
           banner — the save error renders inside the modal (below) instead. */}
@@ -1272,6 +1354,17 @@ function LocationsTab() {
 
       {locations.isError ? (
         <LoadError title="Couldn't load locations" error={locations.error} onRetry={() => locations.refetch()} />
+      ) : !locations.isLoading && rows.length === 0 && search.trim() ? (
+        <EmptyState
+          icon={MapPin}
+          title="No locations match your search."
+          description="Try a different site, building, floor or room."
+          action={(
+            <Button type="button" variant="secondary" size="sm" onClick={() => setSearch('')}>
+              Clear search
+            </Button>
+          )}
+        />
       ) : !locations.isLoading && rows.length === 0 ? (
         <EmptyState
           icon={MapPin}

@@ -15,6 +15,8 @@ import {
   listUsers, listVendors, updateLocation, updateMasterOption, updateTemplate, updateUser, updateVendor,
 } from '@/api/client';
 import RolesManager from '@/components/RolesManager';
+import MasterToolbar from '@/components/MasterToolbar';
+import { Button } from '@/components/Button';
 import VendorCoverage from '@/components/VendorCoverage';
 import type {
   LocationWithCount, LookupOption, MasterFamily, TicketTemplate, UserRecord, Vendor, VendorInput,
@@ -212,31 +214,40 @@ function UsersTab() {
 
   return (
     <div>
-      <div className="neu-filters">
-        <form role="search" onSubmit={(e) => e.preventDefault()} style={{ flex: '1 1 200px', minWidth: 0 }}>
-          <label className="neu-fsearch">
-            <span className="sr-only">Search users</span>
-            <input name="search" type="search" inputMode="search" aria-label="Search users"
-              placeholder="Search name or email…" value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)} />
-          </label>
-        </form>
-        <span style={{ flex: '1 1 130px', minWidth: 0 }}>
-          <Select ariaLabel="Filter by role" value={role} onChange={(v) => updateParam('role', v)}
-            options={[
+      <MasterToolbar
+        className="mb-3.5"
+        search={{
+          value: searchInput,
+          onChange: setSearchInput,
+          placeholder: 'Search name or email…',
+          label: 'Search users',
+        }}
+        filters={[
+          {
+            value: role,
+            onChange: (v) => updateParam('role', v),
+            ariaLabel: 'Filter by role',
+            minWidth: '130px',
+            options: [
               { value: '', label: 'All Roles' },
               ...roleList.map((r) => ({ value: r.code, label: r.name || r.code })),
               ...(role && !roleList.some((r) => r.code === role) ? [{ value: role, label: role }] : []),
-            ]} />
-        </span>
-        <span style={{ flex: '1 1 150px', minWidth: 0 }}>
-          <Select ariaLabel="Filter by department" value={department} onChange={(v) => updateParam('department', v)}
-            options={[{ value: '', label: 'All Departments' }, ...activeDepts.map((d) => ({ value: d.code, label: d.label }))]} />
-        </span>
-        <button type="button" className="neu-btn primary" style={{ marginLeft: 'auto' }} onClick={openCreate}>
-          <Plus className="h-4 w-4" aria-hidden="true" /> New User
-        </button>
-      </div>
+            ],
+          },
+          {
+            value: department,
+            onChange: (v) => updateParam('department', v),
+            ariaLabel: 'Filter by department',
+            minWidth: '150px',
+            options: [{ value: '', label: 'All Departments' }, ...activeDepts.map((d) => ({ value: d.code, label: d.label }))],
+          },
+        ]}
+        actions={(
+          <Button type="button" variant="primary" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={openCreate}>
+            New User
+          </Button>
+        )}
+      />
 
       {toggleError && <div role="alert" className="neu-alert">{toggleError}</div>}
       {users.isError ? (
@@ -406,6 +417,8 @@ function LookupTab({ family, options, loading, isError, error, onRetry }: {
   const [drafts, setDrafts] = useState<Record<string, { label: string; sort_order: number }>>({});
   const [newRow, setNewRow] = useState({ code: '', label: '', sort_order: 0 });
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  useEffect(() => setSearch(''), [family]);
   const invalidate = () => void qc.invalidateQueries({ queryKey: ['masters'] });
 
   const saveMut = useMutation({
@@ -430,9 +443,21 @@ function LookupTab({ family, options, loading, isError, error, onRetry }: {
   });
   const delMut = useMutation({ mutationFn: (id: string) => deleteMasterOption(id), onSuccess: invalidate });
   const pending = saveMut.isPending || createMut.isPending || delMut.isPending;
+  const needle = search.trim().toLowerCase();
+  const filtered = needle
+    ? options.filter((o) => o.label.toLowerCase().includes(needle) || o.code.toLowerCase().includes(needle))
+    : options;
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
+      <MasterToolbar
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search label or code…',
+          label: 'Search options',
+        }}
+      />
       {(saveMut.isError || delMut.isError) && (
         <div role="alert" className="neu-alert">
           Couldn&apos;t save option{(saveMut.error ?? delMut.error) instanceof Error ? ` — ${(saveMut.error ?? delMut.error as Error).message}` : ''}
@@ -446,6 +471,15 @@ function LookupTab({ family, options, loading, isError, error, onRetry }: {
           <p style={{ fontWeight: 600, color: 'var(--neu-ink)' }}>No options yet</p>
           <p style={{ marginTop: 6 }}>Add the first option below to populate this dropdown.</p>
         </div>
+      ) : !loading && needle && filtered.length === 0 ? (
+        <div className="neu-panel neu-empty">
+          <Database className="h-8 w-8" style={{ margin: '0 auto 8px' }} aria-hidden="true" />
+          <p style={{ fontWeight: 600, color: 'var(--neu-ink)' }}>No options match your search.</p>
+          <p style={{ marginTop: 6 }}>Try a different label or code.</p>
+          <div style={{ marginTop: 12 }}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setSearch('')}>Clear search</Button>
+          </div>
+        </div>
       ) : (
         <div className="neu-tblwrap">
           <div className="neu-tblscroll">
@@ -456,7 +490,7 @@ function LookupTab({ family, options, loading, isError, error, onRetry }: {
               </tr></thead>
               <tbody>
                 {loading && <tr><td colSpan={5}><div className="neu-skel" style={{ width: '60%' }} /></td></tr>}
-                {options.map((o) => {
+                {filtered.map((o) => {
                   const d = drafts[o.id] ?? { label: o.label, sort_order: o.sort_order };
                   const dirty = d.label !== o.label || d.sort_order !== o.sort_order;
                   return (
@@ -552,6 +586,7 @@ function TemplatesTab() {
   // R3-FE-37 (#293): submit-time FieldError for Name instead of a silently
   // disabled submit button (mirrors the glass TemplatesTab fix).
   const [nameError, setNameError] = useState<string | undefined>(undefined);
+  const [search, setSearch] = useState('');
   const templates = useQuery({ queryKey: ['templates'], queryFn: () => listTemplates() });
 
   const create = useMutation({
@@ -570,9 +605,27 @@ function TemplatesTab() {
   const pending = create.isPending || save.isPending;
   const startEdit = (t: TicketTemplate) => { setEditing(t); setName(t.name); setTt(t.ticket_type); setPrio(t.priority); setDesc(t.description); setNameError(undefined); };
   const resetForm = () => { setEditing(null); setName(''); setDesc(''); setTt('INCIDENT'); setPrio('MEDIUM'); setNameError(undefined); };
+  const needle = search.trim().toLowerCase();
+  const filteredTemplates = needle
+    ? (templates.data ?? []).filter((t) =>
+        [t.name, t.ticket_type, t.priority, t.description].some((v) => v?.toLowerCase().includes(needle)))
+    : (templates.data ?? []);
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
+      <MasterToolbar
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search templates by name or type…',
+          label: 'Search templates',
+        }}
+        actions={(
+          <Button type="button" variant="primary" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={() => { resetForm(); document.getElementById('neu-template-name')?.focus(); }}>
+            New template
+          </Button>
+        )}
+      />
       <form className="neu-panel" style={{ padding: 16 }} noValidate
         onSubmit={(e) => { e.preventDefault(); if (pending) return; if (!name.trim()) { setNameError('Name is required'); document.getElementById('neu-template-name')?.focus(); return; } (editing ? save : create).mutate(); }}>
         <h2 style={{ fontSize: 14, fontWeight: 650 }}>{editing ? 'Edit template' : 'New template'}</h2>
@@ -616,9 +669,18 @@ function TemplatesTab() {
           <p style={{ fontWeight: 600, color: 'var(--neu-ink)' }}>No templates yet</p>
           <p style={{ marginTop: 6 }}>Create a template above to give requesters a guided starting point.</p>
         </div>
+      ) : needle && filteredTemplates.length === 0 ? (
+        <div className="neu-panel neu-empty">
+          <ClipboardList className="h-8 w-8" style={{ margin: '0 auto 8px' }} aria-hidden="true" />
+          <p style={{ fontWeight: 600, color: 'var(--neu-ink)' }}>No templates match your search.</p>
+          <p style={{ marginTop: 6 }}>Try a different name or type.</p>
+          <div style={{ marginTop: 12 }}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setSearch('')}>Clear search</Button>
+          </div>
+        </div>
       ) : (
         <div style={{ display: 'grid', gap: 10 }}>
-          {templates.data?.map((t) => (
+          {filteredTemplates.map((t) => (
             <div key={t.id} className="neu-panel" style={{ padding: '12px 14px', opacity: t.active ? 1 : 0.6 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                 <ClipboardList className="h-4 w-4" aria-hidden="true" />
@@ -771,6 +833,7 @@ function VendorsTab() {
   const [form, setForm] = useState<VendorInput>({ name: '', contact_name: '', contact_email: '', contact_phone: '', support_link: '', amc_expiry: '' });
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; contact_email?: string }>({});
+  const [search, setSearch] = useState('');
 
   const save = useMutation({
     mutationFn: (v: { id?: string; input: VendorInput }) => (v.id ? updateVendor(v.id, normalizeVendor(v.input)) : createVendor(normalizeVendor(v.input))),
@@ -797,15 +860,28 @@ function VendorsTab() {
     setEditing(null); setForm({ name: '', contact_name: '', contact_email: '', contact_phone: '', support_link: '', amc_expiry: '' });
     setError(''); setFieldErrors({}); setOpen(true);
   };
+  const needle = search.trim().toLowerCase();
+  const filteredVendors = needle
+    ? (vendors.data ?? []).filter((v) =>
+        [v.name, v.contact_name, v.contact_email].some((f) => f?.toLowerCase().includes(needle)))
+    : (vendors.data ?? []);
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <p className="neu-mut" style={{ fontSize: 12 }}>Vendor records + AMC dates — asset detail shows the vendor and its claim/repair log</p>
-        <button type="button" className="neu-btn primary" onClick={openCreate}>
-          <Plus className="h-4 w-4" aria-hidden="true" /> Add vendor
-        </button>
-      </div>
+      <MasterToolbar
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search vendor, contact or email…',
+          label: 'Search vendors',
+        }}
+        actions={(
+          <Button type="button" variant="primary" size="sm" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={openCreate}>
+            Add vendor
+          </Button>
+        )}
+      />
+      <p className="neu-mut" style={{ fontSize: 12 }}>Vendor records + AMC dates — asset detail shows the vendor and its claim/repair log</p>
       {vendors.isError ? (
         <LoadError title="Couldn't load vendors" error={vendors.error} onRetry={() => void vendors.refetch()} />
       ) : vendors.isLoading ? (
@@ -816,9 +892,18 @@ function VendorsTab() {
           <p style={{ fontWeight: 600, color: 'var(--neu-ink)' }}>No vendors yet</p>
           <p style={{ marginTop: 6 }}>Add your first vendor to track AMC dates and claim history.</p>
         </div>
+      ) : needle && filteredVendors.length === 0 ? (
+        <div className="neu-panel neu-empty">
+          <Database className="h-8 w-8" style={{ margin: '0 auto 8px' }} aria-hidden="true" />
+          <p style={{ fontWeight: 600, color: 'var(--neu-ink)' }}>No vendors match your search.</p>
+          <p style={{ marginTop: 6 }}>Try a different vendor, contact or email.</p>
+          <div style={{ marginTop: 12 }}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setSearch('')}>Clear search</Button>
+          </div>
+        </div>
       ) : (
         <div style={{ display: 'grid', gap: 10 }}>
-          {vendors.data?.map((v) => (
+          {filteredVendors.map((v) => (
             <div key={v.id} className="neu-panel">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 12 }}>
                 <button type="button" style={{ minWidth: 0, flex: 1, textAlign: 'left', background: 'none', border: 0, font: 'inherit', cursor: 'pointer' }}
@@ -949,25 +1034,33 @@ function LocationsTab() {
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
-      <div className="neu-filters">
-        <form role="search" onSubmit={(e) => e.preventDefault()} style={{ flex: '1 1 220px', minWidth: 0 }}>
-          <label className="neu-fsearch">
-            <span className="sr-only">Search locations</span>
-            <input name="search" type="search" inputMode="search" aria-label="Search locations"
-              value={searchInput} onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search site / building / floor / room…" />
-          </label>
-        </form>
-        <button type="button" className="neu-btn primary" style={{ marginLeft: 'auto' }}
-          onClick={() => { setEditing(null); setForm(EMPTY_LOCATION); setError(''); setOpen(true); }}>
-          <Plus className="h-4 w-4" aria-hidden="true" /> Add location
-        </button>
-      </div>
+      <MasterToolbar
+        search={{
+          value: searchInput,
+          onChange: setSearchInput,
+          placeholder: 'Search site / building / floor / room…',
+          label: 'Search locations',
+        }}
+        actions={(
+          <Button type="button" variant="primary" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+            onClick={() => { setEditing(null); setForm(EMPTY_LOCATION); setError(''); setOpen(true); }}>
+            Add location
+          </Button>
+        )}
+      />
 
       {error && <p role="alert" className="neu-alert">{error}</p>}
 
       {locations.isError ? (
         <LoadError title="Couldn't load locations" error={locations.error} onRetry={() => void locations.refetch()} />
+      ) : !locations.isLoading && rows.length === 0 && search.trim() ? (
+        <div className="neu-panel neu-empty">
+          <p style={{ fontWeight: 600, color: 'var(--neu-ink)' }}>No locations match your search.</p>
+          <p style={{ marginTop: 6 }}>Try a different site, building, floor or room.</p>
+          <div style={{ marginTop: 12 }}>
+            <Button type="button" variant="secondary" size="sm" onClick={() => { setSearchInput(''); setSearch(''); }}>Clear search</Button>
+          </div>
+        </div>
       ) : !locations.isLoading && rows.length === 0 ? (
         <div className="neu-panel neu-empty">
           <p style={{ fontWeight: 600, color: 'var(--neu-ink)' }}>No locations yet</p>

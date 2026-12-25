@@ -150,10 +150,14 @@ describe('PWA audit regressions (Bugs #2, #6, #7 · P-102)', () => {
   });
 
   it('Bug #7 (P-901): Masters search input uses the search keyboard', () => {
-    const src = srcOf('../views/Masters.tsx');
-    const idx = src.indexOf('Search name or email…');
+    // The Users search now renders through the shared MasterToolbar (which
+    // owns the input attrs); Masters still passes the placeholder + label.
+    const mastersSrc = srcOf('../views/Masters.tsx');
+    expect(mastersSrc).toContain("placeholder: 'Search name or email…'");
+    const src = srcOf('./MasterToolbar.tsx');
+    const idx = src.indexOf('type="search"');
     expect(idx).toBeGreaterThan(0);
-    const head = src.slice(Math.max(0, idx - 300), idx);
+    const head = src.slice(Math.max(0, idx - 100), idx + 200);
     expect(head).toContain('type="search"');
     expect(head).toContain('inputMode="search"');
   });

@@ -8,6 +8,7 @@ import Modal from '@/components/Modal';
 import { CalmModal } from '@/calm/CalmDialog';
 import { ConsoleModal } from '@/console/ConsoleDialog';
 import { createRole, deleteRole, getRoles, updateRole } from '@/api/client';
+import MasterToolbar from '@/components/MasterToolbar';
 import type { Role, RoleTier } from '@/api/types';
 
 /**
@@ -127,6 +128,7 @@ export default function RolesManager({
   const [fieldErrors, setFieldErrors] = useState<{ code?: string; name?: string }>({});
   const [confirmDelete, setConfirmDelete] = useState<Role | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
 
   const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   const roleList = roles.data ?? [];
@@ -209,18 +211,32 @@ export default function RolesManager({
 
   const saving = saveMutation.isPending;
 
+  const needle = search.trim().toLowerCase();
+  const filteredRoles = needle
+    ? roleList.filter((r) =>
+        [r.code, r.name, r.description, r.tier].some((f) => f?.toLowerCase().includes(needle)))
+    : roleList;
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-secondary">
-          Roles and what each tier can do. Changes apply to the next request from every user with that role.
-        </p>
-        {!readOnly && (
-          <Button type="button" variant="primary" size="sm" onClick={openCreate} leftIcon={<Plus className="h-4 w-4" />}>
-            New role
-          </Button>
-        )}
-      </div>
+      <MasterToolbar
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: 'Search roles by code or name…',
+          label: 'Search roles',
+        }}
+        actions={
+          !readOnly ? (
+            <Button type="button" variant="primary" size="sm" onClick={openCreate} leftIcon={<Plus className="h-4 w-4" />}>
+              New role
+            </Button>
+          ) : undefined
+        }
+      />
+      <p className="text-sm text-secondary">
+        Roles and what each tier can do. Changes apply to the next request from every user with that role.
+      </p>
 
       {deleteError && (
         <div role="alert" className={cls.alert}>
@@ -285,6 +301,14 @@ export default function RolesManager({
             </Button>
           )}
         </div>
+      ) : needle && filteredRoles.length === 0 ? (
+        <div className="py-10 text-center">
+          <p className="text-sm font-medium text-primary">No roles match your search.</p>
+          <p className="mt-1 text-xs text-muted">Try a different code or name.</p>
+          <Button type="button" variant="secondary" size="sm" className="mt-4" onClick={() => setSearch('')}>
+            Clear search
+          </Button>
+        </div>
       ) : (
         <div className={cls.wrap}>
           <div className="overflow-x-auto">
@@ -301,7 +325,7 @@ export default function RolesManager({
               </tr>
             </thead>
             <tbody>
-              {roleList.map((r) => (
+              {filteredRoles.map((r) => (
                 <tr key={r.code}>
                   <td className={cn(cls.td, 'font-medium text-primary')}>
                     {r.code}

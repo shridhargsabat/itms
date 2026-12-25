@@ -357,3 +357,90 @@ describe('Masters claim form validation (glass, #274)', () => {
     ));
   });
 });
+
+describe('Masters shared MasterToolbar standardization', () => {
+  const V1 = { id: 'v-1', name: 'Acme Systems', contact_name: 'Ada', contact_email: 'ada@acme.test', contact_phone: null, support_link: null, amc_expiry: null, created_at: '', updated_at: '' } as never;
+  const V2 = { id: 'v-2', name: 'Beta Parts', contact_name: 'Ben', contact_email: 'ben@beta.test', contact_phone: null, support_link: null, amc_expiry: null, created_at: '', updated_at: '' } as never;
+
+  it('vendors: toolbar search filters rows; filtered-empty copy differs and Clear resets', async () => {
+    vi.mocked(api.listVendors).mockResolvedValue([V1, V2]);
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /vendors/i }));
+    expect(await screen.findByText('Acme Systems')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /add vendor/i })).toBeInTheDocument();
+    const box = screen.getByRole('searchbox', { name: /search vendors/i });
+    fireEvent.change(box, { target: { value: 'beta' } });
+    await waitFor(() => expect(screen.queryByText('Acme Systems')).not.toBeInTheDocument());
+    expect(screen.getByText('Beta Parts')).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: 'zzz' } });
+    expect(await screen.findByText(/no vendors match your search\./i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /clear search/i }));
+    expect(await screen.findByText('Acme Systems')).toBeInTheDocument();
+  });
+
+  it('templates: toolbar search filters by name/type; New template action present; filtered-empty copy', async () => {
+    vi.mocked(api.listTemplates).mockResolvedValue([
+      { id: 't-1', name: 'New-hire setup', ticket_type: 'INCIDENT', priority: 'MEDIUM', description: 'Laptop please', active: true, created_by: null, updated_by: null, created_at: '', updated_at: '', created_by_name: 'Admin' },
+    ] as TicketTemplate[]);
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /ticket templates/i }));
+    expect(await screen.findByText('New-hire setup')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /new template/i })).toBeInTheDocument();
+    const box = screen.getByRole('searchbox', { name: /search templates/i });
+    fireEvent.change(box, { target: { value: 'zzz' } });
+    expect(await screen.findByText(/no templates match your search\./i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /clear search/i }));
+    expect(await screen.findByText('New-hire setup')).toBeInTheDocument();
+  });
+
+  it('lookups: toolbar search filters options by label/code; filtered-empty copy + Clear', async () => {
+    vi.mocked(api.getMasters).mockResolvedValue({
+      department: [
+        { id: 'd1', family: 'department', code: 'FIN', label: 'Finance', sort_order: 1, active: true, created_at: '' },
+        { id: 'd2', family: 'department', code: 'ENG', label: 'Engineering', sort_order: 2, active: true, created_at: '' },
+      ],
+      asset_category: [], ticket_type: [], ticket_priority: [], ticket_status: [],
+    } as never);
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /departments/i }));
+    const box = await screen.findByRole('searchbox', { name: /search options/i });
+    const finInput = await screen.findByDisplayValue('Finance');
+    expect(finInput).toBeTruthy();
+    fireEvent.change(box, { target: { value: 'eng' } });
+    await waitFor(() => expect(screen.queryByDisplayValue('Finance')).not.toBeInTheDocument());
+    expect(screen.getByDisplayValue('Engineering')).toBeTruthy();
+    fireEvent.change(box, { target: { value: 'zzz' } });
+    expect(await screen.findByText(/no options match your search\./i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /clear search/i }));
+    expect(await screen.findByDisplayValue('Finance')).toBeTruthy();
+  });
+
+  it('locations: a search with no hits shows the filtered-empty copy, not "No locations yet"', async () => {
+    vi.mocked(api.listLocations).mockResolvedValue([]);
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /locations/i }));
+    const box = await screen.findByRole('searchbox', { name: /search locations/i });
+    fireEvent.change(box, { target: { value: 'nowhere' } });
+    expect(await screen.findByText(/no locations match your search\./i)).toBeInTheDocument();
+    expect(screen.queryByText(/no locations yet/i)).not.toBeInTheDocument();
+  });
+
+  it('roles: shared bar search filters roles and New role sits in the bar', async () => {
+    renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /roles/i }));
+    expect(await screen.findByText('OPS_LEAD')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /new role/i })).toBeInTheDocument();
+    const box = screen.getByRole('searchbox', { name: /search roles/i });
+    fireEvent.change(box, { target: { value: 'ops' } });
+    await waitFor(() => expect(screen.queryByText('ADMIN')).not.toBeInTheDocument());
+    expect(screen.getByText('OPS_LEAD')).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: 'zzz' } });
+    expect(await screen.findByText(/no roles match your search\./i)).toBeInTheDocument();
+  });
+
+  it('users: toolbar renders search + role/department filters + New User', async () => {
+    renderMasters();
+    expect(await screen.findByRole('searchbox', { name: /search users/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /new user/i })).toBeInTheDocument();
+  });
+});
