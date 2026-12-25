@@ -151,19 +151,25 @@ export function Find({
   value,
   onChange,
   label,
+  ariaLabel,
+  id,
 }: {
   value: string;
   onChange: (v: string) => void;
   label: string;
+  /** Accessible name when it must differ from the placeholder (default: label). */
+  ariaLabel?: string;
+  id?: string;
 }) {
   return (
     <label className="op-find">
       <Search aria-hidden="true" className="h-5 w-5 shrink-0" />
       <input
+        id={id}
         type="search"
         value={value}
         placeholder={label}
-        aria-label={label}
+        aria-label={ariaLabel ?? label}
         onChange={(e) => onChange(e.target.value)}
       />
     </label>
