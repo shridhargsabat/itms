@@ -60,12 +60,13 @@ describe('family view registry', () => {
     expect(resolveFamilyView('LOGIN', 'neu')).toBe(GLASS_VIEWS.LOGIN);
   });
 
-  it('opus family registers DASHBOARD + ANALYTICS (F1/F2); other routes fall back to glass', () => {
-    expect(Object.keys(FAMILY_VIEWS.opus).sort()).toEqual(['ANALYTICS', 'DASHBOARD']);
+  it('opus family registers DASHBOARD + ANALYTICS + TICKETS (F1/F2/F3); other routes fall back to glass', () => {
+    expect(Object.keys(FAMILY_VIEWS.opus).sort()).toEqual(['ANALYTICS', 'DASHBOARD', 'TICKETS']);
     expect(resolveFamilyView('DASHBOARD', 'opus')).not.toBe(GLASS_VIEWS.DASHBOARD);
     expect(resolveFamilyView('ANALYTICS', 'opus')).not.toBe(GLASS_VIEWS.ANALYTICS);
+    expect(resolveFamilyView('TICKETS', 'opus')).not.toBe(GLASS_VIEWS.TICKETS);
     ROUTES.forEach((r) => {
-      if (r !== 'DASHBOARD' && r !== 'ANALYTICS') expect(resolveFamilyView(r, 'opus')).toBe(GLASS_VIEWS[r]);
+      if (r !== 'DASHBOARD' && r !== 'ANALYTICS' && r !== 'TICKETS') expect(resolveFamilyView(r, 'opus')).toBe(GLASS_VIEWS[r]);
     });
   });
 
