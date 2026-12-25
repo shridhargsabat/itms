@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, LogOut } from 'lucide-react';
@@ -34,6 +34,28 @@ const PRIMARY_PATHS = new Set(PRIMARY.map((p) => p.to));
 
 // flipped to true by F12 (#458) when /portal routes land
 export const OPUS_PORTAL_AVAILABLE = false;
+
+/**
+ * Which edges of the scrollable phone nav actually overflow and should
+ * therefore fade (QA sweep P3): at rest only the right edge (more items
+ * off-screen right); mid-scroll both; at the end only the left. A
+ * non-overflowing nav (desktop) fades neither edge. Pure so the boundary
+ * logic is unit-testable without layout.
+ */
+export function navEdgeFades(
+  scrollLeft: number,
+  clientWidth: number,
+  scrollWidth: number,
+): { left: boolean; right: boolean } {
+  if (!Number.isFinite(scrollLeft) || !Number.isFinite(clientWidth) || !Number.isFinite(scrollWidth)) {
+    return { left: false, right: false };
+  }
+  if (scrollWidth <= clientWidth + 1) return { left: false, right: false };
+  return {
+    left: scrollLeft > 1,
+    right: scrollLeft + clientWidth < scrollWidth - 1,
+  };
+}
 
 /** Popover menu: Escape/outside-click close, focus returns to the trigger. */
 function OpusMenu({
@@ -103,6 +125,7 @@ export default function OpusShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const navRef = useRef<HTMLElement>(null);
+  const [navFades, setNavFades] = useState({ left: false, right: false });
   const user = getCachedUser();
   const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   const groups = visibleNavGroups(user, roles.data);
@@ -122,18 +145,58 @@ export default function OpusShell() {
     window.scrollTo(0, 0);
   }, [location.pathname]);
 
-  // Keep the active primary fully visible in the scrollable top nav (F2):
-  // on narrow viewports later primaries sit past the fold of the nav strip.
+  const updateNavFades = useCallback(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const next = navEdgeFades(nav.scrollLeft, nav.clientWidth, nav.scrollWidth);
+    setNavFades((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
+  }, []);
+
+  // Edge-fade affordance: refresh on scroll, resize, and route changes
+  // (route changes the active item, hence the scroll position below).
+  useEffect(() => {
+    const nav = navRef.current;
+    updateNavFades();
+    if (!nav) return;
+    nav.addEventListener('scroll', updateNavFades, { passive: true });
+    window.addEventListener('resize', updateNavFades);
+    return () => {
+      nav.removeEventListener('scroll', updateNavFades);
+      window.removeEventListener('resize', updateNavFades);
+    };
+  }, [updateNavFades]);
+
+  // Keep the active primary fully in view in the scrollable top nav:
+  // on narrow viewports later primaries sit past the visible strip.
+  // Center it (snap proximity then rests on whole items); a non-overflowing
+  // nav (desktop) is left untouched. scrollIntoView is absent/no-op in
+  // jsdom, so guard it and fall back to the container scroll math.
   useEffect(() => {
     const nav = navRef.current;
     const link = nav?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!nav || !link) return;
-    const nr = nav.getBoundingClientRect();
-    const lr = link.getBoundingClientRect();
-    if (lr.left < nr.left || lr.right > nr.right) {
-      nav.scrollTo?.({ left: Math.max(0, nav.scrollLeft + (lr.left - nr.left) - 8) });
+    if (!nav || !link || nav.scrollWidth <= nav.clientWidth + 1) {
+      updateNavFades();
+      return;
     }
-  }, [location.pathname, staff]);
+    if (typeof link.scrollIntoView === 'function') {
+      try {
+        link.scrollIntoView({ inline: 'center', block: 'nearest' });
+      } catch {
+        const nr = nav.getBoundingClientRect();
+        const lr = link.getBoundingClientRect();
+        nav.scrollTo?.({ left: Math.max(0, nav.scrollLeft + (lr.left - nr.left) - 8) });
+      }
+    } else {
+      const nr = nav.getBoundingClientRect();
+      const lr = link.getBoundingClientRect();
+      if (lr.left < nr.left || lr.right > nr.right) {
+        nav.scrollTo?.({ left: Math.max(0, nav.scrollLeft + (lr.left - nr.left) - 8) });
+      }
+    }
+    // The centering above moves scrollLeft; the scroll listener normally
+    // refreshes the fades, but refresh directly too in case it did not move.
+    updateNavFades();
+  }, [location.pathname, staff, primaries.length, updateNavFades]);
 
   const signOut = async () => {
     await logout().catch(() => {});
@@ -152,7 +215,11 @@ export default function OpusShell() {
           <span className="op-brand-name">ITMS</span>
         </NavLink>
 
-        <nav className="op-nav" aria-label="Primary" ref={navRef}>
+        <nav
+          className={`op-nav${navFades.left ? ' op-nav-fade-left' : ''}${navFades.right ? ' op-nav-fade-right' : ''}`}
+          aria-label="Primary"
+          ref={navRef}
+        >
           {primaries.map((p) => {
             const current = p.end
               ? location.pathname === p.to

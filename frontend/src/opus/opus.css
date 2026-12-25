@@ -202,13 +202,32 @@
   font-family: "Outfit Variable", sans-serif; font-weight: 700; font-size: 14px;
 }
 [data-family="opus"] .op-brand-name { font-family: "Outfit Variable", sans-serif; font-weight: 700; font-size: 17px; letter-spacing: -0.01em; }
-[data-family="opus"] .op-nav { display: flex; gap: 4px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; }
+[data-family="opus"] .op-nav { display: flex; gap: 4px; overflow-x: auto; flex: 1; min-width: 0; scrollbar-width: none; scroll-snap-type: x proximity; }
 [data-family="opus"] .op-nav::-webkit-scrollbar { display: none; }
+/* Edge-fade affordance: only the overflowing edge(s) fade (classes toggled
+   from OpusShell by scrollLeft/scrollWidth). A non-overflowing nav — the
+   desktop case — carries neither class and renders unchanged. */
+[data-family="opus"] .op-nav.op-nav-fade-right {
+  -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+}
+[data-family="opus"] .op-nav.op-nav-fade-left {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 28px);
+  mask-image: linear-gradient(to right, transparent, black 28px);
+}
+[data-family="opus"] .op-nav.op-nav-fade-left.op-nav-fade-right {
+  -webkit-mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
+}
 [data-family="opus"] .op-navlink {
-  flex: none; display: inline-flex; align-items: center; gap: 6px;
+  flex: 0 0 auto; white-space: nowrap; scroll-snap-align: start;
+  display: inline-flex; align-items: center; gap: 6px;
   padding: 10px 14px; border-radius: var(--op-radius);
   color: var(--op-soft); text-decoration: none; font-size: 15px; min-height: var(--op-ctl);
 }
+/* The More trigger is the one nav item wrapped in .op-menu-wrap; snap the
+   wrapper (the actual flex item) as well as the link items. */
+[data-family="opus"] .op-nav > .op-menu-wrap { flex: 0 0 auto; scroll-snap-align: start; }
 [data-family="opus"] .op-navlink:hover { color: var(--op-ink); }
 [data-family="opus"] .op-navlink.on { color: var(--op-ink); background: var(--op-tint); font-weight: 600; }
 [data-family="opus"] .op-bar-end { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; }

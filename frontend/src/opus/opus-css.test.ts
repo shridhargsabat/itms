@@ -144,3 +144,34 @@ describe('opus.css safe-area insets (#468)', () => {
     expect(drawer).toContain('env(safe-area-inset-right)');
   });
 });
+
+describe('opus.css phone top-bar nav polish (QA sweep P3)', () => {
+  it('nav scroller snaps with proximity so resting positions show whole items', () => {
+    expect(ruleBody('op-nav')).toContain('scroll-snap-type: x proximity');
+  });
+
+  it('nav items never shrink or wrap mid-item and keep a 44px touch target', () => {
+    const body = ruleBody('op-navlink');
+    expect(body).toContain('flex: 0 0 auto');
+    expect(body).toContain('white-space: nowrap');
+    expect(body).toContain('scroll-snap-align: start');
+    expect(body).toContain('min-height: var(--op-ctl)');
+  });
+
+  it('More trigger wrapper (the flex item) also snaps and does not shrink', () => {
+    const body = css.match(/\.op-nav > \.op-menu-wrap\s*{([^}]*)}/)?.[1] ?? '';
+    expect(body).toContain('flex: 0 0 auto');
+    expect(body).toContain('scroll-snap-align: start');
+  });
+
+  it('edge fades exist for right-only, left-only, and both overflowing edges', () => {
+    expect(css).toContain('.op-nav.op-nav-fade-right');
+    expect(css).toContain('.op-nav.op-nav-fade-left');
+    expect(css).toContain('.op-nav.op-nav-fade-left.op-nav-fade-right');
+    expect(css).toContain('mask-image: linear-gradient(to right, black calc(100% - 28px), transparent)');
+    expect(css).toContain('mask-image: linear-gradient(to right, transparent, black 28px)');
+    expect(css).toContain(
+      'mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent)',
+    );
+  });
+});

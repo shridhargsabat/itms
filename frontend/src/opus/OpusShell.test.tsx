@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import OpusShell, { OPUS_PORTAL_AVAILABLE } from './OpusShell';
+import OpusShell, { OPUS_PORTAL_AVAILABLE, navEdgeFades } from './OpusShell';
 
 afterEach(() => {
   cleanup();
@@ -132,5 +132,71 @@ describe('OpusShell', () => {
     renderShell();
     fireEvent.click(await screen.findByRole('button', { name: /account: Ada Admin/i }));
     expect(screen.queryByRole('menuitem', { name: /go to my portal/i })).toBeNull();
+  });
+
+  it('fades only the overflowing edge(s) of the phone nav on scroll', async () => {
+    setUser('ADMIN');
+    renderShell();
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    Object.defineProperties(nav, {
+      scrollWidth: { value: 600, configurable: true },
+      clientWidth: { value: 200, configurable: true },
+    });
+    nav.scrollLeft = 0;
+    fireEvent.scroll(nav);
+    expect(nav.className).toContain('op-nav-fade-right');
+    expect(nav.className).not.toContain('op-nav-fade-left');
+
+    nav.scrollLeft = 200;
+    fireEvent.scroll(nav);
+    expect(nav.className).toContain('op-nav-fade-left');
+    expect(nav.className).toContain('op-nav-fade-right');
+
+    nav.scrollLeft = 400;
+    fireEvent.scroll(nav);
+    expect(nav.className).toContain('op-nav-fade-left');
+    expect(nav.className).not.toContain('op-nav-fade-right');
+  });
+
+  it('centers the active item on route change when the nav overflows', async () => {
+    const spy = vi.fn();
+    const orig = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = spy as typeof HTMLElement.prototype.scrollIntoView;
+    try {
+      setUser('ADMIN');
+      renderShell('/');
+      const nav = await screen.findByRole('navigation', { name: 'Primary' });
+      Object.defineProperties(nav, {
+        scrollWidth: { value: 600, configurable: true },
+        clientWidth: { value: 200, configurable: true },
+      });
+      fireEvent.click(await screen.findByRole('link', { name: 'Tickets' }));
+      expect(await screen.findByText('tickets page')).toBeTruthy();
+      expect(spy).toHaveBeenCalledWith({ inline: 'center', block: 'nearest' });
+    } finally {
+      HTMLElement.prototype.scrollIntoView = orig;
+    }
+  });
+});
+
+describe('navEdgeFades', () => {
+  it('fades right only at rest, both mid-scroll, left only at the end', () => {
+    expect(navEdgeFades(0, 200, 600)).toEqual({ left: false, right: true });
+    expect(navEdgeFades(200, 200, 600)).toEqual({ left: true, right: true });
+    expect(navEdgeFades(400, 200, 600)).toEqual({ left: true, right: false });
+  });
+
+  it('fades neither edge when the nav does not overflow (desktop)', () => {
+    expect(navEdgeFades(0, 900, 600)).toEqual({ left: false, right: false });
+    expect(navEdgeFades(0, 600, 600)).toEqual({ left: false, right: false });
+    // 1px tolerance: a sub-pixel remainder is not an overflow.
+    expect(navEdgeFades(0, 599, 600)).toEqual({ left: false, right: false });
+  });
+
+  it('tolerates 1px at either boundary and rejects non-finite metrics', () => {
+    expect(navEdgeFades(1, 200, 600)).toEqual({ left: false, right: true });
+    expect(navEdgeFades(399, 200, 600)).toEqual({ left: true, right: false });
+    expect(navEdgeFades(Number.NaN, 200, 600)).toEqual({ left: false, right: false });
+    expect(navEdgeFades(0, Number.NaN, 600)).toEqual({ left: false, right: false });
   });
 });
