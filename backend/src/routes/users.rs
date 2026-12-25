@@ -584,9 +584,7 @@ mod r3_sec01_session_revoke_tests {
             State(state.clone()),
             Extension(actor),
             Path(victim),
-            Json(upd(|u| {
-                u.password = Some("sec01-new-password-1".to_string())
-            })),
+            Json(upd(|u| u.password = Some(format!("sec01-new-pw-{marker}")))),
         )
         .await
         .expect("password update");

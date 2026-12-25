@@ -145,7 +145,10 @@ pub async fn login(
                 "account disabled — contact your administrator",
             ));
         }
-        return Err(AppError::new(StatusCode::UNAUTHORIZED, "invalid email or password"));
+        return Err(AppError::new(
+            StatusCode::UNAUTHORIZED,
+            "invalid email or password",
+        ));
     }
     if !valid {
         // #86: count FAILED attempts per IP; 11th failure within 15 min → 429
@@ -1494,7 +1497,7 @@ mod r3_sec02_inactive_login_tests {
         let err = attempt(
             state.clone(),
             email.clone(),
-            "wrong-password-long".to_string(),
+            format!("wrong-pw-{marker}"),
             peer,
         )
         .await
