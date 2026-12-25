@@ -19,6 +19,7 @@ pub mod masters;
 pub mod notifications;
 pub mod sla;
 pub mod onboarding;
+pub mod portal;
 pub mod licenses;
 pub mod requests;
 pub mod roles;
@@ -80,6 +81,7 @@ pub fn api_router(state: AppState) -> Router<AppState> {
         .nest("/templates", templates::router())
         .nest("/requests", requests::router())
         .nest("/licenses", licenses::router())
+        .nest("/portal", portal::router())
         .nest("/apps", apps::router())
         .nest("/insights", insights::router())
         // Phase 2 (#39 vendors/claims, #49 reports) — flat routes, same auth layer
