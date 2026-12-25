@@ -175,3 +175,59 @@ describe('opus.css phone top-bar nav polish (QA sweep P3)', () => {
     );
   });
 });
+
+/** WCAG 2.x relative-luminance contrast ratio for a #rrggbb colour. */
+function contrastRatio(fgHex: string, bgHex: string): number {
+  const lum = (hex: string): number => {
+    const channel = (i: number): number => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+  };
+  const [hi, lo] = [lum(fgHex), lum(bgHex)].sort((a, b) => b - a);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+describe('opus.css a11y polish (QA baseline D1+D2)', () => {
+  it('light quiet token clears 4.5:1 on the worst-case peach hero band (D1)', () => {
+    // First --op-soft / --op-field occurrences are the light tokens; the
+    // hero date (.op-quiet on .op-today > header) sits on --op-field.
+    const soft = css.match(/--op-soft:\s*(#[0-9a-f]+)/i)?.[1] ?? '';
+    const field = css.match(/--op-field:\s*(#[0-9a-f]+)/i)?.[1] ?? '';
+    expect(field).toBe('#ffcdbd');
+    expect(contrastRatio(soft, field)).toBeGreaterThanOrEqual(4.5);
+    // The other light surfaces .op-quiet sits on must stay AA too.
+    expect(contrastRatio(soft, '#fff6f1')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(soft, '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(soft, '#f8e9ee')).toBeGreaterThanOrEqual(4.5);
+    // Dark soft token is untouched (fix darkens light only).
+    const softs = [...css.matchAll(/--op-soft:\s*(#[0-9a-f]+)/gi)].map((m) => m[1].toLowerCase());
+    expect(softs).toEqual(['#6d4f66', '#c3a6bb']);
+  });
+
+  it('brand link carries a 44px hit area while the logo box stays 36px (D2)', () => {
+    const brand = ruleBody('op-brand');
+    expect(brand).toContain('min-width: var(--op-ctl)');
+    expect(brand).toContain('min-height: var(--op-ctl)');
+    expect(ruleBody('op-logo')).toContain('width: 36px');
+  });
+
+  it('Find input itself is 44px tall, not just its wrapper (D2)', () => {
+    const input = css.match(/\.op-find input\s*{([^}]*)}/)?.[1] ?? '';
+    expect(input).toContain('min-height: var(--op-ctl)');
+  });
+
+  it('choice/tab buttons carry a 44px min width (warranty "All" tab, D2)', () => {
+    const btn = css.match(/\.op-choice button\s*{([^}]*)}/)?.[1] ?? '';
+    expect(btn).toContain('min-width: var(--op-ctl)');
+    expect(btn).toContain('min-height: var(--op-ctl)');
+  });
+
+  it('interactive chart columns carry a 44px min target height (D2)', () => {
+    // Only the aria-pressed (onPick) variant is interactive; the plain
+    // display column must not gain a target rule.
+    const col = css.match(/\.op-column\[aria-pressed\]\s*{([^}]*)}/)?.[1] ?? '';
+    expect(col).toContain('min-height: var(--op-ctl)');
+  });
+});
