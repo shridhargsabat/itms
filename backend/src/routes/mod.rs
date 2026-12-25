@@ -1,3 +1,4 @@
+pub mod apps;
 pub mod assets;
 pub mod invoice;
 pub mod comments;
@@ -78,6 +79,7 @@ pub fn api_router(state: AppState) -> Router<AppState> {
         .nest("/templates", templates::router())
         .nest("/requests", requests::router())
         .nest("/licenses", licenses::router())
+        .nest("/apps", apps::router())
         // Phase 2 (#39 vendors/claims, #49 reports) — flat routes, same auth layer
         .route("/vendors", get(vendors::list_vendors).post(vendors::create_vendor))
         .route("/vendors/{id}", put(vendors::update_vendor).delete(vendors::delete_vendor))

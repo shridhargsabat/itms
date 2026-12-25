@@ -297,7 +297,7 @@ where
 
 /// Double-option UUID with empty-string tolerance: explicit null or "" →
 /// Some(None) (clear), absent → None (unchanged), otherwise parse.
-fn double_option_uuid<'de, D>(d: D) -> Result<Option<Option<Uuid>>, D::Error>
+pub(crate) fn double_option_uuid<'de, D>(d: D) -> Result<Option<Option<Uuid>>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
