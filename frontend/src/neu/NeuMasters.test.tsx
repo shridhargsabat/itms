@@ -274,6 +274,63 @@ describe('NeuMasters (admin)', () => {
   });
 });
 
+
+describe('NeuMasters shared MasterToolbar', () => {
+  it('users: toolbar renders search + New User action', async () => {
+    renderMasters();
+    expect(await screen.findByRole('searchbox', { name: /search users/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /new user/i })).toBeTruthy();
+  });
+
+  it('vendors: toolbar search filters rows; filtered-empty copy + Clear resets', async () => {
+    h.listVendors.mockResolvedValue([
+      { id: 'v-1', name: 'Acme Systems', contact_name: 'Ada', contact_email: 'ada@acme.test', contact_phone: null, support_link: null, amc_expiry: null, created_at: '', updated_at: '' },
+      { id: 'v-2', name: 'Beta Parts', contact_name: 'Ben', contact_email: 'ben@beta.test', contact_phone: null, support_link: null, amc_expiry: null, created_at: '', updated_at: '' },
+    ]);
+    renderMasters();
+    await screen.findByText('Ada Lovelace');
+    fireEvent.click(screen.getByRole('tab', { name: /Vendors/ }));
+    expect(await screen.findByText('Acme Systems')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /add vendor/i })).toBeTruthy();
+    const box = screen.getByRole('searchbox', { name: /search vendors/i });
+    fireEvent.change(box, { target: { value: 'beta' } });
+    await waitFor(() => expect(screen.queryByText('Acme Systems')).toBeNull());
+    expect(screen.getByText('Beta Parts')).toBeTruthy();
+    fireEvent.change(box, { target: { value: 'zzz' } });
+    expect(await screen.findByText(/no vendors match your search\./i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /clear search/i }));
+    expect(await screen.findByText('Acme Systems')).toBeTruthy();
+  });
+
+  it('templates: toolbar search + New template action; filtered-empty copy', async () => {
+    h.listTemplates.mockResolvedValue([
+      { id: 't-1', name: 'New-hire setup', ticket_type: 'INCIDENT', priority: 'MEDIUM', description: 'Laptop please', active: true, created_by: null, updated_by: null, created_at: '', updated_at: '', created_by_name: 'Admin' },
+    ]);
+    renderMasters();
+    await screen.findByText('Ada Lovelace');
+    fireEvent.click(screen.getByRole('tab', { name: /Ticket Templates/ }));
+    expect(await screen.findByText('New-hire setup')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /new template/i })).toBeTruthy();
+    const box = screen.getByRole('searchbox', { name: /search templates/i });
+    fireEvent.change(box, { target: { value: 'zzz' } });
+    expect(await screen.findByText(/no templates match your search\./i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /clear search/i }));
+    expect(await screen.findByText('New-hire setup')).toBeTruthy();
+  });
+
+  it('lookups: toolbar search filters options; filtered-empty copy + Clear', async () => {
+    renderMasters();
+    await screen.findByText('Ada Lovelace');
+    fireEvent.click(screen.getByRole('tab', { name: /Departments/ }));
+    expect(await screen.findByLabelText('Label for ENG')).toBeTruthy();
+    const box = screen.getByRole('searchbox', { name: /search options/i });
+    fireEvent.change(box, { target: { value: 'zzz' } });
+    expect(await screen.findByText(/no options match your search\./i)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /clear search/i }));
+    expect(await screen.findByLabelText('Label for ENG')).toBeTruthy();
+  });
+});
+
 describe('NeuMasters (non-admin gate)', () => {
   beforeEach(() => setRole('AGENT'));
   it('shows the Admins only gate and never queries users', async () => {

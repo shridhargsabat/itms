@@ -104,6 +104,9 @@ html[data-family="calm"] {
 [data-family="calm"] .calm-catrow b { text-align: right; font-variant-numeric: tabular-nums; }
 [data-family="calm"] .calm-panel { background: var(--calm-surface); border: 1px solid var(--calm-line); border-radius: var(--calm-radius-panel); }
 [data-family="calm"] .calm-filters { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
+/* Shared MasterToolbar surface: the token-driven glass-card base is
+   re-skinned flat/panel-radius here so the bar matches Calm panels. */
+[data-family="calm"] .master-toolbar { background: var(--calm-surface); border: 1px solid var(--calm-line); border-radius: var(--calm-radius-panel); box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 [data-family="calm"] .calm-fsearch { display: flex; align-items: center; gap: 8px; background: var(--calm-surface); border: 1px solid #dde0da; border-radius: var(--calm-radius-control); padding: 8px 11px; font-size: 13px; color: var(--calm-muted); width: 100%; box-sizing: border-box; }
 @media (min-width: 640px) { [data-family="calm"] .calm-fsearch { width: 280px; } }
 [data-family="calm"] .calm-fsearch input { border: 0; outline: 0; font: inherit; width: 100%; background: transparent; color: var(--calm-ink); font-size: 16px; }

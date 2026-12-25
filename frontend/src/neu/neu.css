@@ -192,6 +192,9 @@
 [data-family="neu"] .neu-iconbtn:disabled { opacity: 0.55; cursor: not-allowed; }
 [data-family="neu"] .neu-panel { background: var(--neu-surface); border-radius: var(--neu-radius-panel); box-shadow: var(--neu-shadow-raised); min-width: 0; box-sizing: border-box; }
 [data-family="neu"] .neu-filters { display: flex; gap: 8px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; min-width: 0; }
+/* Shared MasterToolbar surface: glass-card is already re-skinned to the
+   neu raised surface above; only the panel radius needs aligning. */
+[data-family="neu"] .master-toolbar { border-radius: var(--neu-radius-panel); }
 [data-family="neu"] .neu-input { background: var(--neu-surface); border-radius: var(--neu-radius-control); box-shadow: var(--neu-shadow-pressed); border: 0; padding: 8px 11px; font-size: 16px; font-family: inherit; color: var(--neu-ink); width: 100%; box-sizing: border-box; min-width: 0; }
 @media (min-width: 640px) { [data-family="neu"] .neu-input { font-size: 13px; } }
 [data-family="neu"] .neu-input:disabled { opacity: 0.55; cursor: not-allowed; }
