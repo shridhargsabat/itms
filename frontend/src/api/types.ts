@@ -306,6 +306,8 @@ export interface CreateAssetInput {
   asset_tag?: string;
   serial_number?: string;
   status?: AssetStatus;
+  /** Initial assignee — required by the backend when status is ASSIGNED. */
+  assigned_to_user_id?: string | null;
   specs?: Record<string, unknown>;
   purchase_date?: string;
   warranty_expiry?: string;
