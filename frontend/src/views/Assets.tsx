@@ -46,12 +46,17 @@ export default function Assets() {
   const [bulkAction, setBulkAction] = useState<BulkAction>(null);
   const [bulkStatus, setBulkStatus] = useState('IN_STOCK');
   const [bulkUserId, setBulkUserId] = useState('');
+  // #254 (R3-FE-04): the bulk-assign picker is searchable against the server
+  // (`listUsers` already supports `search` + returns a total via
+  // x-total-count) instead of dumping one capped, unsearchable page.
+  const [bulkUserSearch, setBulkUserSearch] = useState('');
   // Admin-only mutations (backend gated since PR #96) — hide the controls for other roles.
   const isAdmin = getCachedUser()?.role === 'ADMIN';
 
+  const bulkUserSearchTerm = bulkUserSearch.trim();
   const { data: usersData } = useQuery({
-    queryKey: ['users'],
-    queryFn: () => listUsers({ limit: 1000 }),
+    queryKey: ['bulk-assign-users', bulkUserSearchTerm],
+    queryFn: () => listUsers({ limit: 500, search: bulkUserSearchTerm || undefined }),
     enabled: bulkAction === 'assign',
   });
 
@@ -372,6 +377,7 @@ export default function Assets() {
               type="button"
               onClick={() => {
                 setBulkUserId('');
+                setBulkUserSearch('');
                 setBulkAction('assign');
               }}
               variant="secondary"
@@ -624,6 +630,18 @@ export default function Assets() {
       {bulkAction === 'assign' && (
         <Modal title={`Assign ${selectedIds.size} asset${selectedIds.size === 1 ? '' : 's'}`} onClose={() => setBulkAction(null)}>
           <div className="space-y-4">
+            <label htmlFor="bulk-assign-user-search" className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-secondary">Search users</span>
+              <input
+                id="bulk-assign-user-search"
+                name="bulk-assign-user-search"
+                type="search"
+                value={bulkUserSearch}
+                onChange={(e) => { setBulkUserSearch(e.target.value); setBulkUserId(''); }}
+                placeholder="Search by name or email…"
+                className={inputCls}
+              />
+            </label>
             <div className="flex gap-2">
               <Select
                 className="min-w-0 flex-1"
@@ -643,6 +661,16 @@ export default function Assets() {
                 Unassign
               </Button>
             </div>
+            {/* #254: honest cap notice — the picker is server-paged at 500,
+                so say when the returned page is only part of the matches. */}
+            {(usersData?.total ?? 0) > (usersData?.items.length ?? 0) && (
+              <p role="status" className="text-xs text-muted">
+                Showing first {usersData?.items.length} of {usersData?.total} users — refine the search to narrow the list.
+              </p>
+            )}
+            {bulkUserSearchTerm && (usersData?.items.length ?? 0) === 0 && (
+              <p role="status" className="text-xs text-muted">No users match “{bulkUserSearchTerm}”.</p>
+            )}
             <Button
               type="button"
               onClick={() => bulkAssignMutation.mutate({ ids: [...selectedIds], userId: bulkUserId || null })}

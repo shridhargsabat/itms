@@ -667,9 +667,12 @@ function VendorClaims({ vendorId }: { vendorId: string }) {
   const [issue, setIssue] = useState('');
   const [outcome, setOutcome] = useState('');
   const [replacement, setReplacement] = useState(false);
+  // #274 (R3-FE-23): submit-time FieldError instead of the native `required`
+  // bubble — one validation mode for the whole form, focused on submit.
+  const [issueError, setIssueError] = useState('');
   const add = useMutation({
-    mutationFn: () => createClaim({ vendor_id: vendorId, issue, outcome: outcome || null, replacement }),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['claims', vendorId] }); setAdding(false); setIssue(''); setOutcome(''); setReplacement(false); },
+    mutationFn: () => createClaim({ vendor_id: vendorId, issue: issue.trim(), outcome: outcome || null, replacement }),
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ['claims', vendorId] }); setAdding(false); setIssue(''); setOutcome(''); setReplacement(false); setIssueError(''); },
   });
   const remove = useMutation({ mutationFn: (id: string) => deleteClaim(id), onSuccess: () => void qc.invalidateQueries({ queryKey: ['claims', vendorId] }) });
 
@@ -682,10 +685,19 @@ function VendorClaims({ vendorId }: { vendorId: string }) {
         </button>
       </div>
       {adding && (
-        <form style={{ display: 'grid', gap: 8, marginBottom: 12 }} onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
+        <form style={{ display: 'grid', gap: 8, marginBottom: 12 }} noValidate onSubmit={(e) => {
+          e.preventDefault();
+          if (!issue.trim()) {
+            setIssueError('Issue is required');
+            document.getElementById('con-claim-issue')?.focus();
+            return;
+          }
+          add.mutate();
+        }}>
           <label className="con-field">Issue
-            <textarea name="issue" required className="con-input" rows={2} value={issue} disabled={add.isPending}
-              onChange={(e) => setIssue(e.target.value)} placeholder="Issue / fault (e.g. 'Power port dead — sent for RMA')" />
+            <textarea name="issue" id="con-claim-issue" className="con-input" rows={2} value={issue} disabled={add.isPending}
+              onChange={(e) => { setIssue(e.target.value); if (issueError) setIssueError(''); }} placeholder="Issue / fault (e.g. 'Power port dead — sent for RMA')" {...errProps('con-claim-issue', issueError || undefined)} />
+            <FieldError id="con-claim-issue-error" error={issueError} />
           </label>
           <label className="con-field">Outcome (optional)
             <input name="outcome" className="con-input" value={outcome} disabled={add.isPending}
@@ -696,7 +708,7 @@ function VendorClaims({ vendorId }: { vendorId: string }) {
               onChange={(e) => setReplacement(e.target.checked)} /> Replacement unit provided
           </label>
           {add.isError && <p role="alert" className="con-fielderr">{(add.error as Error).message}</p>}
-          <span><button type="submit" className="con-btn primary" disabled={add.isPending || !issue.trim()}>
+          <span><button type="submit" className="con-btn primary" disabled={add.isPending}>
             {add.isPending ? 'Saving…' : 'Log claim'}</button></span>
         </form>
       )}

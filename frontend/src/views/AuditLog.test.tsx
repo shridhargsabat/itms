@@ -157,6 +157,20 @@ describe('Task 15 audit log filters (UI-14)', () => {
     fireEvent.click(screen.getByLabelText(/action/i));
     expect(await screen.findByRole('option', { name: 'VENDOR_DELETED' })).toBeInTheDocument();
   });
+
+  // #278 (R3-FE-27): there are no server-side filter params, so filtering
+  // covers only the 500-event window — the UI must scope its copy to that
+  // window instead of implying a global search.
+  it('scoped window notice + empty copy when a filter matches nothing (#278)', async () => {
+    setup();
+    await screen.findByText('ASSET_CREATED');
+    expect(screen.queryByText(/filters search only the 500 most recent events/i)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/actor/i), { target: { value: 'nobody-matches-this' } });
+    expect(await screen.findByText(/filters search only the 500 most recent events/i)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/500 most recent events/);
+    expect(await screen.findByText(/no matches among the 500 most recent events/i)).toBeInTheDocument();
+    expect(screen.queryByText(/no audit entries match the current filters/i)).not.toBeInTheDocument();
+  });
 });
 
 // #277: a 403 renders a permission state (never "No audit entries yet" /

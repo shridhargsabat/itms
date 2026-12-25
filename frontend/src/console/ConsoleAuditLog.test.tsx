@@ -87,7 +87,9 @@ describe('ConsoleAuditLog', () => {
     renderAudit();
     await screen.findByText('ASSET_CREATED');
     fireEvent.change(screen.getByLabelText('Actor'), { target: { value: 'nobody-matches-this' } });
-    expect(await screen.findByText('No audit entries match the current filters.', {}, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByText('No matches among the 500 most recent events.', {}, { timeout: 3000 })).toBeTruthy();
+    // #278: the 500-event filter window is surfaced, not implied global.
+    expect(screen.getByText(/filters search only the 500 most recent events/i)).toBeTruthy();
   });
 
   it('empty state with no entries at all', async () => {

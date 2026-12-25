@@ -14,7 +14,7 @@ const ASSET = {
   location_name: 'HQ / Floor 2', vendor_name: 'Dell',
 };
 
-const { mockList, mockUpdate, mockDocs, mockDelete } = vi.hoisted(() => ({ mockList: vi.fn(), mockUpdate: vi.fn(), mockDocs: vi.fn(), mockDelete: vi.fn() }));
+const { mockList, mockUpdate, mockDocs, mockDelete, mockUsers } = vi.hoisted(() => ({ mockList: vi.fn(), mockUpdate: vi.fn(), mockDocs: vi.fn(), mockDelete: vi.fn(), mockUsers: vi.fn() }));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
   return {
@@ -24,7 +24,7 @@ vi.mock('@/api/client', async (importOriginal) => {
     bulkDeleteAssets: (...a: unknown[]) => mockDelete(...a),
     getMasters: () => Promise.resolve({ asset_category: [{ id: 'c1', family: 'asset_category', code: 'LAPTOP', label: 'Laptop', sort_order: 1, active: true, created_at: '' }], location: [], status: [], department: [] }),
     listLocations: () => Promise.resolve([]),
-    listUsers: () => Promise.resolve({ items: [], total: 0 }),
+    listUsers: (...a: unknown[]) => mockUsers(...a),
     listAssetDocuments: (...a: unknown[]) => mockDocs(...a),
   };
 });
@@ -46,6 +46,7 @@ beforeEach(() => {
   mockDocs.mockResolvedValue([]);
   mockUpdate.mockResolvedValue(ASSET);
   mockDelete.mockResolvedValue({ deleted: 1 });
+  mockUsers.mockResolvedValue({ items: [], total: 0 });
 });
 
 describe('NeuAssets', () => {
@@ -77,6 +78,27 @@ describe('NeuAssets', () => {
     expect(dialog.textContent).toContain('16GB');
     expect(screen.getByRole('button', { name: 'Assign' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Delete asset' })).toBeTruthy();
+  });
+
+  // #254: the drawer assignee picker searches users on the server and
+  // shows an honest cap notice instead of one silently-clamped page.
+  it('assignee picker searches server-side and shows the cap notice', async () => {
+    mockUsers.mockImplementation((params: { search?: string }) =>
+      Promise.resolve(
+        params?.search === 'bea'
+          ? { items: [{ id: 'u-bea', name: 'Bea', email: 'bea@x.com' }], total: 612 }
+          : { items: [], total: 0 },
+      ),
+    );
+    renderAssets();
+    fireEvent.click(await screen.findByText('Dell Latitude'));
+    await screen.findByRole('dialog', { name: /Asset AST-0001/ });
+    const search = await screen.findByLabelText(/search users/i);
+    fireEvent.change(search, { target: { value: 'bea' } });
+    await waitFor(() => expect(mockUsers).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 500, search: 'bea' }),
+    ));
+    expect(await screen.findByText(/showing first 1 of 612 users/i)).toBeTruthy();
   });
 
   it('shows the empty state when no rows match', async () => {

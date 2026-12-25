@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -224,6 +224,42 @@ describe('Assets list failure (#253)', () => {
     expect(screen.queryByText('No assets found')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(await screen.findByText('AST-10014')).toBeInTheDocument();
+  });
+});
+
+// #254 (R3-FE-04): the bulk-assign picker searches users server-side and
+// says so when the returned page is only part of the matches (the old
+// limit:1000 page was silently clamped to 500 with no search at all).
+describe('Assets bulk-assign user search (#254)', () => {
+  async function openBulkAssign() {
+    renderAssets();
+    fireEvent.click(await screen.findByLabelText('Select AST-10014'));
+    fireEvent.click(await screen.findByRole('button', { name: /assign…/i }));
+    return screen.getByLabelText(/search users/i);
+  }
+
+  it('typing searches users on the server and narrows the options', async () => {
+    vi.mocked(api.listUsers).mockImplementation((params) =>
+      Promise.resolve(
+        params?.search === 'arjun'
+          ? { items: [ARJUN], total: 1 }
+          : { items: [PRIYA, ARJUN], total: 2 },
+      ),
+    );
+    const search = await openBulkAssign();
+    fireEvent.change(search, { target: { value: 'arjun' } });
+    await waitFor(() => expect(api.listUsers).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 500, search: 'arjun' }),
+    ));
+    fireEvent.click(screen.getByText(/select user/i));
+    expect(await screen.findByRole('option', { name: /arjun mehta/i })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: /priya sharma/i })).not.toBeInTheDocument();
+  });
+
+  it('shows an honest cap notice when the page is part of the total', async () => {
+    vi.mocked(api.listUsers).mockResolvedValue({ items: [PRIYA], total: 612 });
+    await openBulkAssign();
+    expect(await screen.findByText(/showing first 1 of 612 users/i)).toBeInTheDocument();
   });
 });
 

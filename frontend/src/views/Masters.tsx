@@ -1100,12 +1100,15 @@ function VendorClaims({ vendorId }: { vendorId: string }) {
   const [issue, setIssue] = useState('');
   const [outcome, setOutcome] = useState('');
   const [replacement, setReplacement] = useState(false);
+  // #274 (R3-FE-23): submit-time FieldError instead of the native `required`
+  // bubble — one validation mode for the whole form, focused on submit.
+  const [issueError, setIssueError] = useState('');
 
   const add = useMutation({
-    mutationFn: () => createClaim({ vendor_id: vendorId, issue, outcome: outcome || null, replacement }),
+    mutationFn: () => createClaim({ vendor_id: vendorId, issue: issue.trim(), outcome: outcome || null, replacement }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['claims', vendorId] });
-      setAdding(false); setIssue(''); setOutcome(''); setReplacement(false);
+      setAdding(false); setIssue(''); setOutcome(''); setReplacement(false); setIssueError('');
     },
   });
 
@@ -1121,12 +1124,26 @@ function VendorClaims({ vendorId }: { vendorId: string }) {
         <Button onClick={() => setAdding(!adding)} variant="text" className="text-[11px]">{adding ? 'Cancel' : '+ Add claim'}</Button>
       </div>
       {adding && (
-        <form className="mb-3 space-y-2 rounded-lg glass-dense p-3" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
-          <textarea name="issue" required placeholder="Issue / fault (e.g. 'Power port dead — sent for RMA')" value={issue} onChange={(e) => setIssue(e.target.value)} className={cn(inputCls, 'min-h-[56px] resize-y')} rows={2} />
+        <form className="mb-3 space-y-2 rounded-lg glass-dense p-3" noValidate onSubmit={(e) => {
+          e.preventDefault();
+          if (!issue.trim()) {
+            setIssueError('Issue is required');
+            document.getElementById('claim-issue')?.focus();
+            return;
+          }
+          add.mutate();
+        }}>
+          <div>
+            <textarea name="issue" id="claim-issue" aria-label="Issue" placeholder="Issue / fault (e.g. 'Power port dead — sent for RMA')" value={issue} onChange={(e) => { setIssue(e.target.value); if (issueError) setIssueError(''); }} className={cn(inputCls, 'min-h-[56px] resize-y')} rows={2} {...errProps('claim-issue', issueError || undefined)} />
+            <FieldError id="claim-issue-error" error={issueError} />
+          </div>
           <input name="outcome" placeholder="Outcome (optional — e.g. 'Motherboard replaced')" value={outcome} onChange={(e) => setOutcome(e.target.value)} className={inputCls} />
           <label className="flex items-center gap-2 text-xs text-secondary">
             <input name="replacement-unit" type="checkbox" checked={replacement} onChange={(e) => setReplacement(e.target.checked)} className="accent-accent" /> Replacement unit provided
           </label>
+          {add.isError && (
+            <p role="alert" className="text-xs text-red-400">{add.error instanceof Error ? add.error.message : 'Something went wrong while saving the claim.'}</p>
+          )}
           <Button type="submit" loading={add.isPending} variant="primary" size="sm">{add.isPending ? 'Saving…' : 'Log claim'}</Button>
         </form>
       )}

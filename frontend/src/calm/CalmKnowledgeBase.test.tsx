@@ -262,6 +262,21 @@ describe('CalmKnowledgeBase canned responses', () => {
     expect(h.createCanned.mock.calls[0][0]).toEqual({ title: 'Password reset steps', body: 'Use the self-service portal.' });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New canned response' })).toBeNull());
   });
+
+  // #260 (R3-FE-10): while listCanned is in flight the tab shows a
+  // role=status skeleton, not a blank pane; empty renders only on success.
+  it('shows a role=status loading skeleton while canned responses load (#260)', async () => {
+    h.listCanned.mockReturnValue(new Promise(() => {}));
+    const { container } = renderKb();
+    fireEvent.click(await screen.findByRole('button', { name: /Canned responses/ }));
+    const status = await waitFor(() => {
+      const el = container.querySelector('[role="status"][aria-label="Loading canned responses"]');
+      expect(el).not.toBeNull();
+      return el;
+    });
+    expect(status).toBeTruthy();
+    expect(screen.queryByText('No canned responses yet')).toBeNull();
+  });
 });
 
 describe('CalmKnowledgeBase (employee gate)', () => {

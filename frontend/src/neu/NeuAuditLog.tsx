@@ -218,6 +218,15 @@ export default function NeuAuditLog() {
         )}
       </div>
 
+      {/* #278: filtered search covers only the FILTER_WINDOW most recent
+          events (no server-side filter params exist) — say so up front. */}
+      {hasFilters && (
+        <p role="status" className="neu-mut" style={{ fontSize: 12 }}>
+          Filters search only the {FILTER_WINDOW} most recent events — older matches won&apos;t appear.
+          Clear the filters to browse every event page by page.
+        </p>
+      )}
+
       {isLoading && !rows.length ? (
         <div className="neu-panel neu-empty" role="status">Loading audit entries…</div>
       ) : isError ? (
@@ -236,7 +245,7 @@ export default function NeuAuditLog() {
       ) : rows.length === 0 ? (
         <div className="neu-panel neu-empty">
           <ScrollText className="h-8 w-8" style={{ margin: '0 auto 8px' }} aria-hidden="true" />
-          <p style={{ fontWeight: 600, color: 'var(--neu-ink)' }}>{hasFilters ? 'No audit entries match the current filters.' : 'No audit entries yet'}</p>
+          <p style={{ fontWeight: 600, color: 'var(--neu-ink)' }}>{hasFilters ? `No matches among the ${FILTER_WINDOW} most recent events.` : 'No audit entries yet'}</p>
           {!hasFilters && <p style={{ marginTop: 6 }}>Events will appear here as users make changes across the workspace.</p>}
         </div>
       ) : (

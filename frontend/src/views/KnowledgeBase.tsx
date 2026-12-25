@@ -328,7 +328,7 @@ export default function KnowledgeBase() {
           </div>
         ) : (
           <div className="space-y-2">
-            {canned.isLoading && <p className="text-sm text-muted">Loading…</p>}
+            {canned.isLoading && <p role="status" className="text-sm text-muted">Loading canned responses…</p>}
             {!canned.isLoading && canned.isError && (
               <div role="alert" className="rounded-xl glass-card liquid-glass-subcard px-6 py-10 text-center">
                 <p className="text-sm font-semibold text-primary">Couldn&apos;t load canned responses</p>
