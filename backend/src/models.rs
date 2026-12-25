@@ -100,6 +100,10 @@ pub struct Ticket {
     pub requester_id: Uuid,
     pub assignee_id: Option<Uuid>,
     pub asset_id: Option<Uuid>,
+    /// B5 (#446): optional seat-request license link (migration 0036).
+    /// `#[sqlx(default)]` keeps SELECT lists that omit the column decoding.
+    #[sqlx(default)]
+    pub license_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     // P1-4 SLA (only in TICKET_SELECT-based queries; #[sqlx(default)] keeps
@@ -352,6 +356,9 @@ pub struct CreateTicketRequest {
     pub assignee_id: Option<Uuid>,
     #[serde(default, deserialize_with = "empty_string_as_none_uuid")]
     pub asset_id: Option<Uuid>,
+    /// B5 (#446): optional seat-request license; "" = None like asset_id.
+    #[serde(default, deserialize_with = "empty_string_as_none_uuid")]
+    pub license_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize)]
