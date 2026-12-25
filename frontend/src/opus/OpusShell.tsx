@@ -11,13 +11,17 @@ import ThemeToggle from '@/components/ThemeToggle';
 import UpdateToast from '@/components/UpdateToast';
 
 /**
- * Opus primary nav in prototype order (F1, #447): Today, Tickets, Devices,
- * Warranty, Licenses, People, Reports. `/apps` joins when F6 lands its
- * route. Every other visible route stays reachable through the More menu,
- * gated by the same visibleNavGroups role tiers as the other shells.
+ * Opus primary nav in prototype order (F1, #447): Today, Dashboard,
+ * Tickets, Devices, Warranty, Licenses, People, Reports. `/apps` joins
+ * when F6 lands its route. Every other visible route stays reachable
+ * through the More menu, gated by the same visibleNavGroups role tiers as
+ * the other shells. Dashboard (/analytics, F2 #448) is not a visibleNavGroups
+ * leaf — its overview endpoint is staff-tier (insights.rs route_layer), so
+ * it gates on isStaffUser instead of the nav tree.
  */
 const PRIMARY: Array<{ to: string; label: string; end?: boolean }> = [
   { to: '/', label: 'Today', end: true },
+  { to: '/analytics', label: 'Dashboard' },
   { to: '/tickets', label: 'Tickets' },
   { to: '/assets', label: 'Devices' },
   { to: '/warranty', label: 'Warranty' },
@@ -95,15 +99,18 @@ function OpusMenu({
 export default function OpusShell() {
   const location = useLocation();
   const navigate = useNavigate();
+  const navRef = useRef<HTMLElement>(null);
   const user = getCachedUser();
   const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   const groups = visibleNavGroups(user, roles.data);
   const visibleByPath = new Map<string, NavChild>();
   for (const g of groups) for (const c of g.children) visibleByPath.set(c.to, c);
-  const primaries = PRIMARY.filter((p) => visibleByPath.has(p.to));
+  const staff = isStaffUser(user, roles.data);
+  const primaries = PRIMARY.filter((p) =>
+    p.to === '/analytics' ? staff : visibleByPath.has(p.to),
+  );
   const rest: NavChild[] = [];
   for (const g of groups) for (const c of g.children) if (!PRIMARY_PATHS.has(c.to)) rest.push(c);
-  const staff = isStaffUser(user, roles.data);
   const initials = (user?.name ?? user?.email ?? '?').slice(0, 2).toUpperCase();
 
   useEffect(() => {
@@ -111,6 +118,19 @@ export default function OpusShell() {
     watchSystemTheme();
     window.scrollTo(0, 0);
   }, [location.pathname]);
+
+  // Keep the active primary fully visible in the scrollable top nav (F2):
+  // on narrow viewports later primaries sit past the fold of the nav strip.
+  useEffect(() => {
+    const nav = navRef.current;
+    const link = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !link) return;
+    const nr = nav.getBoundingClientRect();
+    const lr = link.getBoundingClientRect();
+    if (lr.left < nr.left || lr.right > nr.right) {
+      nav.scrollTo?.({ left: Math.max(0, nav.scrollLeft + (lr.left - nr.left) - 8) });
+    }
+  }, [location.pathname, staff]);
 
   const signOut = async () => {
     await logout().catch(() => {});
@@ -129,18 +149,23 @@ export default function OpusShell() {
           <span className="op-brand-name">ITMS</span>
         </NavLink>
 
-        <nav className="op-nav" aria-label="Primary">
-          {primaries.map((p) => (
-            <NavLink
-              key={p.to}
-              to={p.to}
-              end={p.end}
-              className={({ isActive }) => (isActive ? 'op-navlink on' : 'op-navlink')}
-              aria-current={undefined}
-            >
-              {p.label}
-            </NavLink>
-          ))}
+        <nav className="op-nav" aria-label="Primary" ref={navRef}>
+          {primaries.map((p) => {
+            const current = p.end
+              ? location.pathname === p.to
+              : location.pathname === p.to || location.pathname.startsWith(`${p.to}/`);
+            return (
+              <NavLink
+                key={p.to}
+                to={p.to}
+                end={p.end}
+                className={({ isActive }) => (isActive ? 'op-navlink on' : 'op-navlink')}
+                aria-current={current ? 'page' : undefined}
+              >
+                {p.label}
+              </NavLink>
+            );
+          })}
           {rest.length > 0 && (
             <OpusMenu
               label="More"

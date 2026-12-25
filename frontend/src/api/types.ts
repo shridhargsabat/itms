@@ -202,6 +202,57 @@ export interface TodayResponse {
   savings_basis: string;
 }
 
+/** One weekday of opened/solved counts from GET /insights/overview (Opus F2, #448). */
+export interface OverviewTicketsDaily {
+  date: string;
+  opened: number;
+  solved: number;
+}
+
+/** Warranty buckets over non-RETIRED assets with an expiry date (nulls excluded). */
+export interface OverviewWarrantyCover {
+  covered: number;
+  ending_soon: number;
+  expired: number;
+}
+
+/** One GROUP BY bucket of tickets opened in the window (key = ticket_type code). */
+export interface OverviewTicketTypeBucket {
+  key: string;
+  count: number;
+}
+
+/** Open (not RESOLVED/CLOSED) assigned tickets for one agent. */
+export interface OverviewOpenByAgent {
+  agent_id: string;
+  name: string;
+  count: number;
+}
+
+/** Yearly assigned-seat cost for one user department. */
+export interface OverviewSoftwareByDepartment {
+  department: string;
+  yearly_cost: number;
+}
+
+/** One month of upcoming commitments (devices due for replacement + license renewals). */
+export interface OverviewCommitment {
+  month: string;
+  devices: number;
+  software: number;
+  total: number;
+}
+
+export interface InsightsOverviewResponse {
+  tickets_daily: OverviewTicketsDaily[];
+  warranty_cover: OverviewWarrantyCover;
+  tickets_by_type: OverviewTicketTypeBucket[];
+  open_by_agent: OverviewOpenByAgent[];
+  software_by_department: OverviewSoftwareByDepartment[];
+  commitments: OverviewCommitment[];
+  generated_at: string;
+}
+
 export interface Asset {
   id: string;
   asset_tag: string;

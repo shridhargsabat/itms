@@ -103,6 +103,7 @@ createRoot(document.getElementById('root')!).render(
                 }
               >
                 <Route path="/" element={<FamilyView name="DASHBOARD" />} />
+                <Route path="/analytics" element={<FamilyView name="ANALYTICS" />} />
                 <Route path="/assets" element={<FamilyView name="ASSETS" />} />
                 <Route path="/warranty" element={<FamilyView name="WARRANTY" />} />
                 <Route path="/onboarding" element={<FamilyView name="ONBOARDING" />} />
