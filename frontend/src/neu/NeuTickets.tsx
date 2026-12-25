@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Search } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowLeft, ChevronsUpDown, Plus, Search } from 'lucide-react';
 import {
-  createTicketComment, getTicket, getTicketComments, listTickets, patchTicketStatus, updateTicket,
+  createTicketComment, exportTicketsCsv, getCachedUser, getTicket, getTicketComments, listTickets, patchTicketStatus, updateTicket,
 } from '@/api/client';
 import { ALLOWED_TICKET_TRANSITIONS, PRIORITIES } from '@/api/types';
 import type { Ticket, TicketStatus } from '@/api/types';
 import Select from '@/components/Select';
+import NewTicketForm from '@/components/NewTicketForm';
+import { NeuModal } from './NeuDialog';
+import { KANBAN_LIMIT, TicketKanbanBoard, TicketListToolbar, useTicketListParams } from '@/components/TicketListControls';
 import { formatDate } from '@/lib/utils';
 
 function useIsMobile(): boolean {
@@ -199,34 +201,65 @@ function NeuTicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
 
 export default function NeuTickets() {
   const mobile = useIsMobile();
-  const [params] = useSearchParams();
-  const [chip, setChip] = useState<string | undefined>(() => params.get('status') ?? undefined);
-  // Honour a deep link such as /tickets?priority=HIGH (Dashboard metric):
-  // it is a server query param, never a client-side filter of page one.
-  const priority = params.get('priority') ?? undefined;
-  const [searchInput, setSearchInput] = useState('');
-  // Debounce search ~300ms before it drives the query.
-  const [search, setSearch] = useState('');
-  useEffect(() => {
-    const t = setTimeout(() => setSearch(searchInput), 300);
-    return () => clearTimeout(t);
-  }, [searchInput]);
-  const [openId, setOpenId] = useState<string | null>(() => params.get('open'));
-  // Explicit paging: the header shows the full total, so grow the page
-  // size with a Load more control instead of silently capping at 50.
+  const list = useTicketListParams();
+  const chip = list.status || undefined;
+  const priority = list.priority || undefined;
+  const [openId, setOpenId] = useState<string | null>(() => list.openParam);
+  useEffect(() => { setOpenId(list.openParam); }, [list.openParam]);
+  const select = (id: string | null) => { setOpenId(id); list.setOpenParam(id); };
+  const [newOpen, setNewOpen] = useState(false);
+  const [newPending, setNewPending] = useState(false);
+  const isStaff = getCachedUser()?.role !== 'EMPLOYEE';
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const handleExport = async () => {
+    setExporting(true);
+    setExportError(null);
+    try {
+      await exportTicketsCsv({ ...list.filters });
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : 'Export failed.');
+    } finally {
+      setExporting(false);
+    }
+  };
   const PAGE = 50;
   const [pageSize, setPageSize] = useState(PAGE);
-  useEffect(() => { setPageSize(PAGE); }, [chip, search, priority]);
+  useEffect(() => { setPageSize(PAGE); }, [list.status, list.priority, list.type, list.search, list.view, list.sort, list.order, list.overdueOnly]);
+  const limit = list.view === 'kanban' ? KANBAN_LIMIT : pageSize;
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['tickets', { status: chip, priority, search, limit: pageSize }],
-    queryFn: () => listTickets({ status: chip, priority, search: search || undefined, limit: pageSize }),
+    queryKey: ['tickets', { ...list.filters, view: list.view, limit }],
+    queryFn: () => listTickets({ ...list.filters, limit }),
     enabled: !openId,
   });
 
-  if (openId) return <NeuTicketDetail id={openId} onBack={() => setOpenId(null)} />;
+  if (openId) return <NeuTicketDetail id={openId} onBack={() => select(null)} />;
 
   const items = data?.items ?? [];
+
+  const sortTh = (label: string, key: string) => {
+    const active = list.sort === key;
+    const dir = active && list.order === 'desc' ? 'desc' : 'asc';
+    return (
+      <th scope="col" aria-sort={active ? (dir === 'desc' ? 'descending' : 'ascending') : undefined}>
+        <button
+          type="button"
+          className="neu-pgb"
+          aria-label={`Sort by ${label}`}
+          onClick={() => list.onSortChange({ key, dir: active ? (dir === 'desc' ? 'asc' : 'desc') : 'asc' })}
+        >
+          {label}{' '}
+          {active ? (
+            dir === 'desc' ? <ArrowDown className="neu-tbl-sorticon" aria-hidden="true" /> : <ArrowUp className="neu-tbl-sorticon" aria-hidden="true" />
+          ) : (
+            <ChevronsUpDown className="neu-tbl-sorticon" aria-hidden="true" />
+          )}
+        </button>
+      </th>
+    );
+  };
+
   return (
     <div>
       <div className="neu-top">
@@ -236,9 +269,9 @@ export default function NeuTickets() {
         </div>
       </div>
 
-      <form role="search" onSubmit={(e) => e.preventDefault()} className="neu-fsearch" style={{ marginBottom: 12 }}>
+      <form role="search" onSubmit={(e) => { e.preventDefault(); list.commitSearch(list.searchInput); }} className="neu-fsearch" style={{ marginBottom: 12 }}>
         <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <input type="search" aria-label="Search tickets" placeholder="Search tickets…" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
+        <input type="search" aria-label="Search tickets" placeholder="Search tickets…" value={list.searchInput} onChange={(e) => list.setSearchInput(e.target.value)} />
       </form>
 
       <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6, marginBottom: 10, maxWidth: '100%' }} role="group" aria-label="Filter by status">
@@ -247,12 +280,22 @@ export default function NeuTickets() {
             key={c.label} type="button"
             className={`neu-chip${chip === c.status ? ' on' : ''}`}
             aria-pressed={chip === c.status}
-            onClick={() => setChip(c.status)}
+            onClick={() => list.update('status', c.status ?? '')}
           >
             {c.label}
           </button>
         ))}
       </div>
+
+      <TicketListToolbar
+        prefix="neu"
+        list={list}
+        isStaff={isStaff}
+        exporting={exporting}
+        exportError={exportError}
+        onExport={() => void handleExport()}
+        onNewTicket={() => setNewOpen(true)}
+      />
 
       {isLoading && (
         <div aria-label="Loading">
@@ -269,15 +312,35 @@ export default function NeuTickets() {
         <div className="neu-panel neu-empty">
           <p style={{ fontWeight: 600, color: 'var(--neu-ink)' }}>No tickets found</p>
           <p style={{ marginTop: 6 }}>Try a different filter or search.</p>
+          <button type="button" className="neu-btn primary" style={{ marginTop: 12 }} onClick={() => setNewOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> New Ticket
+          </button>
+          {list.activeFilterCount > 0 && (
+            <button type="button" className="neu-btn" style={{ marginTop: 12, marginLeft: 8 }} onClick={list.clearFilters}>
+              Clear search &amp; filters
+            </button>
+          )}
         </div>
       )}
 
-      {mobile ? (
+      {list.view === 'kanban' ? (
+        items.length > 0 && (
+          <TicketKanbanBoard
+            prefix="neu"
+            rows={items}
+            total={data?.total ?? items.length}
+            onOpen={(t) => select(t.id)}
+            onViewTable={() => list.setView('table')}
+            prioPill={prioPill}
+            slaText={slaText}
+          />
+        )
+      ) : mobile ? (
         <div style={{ display: 'grid', gap: 10 }}>
           {items.map((t) => {
             const sla = slaText(t);
             return (
-              <button key={t.id} type="button" className="neu-card" onClick={() => setOpenId(t.id)}>
+              <button key={t.id} type="button" className="neu-card" onClick={() => select(t.id)}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
                   <span className="neu-tag">{t.ticket_number}</span>
                   <span className={`neu-pill ${prioPill(t.priority)}`}>{t.priority}</span>
@@ -299,7 +362,16 @@ export default function NeuTickets() {
               <table className="neu-tbl">
                 <caption className="sr-only">Tickets</caption>
                 <thead>
-                  <tr><th scope="col">Tag</th><th scope="col">Title</th><th scope="col">Priority</th><th scope="col">Status</th><th scope="col">SLA</th><th scope="col">Requester</th><th scope="col">Created</th><th scope="col">Actions</th></tr>
+                  <tr>
+                    {sortTh('Tag', 'ticket_number')}
+                    <th scope="col">Title</th>
+                    {sortTh('Priority', 'priority')}
+                    {sortTh('Status', 'status')}
+                    {sortTh('SLA', 'sla_due_at')}
+                    <th scope="col">Requester</th>
+                    {sortTh('Created', 'created_at')}
+                    <th scope="col">Actions</th>
+                  </tr>
                 </thead>
                 <tbody>
                   {items.map((t) => {
@@ -308,14 +380,12 @@ export default function NeuTickets() {
                       <tr
                         key={t.id}
                         tabIndex={0}
-                        onClick={() => setOpenId(t.id)}
+                        onClick={() => select(t.id)}
                         onKeyDown={(e) => {
-                          // Inner-button guard: Enter/Space on the row's own
-                          // Open button must not trigger the row handler.
                           if ((e.target as HTMLElement) !== e.currentTarget) return;
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
-                            setOpenId(t.id);
+                            select(t.id);
                           }
                         }}
                       >
@@ -330,7 +400,7 @@ export default function NeuTickets() {
                           <button
                             type="button" className="neu-pgb"
                             aria-label={`Open ${t.ticket_number}`}
-                            onClick={(e) => { e.stopPropagation(); setOpenId(t.id); }}
+                            onClick={(e) => { e.stopPropagation(); select(t.id); }}
                           >Open</button>
                         </td>
                       </tr>
@@ -343,7 +413,7 @@ export default function NeuTickets() {
         )
       )}
 
-      {data && data.total > items.length && (
+      {list.view === 'table' && data && data.total > items.length && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
           <span className="neu-mut" style={{ fontSize: 12.5 }}>
             Showing {items.length} of {data.total} tickets
@@ -355,6 +425,16 @@ export default function NeuTickets() {
             Load more
           </button>
         </div>
+      )}
+
+      {newOpen && (
+        <NeuModal label="New Ticket" pending={newPending} onClose={() => setNewOpen(false)}>
+          <NewTicketForm
+            onDone={() => setNewOpen(false)}
+            onPendingChange={setNewPending}
+            onNewTicket={(id) => { setNewOpen(false); select(id); }}
+          />
+        </NeuModal>
       )}
     </div>
   );
