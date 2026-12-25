@@ -345,6 +345,21 @@ async fn update_user(
     })?
     .ok_or_else(|| AppError::not_found("user not found"))?;
 
+    // R3-SEC-01 (#229): security-relevant changes revoke the target's
+    // sessions immediately — a new password, a deactivation, or a role
+    // change (privilege change takes effect now, not at next login; a
+    // deactivate→reactivate round-trip must not resurrect old tokens).
+    // Name/department/email-only edits and reactivation do NOT revoke.
+    let revoke_sessions = body.password.is_some()
+        || body.active == Some(false)
+        || body.role.as_deref().is_some_and(|r| r != existing.role);
+    if revoke_sessions {
+        sqlx::query("DELETE FROM sessions WHERE user_id = $1")
+            .bind(id)
+            .execute(&state.pool)
+            .await?;
+    }
+
     let mut new = serde_json::Map::new();
     new.insert("email".into(), json!(row.email));
     new.insert("name".into(), json!(row.name));
@@ -454,5 +469,192 @@ mod tests {
         assert_eq!(normalize_email("no-at-sign"), None);
         assert_eq!(normalize_email("   "), None);
         assert_eq!(normalize_email(""), None);
+    }
+}
+
+// ── R3-SEC-01 (#229): admin update revokes sessions on security changes ───
+#[cfg(test)]
+mod r3_sec01_session_revoke_tests {
+    use super::*;
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://itms:***@localhost:5432/itms_test".to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r3_sec01: skipping — no test DB ({e})");
+                None
+            }
+        }
+    }
+
+    fn upd(partial: impl Fn(&mut UpdateUser)) -> UpdateUser {
+        let mut u = UpdateUser {
+            email: None,
+            name: None,
+            role: None,
+            department: None,
+            active: None,
+            password: None,
+        };
+        partial(&mut u);
+        u
+    }
+
+    #[tokio::test]
+    async fn password_deactivate_and_role_change_revoke_sessions() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let mk_user = |label: &str, role: &str, pool: sqlx::PgPool, marker: String| {
+            let label = label.to_string();
+            let role = role.to_string();
+            async move {
+                sqlx::query_scalar::<_, Uuid>(
+                    "INSERT INTO users (name, email, role, department, password_hash, active) \
+                     VALUES ($1, $2, $3, 'IT', 'test-hash', TRUE) RETURNING id",
+                )
+                .bind(format!("sec01-{label}-{marker}"))
+                .bind(format!("sec01-{label}-{marker}@example.com"))
+                .bind(role)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+            }
+        };
+        let actor = mk_user("actor", "ADMIN", pool.clone(), marker.clone()).await;
+        let victim = mk_user("victim", "EMPLOYEE", pool.clone(), marker.clone()).await;
+
+        let seed_session = |pool: sqlx::PgPool| async move {
+            let token = format!("sec01-{}", Uuid::new_v4().simple());
+            sqlx::query(
+                "INSERT INTO sessions (user_id, token_hash, expires_at) \
+                 VALUES ($1, $2, NOW() + INTERVAL '1 hour')",
+            )
+            .bind(victim)
+            .bind(crate::auth::hash_token(&token))
+            .execute(&pool)
+            .await
+            .unwrap();
+            token
+        };
+        let session_count = |pool: sqlx::PgPool| async move {
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM sessions WHERE user_id = $1")
+                .bind(victim)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        };
+
+        // Name-only edit: session survives.
+        let _ = seed_session(pool.clone()).await;
+        let _unused = update_user(
+            State(state.clone()),
+            Extension(actor),
+            Path(victim),
+            Json(upd(|u| u.name = Some(format!("sec01 renamed {marker}")))),
+        )
+        .await
+        .expect("name-only update");
+        assert_eq!(
+            session_count(pool.clone()).await,
+            1,
+            "name edit must not revoke"
+        );
+
+        // Password change: old bearer dies.
+        let _unused = update_user(
+            State(state.clone()),
+            Extension(actor),
+            Path(victim),
+            Json(upd(|u| {
+                u.password = Some("sec01-new-password-1".to_string())
+            })),
+        )
+        .await
+        .expect("password update");
+        assert_eq!(
+            session_count(pool.clone()).await,
+            0,
+            "password change must revoke sessions"
+        );
+
+        // Deactivation: sessions die (and cannot resurrect on reactivation).
+        let _ = seed_session(pool.clone()).await;
+        let _unused = update_user(
+            State(state.clone()),
+            Extension(actor),
+            Path(victim),
+            Json(upd(|u| u.active = Some(false))),
+        )
+        .await
+        .expect("deactivate");
+        assert_eq!(
+            session_count(pool.clone()).await,
+            0,
+            "deactivation must revoke sessions"
+        );
+        let _unused = update_user(
+            State(state.clone()),
+            Extension(actor),
+            Path(victim),
+            Json(upd(|u| u.active = Some(true))),
+        )
+        .await
+        .expect("reactivate");
+        assert_eq!(
+            session_count(pool.clone()).await,
+            0,
+            "reactivation must not resurrect sessions"
+        );
+
+        // Role change: sessions die.
+        let _ = seed_session(pool.clone()).await;
+        let _unused = update_user(
+            State(state.clone()),
+            Extension(actor),
+            Path(victim),
+            Json(upd(|u| u.role = Some("AGENT".to_string()))),
+        )
+        .await
+        .expect("role change");
+        assert_eq!(
+            session_count(pool.clone()).await,
+            0,
+            "role change must revoke sessions"
+        );
+
+        sqlx::query("DELETE FROM sessions WHERE user_id = ANY($1)")
+            .bind([actor, victim])
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = $1 AND action = 'USER_UPDATE'")
+            .bind(victim)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = ANY($1)")
+            .bind([actor, victim])
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 }

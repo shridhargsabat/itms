@@ -56,6 +56,22 @@ pub async fn notify(
     ref_type: &str,
     ref_id: Uuid,
 ) {
+    // R3-SEC-06 (#234): never fan out to inactive (or missing) users — a
+    // deactivated assignee must get neither the in-app row nor a queued
+    // email. Checked here centrally so every caller is covered.
+    match sqlx::query_scalar::<_, bool>("SELECT active FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await
+    {
+        Ok(Some(true)) => {}
+        Ok(_) => return,
+        Err(e) => {
+            tracing::error!("notify: recipient lookup failed: {e}");
+            return;
+        }
+    }
+
     // #136 R2-BE-03: truncate to the VARCHAR caps — a 255-char ticket
     // title would otherwise overflow notifications.title (200) and the
     // whole notice (in-app AND email) would be dropped.
@@ -78,7 +94,7 @@ pub async fn notify(
 
     // outbound email — only for real addresses (skip @itms.local seed users)
     let email: Option<(String, Option<String>)> = sqlx::query_as::<_, (String, Option<String>)>(
-        "SELECT email, name FROM users WHERE id = $1 AND email NOT LIKE '%@itms.local'",
+        "SELECT email, name FROM users WHERE id = $1 AND active = TRUE AND email NOT LIKE '%@itms.local'",
     )
     .bind(user_id)
     .fetch_optional(pool)
@@ -409,5 +425,121 @@ mod r2_p2_regression_tests {
         assert!(read_at(&pool, second).await.is_some(), "POST read-all must mark");
 
         server.abort();
+    }
+}
+
+// ── R3-SEC-06 (#234): notify() never fans out to inactive users ───────────
+#[cfg(test)]
+mod r3_sec06_inactive_recipient_tests {
+    use super::*;
+    use sqlx::postgres::PgPoolOptions;
+
+    async fn test_pool() -> Option<PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://itms:***@localhost:5432/itms_test".to_string());
+        match PgPoolOptions::new().max_connections(5).connect(&url).await {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r3_sec06: skipping — no test DB ({e})");
+                None
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn inactive_recipient_gets_no_notification_or_email() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let mk = |label: &str, active: bool, pool: PgPool, marker: String| {
+            let label = label.to_string();
+            async move {
+                sqlx::query_scalar::<_, Uuid>(
+                    "INSERT INTO users (name, email, role, department, password_hash, active) \
+                     VALUES ($1, $2, 'EMPLOYEE', 'IT', 'test-hash', $3) RETURNING id",
+                )
+                .bind(format!("sec06-{label}-{marker}"))
+                .bind(format!("sec06-{label}-{marker}@example.com"))
+                .bind(active)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+            }
+        };
+        let inactive = mk("inactive", false, pool.clone(), marker.clone()).await;
+        let active = mk("active", true, pool.clone(), marker.clone()).await;
+        let ref_id = Uuid::new_v4();
+
+        notify(
+            &pool,
+            inactive,
+            "SEC06_TEST",
+            "for inactive",
+            "body",
+            "ticket",
+            ref_id,
+        )
+        .await;
+        notify(
+            &pool,
+            active,
+            "SEC06_TEST",
+            "for active",
+            "body",
+            "ticket",
+            ref_id,
+        )
+        .await;
+
+        let inactive_rows: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND kind = 'SEC06_TEST'",
+        )
+        .bind(inactive)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            inactive_rows, 0,
+            "inactive user must get no in-app notification"
+        );
+        let inactive_mail: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM pending_emails WHERE ref_id = $1 AND subject LIKE '%for inactive%'")
+                .bind(ref_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(inactive_mail, 0, "inactive user must get no queued email");
+
+        let active_rows: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND kind = 'SEC06_TEST'",
+        )
+        .bind(active)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(active_rows, 1, "active user still gets the notification");
+
+        sqlx::query("DELETE FROM notifications WHERE user_id = ANY($1)")
+            .bind([inactive, active])
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM pending_emails WHERE ref_id = $1")
+            .bind(ref_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE id = ANY($1)")
+            .bind([inactive, active])
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 }

@@ -1521,13 +1521,16 @@ async fn bulk_update_status(
         ));
     }
 
-    // Per-asset lifecycle validation: reject the batch if ANY asset cannot
-    // make the requested transition (no partial surprises).
+    // R3-OPS-21 (#250): the whole batch (validation read, lifecycle
+    // history, UPDATE, audit) runs in ONE transaction — history can never
+    // survive a failed/rolled-back update (no phantom history), and a
+    // mid-batch failure leaves every asset untouched (all-or-nothing).
+    let mut tx = state.pool.begin().await?;
     let current_statuses: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT status FROM assets WHERE id = ANY($1)",
     )
     .bind(&body.ids)
-    .fetch_all(&state.pool)
+    .fetch_all(&mut *tx)
     .await?;
     for from in &current_statuses {
         if !can_transition(from, &status) {
@@ -1545,7 +1548,7 @@ async fn bulk_update_status(
     .bind(&body.ids)
     .bind(&status)
     .bind(actor_id)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
 
     let result = sqlx::query(
@@ -1553,7 +1556,7 @@ async fn bulk_update_status(
     )
     .bind(&body.ids)
     .bind(&status)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
     let updated = result.rows_affected() as i64;
 
@@ -1564,8 +1567,9 @@ async fn bulk_update_status(
     .bind(actor_id)
     .bind(Uuid::new_v4())
     .bind(json!({ "count": updated, "status": status }))
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
 
     Ok(Json(BulkResult { updated }))
 }
@@ -1602,11 +1606,14 @@ async fn bulk_assign(
     } else {
         "IN_STOCK"
     };
+    // R3-OPS-21 (#250): one transaction for the whole batch (validation
+    // read, lifecycle history, UPDATE, audit) — see bulk_update_status.
+    let mut tx = state.pool.begin().await?;
     let current_statuses: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT status FROM assets WHERE id = ANY($1)",
     )
     .bind(&body.ids)
-    .fetch_all(&state.pool)
+    .fetch_all(&mut *tx)
     .await?;
     for from in &current_statuses {
         if !can_transition(from, target) {
@@ -1621,7 +1628,7 @@ async fn bulk_assign(
     .bind(&body.ids)
     .bind(target)
     .bind(actor_id)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
 
     let result = sqlx::query(
@@ -1631,7 +1638,7 @@ async fn bulk_assign(
     .bind(&body.ids)
     .bind(body.assigned_to_user_id)
     .bind(target)
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
     let updated = result.rows_affected() as i64;
 
@@ -1642,8 +1649,9 @@ async fn bulk_assign(
     .bind(actor_id)
     .bind(Uuid::new_v4())
     .bind(json!({ "count": updated, "assigned_to_user_id": body.assigned_to_user_id }))
-    .execute(&state.pool)
+    .execute(&mut *tx)
     .await?;
+    tx.commit().await?;
 
     Ok(Json(BulkResult { updated }))
 }
@@ -2703,5 +2711,198 @@ mod asset_tag_tests {
             .execute(&pool)
             .await
             .expect("cleanup user");
+    }
+}
+
+// ── R3-OPS-21 (#250): bulk status/assign are transactional ────────────────
+#[cfg(test)]
+mod r3_ops21_bulk_tx_tests {
+    use super::*;
+
+    async fn ops21_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://itms:***@localhost:5432/itms_test".to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r3_ops21: skipping — no test DB ({e})");
+                None
+            }
+        }
+    }
+
+    fn ops21_state(pool: &PgPool) -> AppState {
+        AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        }
+    }
+
+    async fn ops21_user(pool: &PgPool, marker: &str, label: &str) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ($1, $2, 'ADMIN', 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(format!("ops21-{label}-{marker}"))
+        .bind(format!("ops21-{label}-{marker}@example.com"))
+        .fetch_one(pool)
+        .await
+        .expect("seed user")
+    }
+
+    async fn ops21_asset(pool: &PgPool, marker: &str, i: u32) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO assets (asset_tag, name, category, serial_number, status) \
+             VALUES ($1, $2, 'LAPTOP', $3, 'IN_STOCK') RETURNING id",
+        )
+        .bind(format!("OPS21-{marker}-{i}"))
+        .bind(format!("asset-ops21-{marker}-{i}"))
+        .bind(format!("SER-OPS21-{marker}-{i}"))
+        .fetch_one(pool)
+        .await
+        .expect("seed asset")
+    }
+
+    #[tokio::test]
+    async fn failed_bulk_status_leaves_no_phantom_history_or_partial_update() {
+        let Some(pool) = ops21_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = ops21_state(&pool);
+        let actor = ops21_user(&pool, &marker, "actor").await;
+        let a1 = ops21_asset(&pool, &marker, 21).await;
+        let a2 = ops21_asset(&pool, &marker, 22).await;
+
+        // Force the audit INSERT (last step of the batch tx) to fail.
+        sqlx::query("DROP TRIGGER IF EXISTS ops21_fail_trg ON audit_logs")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query(
+            "CREATE OR REPLACE FUNCTION ops21_fail() RETURNS trigger AS $$ \
+             BEGIN RAISE EXCEPTION 'ops21 forced failure'; END; $$ LANGUAGE plpgsql",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "CREATE TRIGGER ops21_fail_trg BEFORE INSERT ON audit_logs \
+             FOR EACH ROW WHEN (NEW.action = 'ASSET_BULK_STATUS') EXECUTE FUNCTION ops21_fail()",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let res = bulk_update_status(
+            State(state.clone()),
+            Extension(actor),
+            Json(BulkStatusRequest {
+                ids: vec![a1, a2],
+                status: "MAINTENANCE".to_string(),
+            }),
+        )
+        .await;
+        assert!(res.is_err(), "forced audit failure must error the batch");
+
+        for id in [a1, a2] {
+            let status: String = sqlx::query_scalar("SELECT status FROM assets WHERE id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(status, "IN_STOCK", "batch must roll back entirely");
+            let hist: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = $1 AND note = 'bulk status change'",
+            )
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(hist, 0, "no phantom history for a rolled-back batch");
+        }
+
+        sqlx::query("DROP TRIGGER IF EXISTS ops21_fail_trg ON audit_logs")
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DROP FUNCTION IF EXISTS ops21_fail()")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        // Happy path still commits status + history together (status + assign).
+        let Json(res) = bulk_update_status(
+            State(state.clone()),
+            Extension(actor),
+            Json(BulkStatusRequest {
+                ids: vec![a1, a2],
+                status: "MAINTENANCE".to_string(),
+            }),
+        )
+        .await
+        .expect("bulk status after trigger removal");
+        assert_eq!(res.updated, 2);
+        let hist: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = ANY($1) AND note = 'bulk status change'",
+        )
+        .bind([a1, a2])
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(hist, 2);
+
+        let target = ops21_user(&pool, &marker, "target").await;
+        let Json(res) = bulk_assign(
+            State(state.clone()),
+            Extension(actor),
+            Json(BulkAssignRequest {
+                ids: vec![a1, a2],
+                assigned_to_user_id: Some(target),
+            }),
+        )
+        .await
+        .expect("bulk assign");
+        assert_eq!(res.updated, 2);
+        let (status, assignee): (String, Option<Uuid>) =
+            sqlx::query_as("SELECT status, assigned_to_user_id FROM assets WHERE id = $1")
+                .bind(a1)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(status, "ASSIGNED");
+        assert_eq!(assignee, Some(target));
+
+        sqlx::query("DELETE FROM asset_lifecycle_events WHERE asset_id = ANY($1)")
+            .bind([a1, a2])
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM audit_logs WHERE actor_id = $1 AND action LIKE 'ASSET_BULK%'")
+            .bind(actor)
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM assets WHERE id = ANY($1)")
+            .bind([a1, a2])
+            .execute(&pool)
+            .await
+            .unwrap();
+        sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("ops21-%-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 }

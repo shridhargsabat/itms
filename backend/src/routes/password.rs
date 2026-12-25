@@ -149,6 +149,21 @@ pub async fn reset_password(
         ));
     };
 
+    // R3-SEC-03 (#231): a token claimed for an account deactivated since
+    // issuance must not complete a reset (issuance already filters to
+    // active users). The claim above has already burned the token; reject
+    // with the same generic message so nothing is enumerated.
+    let is_active: Option<bool> = sqlx::query_scalar("SELECT active FROM users WHERE id = $1")
+        .bind(uid)
+        .fetch_optional(&state.pool)
+        .await?;
+    if is_active != Some(true) {
+        return Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "reset token invalid or expired",
+        ));
+    }
+
     let new_hash = crate::auth::hash_password(&body.new_password)
         .map_err(|_| AppError::new(StatusCode::INTERNAL_SERVER_ERROR, "hash failed"))?;
     sqlx::query("UPDATE users SET password_hash = $2 WHERE id = $1")
@@ -683,5 +698,104 @@ mod tests {
             .execute(&pool)
             .await
             .expect("cleanup test user");
+    }
+}
+
+// ── R3-SEC-03 (#231): reset must not complete for inactive accounts ───────
+#[cfg(test)]
+mod r3_sec03_inactive_reset_tests {
+    use super::*;
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://itms:***@localhost:5432/itms_test".to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r3_sec03: skipping — no test DB ({e})");
+                None
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn reset_for_inactive_account_is_rejected_and_password_unchanged() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let uid: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (email, name, role, department, password_hash, active) \
+             VALUES ($1, 'Sec03 Tester', 'EMPLOYEE', 'IT', 'old-hash', FALSE) RETURNING id",
+        )
+        .bind(format!("sec03-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let raw = generate_token();
+        sqlx::query(
+            "INSERT INTO password_resets (user_id, token_hash, expires_at) \
+             VALUES ($1, $2, NOW() + INTERVAL '30 minutes')",
+        )
+        .bind(uid)
+        .bind(hash_token(&raw))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let err = reset_password(
+            State(state),
+            Json(ResetPasswordRequest {
+                token: raw.clone(),
+                new_password: format!("sec03-new-pw-{marker}"),
+            }),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "reset token invalid or expired");
+
+        let hash_after: String =
+            sqlx::query_scalar("SELECT password_hash FROM users WHERE id = $1")
+                .bind(uid)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            hash_after, "old-hash",
+            "inactive reset must not change the password"
+        );
+        let used: bool = sqlx::query_scalar(
+            "SELECT used_at IS NOT NULL FROM password_resets WHERE token_hash = $1",
+        )
+        .bind(hash_token(&raw))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(
+            used,
+            "claimed token stays burned even for an inactive account"
+        );
+
+        sqlx::query("DELETE FROM users WHERE id = $1")
+            .bind(uid)
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 }
