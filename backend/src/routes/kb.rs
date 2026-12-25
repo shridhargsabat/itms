@@ -72,6 +72,23 @@ fn normalize_type(raw: Option<&str>) -> String {
     upper
 }
 
+/// R3-OPS-06 (#235): resolve the ticket_type for a PUT. Absent keeps the
+/// stored value; a present-but-empty/whitespace value is a 422 — it must
+/// never silently reset the article to INCIDENT via `normalize_type("")`.
+fn resolve_update_ticket_type(
+    provided: Option<&str>,
+    current: &str,
+) -> Result<String, AppError> {
+    match provided {
+        None => Ok(normalize_type(Some(current))),
+        Some(v) if v.trim().is_empty() => Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "ticket_type must not be empty",
+        )),
+        Some(v) => Ok(normalize_type(Some(v))),
+    }
+}
+
 /// GL-TKT-BE-05 (#345): KB list search condition — LIKE wildcards escaped
 /// via the tickets helper, quotes doubled for the SQL literal, ESCAPE '\'
 /// on each predicate.
@@ -226,7 +243,7 @@ pub async fn update_article(
     let Some((tt, title, b)) = current else {
         return Err(AppError::new(StatusCode::NOT_FOUND, "article not found"));
     };
-    let new_tt = normalize_type(Some(&body.ticket_type.unwrap_or(tt)));
+    let new_tt = resolve_update_ticket_type(body.ticket_type.as_deref(), &tt)?;
     let new_title = body.title.map(|s| s.trim().to_string()).unwrap_or(title);
     let new_body = body.body.map(|s| s.trim().to_string()).unwrap_or(b);
     // GL-TKT-BE-04 (#347): the SELECT above is only the pre-image for partial
@@ -697,5 +714,53 @@ mod tests {
         )
         .bind(missing).fetch_one(&pool).await.unwrap();
         assert_eq!(0, phantom, "no phantom audit row for a missing article");
+    }
+
+    /// R3-OPS-06 (#235): PUT with empty/whitespace ticket_type is 422 and
+    /// keeps the stored type (never resets to INCIDENT); absent keeps it.
+    #[test]
+    fn resolve_update_ticket_type_rejects_empty_keeps_absent() {
+        for empty in ["", "   "] {
+            let err = resolve_update_ticket_type(Some(empty), "SERVICE_REQUEST").unwrap_err();
+            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(err.message, "ticket_type must not be empty");
+        }
+        assert_eq!(
+            resolve_update_ticket_type(None, "SERVICE_REQUEST").unwrap(),
+            "SERVICE_REQUEST"
+        );
+        assert_eq!(
+            resolve_update_ticket_type(Some(" request "), "INCIDENT").unwrap(),
+            "SERVICE_REQUEST"
+        );
+    }
+
+    #[tokio::test]
+    async fn empty_ticket_type_update_is_422_and_keeps_stored_type() {
+        let Some(pool) = test_pool().await else { return };
+        let staff = create_user(&pool, "AGENT").await;
+        let uniq = Uuid::new_v4().simple().to_string();
+        let article_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO kb_articles (ticket_type, title, body, created_by, updated_by) \
+             VALUES ('SERVICE_REQUEST', $1, 'body', $2, $2) RETURNING id",
+        )
+        .bind(format!("r3p2 kb {uniq}")).bind(staff).fetch_one(&pool).await.unwrap();
+
+        let err = update_article(
+            State(test_state(pool.clone())),
+            AxExtension(staff),
+            AxExtension("AGENT".to_string()),
+            Path(article_id),
+            Json(UpdateArticleRequest {
+                ticket_type: Some("".to_string()),
+                title: None,
+                body: None,
+            }),
+        ).await.unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        let stored: String =
+            sqlx::query_scalar("SELECT ticket_type FROM kb_articles WHERE id = $1")
+                .bind(article_id).fetch_one(&pool).await.unwrap();
+        assert_eq!(stored, "SERVICE_REQUEST");
     }
 }

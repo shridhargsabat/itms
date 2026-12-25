@@ -474,6 +474,16 @@ pub async fn link_document(
     State(state): State<AppState>,
     Path((doc_id, asset_id)): Path<(Uuid, Uuid)>,
 ) -> Result<Json<Value>, AppError> {
+    // R3-OPS-15 (#244): an unknown asset_id was a 500 FK violation —
+    // the asset named in the path must exist (404) before binding.
+    let asset_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)")
+            .bind(asset_id)
+            .fetch_one(&state.pool)
+            .await?;
+    if !asset_exists {
+        return Err(AppError::not_found("asset not found"));
+    }
     let updated = sqlx::query(
         "UPDATE asset_documents SET asset_id = $2 WHERE id = $1 AND asset_id IS NULL",
     )
@@ -710,5 +720,97 @@ mod tests {
         // Deserializing a response-shaped payload (no storage_path) still works.
         let back: AssetDocument = serde_json::from_value(v).unwrap();
         assert_eq!(back.filename, "invoice.pdf");
+    }
+
+    // ── R3-OPS-15 (#244): link_document asset existence (DB-backed) ───────
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://itms_test:***@127.0.0.1:55434/itms_test".to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r3_p2 (invoice): skipping — no test DB at {url} ({e})");
+                None
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn link_document_unknown_asset_is_404_not_500() {
+        let Some(pool) = test_pool().await else { return };
+        let state = AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let user: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('Link Tester', $1, 'ADMIN', 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(format!("link-doc-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let asset_id: Uuid = sqlx::query_scalar(
+            "INSERT INTO assets (asset_tag, name, category, serial_number) \
+             VALUES ($1, 'link asset', 'LAPTOP', $2) RETURNING id",
+        )
+        .bind(format!("ASTLNK-{marker}"))
+        .bind(format!("SNLNK-{marker}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let doc_id = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO asset_documents (id, asset_id, filename, content_type, size_bytes, storage_path, uploaded_by) \
+             VALUES ($1, NULL, 'r3p2.pdf', 'application/pdf', 10, '/tmp/r3p2.pdf', $2)",
+        )
+        .bind(doc_id)
+        .bind(user)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        // Random asset id → 404 (was a 500 FK violation), doc stays unlinked.
+        let err = link_document(
+            State(state.clone()),
+            Path((doc_id, Uuid::new_v4())),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::NOT_FOUND);
+        assert_eq!(err.message, "asset not found");
+        let linked: Option<Uuid> =
+            sqlx::query_scalar("SELECT asset_id FROM asset_documents WHERE id = $1")
+                .bind(doc_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(linked, None);
+
+        // Real asset links as before.
+        let Json(ok) = link_document(State(state), Path((doc_id, asset_id)))
+            .await
+            .unwrap();
+        assert_eq!(ok["ok"], true);
+        let linked: Option<Uuid> =
+            sqlx::query_scalar("SELECT asset_id FROM asset_documents WHERE id = $1")
+                .bind(doc_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(linked, Some(asset_id));
     }
 }

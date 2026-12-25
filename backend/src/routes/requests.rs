@@ -103,7 +103,17 @@ async fn create_catalog_item(
     .bind(body.active)
     .bind(body.sort_order)
     .fetch_one(&state.pool)
-    .await?;
+    .await
+    .map_err(|e| {
+        // R3-OPS-19 (#248): duplicate catalog code (the
+        // request_catalog_items.code UNIQUE in 0007_requests.sql)
+        // is a 409 conflict, not a 500 — masters.rs/locations.rs parity.
+        if matches!(&e, sqlx::Error::Database(db) if db.is_unique_violation()) {
+            AppError::new(StatusCode::CONFLICT, "catalog code already exists")
+        } else {
+            AppError::from(e)
+        }
+    })?;
     write(
         &state.pool,
         Some(actor_id),
@@ -503,6 +513,41 @@ async fn create_request(
     Ok((StatusCode::CREATED, Json(r)))
 }
 
+/// R3-OPS-07 (#236): update-side subject/priority validation, mirroring
+/// `create_request` (trimmed subject required; priority allowlist) but as
+/// 422 — a bogus priority previously hit the `service_requests.priority`
+/// CHECK as a 500, an empty subject was stored verbatim. Returns the
+/// normalized (trimmed / uppercased) values to bind.
+fn validate_request_update_fields(
+    subject: Option<&str>,
+    priority: Option<&str>,
+) -> Result<(Option<String>, Option<String>), AppError> {
+    let subject = match subject {
+        None => None,
+        Some(s) if s.trim().is_empty() => {
+            return Err(AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "subject is required",
+            ));
+        }
+        Some(s) => Some(s.trim().to_string()),
+    };
+    let priority = match priority {
+        None => None,
+        Some(p) => {
+            let p = p.trim().to_uppercase();
+            if !matches!(p.as_str(), "LOW" | "MEDIUM" | "HIGH" | "URGENT") {
+                return Err(AppError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "priority must be LOW, MEDIUM, HIGH or URGENT",
+                ));
+            }
+            Some(p)
+        }
+    };
+    Ok((subject, priority))
+}
+
 async fn update_request(
     State(state): State<AppState>,
     Extension(actor_id): Extension<Uuid>,
@@ -543,8 +588,27 @@ async fn update_request(
             }
         }
     }
+    // R3-OPS-07 (#236): subject/priority validated like create (422);
+    // normalized values are what gets bound below.
+    let (new_subject, new_priority) = validate_request_update_fields(
+        body.subject.as_deref(),
+        body.priority.as_deref(),
+    )?;
     if body.assignee_id.is_some() && !is_agent {
         return Err(AppError::new(StatusCode::FORBIDDEN, "only IT support engineers can reassign"));
+    }
+    // R3-OPS-14 (#243): a random assignee UUID was a 500 FK violation.
+    if let Some(Some(assignee_id)) = body.assignee_id {
+        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)")
+            .bind(assignee_id)
+            .fetch_one(pool)
+            .await?;
+        if !exists {
+            return Err(AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid assignee_id",
+            ));
+        }
     }
     // R3-OPS-04: subject/priority edits need ownership too — status and
     // reassign were already gated, but anyone could rewrite anyone's
@@ -574,8 +638,8 @@ async fn update_request(
     )
     .bind(id)
     .bind(actor_id)
-    .bind(body.subject.as_deref().map(str::trim))
-    .bind(body.priority.as_deref().map(|p| p.trim().to_uppercase()))
+    .bind(new_subject.as_deref())
+    .bind(new_priority.as_deref())
     .bind(body.assignee_id.is_some())
     .bind(body.assignee_id.flatten())
     .bind(body.status.clone())
@@ -1073,5 +1137,217 @@ mod r3_ops25_tests {
         let err = push_request_filters(&mut qb, &q, "ADMIN", Uuid::new_v4()).unwrap_err();
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(err.message, "invalid status");
+    }
+}
+
+/// R3-P2 batch C (#235–#249): update validation, assignee FK, catalog 409.
+#[cfg(test)]
+mod r3_p2_regression_tests {
+    use super::*;
+
+    // ── R3-OPS-07 (#236): pure update-field validation ────────────────────
+
+    #[test]
+    fn update_fields_reject_bogus_priority_and_empty_subject() {
+        let err = validate_request_update_fields(None, Some("bogus")).unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "priority must be LOW, MEDIUM, HIGH or URGENT");
+        for empty in ["", "   "] {
+            let err = validate_request_update_fields(Some(empty), None).unwrap_err();
+            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(err.message, "subject is required");
+        }
+        // Absent stays absent; present values are normalized.
+        assert_eq!(
+            validate_request_update_fields(None, None).unwrap(),
+            (None, None)
+        );
+        assert_eq!(
+            validate_request_update_fields(Some("  new laptop "), Some(" high ")).unwrap(),
+            (Some("new laptop".to_string()), Some("HIGH".to_string()))
+        );
+    }
+
+    // ── DB-backed (TEST_DATABASE_URL, skipped when absent) ───────────────
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://itms:***@localhost:5432/itms_test".to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("r3_p2 (requests): skipping — no test DB at {url} ({e})");
+                None
+            }
+        }
+    }
+
+    fn test_state(pool: sqlx::PgPool) -> AppState {
+        AppState {
+            pool,
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        }
+    }
+
+    async fn seed_user(pool: &sqlx::PgPool, tag: &str, role: &str) -> Uuid {
+        let email = format!("r3-p2-{tag}-{}@example.com", Uuid::new_v4().simple());
+        sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('R3 P2 Tester', $1, $2, 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(&email)
+        .bind(role)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn seed_request(pool: &sqlx::PgPool, requester: Uuid) -> Uuid {
+        let code = format!("R3P2-{}", Uuid::new_v4().simple());
+        let item: Uuid = sqlx::query_scalar(
+            "INSERT INTO request_catalog_items (code, name, active) VALUES ($1, 'r3p2 item', TRUE) RETURNING id",
+        )
+        .bind(&code)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        let number = format!("REQ-R3P2-{}", Uuid::new_v4().simple());
+        sqlx::query_scalar(
+            "INSERT INTO service_requests (request_number, catalog_item_id, requester_id, subject) \
+             VALUES ($1, $2, $3, 'r3p2 subject') RETURNING id",
+        )
+        .bind(&number)
+        .bind(item)
+        .bind(requester)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    fn update_input(
+        subject: Option<&str>,
+        priority: Option<&str>,
+        assignee_id: Option<Option<Uuid>>,
+    ) -> UpdateRequestInput {
+        UpdateRequestInput {
+            status: None,
+            assignee_id,
+            priority: priority.map(str::to_string),
+            subject: subject.map(str::to_string),
+        }
+    }
+
+    /// R3-OPS-07 (#236) + R3-OPS-14 (#243): bogus priority / empty subject /
+    /// random assignee are 422 (were 500 CHECK/FK or verbatim storage);
+    /// a valid lowercase priority still updates (stored uppercased).
+    #[tokio::test]
+    async fn update_request_validation_and_assignee_fk() {
+        let Some(pool) = test_pool().await else { return };
+        let state = test_state(pool.clone());
+        let owner = seed_user(&pool, "req-owner", "EMPLOYEE").await;
+        let agent = seed_user(&pool, "req-agent", "AGENT").await;
+        let id = seed_request(&pool, owner).await;
+
+        let err = update_request(
+            State(state.clone()),
+            Extension(owner),
+            Path(id),
+            Json(update_input(None, Some("bogus"), None)),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "priority must be LOW, MEDIUM, HIGH or URGENT");
+
+        let err = update_request(
+            State(state.clone()),
+            Extension(owner),
+            Path(id),
+            Json(update_input(Some("  "), None, None)),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "subject is required");
+
+        let err = update_request(
+            State(state.clone()),
+            Extension(agent),
+            Path(id),
+            Json(update_input(None, None, Some(Some(Uuid::new_v4())))),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "invalid assignee_id");
+
+        let stored: (String, String) =
+            sqlx::query_as("SELECT subject, priority FROM service_requests WHERE id = $1")
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(stored, ("r3p2 subject".to_string(), "MEDIUM".to_string()));
+
+        let ok = update_request(
+            State(state),
+            Extension(owner),
+            Path(id),
+            Json(update_input(Some("r3p2 renamed"), Some("high"), None)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(ok.0.subject, "r3p2 renamed");
+        assert_eq!(ok.0.priority, "HIGH");
+    }
+
+    /// R3-OPS-19 (#248): duplicate catalog code → 409, not 500.
+    #[tokio::test]
+    async fn duplicate_catalog_code_is_409() {
+        let Some(pool) = test_pool().await else { return };
+        let state = test_state(pool.clone());
+        let actor = seed_user(&pool, "catalog-actor", "ADMIN").await;
+        let code = format!("R3P2DUP{}", Uuid::new_v4().simple());
+        let body = |code: String| CreateCatalogRequest {
+            code,
+            name: "r3p2 dup item".to_string(),
+            description: None,
+            category: "IT".to_string(),
+            approval_required: false,
+            form_fields: json!([]),
+            active: true,
+            sort_order: 0,
+        };
+        let (created, Json(item)) = create_catalog_item(
+            State(state.clone()),
+            Extension(actor),
+            Json(body(code.clone())),
+        )
+        .await
+        .unwrap();
+        assert_eq!(created, StatusCode::CREATED);
+        assert_eq!(item.code, code.to_uppercase());
+
+        // Same code (handler uppercases, so case differs here on purpose).
+        let err = create_catalog_item(
+            State(state),
+            Extension(actor),
+            Json(body(code.to_lowercase())),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::CONFLICT);
+        assert_eq!(err.message, "catalog code already exists");
     }
 }
