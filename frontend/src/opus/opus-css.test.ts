@@ -103,6 +103,12 @@ describe('opus.css family scoping', () => {
   it('family chip/tab rows lay out as one inline-flex row (shared primitive rule)', () => {
     expect(css).toMatch(/\.op-choice button\s*{[^}]*display:\s*inline-flex/s);
   });
+
+  it('masters (F9b) tab selected state + table scroll region are opus-scoped', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-choice button\[aria-selected="true"\]/);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-mst-tblscroll\s*{[^}]*overflow-x:\s*auto/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-mst-tag\s*{[^}]*white-space:\s*nowrap/s);
+  });
 });
 
 /** Body of a single-class rule (`[data-family="opus"] .op-x { … }`). */

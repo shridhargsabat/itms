@@ -16,7 +16,7 @@ import { cn, formatDateOnly } from '@/lib/utils';
  * assignee's `users.department`), so Unassigned rows are first-class and
  * the footnote says so where the counts render.
  */
-export type VendorCoverageVariant = 'glass' | 'calm' | 'console';
+export type VendorCoverageVariant = 'glass' | 'calm' | 'console' | 'opus';
 
 interface VariantCls {
   wrap: string;
@@ -96,6 +96,27 @@ const VARIANT_CLS: Record<VendorCoverageVariant, VariantCls> = {
     track: '',
     trackStyle: { height: 6, width: 80, flexShrink: 0, overflow: 'hidden', borderRadius: 4, background: '#1e2a38' },
     fillStyle: { background: 'var(--con-accent)' },
+  },
+  opus: {
+    wrap: '',
+    wrapStyle: { borderTop: '1px solid var(--op-line)', padding: '12px 16px', minWidth: 0, boxSizing: 'border-box' },
+    title: '',
+    titleStyle: { fontSize: 11, fontWeight: 650, color: 'var(--op-ink)' },
+    muted: 'op-quiet',
+    mutedStyle: { fontSize: 11 },
+    alert: 'op-mst-alert',
+    skel: 'op-mst-skel',
+    dt: '',
+    dtStyle: { fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--op-soft)' },
+    dd: '',
+    ddStyle: { fontSize: 14, fontWeight: 600, color: 'var(--op-ink)' },
+    rowLabel: '',
+    rowLabelStyle: { minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 12, color: 'var(--op-ink)' },
+    count: '',
+    countStyle: { flexShrink: 0, textAlign: 'right', fontSize: 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: 'var(--op-ink)' },
+    track: '',
+    trackStyle: { height: 6, width: 80, flexShrink: 0, overflow: 'hidden', borderRadius: 99, background: 'var(--op-track)' },
+    fillStyle: { background: 'var(--op-data)' },
   },
 };
 
