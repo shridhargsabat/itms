@@ -119,13 +119,13 @@ describe('OpusShell', () => {
     expect(link.getAttribute('href')).toBe('/apps');
   });
 
-  it('account menu shows name/role, hides portal link while unavailable, sign out; opens and closes', async () => {
-    expect(OPUS_PORTAL_AVAILABLE).toBe(false);
+  it('account menu shows name/role, shows portal link for staff (F12), sign out; opens and closes', async () => {
+    expect(OPUS_PORTAL_AVAILABLE).toBe(true);
     setUser('AGENT');
     renderShell();
     fireEvent.click(await screen.findByRole('button', { name: /account: Ada Admin/i }));
     expect(await screen.findByText(/IT Support Engineer/)).toBeTruthy();
-    expect(screen.queryByRole('menuitem', { name: /go to my portal/i })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: /go to my portal/i })).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: /account settings/i })).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: /sign out/i })).toBeTruthy();
     // Escape closes the account menu and focus returns to the trigger.
@@ -135,7 +135,8 @@ describe('OpusShell', () => {
     // Re-opening after close still works.
     fireEvent.click(screen.getByRole('button', { name: /account: Ada Admin/i }));
     expect(screen.getByRole('menuitem', { name: /account settings/i })).toBeTruthy();
-    expect(screen.queryByRole('menuitem', { name: /go to my portal/i })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: /go to my portal/i })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: /go to my portal/i }).getAttribute('href')).toBe('/portal');
   });
 
   it('hides the portal link for employees', async () => {
