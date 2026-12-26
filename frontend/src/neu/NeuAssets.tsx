@@ -13,6 +13,11 @@ import AddAssetButton from '@/components/AddAssetButton';
 import Select from '@/components/Select';
 import { formatDateOnly } from '@/lib/utils';
 import { allowedAssetStatuses } from '@/lib/assetStatus';
+import { downloadAssetsTemplateCsv } from '@/lib/assetCsvTemplate';
+import {
+  AssetRowCheckbox, AssetSelectAllCheckbox, AssetsBulkControls, useAssetSelection,
+} from '@/components/AssetsBulk';
+import { AssetDetailSections, AssetSpecifications } from '@/components/AssetDrawerSections';
 import { NeuDrawer, NeuModal } from './NeuDialog';
 
 const PAGE_SIZE = 20;
@@ -86,7 +91,6 @@ function NeuAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void 
   // while any save is in flight, so no second mutation can start mid-save.
   const pending = assignM.isPending || editM.isPending || deleteM.isPending;
 
-  const specs = Object.entries(asset.specs ?? {});
   const pill = statusPill(asset.status);
 
   if (confirmDelete) {
@@ -138,10 +142,13 @@ function NeuAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void 
         <div className="neu-fact"><span className="fk">Updated</span><span className="fv">{formatDateOnly(asset.updated_at)}</span></div>
       </div>
 
-      <h3 style={{ fontSize: 13, fontWeight: 650, marginTop: 20, marginBottom: 6 }}>Specifications</h3>
-      {specs.length === 0 ? <p className="neu-mut" style={{ fontSize: 13 }}>No specs recorded.</p> : specs.map(([k, v]) => (
-        <div key={k} className="neu-fact"><span className="fk">{k}</span><span className="fv">{String(v)}</span></div>
-      ))}
+      <AssetSpecifications
+        prefix="neu"
+        asset={asset}
+        isAdmin={isAdmin}
+        pending={pending}
+        onSaveSpecs={(specs) => editM.mutate({ specs })}
+      />
 
       <h3 style={{ fontSize: 13, fontWeight: 650, marginTop: 20, marginBottom: 6 }}>Documents</h3>
       {docsQ.isLoading && <p className="neu-mut" style={{ fontSize: 13 }}>Loading documents…</p>}
@@ -162,6 +169,8 @@ function NeuAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void 
           </span>
         </div>
       ))}
+
+      <AssetDetailSections prefix="neu" asset={asset} isAdmin={isAdmin} pending={pending} />
 
       {isAdmin && (
         <>
@@ -251,6 +260,7 @@ export default function NeuAssets() {
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const isAdmin = getCachedUser()?.role === 'ADMIN';
+  const { selectedIds, setSelectedIds, clearSelection, toggleSelection, toggleSelectAll } = useAssetSelection();
 
   const search = params.get('search') ?? '';
   // Search input is local and debounced (~300ms) into the URL param so
@@ -292,7 +302,7 @@ export default function NeuAssets() {
   const total = data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  useEffect(() => { setPage(1); }, [search, category, status, location]);
+  useEffect(() => { setPage(1); setSelectedIds(new Set()); }, [search, category, status, location]);
 
   const update = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -331,6 +341,9 @@ export default function NeuAssets() {
             <>
               <button type="button" className="neu-btn" onClick={() => fileRef.current?.click()}>
                 <FileUp className="h-4 w-4" aria-hidden="true" /> Import
+              </button>
+              <button type="button" className="neu-btn" onClick={downloadAssetsTemplateCsv}>
+                <Download className="h-4 w-4" aria-hidden="true" /> Download template CSV
               </button>
               <input
                 ref={fileRef} type="file" accept=".csv,text/csv" className="sr-only" aria-label="Import assets CSV"
@@ -373,6 +386,16 @@ export default function NeuAssets() {
         {hasFilters && <button type="button" className="neu-btn" onClick={clearFilters}>Clear filters</button>}
       </div>
 
+      {isAdmin && (
+        <AssetsBulkControls
+          prefix="neu"
+          Modal={NeuModal}
+          selectedIds={selectedIds}
+          selectedAssets={data?.items ?? []}
+          onClearSelection={clearSelection}
+        />
+      )}
+
       {isError ? (
         <div role="alert" className="neu-panel neu-empty">
           <p style={{ fontWeight: 600, color: 'var(--neu-ink)' }}>Couldn't load assets</p>
@@ -394,11 +417,22 @@ export default function NeuAssets() {
             <table className="neu-tbl">
               <caption className="sr-only">Assets</caption>
               <thead>
-                <tr><th scope="col">Tag</th><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">Location</th><th scope="col">Updated</th><th scope="col">Actions</th></tr>
+                <tr>
+                  {isAdmin && (
+                    <th scope="col">
+                      <AssetSelectAllCheckbox
+                        prefix="neu"
+                        pageIds={(data?.items ?? []).map((a) => a.id)}
+                        selectedIds={selectedIds}
+                        onToggle={toggleSelectAll}
+                      />
+                    </th>
+                  )}
+                  <th scope="col">Tag</th><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">Location</th><th scope="col">Updated</th><th scope="col">Actions</th></tr>
               </thead>
               <tbody>
                 {isLoading && [0, 1, 2, 3].map((i) => (
-                  <tr key={i}><td colSpan={8}><div className="neu-skel" style={{ width: '60%' }} /></td></tr>
+                  <tr key={i}><td colSpan={isAdmin ? 9 : 8}><div className="neu-skel" style={{ width: '60%' }} /></td></tr>
                 ))}
                 {(data?.items ?? []).map((a) => {
                   const pill = statusPill(a.status);
@@ -420,6 +454,11 @@ export default function NeuAssets() {
                         }
                       }}
                     >
+                      {isAdmin && (
+                        <td>
+                          <AssetRowCheckbox prefix="neu" asset={a} checked={selectedIds.has(a.id)} onToggle={toggleSelection} />
+                        </td>
+                      )}
                       <td><span className="neu-tag">{a.asset_tag}</span></td>
                       <td style={{ fontWeight: 550, color: 'var(--neu-ink)', whiteSpace: 'normal', overflowWrap: 'anywhere', minWidth: 0 }}>{a.name}</td>
                       <td>{a.category.replace(/_/g, ' ')}</td>

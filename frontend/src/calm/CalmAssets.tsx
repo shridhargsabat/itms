@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { Download, FileUp, PackageSearch, Search, X } from 'lucide-react';
+import { Download, FileUp, PackageSearch, Search } from 'lucide-react';
 import {
   assignAsset, assetDocumentUrl, bulkDeleteAssets, exportAssetsCsv, getCachedUser, getMasters, importAssetsCsv,
   listAssetDocuments, listAssets, listLocations, listUsers, updateAsset,
@@ -14,12 +13,14 @@ import AddAssetButton from '@/components/AddAssetButton';
 import Select from '@/components/Select';
 import { formatDateOnly } from '@/lib/utils';
 import { allowedAssetStatuses } from '@/lib/assetStatus';
+import { downloadAssetsTemplateCsv } from '@/lib/assetCsvTemplate';
+import {
+  AssetRowCheckbox, AssetSelectAllCheckbox, AssetsBulkControls, useAssetSelection,
+} from '@/components/AssetsBulk';
+import { AssetDetailSections, AssetSpecifications } from '@/components/AssetDrawerSections';
+import { CalmDrawer, CalmModal } from './CalmDialog';
 
 const PAGE_SIZE = 20;
-
-/** Mirror of the glass AssetSpecModal focus-trap selector (#340). */
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function statusPill(s: string): { label: string; cls: string } {
   const label = s.replace(/_/g, ' ');
@@ -38,58 +39,12 @@ function CalmAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void
   const [specKey, setSpecKey] = useState('');
   const [specVal, setSpecVal] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const drawerRef = useRef<HTMLDivElement>(null);
-  // #342-class guard: while any mutation is pending, dismissal (Escape,
-  // scrim, X) is blocked so a save can't be orphaned by closing mid-flight.
-  const pendingRef = useRef(false);
 
   useEffect(() => {
     setAssignUserId(asset.assigned_to_user_id ?? '');
     setForm({ name: asset.name, status: asset.status, category: asset.category, serial_number: asset.serial_number ?? '' });
     setConfirmDelete(false);
   }, [asset.id, asset.assigned_to_user_id, asset.name, asset.status, asset.category, asset.serial_number]);
-
-  // Focus trap + restore (#340 pattern): initial focus lands inside the
-  // drawer, Tab cycles within it (unless a Select listbox owns the keys),
-  // and closing returns focus to the row that opened it. Escape respects
-  // the pending guard above.
-  useEffect(() => {
-    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const container = drawerRef.current;
-    if (container && !document.querySelector('[role="listbox"]')) {
-      (container.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? container).focus();
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (!pendingRef.current) onClose();
-        return;
-      }
-      if (e.key !== 'Tab') return;
-      if (document.querySelector('[role="listbox"]')) return;
-      const scope = drawerRef.current;
-      if (!scope) return;
-      const items = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
-      if (items.length === 0) {
-        e.preventDefault();
-        return;
-      }
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && (active === first || !scope.contains(active))) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (active === last || !scope.contains(active))) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      previouslyFocused?.focus();
-    };
-  }, [onClose]);
 
   // #254 (R3-FE-04): searchable assignee picker (server `search` + total)
   // instead of one capped, unsearchable page of users.
@@ -126,23 +81,17 @@ function CalmAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void
   });
   const err = assignM.error ?? editM.error ?? deleteM.error;
   const pending = assignM.isPending || editM.isPending || deleteM.isPending;
-  pendingRef.current = pending;
-  const tryClose = () => { if (!pendingRef.current) onClose(); };
 
-  const specs = Object.entries(asset.specs ?? {});
   const pill = statusPill(asset.status);
 
-  return createPortal(
-    <>
-      <div className="calm-drawer-scrim" onClick={tryClose} aria-hidden="true" />
-      <div ref={drawerRef} role="dialog" aria-modal="true" aria-label={`Asset ${asset.asset_tag}`} className="calm-drawer">
+  return (
+    <CalmDrawer label={`Asset ${asset.asset_tag}`} onClose={onClose} pending={pending} closeLabel="Close asset details">
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
           <div style={{ minWidth: 0, flex: 1 }}>
             <div className="calm-tag" style={{ fontSize: 13 }}>{asset.asset_tag}</div>
             <h2 style={{ fontSize: 19, fontWeight: 700, letterSpacing: '-0.02em', marginTop: 2 }}>{asset.name}</h2>
             <span className={`calm-pill ${pill.cls}`} style={{ display: 'inline-block', marginTop: 6 }}>{pill.label}</span>
           </div>
-          <button type="button" className="calm-iconbtn" disabled={pending} onClick={tryClose} aria-label="Close asset details"><X className="h-5 w-5" aria-hidden="true" /></button>
         </div>
 
         {err && <div role="alert" className="calm-alert" style={{ marginTop: 14 }}>{err instanceof Error ? err.message : 'Something went wrong.'}</div>}
@@ -158,10 +107,13 @@ function CalmAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void
           <div className="calm-fact"><span className="fk">Updated</span><span className="fv">{formatDateOnly(asset.updated_at)}</span></div>
         </div>
 
-        <h3 style={{ fontSize: 13, fontWeight: 650, marginTop: 20, marginBottom: 6 }}>Specifications</h3>
-        {specs.length === 0 ? <p className="calm-mut" style={{ fontSize: 13 }}>No specs recorded.</p> : specs.map(([k, v]) => (
-          <div key={k} className="calm-fact"><span className="fk">{k}</span><span className="fv">{String(v)}</span></div>
-        ))}
+        <AssetSpecifications
+          prefix="calm"
+          asset={asset}
+          isAdmin={isAdmin}
+          pending={pending}
+          onSaveSpecs={(specs) => editM.mutate({ specs })}
+        />
 
         <h3 style={{ fontSize: 13, fontWeight: 650, marginTop: 20, marginBottom: 6 }}>Documents</h3>
         {docsQ.isLoading && <p className="calm-mut" style={{ fontSize: 13 }}>Loading documents…</p>}
@@ -182,6 +134,8 @@ function CalmAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void
             </span>
           </div>
         ))}
+
+        <AssetDetailSections prefix="calm" asset={asset} isAdmin={isAdmin} pending={pending} />
 
         {isAdmin && (
           <>
@@ -269,9 +223,8 @@ function CalmAssetDrawer({ asset, onClose }: { asset: Asset; onClose: () => void
             )}
           </>
         )}
-      </div>
-    </>,
-    document.body,
+
+    </CalmDrawer>
   );
 }
 
@@ -283,6 +236,7 @@ export default function CalmAssets() {
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const isAdmin = getCachedUser()?.role === 'ADMIN';
+  const { selectedIds, setSelectedIds, clearSelection, toggleSelection, toggleSelectAll } = useAssetSelection();
 
   const search = params.get('search') ?? '';
   // Search input is local and debounced (~300ms) into the URL param so
@@ -322,7 +276,7 @@ export default function CalmAssets() {
   const total = data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  useEffect(() => { setPage(1); }, [search, category, status, location]);
+  useEffect(() => { setPage(1); setSelectedIds(new Set()); }, [search, category, status, location]);
 
   const update = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -361,6 +315,9 @@ export default function CalmAssets() {
             <>
               <button type="button" className="calm-btn" onClick={() => fileRef.current?.click()}>
                 <FileUp className="h-4 w-4" aria-hidden="true" /> Import
+              </button>
+              <button type="button" className="calm-btn" onClick={downloadAssetsTemplateCsv}>
+                <Download className="h-4 w-4" aria-hidden="true" /> Download template CSV
               </button>
               <input
                 ref={fileRef} type="file" accept=".csv,text/csv" className="sr-only" aria-label="Import assets CSV"
@@ -403,6 +360,16 @@ export default function CalmAssets() {
         {hasFilters && <button type="button" className="calm-btn" onClick={clearFilters}>Clear filters</button>}
       </div>
 
+      {isAdmin && (
+        <AssetsBulkControls
+          prefix="calm"
+          Modal={CalmModal}
+          selectedIds={selectedIds}
+          selectedAssets={data?.items ?? []}
+          onClearSelection={clearSelection}
+        />
+      )}
+
       {isError ? (
         <div role="alert" className="calm-panel calm-empty">
           <p style={{ fontWeight: 600, color: 'var(--calm-ink)' }}>Couldn&apos;t load assets</p>
@@ -424,11 +391,22 @@ export default function CalmAssets() {
             <table className="calm-tbl">
               <caption className="sr-only">Assets</caption>
               <thead>
-                <tr><th scope="col">Tag</th><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">Location</th><th scope="col">Updated</th></tr>
+                <tr>
+                  {isAdmin && (
+                    <th scope="col">
+                      <AssetSelectAllCheckbox
+                        prefix="calm"
+                        pageIds={(data?.items ?? []).map((a) => a.id)}
+                        selectedIds={selectedIds}
+                        onToggle={toggleSelectAll}
+                      />
+                    </th>
+                  )}
+                  <th scope="col">Tag</th><th scope="col">Name</th><th scope="col">Category</th><th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">Location</th><th scope="col">Updated</th></tr>
               </thead>
               <tbody>
                 {isLoading && [0, 1, 2, 3].map((i) => (
-                  <tr key={i}><td colSpan={7}><div className="calm-skel" style={{ width: '60%' }} /></td></tr>
+                  <tr key={i}><td colSpan={isAdmin ? 8 : 7}><div className="calm-skel" style={{ width: '60%' }} /></td></tr>
                 ))}
                 {(data?.items ?? []).map((a) => {
                   const pill = statusPill(a.status);
@@ -439,12 +417,21 @@ export default function CalmAssets() {
                       tabIndex={0}
                       onClick={() => setSelected(a)}
                       onKeyDown={(e) => {
+                        // Inner-control guard: keydown from the row's own
+                        // checkbox must not open the drawer (it would
+                        // preventDefault the control's activation).
+                        if ((e.target as HTMLElement) !== e.currentTarget) return;
                         if (e.key === 'Enter' || e.key === ' ') {
                           e.preventDefault();
                           setSelected(a);
                         }
                       }}
                     >
+                      {isAdmin && (
+                        <td>
+                          <AssetRowCheckbox prefix="calm" asset={a} checked={selectedIds.has(a.id)} onToggle={toggleSelection} />
+                        </td>
+                      )}
                       <td><span className="calm-tag">{a.asset_tag}</span></td>
                       <td style={{ fontWeight: 550, color: 'var(--calm-ink)' }}>{a.name}</td>
                       <td>{a.category.replace(/_/g, ' ')}</td>

@@ -29,6 +29,8 @@ import EmptyState from '@/components/EmptyState';
 import { AssetStatusBadge } from '@/components/TicketBadge';
 import { inputCls } from '@/lib/utils';
 import { bulkAllowedAssetStatuses } from '@/lib/assetStatus';
+import { downloadAssetsTemplateCsv } from '@/lib/assetCsvTemplate';
+import { useAssetSelection } from '@/components/AssetsBulk';
 import { useServerPagination } from '@/lib/usePagination';
 
 type BulkAction = 'status' | 'assign' | 'delete' | null;
@@ -42,7 +44,7 @@ export default function Assets() {
   const [file, setFile] = useState<File | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const { selectedIds, setSelectedIds } = useAssetSelection();
   const [bulkAction, setBulkAction] = useState<BulkAction>(null);
   const [bulkStatus, setBulkStatus] = useState('IN_STOCK');
   const [bulkUserId, setBulkUserId] = useState('');
@@ -123,34 +125,7 @@ export default function Assets() {
     importMutation.mutate(csvText);
   };
 
-  const onDownloadTemplate = () => {
-    const esc = (v: string) =>
-      v.includes(',') || v.includes('"') ? `"${v.replace(/"/g, '""')}"` : v;
-    const tpl = [
-      ['name', 'category', 'serial_number', 'status', 'purchase_date', 'warranty_expiry', 'asset_tag', 'assigned_to', 'specs'].join(','),
-      [
-        'Dell Latitude 7420',
-        'LAPTOP',
-        'SN-DELL-001',
-        'IN_STOCK',
-        '2026-01-15',
-        '2029-01-15',
-        '',
-        'admin@itms.local',
-        esc(JSON.stringify({ cpu: 'i7-1185G7', ram: '16GB' })),
-      ].join(','),
-      ['HP ProBook 450', 'DESKTOP', 'SN-HP-002', 'ASSIGNED', '2025-08-01', '2028-08-01', '', 'pratik@sonalapparels.in', ''].join(','),
-    ].join('\n');
-    const blob = new Blob([tpl], { type: 'text/csv' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'assets-template.csv';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  };
+  const onDownloadTemplate = downloadAssetsTemplateCsv;
 
   const onExport = () => {
     exportMutation.mutate({
