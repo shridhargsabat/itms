@@ -302,6 +302,8 @@ export default function OpusShell() {
 
   // Edge-fade affordance: refresh on scroll, resize, and route changes
   // (route changes the active item, hence the scroll position below).
+  // `phone` in the deps: a phone<->desktop crossing remounts .op-nav
+  // (navRef now points at the new element), so listeners must re-attach.
   useEffect(() => {
     const nav = navRef.current;
     updateNavFades();
@@ -312,7 +314,7 @@ export default function OpusShell() {
       nav.removeEventListener('scroll', updateNavFades);
       window.removeEventListener('resize', updateNavFades);
     };
-  }, [updateNavFades]);
+  }, [updateNavFades, phone]);
 
   // Keep the active primary fully in view in the scrollable top nav:
   // on narrow viewports later primaries sit past the visible strip.
@@ -344,7 +346,7 @@ export default function OpusShell() {
     // The centering above moves scrollLeft; the scroll listener normally
     // refreshes the fades, but refresh directly too in case it did not move.
     updateNavFades();
-  }, [location.pathname, staff, primaries.length, updateNavFades]);
+  }, [location.pathname, staff, primaries.length, updateNavFades, phone]);
 
   const signOut = async () => {
     await logout().catch(() => {});

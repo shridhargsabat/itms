@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -306,6 +306,86 @@ describe('OpusShell phone bottom tab bar (#485)', () => {
     renderShell('/');
     nav = await screen.findByRole('navigation', { name: 'Primary' });
     expect(within(nav).getByRole('link', { name: 'Today' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  // Gate round-2 regression: a phone->desktop crossing remounts .op-nav;
+  // the fade + centering effects must re-run (phone in their deps) or the
+  // new top strip gets no scroll listener and no active-item centering.
+  it('phone->desktop crossing re-wires .op-nav scroll fade and centering', async () => {
+    const scrollIntoViewSpy = vi.fn();
+    const origScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = scrollIntoViewSpy as typeof HTMLElement.prototype.scrollIntoView;
+    // Overflow metrics for the top strip only, so the centering effect
+    // sees an overflowing nav the moment it mounts on the crossing.
+    const isTopNav = function (this: HTMLElement) {
+      return this.classList?.contains('op-nav') ?? false;
+    };
+    Object.defineProperty(HTMLElement.prototype, 'scrollWidth', {
+      configurable: true,
+      get() {
+        return isTopNav.call(this as HTMLElement) ? 600 : 0;
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get() {
+        return isTopNav.call(this as HTMLElement) ? 200 : 0;
+      },
+    });
+    // Controllable matchMedia: listeners registered for the phone query.
+    let isPhone = true;
+    const listeners = new Set<(e: MediaQueryListEvent) => void>();
+    window.matchMedia = ((query: string) => ({
+      get matches() {
+        return query.includes('640') ? isPhone : false;
+      },
+      media: query,
+      onchange: null,
+      addListener: (cb: (e: MediaQueryListEvent) => void) => {
+        if (query.includes('640')) listeners.add(cb);
+      },
+      removeListener: (cb: (e: MediaQueryListEvent) => void) => listeners.delete(cb),
+      addEventListener: (_ev: string, cb: (e: MediaQueryListEvent) => void) => {
+        if (query.includes('640')) listeners.add(cb);
+      },
+      removeEventListener: (_ev: string, cb: (e: MediaQueryListEvent) => void) => listeners.delete(cb),
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      setUser('ADMIN');
+      renderShell('/');
+      const tabbar = await screen.findByRole('navigation', { name: 'Primary' });
+      expect(tabbar.className).toContain('op-tabbar');
+      expect(tabbar.className).not.toContain('op-nav-fade');
+      expect(scrollIntoViewSpy).not.toHaveBeenCalled();
+
+      // Flip the viewport across the breakpoint: phone state clears and
+      // the top .op-nav strip mounts in place of the tab bar.
+      act(() => {
+        isPhone = false;
+        listeners.forEach((cb) => cb({ matches: false } as MediaQueryListEvent));
+      });
+      const nav = await screen.findByRole('navigation', { name: 'Primary' });
+      expect(nav.className).toContain('op-nav');
+      expect(nav.className).not.toContain('op-tabbar');
+      // Active-item centering re-ran on the crossing (Today is current).
+      expect(scrollIntoViewSpy).toHaveBeenCalledWith({ inline: 'center', block: 'nearest' });
+
+      // Scroll listener is wired on the remounted nav: end position fades
+      // left only, rest position fades right only (reviewer probe shape).
+      nav.scrollLeft = 400;
+      fireEvent.scroll(nav);
+      expect(nav.className).toContain('op-nav-fade-left');
+      expect(nav.className).not.toContain('op-nav-fade-right');
+      nav.scrollLeft = 0;
+      fireEvent.scroll(nav);
+      expect(nav.className).toContain('op-nav-fade-right');
+      expect(nav.className).not.toContain('op-nav-fade-left');
+    } finally {
+      HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth;
+      delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth;
+    }
   });
 });
 
