@@ -1320,3 +1320,49 @@
   [data-family="opus"] .op-lab-tbl { min-width: 620px; }
   [data-family="opus"] .op-lab-find { flex: 1 1 100%; }
 }
+
+/* — Auth/leaf (F11, #457): login skin + password flow + OAuth callback +
+   Offline/NotFound centers. Pre-auth surfaces carry no OpusShell; the
+   center block renders inside .op-main. All rules scoped; opaque surfaces
+   only (no backdrop-filter), 44px controls, min-width:0 + border-box so a
+   375px viewport never gains a horizontal scrollbar. */
+[data-family="opus"] .op-authshell { min-height: 100dvh; display: flex; align-items: center; justify-content: center; background: var(--op-bg); color: var(--op-ink); padding: calc(16px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-left), env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)); box-sizing: border-box; }
+[data-family="opus"] .op-authwrap { width: 100%; max-width: 400px; min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-authcard { background: var(--op-surface); border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); padding: 24px; box-sizing: border-box; min-width: 0; }
+[data-family="opus"] .op-authcenter { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+[data-family="opus"] .op-auth-title { font-family: "Outfit Variable", sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; color: var(--op-ink); margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-authcenter .op-auth-title { font-size: 20px; }
+[data-family="opus"] .op-auth-sub { font-size: 14px; line-height: 1.5; color: var(--op-soft); margin: 6px 0 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-authcenter .op-auth-sub { margin-top: 0; }
+[data-family="opus"] .op-auth-emphasis { font-weight: 600; color: var(--op-ink); overflow-wrap: anywhere; }
+[data-family="opus"] .op-authform { display: flex; flex-direction: column; gap: 16px; margin-top: 20px; min-width: 0; }
+[data-family="opus"] .op-auth-link { color: var(--op-accent); font-size: 14px; font-weight: 600; text-decoration: none; display: inline-block; }
+[data-family="opus"] .op-auth-link:hover { text-decoration: underline; }
+[data-family="opus"] .op-auth-cta { text-decoration: none; justify-content: center; width: 100%; box-sizing: border-box; margin-top: 8px; }
+[data-family="opus"] .op-authfield { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--op-ink); font-weight: 600; min-width: 0; }
+[data-family="opus"] .op-authinput { background: var(--op-surface); border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); padding: 8px 12px; font-size: 16px; color: var(--op-ink); width: 100%; min-height: var(--op-ctl); box-sizing: border-box; min-width: 0; font-family: inherit; }
+[data-family="opus"] .op-authinput:focus-visible { outline: 2px solid var(--op-focus); outline-offset: 1px; }
+[data-family="opus"] .op-authinput:disabled { opacity: 0.55; cursor: not-allowed; }
+[data-family="opus"] .op-authinput[aria-invalid="true"] { border-color: var(--op-bad); }
+[data-family="opus"] .op-fielderr { color: var(--op-bad); font-size: 13px; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-alert { border: 1px solid var(--op-bad); background: var(--op-tint); color: var(--op-bad); border-radius: var(--op-radius); padding: 12px 16px; font-size: 14px; }
+[data-family="opus"] .op-notice { background: var(--op-tint); color: var(--op-warn); border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); padding: 10px 14px; font-size: 14px; margin: 16px 0 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-secret-eye { position: absolute; top: 0; right: 0; height: 100%; width: 44px; min-width: 44px; display: flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 0 var(--op-radius) var(--op-radius) 0; color: var(--op-soft); cursor: pointer; }
+[data-family="opus"] .op-secret-eye:disabled { opacity: 0.5; cursor: not-allowed; }
+[data-family="opus"] .op-spin { width: 28px; height: 28px; color: var(--op-accent); animation: op-spin-kf 1s linear infinite; }
+@keyframes op-spin-kf { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { [data-family="opus"] .op-spin { animation: none; } }
+[data-family="opus"] .op-login-wordmark { margin: 0 0 16px; text-align: center; font-family: "Outfit Variable", sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.2em; color: var(--op-soft); }
+[data-family="opus"] .op-login-alert { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+[data-family="opus"] .op-login-pwwrap { position: relative; display: block; min-width: 0; }
+[data-family="opus"] .op-login-pwinput { padding-right: 48px; }
+[data-family="opus"] .op-login-forgotrow { display: flex; justify-content: flex-end; margin-top: -8px; }
+[data-family="opus"] .op-login-divider { display: flex; align-items: center; gap: 8px; color: var(--op-soft); font-size: 12px; margin: 16px 0; }
+[data-family="opus"] .op-login-dividerline { flex: 1; height: 1px; background: var(--op-line); min-width: 0; }
+[data-family="opus"] .op-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 48px 20px; text-align: center; min-height: 60vh; box-sizing: border-box; min-width: 0; }
+[data-family="opus"] .op-center-icon { width: 64px; height: 64px; border-radius: var(--op-radius-lg); display: grid; place-items: center; flex: none; }
+[data-family="opus"] .op-center-icon.warn { background: var(--op-tint); color: var(--op-warn); }
+[data-family="opus"] .op-center-icon.accent { background: var(--op-tint); color: var(--op-accent); }
+[data-family="opus"] .op-center h1 { font-family: "Outfit Variable", sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; color: var(--op-ink); margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-center p { max-width: 384px; font-size: 15px; line-height: 1.55; color: var(--op-soft); margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-center-cta { text-decoration: none; margin-top: 8px; }

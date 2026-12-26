@@ -63,8 +63,8 @@ describe('theme registry', () => {
     expect(light.dark).toBe(false);
     expect(light.classes).toEqual([]);
     expect(light.themeColor).toBe('#ffcdbd');
-    // F1: login stays the legacy skin until an opus login skin lands.
-    expect(light.skin).toBe('legacy');
+    // F11 (#457): login routes to the OpusLogin skin, mirroring calm-light → calm.
+    expect(light.skin).toBe('opus');
     expect(light.glass).toBe(false);
     const dark = THEME_REGISTRY['opus-dark'];
     expect(dark.label).toBe('Opus Dark');
@@ -72,13 +72,13 @@ describe('theme registry', () => {
     expect(dark.dark).toBe(true);
     expect(dark.classes).toEqual(['dark']);
     expect(dark.themeColor).toBe('#1c1120');
-    expect(dark.skin).toBe('legacy');
+    expect(dark.skin).toBe('opus');
     expect(dark.glass).toBe(false);
     expect(familyForTheme('opus-light')).toBe('opus');
     expect(familyForTheme('opus-dark')).toBe('opus');
     expect(isThemeFamily('opus')).toBe(true);
-    expect(skinForTheme('opus-light')).toBe('legacy');
-    expect(skinForTheme('opus-dark')).toBe('legacy');
+    expect(skinForTheme('opus-light')).toBe('opus');
+    expect(skinForTheme('opus-dark')).toBe('opus');
   });
   it('resolves families and rejects unknown family strings', () => {
     expect(familyForTheme('calm-light')).toBe('calm');
@@ -115,6 +115,8 @@ describe('theme registry', () => {
     expect(skinForTheme('clarity-dark')).toBe('clarity');
     expect(skinForTheme('calm-light')).toBe('calm');
     expect(skinForTheme('neu-light')).toBe('neu');
+    expect(skinForTheme('opus-light')).toBe('opus');
+    expect(skinForTheme('opus-dark')).toBe('opus');
     expect(skinForTheme('ops-console')).toBe('console');
     expect(skinForTheme('light')).toBe('legacy');
     expect(skinForTheme('ledgerly')).toBe('legacy');
