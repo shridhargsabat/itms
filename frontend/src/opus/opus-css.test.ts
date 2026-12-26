@@ -125,6 +125,18 @@ describe('opus.css family scoping', () => {
     expect(css).toMatch(/\[data-family="opus"\] \.op-mst-tag\s*{[^}]*white-space:\s*nowrap/s);
   });
 
+  it('masters tab strip wraps onto a second row instead of clipping at 1280px (PR #520 round 2)', () => {
+    // Gate t_2c24c5ae: at 1280px the old single-line scroller measured
+    // scrollWidth 1242 > clientWidth 1178 and cut "Ticket Templates" mid-word
+    // with no scroll cue. The strip rule itself must wrap with a row gap and
+    // must not hide overflow — a bare selector grep would pass on the old CSS.
+    const body = css.match(/\[data-family="opus"\] \.op-mst-tabs\s*{([^}]*)}/)?.[1] ?? '';
+    expect(body, '.op-mst-tabs strip rule').toContain('flex-wrap: wrap');
+    expect(body, '.op-mst-tabs strip rule').toContain('row-gap: 8px');
+    expect(body, '.op-mst-tabs strip rule').toContain('overflow-x: visible');
+    expect(body, '.op-mst-tabs strip rule').not.toContain('overflow-x: auto');
+  });
+
   it('settings (F9c) redirect row + secret eye keep 44px targets and min-width 0 (no mobile overflow)', () => {
     expect(css).toMatch(/\[data-family="opus"\] \.op-set-redirectinput\s*{[^}]*flex:\s*1/s);
     expect(css).toMatch(/\[data-family="opus"\] \.op-set-input\s*{[^}]*min-width:\s*0/s);
@@ -737,6 +749,19 @@ describe('opus.css table surfaces (audit #1 P0)', () => {
     expect(src).not.toContain('<caption>Tickets</caption>');
     expect(src).toContain('<table className="op-tkt-table" aria-label="Tickets">');
     expect(css).not.toContain('.op-tkt-table caption');
+  });
+});
+
+describe('opus.css Masters tab strip (audit #8)', () => {
+  it('tab icons sit 8px clear of their labels', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-mst-tabs button\s*{[^}]*gap:\s*8px/s);
+  });
+
+  it('the strip wraps inside its own row instead of overflowing or clipping the page (round 2 supersedes the round-1 scroller)', () => {
+    const body = ruleBody('op-mst-tabs');
+    expect(body).toContain('flex-wrap: wrap');
+    expect(body).toContain('overflow-x: visible');
+    expect(body).toContain('max-width: 100%');
   });
 });
 

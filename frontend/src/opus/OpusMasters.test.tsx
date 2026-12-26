@@ -275,6 +275,33 @@ describe('OpusMasters (admin)', () => {
 });
 
 
+describe('OpusMasters tabs (audit #8)', () => {
+  it('every tab carries a distinct outline icon — no repeated glyph', async () => {
+    renderMasters();
+    await screen.findByText('Ada Lovelace');
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(10);
+    const iconOf = (tab: HTMLElement) => {
+      const svg = tab.querySelector('svg');
+      return svg?.getAttribute('class')?.match(/lucide-([a-z-]+)/)?.[1] ?? null;
+    };
+    const byLabel = new Map(tabs.map((t) => [t.textContent?.trim(), iconOf(t)]));
+    expect(byLabel.get('Users')).toBe('users');
+    expect(byLabel.get('Roles')).toBe('shield-check');
+    expect(byLabel.get('Vendors')).toBe('truck');
+    expect(byLabel.get('Locations')).toBe('map-pin');
+    expect(byLabel.get('Departments')).toBe('building');
+    expect(byLabel.get('Asset Categories')).toBe('layers');
+    expect(byLabel.get('Ticket Types')).toBe('ticket');
+    expect(byLabel.get('Priorities')).toBe('flag');
+    expect(byLabel.get('Statuses')).toBe('circle-dot');
+    expect(byLabel.get('Ticket Templates')).toBe('clipboard-list');
+    // The audit defect: 9 of 10 tabs shared one Database glyph.
+    expect(new Set(tabs.map(iconOf)).size).toBe(10);
+    expect(tabs.some((t) => (t.querySelector('svg')?.getAttribute('class') ?? '').includes('lucide-database'))).toBe(false);
+  });
+});
+
 describe('OpusMasters shared MasterToolbar', () => {
   it('users: toolbar renders search + New User action', async () => {
     renderMasters();

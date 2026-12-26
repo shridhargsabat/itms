@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { ClipboardList, Database, Pencil, Plus, Save, ShieldAlert, Trash2, UserPlus, Users } from 'lucide-react';
+import { Building, CircleDot, ClipboardList, Database, Flag, Layers, MapPin, Pencil, Plus, Save, ShieldAlert, ShieldCheck, Ticket, Trash2, Truck, UserPlus, Users } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
 import Select from '@/components/Select';
@@ -33,17 +34,20 @@ import { Badge, OpusCheckbox } from './ui';
  *  family; server tier checks remain truth) but the masters query is disabled
  *  for gated-out users so no tab query fires. No native select/date/confirm. */
 
-const TABS: { id: MasterFamily | 'users' | 'roles' | 'templates' | 'vendors' | 'locations'; label: string }[] = [
-  { id: 'users', label: 'Users' },
-  { id: 'roles', label: 'Roles' },
-  { id: 'vendors', label: 'Vendors' },
-  { id: 'locations', label: 'Locations' },
-  { id: 'department', label: 'Departments' },
-  { id: 'asset_category', label: 'Asset Categories' },
-  { id: 'ticket_type', label: 'Ticket Types' },
-  { id: 'ticket_priority', label: 'Priorities' },
-  { id: 'ticket_status', label: 'Statuses' },
-  { id: 'templates', label: 'Ticket Templates' },
+// Audit #8: every tab carries its own outline icon (was: one Database glyph
+// repeated on 9 of 10 tabs). The 8px icon/label gap lives on
+// `.op-mst-tabs button` in opus.css — the base `.op-choice button` is gapless.
+const TABS: { id: MasterFamily | 'users' | 'roles' | 'templates' | 'vendors' | 'locations'; label: string; icon: LucideIcon }[] = [
+  { id: 'users', label: 'Users', icon: Users },
+  { id: 'roles', label: 'Roles', icon: ShieldCheck },
+  { id: 'vendors', label: 'Vendors', icon: Truck },
+  { id: 'locations', label: 'Locations', icon: MapPin },
+  { id: 'department', label: 'Departments', icon: Building },
+  { id: 'asset_category', label: 'Asset Categories', icon: Layers },
+  { id: 'ticket_type', label: 'Ticket Types', icon: Ticket },
+  { id: 'ticket_priority', label: 'Priorities', icon: Flag },
+  { id: 'ticket_status', label: 'Statuses', icon: CircleDot },
+  { id: 'templates', label: 'Ticket Templates', icon: ClipboardList },
 ];
 type TabId = (typeof TABS)[number]['id'];
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -91,16 +95,18 @@ export default function OpusMasters() {
         <div><h1>Masters</h1><p>Users and lookup data powering every dropdown.</p></div>
       </div>
       <div className="op-choice op-mst-tabs" role="tablist" aria-label="Master data" style={{ marginBottom: 16 }}>
-        {TABS.map((t) => (
-          <button
-            key={t.id} type="button" role="tab" aria-selected={tab === t.id}
-            
-            onClick={() => setTab(t.id)}
-          >
-            {t.id === 'users' ? <Users className="h-4 w-4" aria-hidden="true" /> : <Database className="h-4 w-4" aria-hidden="true" />}
-            {t.label}
-          </button>
-        ))}
+        {TABS.map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id} type="button" role="tab" aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+            >
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              {t.label}
+            </button>
+          );
+        })}
       </div>
 
       {tab === 'users' ? <UsersTab /> : tab === 'roles' ? <RolesManager variant="opus" /> : tab === 'vendors' ? <VendorsTab /> : tab === 'locations' ? <LocationsTab />
