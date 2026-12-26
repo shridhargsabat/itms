@@ -378,6 +378,23 @@ describe('opus.css portal block (F12, #458)', () => {
     expect(css).toMatch(/\.dark\[data-family="opus"\] \.op-portal\s*{[^}]*--op-accent:\s*#a5f0c9/s);
   });
 
+  it('body overscroll resolves portal --op-bg via the html :has override, workspace untouched', () => {
+    // --op-bg must be re-declared on the [data-family="opus"] ancestor while
+    // :has(.op-portal) matches: the .op-portal descendant's own --op-bg never
+    // inherits upward to body, so a body-only rule is a no-op (round-2 #504).
+    expect(css).toMatch(/\[data-family="opus"\]:has\(\.op-portal\)\s*{\s*--op-bg:\s*#ffffff;\s*}/s);
+    expect(css).toMatch(/\.dark\[data-family="opus"\]:has\(\.op-portal\)\s*{\s*--op-bg:\s*#0c1f18;\s*}/s);
+    expect(css).toMatch(/\[data-family="opus"\]:has\(\.op-portal\) body\s*{\s*background:\s*var\(--op-bg\);\s*}/s);
+    // The body paint rules replicate index.css's glass guard chains (+
+    // [data-family="opus"]) so they outrank the glass body gradients, which
+    // also match in opus mode (html has no theme-* class there).
+    expect(css).toMatch(/:root:not\(\.dark\):not\(\.theme-paper\)[^}]*\[data-family="opus"\] body\s*{\s*background:\s*var\(--op-bg\);\s*}/s);
+    expect(css).toMatch(/\.dark:not\(\.theme-console\)[^}]*\[data-family="opus"\] body\s*{\s*background:\s*var\(--op-bg\);\s*}/s);
+    // Workspace token blocks keep peach/aubergine when no portal is mounted.
+    expect(css).toMatch(/^\[data-family="opus"\] \{\s*--op-bg:\s*#fff6f1;/m);
+    expect(css).toMatch(/\.dark\[data-family="opus"\] \{\s*--op-bg:\s*#1c1120;/m);
+  });
+
   it('portal bar pills: hover tint, active ink pill; field-band hero and 2-col mine', () => {
     expect(css).toMatch(/\.op-p-bar \.op-navlink:hover\s*{[^}]*var\(--op-hover\)/s);
     expect(css).toMatch(/\.op-p-bar \.op-navlink\.on\s*{[^}]*background:\s*var\(--op-ink\)/s);

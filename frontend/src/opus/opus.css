@@ -175,7 +175,16 @@
 [data-family="opus"] .liquid-glass-btn-primary:hover { background: var(--op-accent-strong); }
 [data-family="opus"] .modal-panel { background: var(--op-surface); border-color: var(--op-line); box-shadow: 0 24px 64px rgb(0 0 0 / 0.3); backdrop-filter: none; }
 
-[data-family="opus"] body { background: var(--op-bg); }
+/* Body/overscroll bg. The glass guard-chain body gradients in index.css
+   (:root:not(...)…, (0,10,1) light / (0,7,1) dark) also match in opus mode —
+   html carries data-family but no theme-* class — so a plain
+   [data-family="opus"] body rule loses and the canvas stays glass-gradient.
+   Replicate the guard chains verbatim + [data-family="opus"] (same trick as
+   the --t-* token blocks above) so var(--op-bg) actually paints; the
+   :has(.op-portal) --op-bg override in the portal section below flips this
+   to the portal field while a portal is mounted. */
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light)[data-family="opus"] body { background: var(--op-bg); }
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark)[data-family="opus"] body { background: var(--op-bg); }
 [data-family="opus"] .op-root {
   background: var(--op-bg);
   color: var(--op-ink);
@@ -1491,7 +1500,15 @@
   --t-glass-edge: #25473a;
   --t-glass-shadow: rgb(0 0 0 / 0.35);
 }
-/* Body overscroll takes the portal bg while the portal is mounted. */
+/* Body overscroll takes the portal bg while a portal is mounted.
+   Custom properties defined on the .op-portal descendant never inherit
+   upward to body, so re-declare --op-bg on the [data-family="opus"]
+   ancestor (html) itself while :has(.op-portal) matches — the guard-chain
+   body rules near the top of this file then resolve the portal value.
+   No portal mounted → the workspace peach/aubergine --op-bg from the top
+   token blocks still applies. */
+[data-family="opus"]:has(.op-portal) { --op-bg: #ffffff; }
+.dark[data-family="opus"]:has(.op-portal) { --op-bg: #0c1f18; }
 [data-family="opus"]:has(.op-portal) body { background: var(--op-bg); }
 
 /* — Portal bar (.p-bar): plain pill nav row, no brand, account chip right.
