@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getInsightsToday } from '@/api/client';
 import type { TodayItem, UpcomingItem } from '@/api/types';
 import { Choice } from '@/opus/ui';
+import { money } from '@/opus/money';
 
 /**
  * Opus Today landing at `/` (F1, #447): the staff "things need you" inbox
@@ -24,7 +25,7 @@ const topicLabel = (t: string) => TOPIC_LABELS[t] ?? t;
 
 function savingsLine(item: TodayItem): string | null {
   if (item.savings == null) return null;
-  const amount = `$${Math.round(item.savings).toLocaleString()}/yr`;
+  const amount = `${money(item.savings)}/yr`;
   // Honesty wording (B2): "unused" only when every counted seat carries
   // last_used_at evidence; otherwise the saving is seats assigned 60+ days
   // ago. Never claim more than the API basis supports.

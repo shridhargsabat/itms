@@ -59,7 +59,7 @@ const ASSETS: ReportPayload = {
     ['AST-1', 'LAPTOP', 'ThinkPad X1', 'SN1', 'Ada', 'IN_STOCK', '2024-03-02', 1200, '2027-03-02'],
     ['AST-2', 'MONITOR', '=2+5 formula', 'SN2', null, 'RETIRED', '2022-01-15', 250, null],
   ],
-  summary: '2 devices bought for $1,450, including retired ones.',
+  summary: '2 devices bought for ₹1,450, including retired ones.',
   generated_for: 'As of Dec 26, 2026',
 };
 
@@ -155,7 +155,7 @@ describe('OpusReports suite', () => {
     renderReports();
     await screen.findByText('12 solved, 83% on time.');
     fireEvent.click(screen.getByRole('button', { name: 'Asset register' }));
-    expect(await screen.findByText('$1,200')).toBeTruthy();
+    expect(await screen.findByText('₹1,200')).toBeTruthy();
     expect(screen.getByText('Mar 2, 2024')).toBeTruthy();
     expect(h.getReport.mock.calls.some((c) => c[0] === 'asset-register' && c[1] === undefined)).toBe(true);
 
@@ -430,8 +430,8 @@ describe('report text helpers (CSV/TSV escaping)', () => {
 
 describe('formatCell', () => {
   it('formats money, date, percent, number and text; null/empty is an en dash', () => {
-    expect(formatCell(1200, { name: 'Price', type: 'money' })).toBe('$1,200');
-    expect(formatCell(1200.6, { name: 'Price', type: 'money' })).toBe('$1,201');
+    expect(formatCell(1200, { name: 'Price', type: 'money' })).toBe('₹1,200');
+    expect(formatCell(1200.6, { name: 'Price', type: 'money' })).toBe('₹1,200.6');
     expect(formatCell('2024-03-02', { name: 'Bought', type: 'date' })).toBe('Mar 2, 2024');
     expect(formatCell(83, { name: 'On time', type: 'percent' })).toBe('83%');
     expect(formatCell(5, { name: 'Solved', type: 'number' })).toBe('5');

@@ -6,6 +6,7 @@ import { getDashboardMetrics, getInsightsOverview } from '@/api/client';
 import type { InsightsOverviewResponse } from '@/api/types';
 import { formatEnum } from '@/lib/formatEnum';
 import { Bars, Columns, Donut, Lines } from '@/opus/charts';
+import { money, compact } from '@/opus/money';
 import { Choice, Empty } from '@/opus/ui';
 
 /**
@@ -27,8 +28,6 @@ import { Choice, Empty } from '@/opus/ui';
 const PERIODS = { 'Last 7 days': 7, 'Last 28 days': 28 } as const;
 type Period = keyof typeof PERIODS;
 
-const money = (n: number) => `$${Math.round(n).toLocaleString('en-US')}`;
-const compact = (v: number) => (v >= 1000 ? `$${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}K` : money(v));
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 const shortFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });

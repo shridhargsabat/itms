@@ -153,7 +153,7 @@ describe('OpusDashboard', () => {
     expect(screen.getByText('Devices in service')).toBeTruthy();
     expect(screen.getByText('2 out of cover')).toBeTruthy();
     expect(screen.getByText('Software cost')).toBeTruthy();
-    expect(screen.getByText('$16,000')).toBeTruthy();
+    expect(screen.getByText('₹16,000')).toBeTruthy();
     expect(screen.getByText('2 departments spending')).toBeTruthy();
     // Cards + chart labels.
     expect(screen.getByRole('heading', { name: 'Tickets opened and solved' })).toBeTruthy();
@@ -166,9 +166,9 @@ describe('OpusDashboard', () => {
     expect(screen.getByRole('heading', { name: 'Open tickets by agent' })).toBeTruthy();
     expect(screen.getByText('Ada Agent')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Software cost by department' })).toBeTruthy();
-    expect(screen.getByText('$12,400')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: '$9,000 to plan for over 12 months' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Dec: \$3\.0K\. Devices \$2,000, renewals \$1,000/ })).toBeTruthy();
+    expect(screen.getByText('₹12,400')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '₹9,000 to plan for over 12 months' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Dec: ₹3\.0K\. Devices ₹2,000, renewals ₹1,000/ })).toBeTruthy();
     // Default period is Last 28 days → days=28 query.
     expect(mockOverview).toHaveBeenCalledWith(28);
   });
