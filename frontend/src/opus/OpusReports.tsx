@@ -6,6 +6,7 @@ import { ApiError, getRepeatIncidents, getReport } from '@/api/client';
 import type { RepeatIncident, ReportCell, ReportColumn, ReportGroup } from '@/api/types';
 import Select from '@/components/Select';
 import { Choice, Empty, Find } from '@/opus/ui';
+import { money } from '@/opus/money';
 import { formatDateOnly } from '@/lib/utils';
 
 /**
@@ -77,7 +78,7 @@ export function formatCell(c: ReportCell, col: ReportColumn): string {
   if (c === null || c === '') return '–';
   if (col.type === 'money') {
     const n = Number(c);
-    return Number.isFinite(n) ? `$${Math.round(n).toLocaleString('en-US')}` : String(c);
+    return Number.isFinite(n) ? money(n) : String(c);
   }
   if (col.type === 'date') return formatReportDate(String(c));
   if (col.type === 'percent') return `${c}%`;

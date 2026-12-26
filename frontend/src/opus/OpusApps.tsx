@@ -16,6 +16,7 @@ import { FieldError, errProps } from '@/components/FieldError';
 import { isStaffUser } from '@/lib/roleLabel';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
 import { Badge, Choice, Empty, Find, OpusToast, useOpusToast } from '@/opus/ui';
+import { money } from '@/opus/money';
 
 /**
  * Opus Apps register (F6, #452) — prototype "Apps people started using"
@@ -38,14 +39,9 @@ const riskLabel = (r: AppRisk) => (r === 'HIGH' ? 'High' : r === 'MEDIUM' ? 'Med
 const statusLabel = (s: AppStatus) =>
   s === 'NEW' ? 'New' : s === 'IN_REVIEW' ? 'In review' : s === 'APPROVED' ? 'Approved' : 'Blocked';
 
-function fmtMoney(monthly: number): string {
-  const s = monthly.toLocaleString('en-US', { maximumFractionDigits: 2 });
-  return `$${s}`;
-}
-
 function peopleLine(a: DiscoveredApp): string {
   const who = `${a.users_count} ${a.users_count === 1 ? 'person uses' : 'people use'} it`;
-  const cost = a.monthly_cost > 0 ? `${fmtMoney(a.monthly_cost)} a month` : 'free';
+  const cost = a.monthly_cost > 0 ? `${money(a.monthly_cost)} a month` : 'free';
   return `${who}, ${cost}.`;
 }
 
@@ -435,7 +431,7 @@ function AppDetailDrawer(props: {
   const facts: Array<[string, string]> = [
     ['Found through', app.source || '—'],
     ['People using it', String(app.users_count)],
-    ['Monthly spend', app.monthly_cost > 0 ? fmtMoney(app.monthly_cost) : 'Free'],
+    ['Monthly spend', app.monthly_cost > 0 ? money(app.monthly_cost) : 'Free'],
     ['Risk', riskLabel(app.risk)],
     ['Owner', props.ownerName ?? 'No owner yet'],
     ['Uses AI', app.uses_ai ? 'Yes' : 'No'],
@@ -614,7 +610,7 @@ function AppFormModal(props: {
             <FieldError id={`op-app-${fid}-users-error`} error={errors.users} />
           </label>
           <label className="op-field" htmlFor={`op-app-${fid}-cost`}>
-            <span>Monthly cost ($)</span>
+            <span>Monthly cost (₹)</span>
             <input
               id={`op-app-${fid}-cost`}
               name="monthly-cost"

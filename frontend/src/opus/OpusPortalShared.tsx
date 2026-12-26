@@ -57,13 +57,6 @@ export function relative(d: string | null | undefined): string {
 export const errText = (e: unknown, fallback: string): string =>
   e instanceof Error && e.message ? e.message : fallback;
 
-export function moneyLabel(amount: number | null | undefined, currency: string | null | undefined): string {
-  if (amount == null) return '';
-  const value = `$${Math.round(amount).toLocaleString('en-US')}`;
-  const code = (currency ?? '').trim().toUpperCase();
-  return code === '' || code === 'USD' ? value : `${code} ${Math.round(amount).toLocaleString('en-US')}`;
-}
-
 export function coverOf(warrantyExpiry: string | null | undefined): 'Expired' | 'Ending soon' | 'Covered' | 'No cover date' {
   const d = daysUntil(warrantyExpiry);
   if (d == null) return 'No cover date';

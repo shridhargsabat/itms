@@ -80,7 +80,7 @@ describe('OpusApps', () => {
   it('renders undecided + decided sections with the decision count and people/cost line', async () => {
     renderApps();
     expect(await screen.findByText(/2 need a decision\./)).toBeTruthy();
-    expect(screen.getByText(/team chat\. 12 people use it, \$30 a month\./)).toBeTruthy();
+    expect(screen.getByText(/team chat\. 12 people use it, ₹30 a month\./)).toBeTruthy();
     expect(screen.getByText(/AI writing\. 1 person uses it, free\./)).toBeTruthy();
     expect(screen.getByText('Decided')).toBeTruthy();
     expect(screen.getAllByText('Approved').length).toBeGreaterThan(0);
