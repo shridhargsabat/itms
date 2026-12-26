@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, CalendarCheck, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarCheck, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   addOnboardingTask,
   createOnboardingEvent,
@@ -335,9 +335,7 @@ export default function OpusOnboarding() {
                 <Badge v={ev.event_type} />
                 <Badge v={ev.status} />
                 {ev.overdue_tasks > 0 && ev.status === 'OPEN' && (
-                  <span className="op-ppl-overdue-badge">
-                    <AlertTriangle className="h-4 w-4" aria-hidden="true" /> {ev.overdue_tasks} overdue
-                  </span>
+                  <Badge v="Overdue">{ev.overdue_tasks} overdue</Badge>
                 )}
               </span>
             </div>
@@ -573,9 +571,7 @@ function EventDetailDrawer(props: {
           <Badge v={ev.event_type} />
           <Badge v={ev.status} />
           {ev.overdue_tasks > 0 && ev.status === 'OPEN' && (
-            <span className="op-ppl-overdue-badge">
-              <AlertTriangle className="h-4 w-4" aria-hidden="true" /> {ev.overdue_tasks} overdue
-            </span>
+            <Badge v="Overdue">{ev.overdue_tasks} overdue</Badge>
           )}
         </div>
         <p className="op-ppl-dateline" style={{ margin: 0 }}>

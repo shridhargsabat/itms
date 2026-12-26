@@ -61,6 +61,15 @@ function renderShell(path = '/') {
             <Route path="/assets" element={<div>devices page</div>} />
             <Route path="/assets/:id" element={<div>device detail page</div>} />
             <Route path="/apps" element={<div>apps page</div>} />
+            <Route path="/requests" element={<div>requests page</div>} />
+            <Route path="/kb" element={<div>knowledge page</div>} />
+            <Route path="/scan" element={<div>scan page</div>} />
+            <Route path="/labels" element={<div>labels page</div>} />
+            <Route path="/cmdb" element={<div>cmdb page</div>} />
+            <Route path="/audit" element={<div>audit page</div>} />
+            <Route path="/masters" element={<div>masters page</div>} />
+            <Route path="/masters/:id" element={<div>masters detail page</div>} />
+            <Route path="/settings" element={<div>settings page</div>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -189,6 +198,74 @@ describe('OpusShell', () => {
     const link = await screen.findByRole('link', { name: 'Apps' });
     expect(link.getAttribute('aria-current')).toBe('page');
     expect(link.getAttribute('href')).toBe('/apps');
+  });
+
+  // Audit #5: pages living under the desktop More menu must light the
+  // More trigger up (parity with the phone tab bar) and name the
+  // current page on it — previously no nav item showed active at all.
+  it.each([
+    ['/requests', 'Requests'],
+    ['/kb', 'Knowledge'],
+    ['/scan', 'Scan'],
+    ['/labels', 'Labels'],
+    ['/cmdb', 'CMDB'],
+    ['/audit', 'Audit Log'],
+    ['/masters', 'Masters'],
+    ['/settings', 'Settings'],
+  ])('desktop More trigger is active and names the current page on %s (%s) (audit #5)', async (path, label) => {
+    setUser('ADMIN');
+    renderShell(path);
+    expect(await screen.findByRole('link', { name: 'Today' })).toBeTruthy();
+    const trigger = screen.getByRole('button', { name: new RegExp(label, 'i') });
+    expect(trigger.className).toContain('op-navlink');
+    expect(trigger.className).toContain('on');
+    expect(trigger.getAttribute('aria-current')).toBe('page');
+    expect(trigger.textContent).toContain(label);
+    // No primary claims current on a More page.
+    expect(screen.getByRole('link', { name: 'Today' }).getAttribute('aria-current')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Tickets' }).getAttribute('aria-current')).toBeNull();
+  });
+
+  it('desktop More trigger stays plain “More” on a primary route (audit #5)', async () => {
+    setUser('ADMIN');
+    renderShell('/tickets');
+    expect(await screen.findByText('tickets page')).toBeTruthy();
+    const trigger = screen.getByRole('button', { name: /more/i });
+    expect(trigger.className).not.toContain('on');
+    expect(trigger.getAttribute('aria-current')).toBeNull();
+    expect(trigger.textContent?.trim()).toBe('More');
+  });
+
+  it('desktop More trigger names the page on a sub-route of a More page (audit #5)', async () => {
+    setUser('ADMIN');
+    renderShell('/masters/abc-123');
+    expect(await screen.findByRole('link', { name: 'Today' })).toBeTruthy();
+    const trigger = screen.getByRole('button', { name: /masters/i });
+    expect(trigger.className).toContain('on');
+    expect(trigger.getAttribute('aria-current')).toBe('page');
+    expect(trigger.textContent).toContain('Masters');
+  });
+
+  it('open desktop More menu marks the current page row (audit #5)', async () => {
+    setUser('ADMIN');
+    renderShell('/settings');
+    expect(await screen.findByRole('link', { name: 'Today' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /settings/i }));
+    const settings = screen.getByRole('menuitem', { name: /settings/i });
+    expect(settings.getAttribute('aria-current')).toBe('page');
+    expect(settings.className).toContain('on');
+    const masters = screen.getByRole('menuitem', { name: /masters/i });
+    expect(masters.getAttribute('aria-current')).toBeNull();
+    expect(masters.className).not.toContain('on');
+  });
+
+  it('employee on /requests still gets the active More trigger (audit #5)', async () => {
+    setUser('EMPLOYEE');
+    renderShell('/requests');
+    expect(await screen.findByRole('link', { name: 'Today' })).toBeTruthy();
+    const trigger = screen.getByRole('button', { name: /requests/i });
+    expect(trigger.className).toContain('on');
+    expect(trigger.getAttribute('aria-current')).toBe('page');
   });
 
   it('account menu shows name/role, shows portal link for staff (F12), sign out; opens and closes', async () => {

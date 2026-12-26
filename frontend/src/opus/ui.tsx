@@ -38,53 +38,117 @@ import {
  * directly — ITMS has no prototype app store to resolve ids against.
  */
 
-export type OpusTone = 'good' | 'warn' | 'bad' | 'info' | 'mute';
+/**
+ * ONE semantic badge for the whole opus family (audit #9/#10): every status
+ * label — tickets, assets, cover, SLA, roles, audit actions, reports —
+ * renders through this pill. Tones are semantic only (neutral/info/success/
+ * warning/danger); a role is never a "success", and the worse of two states
+ * never gets the calmer colour. Labels are sentence case: raw ALL-CAPS codes
+ * are humanised here ("IN_PROGRESS" → "In progress") so callers may pass
+ * either a friendly label or the raw code. Tone backgrounds/foregrounds are
+ * paired in opus.css (--op-badge-*-bg/-fg) at ≥4.5:1 in both themes —
+ * success light #17663a on #def5e6 measures 6.11:1.
+ * Pass `tone` to force a tone (roles are always neutral) and `children` to
+ * override the label text while keeping the tone/icon lookup by `v`.
+ */
+export type BadgeTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
-const LOOK: Record<string, [OpusTone, LucideIcon]> = {
-  New: ['info', CircleDashed],
-  'In progress': ['info', CircleDot],
-  Waiting: ['warn', Clock],
-  Resolved: ['good', CheckCircle2],
-  Overdue: ['bad', AlertTriangle],
-  'Due today': ['warn', Clock],
-  'On track': ['mute', Check],
-  Closed: ['mute', CheckCircle2],
-  Urgent: ['bad', Flame],
-  High: ['warn', ArrowUp],
-  Medium: ['warn', Minus],
-  Normal: ['mute', Minus],
-  Low: ['mute', ArrowDown],
-  Covered: ['good', ShieldCheck],
-  'Ending soon': ['warn', ShieldAlert],
-  Expired: ['bad', ShieldX],
-  'In use': ['good', Circle],
-  'In stock': ['info', Package],
-  'In repair': ['warn', Wrench],
-  Retired: ['mute', Archive],
-  'Cover ending': ['warn', ShieldAlert],
-  Replace: ['bad', AlertTriangle],
-  'In review': ['warn', Clock],
-  Approved: ['good', CheckCircle2],
-  Blocked: ['bad', Ban],
-  'Over limit': ['bad', AlertTriangle],
-  'Unused seats': ['warn', CircleDashed],
-  'In balance': ['good', Check],
-  // ITMS status codes reach Badge too (views pass raw codes in places).
-  OPEN: ['info', CircleDashed],
-  IN_PROGRESS: ['info', CircleDot],
-  RESOLVED: ['good', CheckCircle2],
-  CLOSED: ['mute', CheckCircle2],
-  HIGH: ['warn', ArrowUp],
-  MEDIUM: ['warn', Minus],
-  LOW: ['mute', ArrowDown],
+const LOOK: Record<string, { tone: BadgeTone; Icon: LucideIcon; label?: string }> = {
+  // Ticket lifecycle
+  New: { tone: 'info', Icon: CircleDashed },
+  'In progress': { tone: 'info', Icon: CircleDot },
+  Waiting: { tone: 'warning', Icon: Clock },
+  Resolved: { tone: 'success', Icon: CheckCircle2 },
+  Overdue: { tone: 'danger', Icon: AlertTriangle },
+  'Due today': { tone: 'warning', Icon: Clock },
+  'On track': { tone: 'success', Icon: Check },
+  Closed: { tone: 'neutral', Icon: CheckCircle2 },
+  // Priorities (URGENT is the only danger; a plain priority is not an alarm)
+  Urgent: { tone: 'danger', Icon: Flame },
+  High: { tone: 'warning', Icon: ArrowUp },
+  Medium: { tone: 'warning', Icon: Minus },
+  Normal: { tone: 'neutral', Icon: Minus },
+  Low: { tone: 'neutral', Icon: ArrowDown },
+  // Cover / warranty — out of cover is the WORSE state, so it is danger,
+  // never calmer than "ends soon".
+  Covered: { tone: 'success', Icon: ShieldCheck },
+  'Ending soon': { tone: 'warning', Icon: ShieldAlert },
+  'Ends within 90 days': { tone: 'warning', Icon: ShieldAlert },
+  Expired: { tone: 'danger', Icon: ShieldX },
+  'Out of cover': { tone: 'danger', Icon: ShieldX },
+  'No cover date': { tone: 'neutral', Icon: ShieldAlert },
+  'Cover ending': { tone: 'warning', Icon: ShieldAlert },
+  // Asset lifecycle — "In stock" and "In use" are inventory facts (info),
+  // identical on every page; neither is a success state.
+  'In use': { tone: 'info', Icon: Circle },
+  'In stock': { tone: 'info', Icon: Package },
+  'In repair': { tone: 'warning', Icon: Wrench },
+  Retired: { tone: 'neutral', Icon: Archive },
+  // Apps / requests / licences
+  'In review': { tone: 'warning', Icon: Clock },
+  Approved: { tone: 'success', Icon: CheckCircle2 },
+  Rejected: { tone: 'danger', Icon: Ban },
+  Blocked: { tone: 'danger', Icon: Ban },
+  Completed: { tone: 'success', Icon: CheckCircle2 },
+  Cancelled: { tone: 'neutral', Icon: Circle },
+  'Waiting approval': { tone: 'warning', Icon: Clock },
+  Replace: { tone: 'danger', Icon: AlertTriangle },
+  'Over limit': { tone: 'danger', Icon: AlertTriangle },
+  'Unused seats': { tone: 'warning', Icon: CircleDashed },
+  'In balance': { tone: 'success', Icon: Check },
+  // People / onboarding
+  Active: { tone: 'success', Icon: CheckCircle2 },
+  Disabled: { tone: 'neutral', Icon: Circle },
+  // Raw ITMS codes reach Badge too (views pass raw enums in places) —
+  // same tone as the friendly label, label sentence-cased.
+  OPEN: { tone: 'info', Icon: CircleDashed, label: 'Open' },
+  IN_PROGRESS: { tone: 'info', Icon: CircleDot, label: 'In progress' },
+  RESOLVED: { tone: 'success', Icon: CheckCircle2, label: 'Resolved' },
+  CLOSED: { tone: 'neutral', Icon: CheckCircle2, label: 'Closed' },
+  WAITING: { tone: 'warning', Icon: Clock, label: 'Waiting' },
+  OVERDUE: { tone: 'danger', Icon: AlertTriangle, label: 'Overdue' },
+  URGENT: { tone: 'danger', Icon: Flame, label: 'Urgent' },
+  HIGH: { tone: 'warning', Icon: ArrowUp, label: 'High' },
+  MEDIUM: { tone: 'warning', Icon: Minus, label: 'Medium' },
+  LOW: { tone: 'neutral', Icon: ArrowDown, label: 'Low' },
+  IN_STOCK: { tone: 'info', Icon: Package, label: 'In stock' },
+  ASSIGNED: { tone: 'info', Icon: Circle, label: 'In use' },
+  MAINTENANCE: { tone: 'warning', Icon: Wrench, label: 'In repair' },
+  RETIRED: { tone: 'neutral', Icon: Archive, label: 'Retired' },
+  SUBMITTED: { tone: 'warning', Icon: Clock, label: 'Waiting approval' },
+  APPROVED: { tone: 'success', Icon: CheckCircle2, label: 'Approved' },
+  REJECTED: { tone: 'danger', Icon: Ban, label: 'Rejected' },
+  COMPLETED: { tone: 'success', Icon: CheckCircle2, label: 'Completed' },
+  CANCELLED: { tone: 'neutral', Icon: Circle, label: 'Cancelled' },
 };
 
-export function Badge({ v }: { v: string }) {
-  const [tone, Icon] = LOOK[v] ?? ['mute', Circle];
+/** Sentence-case a raw ALL-CAPS code ("IN_PROGRESS" → "In progress");
+ *  friendly labels (mixed case) pass through untouched. */
+function badgeLabel(v: string): string {
+  if (!/^[A-Z0-9]+(?:_[A-Z0-9]+)*$/.test(v)) return v;
+  const words = v.toLowerCase().replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+export function Badge({
+  v,
+  tone,
+  children,
+  title,
+}: {
+  v?: string;
+  tone?: BadgeTone;
+  children?: ReactNode;
+  title?: string;
+}) {
+  const entry = v !== undefined ? LOOK[v] : undefined;
+  const resolved: BadgeTone = tone ?? entry?.tone ?? 'neutral';
+  const Icon = entry?.Icon;
+  const label = children ?? entry?.label ?? (v !== undefined ? badgeLabel(v) : null);
   return (
-    <span className={`op-badge ${tone}`}>
-      <Icon aria-hidden="true" className="h-[1.15em] w-[1.15em]" />
-      {v}
+    <span className={`op-badge ${resolved}`} title={title}>
+      {Icon && <Icon aria-hidden="true" className="h-[1.15em] w-[1.15em] shrink-0" />}
+      {label}
     </span>
   );
 }
