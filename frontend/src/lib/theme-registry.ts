@@ -46,7 +46,7 @@ export function isThemeFamily(v: unknown): v is ThemeFamily {
   return typeof v === 'string' && (THEME_FAMILIES as readonly string[]).includes(v);
 }
 
-export type SkinName = 'legacy' | 'paper' | 'console' | 'bold' | 'shell' | 'terminal' | 'clarity' | 'calm' | 'neu';
+export type SkinName = 'legacy' | 'paper' | 'console' | 'bold' | 'shell' | 'terminal' | 'clarity' | 'calm' | 'neu' | 'opus';
 
 export interface ThemeMeta {
   value: ThemeMode;
@@ -239,8 +239,8 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
   },
   // Opus family (prototype port F1, #447): warm peach field, aubergine ink.
   // No legacy skin class — opus.css maps the --t-* tokens under
-  // [data-family="opus"] (dark via the .dark class). Login stays the legacy
-  // skin until an opus login skin lands in a later slice.
+  // [data-family="opus"] (dark via the .dark class). Login routes to the
+  // OpusLogin skin (skin: 'opus', F11 #457), mirroring calm-light → calm.
   'opus-light': {
     value: 'opus-light',
     label: 'Opus',
@@ -249,7 +249,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     dark: false,
     classes: [],
     themeColor: '#ffcdbd',
-    skin: 'legacy',
+    skin: 'opus',
     glass: false,
   },
   'opus-dark': {
@@ -260,7 +260,7 @@ export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
     dark: true,
     classes: ['dark'],
     themeColor: '#1c1120',
-    skin: 'legacy',
+    skin: 'opus',
     glass: false,
   },
 };

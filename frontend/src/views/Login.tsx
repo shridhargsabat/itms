@@ -11,6 +11,7 @@ import TerminalLogin from './login/skins/TerminalLogin';
 import ClarityLogin from './login/skins/ClarityLogin';
 import CalmLogin from './login/skins/CalmLogin';
 import NeuLogin from './login/skins/NeuLogin';
+import OpusLogin from './login/skins/OpusLogin';
 export default function Login() {
   const [mode, setMode] = useState(getThemeMode());
   useEffect(() => onThemeChanged(() => setMode(getThemeMode())), []);
@@ -28,6 +29,7 @@ export default function Login() {
       : skin === 'clarity' ? <ClarityLogin />
       : skin === 'calm' ? <CalmLogin />
       : skin === 'neu' ? <NeuLogin />
+      : skin === 'opus' ? <OpusLogin />
       : <LegacyLogin />}
     </>
   );
