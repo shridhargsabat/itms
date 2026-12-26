@@ -10,7 +10,7 @@
 use axum::{
     extract::{Extension, Query, State},
     http::StatusCode,
-    routing::{get, patch},
+    routing::get,
     Json, Router,
 };
 use chrono::{DateTime, Utc};
@@ -30,7 +30,7 @@ pub fn router() -> Router<AppState> {
         .merge(
             Router::new()
                 .route("/", get(list_apps).post(create_app))
-                .route("/{id}", patch(update_app))
+                .route("/{id}", get(get_app).patch(update_app))
                 .route_layer(axum::middleware::from_fn(crate::routes::auth::require_staff)),
         )
         .merge(
@@ -50,6 +50,8 @@ pub struct DiscoveredApp {
     /// NUMERIC(12,2) in the DB; cast to double precision in every SELECT
     /// (sqlx f64 cannot decode NUMERIC — see migrations 0005/0008).
     pub monthly_cost: f64,
+    /// A8/A9 (migration 0038): ISO code for monthly_cost, default INR.
+    pub currency: String,
     pub source: String,
     pub risk: String,
     pub risk_note: String,
@@ -60,7 +62,7 @@ pub struct DiscoveredApp {
 }
 
 const APP_SELECT: &str = "SELECT id, name, purpose, uses_ai, users_count, \
-    monthly_cost::double precision AS monthly_cost, source, risk, risk_note, \
+    monthly_cost::double precision AS monthly_cost, currency, source, risk, risk_note, \
     status, owner_id, created_at, updated_at FROM discovered_apps";
 
 #[derive(Debug, Deserialize)]
@@ -120,6 +122,20 @@ pub async fn list_apps(
     Ok((crate::pagination::total_header(total), Json(apps)))
 }
 
+/// GET /apps/{id} — staff tier (route_layer). 404 for unknown id.
+pub async fn get_app(
+    State(state): State<AppState>,
+    UuidPath(id): UuidPath<Uuid>,
+) -> Result<Json<DiscoveredApp>, AppError> {
+    let app: Option<DiscoveredApp> =
+        sqlx::query_as(&format!("{APP_SELECT} WHERE id = $1"))
+            .bind(id)
+            .fetch_optional(&state.pool)
+            .await?;
+    app.map(Json)
+        .ok_or_else(|| AppError::not_found("app not found"))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct CreateAppRequest {
     pub name: String,
@@ -131,6 +147,9 @@ pub struct CreateAppRequest {
     pub users_count: Option<i32>,
     #[serde(default)]
     pub monthly_cost: Option<f64>,
+    /// A8/A9: ISO code for monthly_cost; absent/empty → INR on create.
+    #[serde(default)]
+    pub currency: Option<String>,
     #[serde(default)]
     pub source: Option<String>,
     #[serde(default)]
@@ -203,6 +222,38 @@ fn validate_users_count(v: Option<i32>) -> Result<i32, AppError> {
     }
 }
 
+/// A8/A9 create-side currency (licenses.rs:240-243 pattern + format check):
+/// absent/blank → INR, otherwise trimmed+uppercased iff `^[A-Z]{3}$`.
+fn validate_currency(raw: Option<&str>) -> Result<String, AppError> {
+    match raw {
+        None => Ok("INR".to_string()),
+        Some(v) if v.trim().is_empty() => Ok("INR".to_string()),
+        Some(v) => crate::models::normalize_currency_code(v).ok_or_else(|| {
+            AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "currency must be a 3-letter code",
+            )
+        }),
+    }
+}
+
+/// A8/A9 patch-side currency: absent/blank → None (keep existing value),
+/// otherwise the normalized code or a 422.
+fn validate_currency_patch(raw: Option<&str>) -> Result<Option<String>, AppError> {
+    match raw {
+        None => Ok(None),
+        Some(v) if v.trim().is_empty() => Ok(None),
+        Some(v) => crate::models::normalize_currency_code(v)
+            .map(Some)
+            .ok_or_else(|| {
+                AppError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "currency must be a 3-letter code",
+                )
+            }),
+    }
+}
+
 fn validate_monthly_cost(v: Option<f64>) -> Result<f64, AppError> {
     match v {
         None => Ok(0.0),
@@ -252,20 +303,22 @@ pub async fn create_app(
     let status = validate_status(body.status.as_deref())?;
     let users_count = validate_users_count(body.users_count)?;
     let monthly_cost = validate_monthly_cost(body.monthly_cost)?;
+    let currency = validate_currency(body.currency.as_deref())?;
     ensure_owner_exists(pool, body.owner_id).await?;
 
     let app = sqlx::query_as::<_, DiscoveredApp>(
         "INSERT INTO discovered_apps \
-            (name, purpose, uses_ai, users_count, monthly_cost, source, risk, risk_note, status, owner_id) \
-         VALUES ($1, $2, $3, $4, CAST($5 AS NUMERIC(12,2)), $6, $7, $8, $9, $10) \
+            (name, purpose, uses_ai, users_count, monthly_cost, currency, source, risk, risk_note, status, owner_id) \
+         VALUES ($1, $2, $3, $4, CAST($5 AS NUMERIC(12,2)), $6, $7, $8, $9, $10, $11) \
          RETURNING id, name, purpose, uses_ai, users_count, monthly_cost::double precision AS monthly_cost, \
-                   source, risk, risk_note, status, owner_id, created_at, updated_at",
+                   currency, source, risk, risk_note, status, owner_id, created_at, updated_at",
     )
     .bind(&name)
     .bind(body.purpose.as_deref().unwrap_or("").trim())
     .bind(body.uses_ai)
     .bind(users_count)
     .bind(monthly_cost)
+    .bind(&currency)
     .bind(clean_source(body.source.as_deref()))
     .bind(&risk)
     .bind(body.risk_note.as_deref().unwrap_or("").trim())
@@ -298,6 +351,8 @@ pub struct UpdateAppRequest {
     pub users_count: Option<i32>,
     #[serde(default)]
     pub monthly_cost: Option<f64>,
+    /// A8/A9: absent/empty = unchanged (never clearable to empty).
+    pub currency: Option<String>,
     #[serde(default)]
     pub source: Option<String>,
     #[serde(default)]
@@ -348,6 +403,8 @@ pub async fn update_app(
         Some(v) => validate_monthly_cost(Some(v))?,
         None => existing.monthly_cost,
     };
+    let currency = validate_currency_patch(body.currency.as_deref())?
+        .unwrap_or_else(|| existing.currency.clone());
     let owner_id = match body.owner_id {
         Some(owner) => {
             ensure_owner_exists(pool, owner).await?;
@@ -358,11 +415,11 @@ pub async fn update_app(
 
     let app = sqlx::query_as::<_, DiscoveredApp>(
         "UPDATE discovered_apps SET name = $2, purpose = $3, uses_ai = $4, \
-         users_count = $5, monthly_cost = CAST($6 AS NUMERIC(12,2)), source = $7, \
-         risk = $8, risk_note = $9, status = $10, owner_id = $11, updated_at = NOW() \
+         users_count = $5, monthly_cost = CAST($6 AS NUMERIC(12,2)), currency = $7, source = $8, \
+         risk = $9, risk_note = $10, status = $11, owner_id = $12, updated_at = NOW() \
          WHERE id = $1 \
          RETURNING id, name, purpose, uses_ai, users_count, \
-                   monthly_cost::double precision AS monthly_cost, \
+                   monthly_cost::double precision AS monthly_cost, currency, \
                    source, risk, risk_note, status, owner_id, created_at, updated_at",
     )
     .bind(id)
@@ -371,6 +428,7 @@ pub async fn update_app(
     .bind(body.uses_ai.unwrap_or(existing.uses_ai))
     .bind(users_count)
     .bind(monthly_cost)
+    .bind(&currency)
     .bind(body.source.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(&existing.source))
     .bind(&risk)
     .bind(body.risk_note.as_deref().map(str::trim).unwrap_or(&existing.risk_note))
@@ -596,6 +654,29 @@ mod tests {
     }
 
     #[test]
+    fn currency_validation_defaults_uppercase_and_422s() {
+        // Create: absent/blank → INR (licenses.rs pattern), lowercase → upper.
+        assert_eq!(validate_currency(None).unwrap(), "INR");
+        assert_eq!(validate_currency(Some("")).unwrap(), "INR");
+        assert_eq!(validate_currency(Some("  ")).unwrap(), "INR");
+        assert_eq!(validate_currency(Some("usd")).unwrap(), "USD");
+        assert_eq!(validate_currency(Some(" eur ")).unwrap(), "EUR");
+        for bad in ["US", "USDD", "U1D", "12€"] {
+            let err = validate_currency(Some(bad)).unwrap_err();
+            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY, "input: {bad}");
+            assert_eq!(err.message, "currency must be a 3-letter code");
+        }
+        // Patch: absent/blank → None (keep existing), valid → normalized.
+        assert_eq!(validate_currency_patch(None).unwrap(), None);
+        assert_eq!(validate_currency_patch(Some("")).unwrap(), None);
+        assert_eq!(validate_currency_patch(Some("gbp")).unwrap(), Some("GBP".to_string()));
+        assert_eq!(
+            validate_currency_patch(Some("US")).unwrap_err().status,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
+
+    #[test]
     fn name_money_and_count_validation() {
         assert_eq!(validate_name("  Acme  ").unwrap(), "Acme");
         assert_eq!(validate_name("   ").unwrap_err().status, StatusCode::UNPROCESSABLE_ENTITY);
@@ -645,6 +726,7 @@ mod tests {
             uses_ai: true,
             users_count: 7,
             monthly_cost: 12.5,
+            currency: "USD".to_string(),
             source: "Manual".to_string(),
             risk: "HIGH".to_string(),
             risk_note: "note".to_string(),
@@ -655,7 +737,7 @@ mod tests {
         };
         let val = serde_json::to_value(&app).unwrap();
         for key in [
-            "id", "name", "purpose", "uses_ai", "users_count", "monthly_cost",
+            "id", "name", "purpose", "uses_ai", "users_count", "monthly_cost", "currency",
             "source", "risk", "risk_note", "status", "owner_id", "created_at", "updated_at",
         ] {
             assert!(val.get(key).is_some(), "missing snake_case key {key}");
@@ -664,6 +746,7 @@ mod tests {
             assert!(val.get(key).is_none(), "unexpected camelCase key {key}");
         }
         assert_eq!(val["monthly_cost"], 12.5);
+        assert_eq!(val["currency"], "USD");
     }
 
     #[test]
@@ -706,6 +789,7 @@ mod tests {
             uses_ai: false,
             users_count: None,
             monthly_cost: None,
+            currency: None,
             source: None,
             risk: None,
             risk_note: None,
@@ -814,6 +898,7 @@ mod tests {
         assert_eq!(app.status, "NEW", "status defaults to NEW");
         assert_eq!(app.source, "Manual");
         assert_eq!(app.monthly_cost, 12.5);
+        assert_eq!(app.currency, "INR", "absent currency defaults to INR on create");
         assert_eq!(app.users_count, 7);
         assert_eq!(app.owner_id, Some(owner));
 
@@ -881,21 +966,61 @@ mod tests {
             risk: None,
             risk_note: None,
             status: Some("blocked".to_string()),
+            currency: Some("usd".to_string()),
             owner_id: Some(None),
         };
         let Json(updated) = update_app(State(state.clone()), Extension(actor), UuidPath(app.id), Json(patch))
             .await
             .unwrap();
         assert_eq!(updated.status, "BLOCKED");
+        assert_eq!(updated.currency, "USD", "patch currency normalized to uppercase");
         assert_eq!(updated.owner_id, None);
         assert_eq!(updated.name, app.name, "absent fields keep stored values");
+
+        // GET /apps/{id} returns the same row incl. currency; unknown → 404.
+        let Json(fetched) = get_app(State(state.clone()), UuidPath(app.id)).await.unwrap();
+        assert_eq!(fetched.currency, "USD");
+        assert_eq!(
+            get_app(State(state.clone()), UuidPath(Uuid::new_v4()))
+                .await
+                .unwrap_err()
+                .status,
+            StatusCode::NOT_FOUND
+        );
+
+        // Patch with empty currency keeps the stored value; invalid → 422.
+        let patch = UpdateAppRequest {
+            currency: Some("".to_string()),
+            ..UpdateAppRequest {
+                name: None, purpose: None, uses_ai: None, users_count: None,
+                monthly_cost: None, currency: None, source: None, risk: None, risk_note: None,
+                status: None, owner_id: None,
+            }
+        };
+        let Json(kept) = update_app(State(state.clone()), Extension(actor), UuidPath(app.id), Json(patch))
+            .await
+            .unwrap();
+        assert_eq!(kept.currency, "USD", "empty patch currency keeps existing value");
+        let patch = UpdateAppRequest {
+            currency: Some("US".to_string()),
+            ..UpdateAppRequest {
+                name: None, purpose: None, uses_ai: None, users_count: None,
+                monthly_cost: None, currency: None, source: None, risk: None, risk_note: None,
+                status: None, owner_id: None,
+            }
+        };
+        let err = update_app(State(state.clone()), Extension(actor), UuidPath(app.id), Json(patch))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "currency must be a 3-letter code");
 
         // Patch unknown owner → 422; patch missing id → 404.
         let patch = UpdateAppRequest {
             owner_id: Some(Some(Uuid::new_v4())),
             ..UpdateAppRequest {
                 name: None, purpose: None, uses_ai: None, users_count: None,
-                monthly_cost: None, source: None, risk: None, risk_note: None,
+                monthly_cost: None, currency: None, source: None, risk: None, risk_note: None,
                 status: None, owner_id: None,
             }
         };
@@ -911,7 +1036,7 @@ mod tests {
             UuidPath(Uuid::new_v4()),
             Json(UpdateAppRequest {
                 name: None, purpose: None, uses_ai: None, users_count: None,
-                monthly_cost: None, source: None, risk: None, risk_note: None,
+                monthly_cost: None, currency: None, source: None, risk: None, risk_note: None,
                 status: None, owner_id: None,
             }),
         )

@@ -21,7 +21,7 @@ use super::AppError;
 /// Shared joined SELECT so every handler returns the same enriched shape.
 pub const ASSET_SELECT: &str = "SELECT a.id, a.asset_tag, a.name, a.category, a.serial_number, \
      a.status, a.assigned_to_user_id, a.specs, a.purchase_date, a.warranty_expiry, \
-     a.unit_cost, a.expected_eol, a.created_at, a.updated_at, u.name AS assigned_user_name, \
+     a.unit_cost, a.currency, a.expected_eol, a.created_at, a.updated_at, u.name AS assigned_user_name, \
      a.location_id, CASE WHEN l.id IS NULL THEN NULL \
        ELSE concat_ws(' / ', NULLIF(l.site, ''), NULLIF(l.building, ''), NULLIF(l.floor, ''), NULLIF(l.room, '')) END AS location_name, \
      ROUND((a.unit_cost * LEAST(1.0, GREATEST(0.0, \
@@ -40,6 +40,38 @@ fn search_pattern(search: &str) -> String {
 /// GL-INV-BE-07 (#346): money must be finite and non-negative.
 fn invalid_money(v: f64) -> bool {
     !v.is_finite() || v < 0.0
+}
+
+/// A8/A9 create-side currency (licenses.rs:240-243 pattern + format check):
+/// absent/blank → INR, otherwise trimmed+uppercased iff `^[A-Z]{3}$`.
+fn normalize_asset_currency(raw: Option<&str>) -> Result<String, AppError> {
+    match raw {
+        None => Ok("INR".to_string()),
+        Some(v) if v.trim().is_empty() => Ok("INR".to_string()),
+        Some(v) => crate::models::normalize_currency_code(v).ok_or_else(|| {
+            AppError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "currency must be a 3-letter code",
+            )
+        }),
+    }
+}
+
+/// A8/A9 patch-side currency: absent/blank → None (keep existing value),
+/// otherwise the normalized code or a 422.
+fn patch_asset_currency(raw: Option<&str>) -> Result<Option<String>, AppError> {
+    match raw {
+        None => Ok(None),
+        Some(v) if v.trim().is_empty() => Ok(None),
+        Some(v) => crate::models::normalize_currency_code(v)
+            .map(Some)
+            .ok_or_else(|| {
+                AppError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "currency must be a 3-letter code",
+                )
+            }),
+    }
 }
 
 /// R3-OPS-10 (#239): create-side status normalization — absent/blank
@@ -66,7 +98,7 @@ fn normalize_create_status(status: Option<&str>) -> Result<String, AppError> {
 /// RETURNING clause mirroring ASSET_SELECT's columns (assigned_user_name is
 /// always NULL on a freshly inserted/updated row here).
 const ASSET_RETURNING: &str = "RETURNING id, asset_tag, name, category, serial_number, status, \
-     assigned_to_user_id, specs, purchase_date, warranty_expiry, unit_cost, expected_eol, \
+     assigned_to_user_id, specs, purchase_date, warranty_expiry, unit_cost, currency, expected_eol, \
      created_at, updated_at, NULL::text AS assigned_user_name, \
      ROUND((unit_cost * LEAST(1.0, GREATEST(0.0, \
         (CURRENT_DATE - COALESCE(purchase_date, expected_eol))::float8 / 1095.0)))::numeric, 2)::float8 \
@@ -126,6 +158,7 @@ pub fn router() -> Router<AppState> {
     // Reads: any authenticated user (assignee dropdowns, lists, exports).
     Router::new()
         .route("/", get(list_assets))
+        .route("/{id}", get(get_asset))
         .route("/alerts", get(warranty_alerts))
         .route("/{id}/lifecycle", get(asset_lifecycle))
         .route("/{id}/scan-audit", post(scan_audit))
@@ -272,6 +305,20 @@ async fn list_assets(
     Ok((crate::pagination::total_header(total), Json(assets)))
 }
 
+/// GET /api/v1/assets/{id} — 404 for unknown id.
+async fn get_asset(
+    State(state): State<AppState>,
+    Path(asset_id): Path<Uuid>,
+) -> Result<Json<Asset>, AppError> {
+    let asset: Option<Asset> = sqlx::query_as::<_, Asset>(&format!("{ASSET_SELECT} WHERE a.id = $1"))
+        .bind(asset_id)
+        .fetch_optional(&state.pool)
+        .await?;
+    asset
+        .map(Json)
+        .ok_or_else(|| AppError::not_found("asset not found"))
+}
+
 /// POST /api/v1/assets → 201 with auto-generated AST-XXXX tag + audit row.
 async fn create_asset(
     State(state): State<AppState>,
@@ -287,6 +334,8 @@ async fn create_asset(
             ));
         }
     }
+    // A8/A9: currency validated before any DB work (absent/blank → INR).
+    let _ = normalize_asset_currency(body.currency.as_deref())?;
     // R3-OPS-10 (#239): name/category/status validated on create (update/
     // import already did). Trimmed values are what gets validated AND
     // stored; status is normalized to its canonical uppercase form.
@@ -538,6 +587,8 @@ async fn update_asset(
             ));
         }
     }
+    // A8/A9: currency absent/blank = unchanged; invalid → 422.
+    let new_currency = patch_asset_currency(body.currency.as_deref())?;
 
     if let Some(cat) = body.category.as_deref() {
         let valid: bool = sqlx::query_scalar(
@@ -616,6 +667,7 @@ async fn update_asset(
     colopt!("purchase_date", body.purchase_date, "::date");
     colopt!("warranty_expiry", body.warranty_expiry, "::date");
     colopt!("unit_cost", body.unit_cost, "::float8");
+    col!("currency", new_currency, "");
     colopt!("expected_eol", body.expected_eol, "::date");
     colopt!("vendor_id", body.vendor_id, "::uuid");
     colopt!("location_id", body.location_id, "::uuid");
@@ -686,13 +738,13 @@ async fn update_asset(
             "name": current.name, "category": current.category,
             "serial_number": current.serial_number, "status": current.status,
             "purchase_date": current.purchase_date, "warranty_expiry": current.warranty_expiry,
-            "unit_cost": current.unit_cost, "expected_eol": current.expected_eol,
+            "unit_cost": current.unit_cost, "currency": current.currency, "expected_eol": current.expected_eol,
         },
         "new": {
             "name": updated.name, "category": updated.category,
             "serial_number": updated.serial_number, "status": updated.status,
             "purchase_date": updated.purchase_date, "warranty_expiry": updated.warranty_expiry,
-            "unit_cost": updated.unit_cost, "expected_eol": updated.expected_eol,
+            "unit_cost": updated.unit_cost, "currency": updated.currency, "expected_eol": updated.expected_eol,
         }
     }))
     .execute(&state.pool)
@@ -847,6 +899,8 @@ async fn insert_asset_with_tag_retry(
     actor_id: Option<Uuid>,
 ) -> Result<Asset, AppError> {
     let specs = body.specs.clone().unwrap_or_else(|| json!({}));
+    // A8/A9: single insert path — normalize here too (direct callers).
+    let currency = normalize_asset_currency(body.currency.as_deref())?;
     // R3-OPS-10 (#239): re-normalize here too — this helper is the single
     // insert path, so direct callers get the same status allowlist.
     let requested_status = normalize_create_status(body.status.as_deref())?;
@@ -892,8 +946,8 @@ async fn insert_asset_with_tag_retry(
             }
         }
         let result = sqlx::query_as::<_, Asset>(&format!(
-            "INSERT INTO assets (asset_tag, name, category, serial_number, status, specs, purchase_date, warranty_expiry, unit_cost, expected_eol, vendor_id, location_id, assigned_to_user_id) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) {ASSET_RETURNING}"
+            "INSERT INTO assets (asset_tag, name, category, serial_number, status, specs, purchase_date, warranty_expiry, unit_cost, currency, expected_eol, vendor_id, location_id, assigned_to_user_id) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) {ASSET_RETURNING}"
         ))
         .bind(&asset_tag)
         .bind(&body.name)
@@ -904,6 +958,7 @@ async fn insert_asset_with_tag_retry(
         .bind(body.purchase_date)
         .bind(body.warranty_expiry)
         .bind(body.unit_cost)
+        .bind(&currency)
         .bind(body.expected_eol)
         .bind(body.vendor_id)
         .bind(body.location_id)
@@ -1010,7 +1065,8 @@ fn resolve_import_status(
 
 /// POST /api/v1/assets/import — CSV body with headers:
 /// name, category, serial_number, status?, purchase_date?, warranty_expiry?,
-/// asset_tag?, assigned_to? (user email), specs? (JSON object).
+/// asset_tag?, assigned_to? (user email), specs? (JSON object),
+/// currency? (ISO code; absent/empty → INR, A8/A9).
 /// Valid rows are inserted (auto tag when asset_tag is empty); invalid rows
 /// are reported per-row — partial success is the contract.
 async fn import_assets(
@@ -1169,6 +1225,19 @@ async fn import_assets(
             },
         };
 
+        // A8/A9: optional currency column; absent/empty → INR (backward
+        // compat with pre-0038 exports), invalid → per-row failure.
+        let currency: String = match get("currency") {
+            None => "INR".to_string(),
+            Some(c) => match crate::models::normalize_currency_code(c) {
+                Some(code) => code,
+                None => {
+                    errs.push(format!("invalid currency '{c}'"));
+                    "INR".to_string()
+                }
+            },
+        };
+
         let specs: Value = match get("specs") {
             None => json!({}),
             Some(s) => match serde_json::from_str::<Value>(s) {
@@ -1231,6 +1300,7 @@ async fn import_assets(
             purchase_date,
             warranty_expiry,
             unit_cost,
+            &currency,
             expected_eol,
             custom_tag,
         )
@@ -1274,6 +1344,7 @@ async fn insert_imported_asset(
     purchase_date: Option<NaiveDate>,
     warranty_expiry: Option<NaiveDate>,
     unit_cost: Option<f64>,
+    currency: &str,
     expected_eol: Option<NaiveDate>,
     custom_tag: Option<String>,
 ) -> Result<Asset, InsertError> {
@@ -1286,8 +1357,8 @@ async fn insert_imported_asset(
         };
         let result = sqlx::query_as::<_, Asset>(&format!(
             "INSERT INTO assets (asset_tag, name, category, serial_number, status, \
-             assigned_to_user_id, specs, purchase_date, warranty_expiry, unit_cost, expected_eol) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) {ASSET_RETURNING}"
+             assigned_to_user_id, specs, purchase_date, warranty_expiry, unit_cost, currency, expected_eol) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) {ASSET_RETURNING}"
         ))
         .bind(&asset_tag)
         .bind(name)
@@ -1299,6 +1370,7 @@ async fn insert_imported_asset(
         .bind(purchase_date)
         .bind(warranty_expiry)
         .bind(unit_cost)
+        .bind(currency)
         .bind(expected_eol)
         .fetch_one(pool)
         .await;
@@ -1438,6 +1510,7 @@ async fn export_assets(
         "purchase_date",
         "warranty_expiry",
         "unit_cost",
+        "currency",
         "expected_eol",
         "current_value",
         "specs",
@@ -1455,6 +1528,7 @@ async fn export_assets(
             crate::routes::csv_safe(&a.purchase_date.map(|d| d.to_string()).unwrap_or_default()),
             crate::routes::csv_safe(&a.warranty_expiry.map(|d| d.to_string()).unwrap_or_default()),
             crate::routes::csv_safe(&a.unit_cost.map(|c| format!("{c:.2}")).unwrap_or_default()),
+            crate::routes::csv_safe(&a.currency),
             crate::routes::csv_safe(&a.expected_eol.map(|d| d.to_string()).unwrap_or_default()),
             crate::routes::csv_safe(&a.current_value.map(|c| format!("{c:.2}")).unwrap_or_default()),
             crate::routes::csv_safe(&a.specs.to_string()),
@@ -1873,6 +1947,7 @@ mod asset_tag_tests {
             purchase_date: None,
             warranty_expiry: None,
             unit_cost: None,
+            currency: None,
             expected_eol: None,
             vendor_id: None,
             location_id: None,
@@ -1935,6 +2010,7 @@ mod asset_tag_tests {
             None,
             None,
             None,
+            "USD",
             None,
             None,
         )
@@ -1945,6 +2021,7 @@ mod asset_tag_tests {
             Err(InsertError::Fatal(e)) => panic!("import fatal error: {e:?}"),
         };
         assert_eq!(imported.asset_tag, "AST-900005");
+        assert_eq!(imported.currency, "USD", "import insert path stores the currency code");
 
         // Cleanup: scratch DB persists across runs.
         sqlx::query("DELETE FROM assets WHERE serial_number LIKE $1")
@@ -1964,6 +2041,28 @@ mod asset_tag_tests {
         assert_eq!(assign_target_status("IN_STOCK", true).unwrap(), "ASSIGNED");
         assert_eq!(assign_target_status("ASSIGNED", false).unwrap(), "IN_STOCK");
         assert_eq!(assign_target_status("MAINTENANCE", true).unwrap(), "ASSIGNED");
+    }
+
+    #[test]
+    fn asset_currency_validation_defaults_uppercase_and_422s() {
+        // Create: absent/blank → INR (licenses.rs pattern), lowercase → upper.
+        assert_eq!(normalize_asset_currency(None).unwrap(), "INR");
+        assert_eq!(normalize_asset_currency(Some("")).unwrap(), "INR");
+        assert_eq!(normalize_asset_currency(Some("usd")).unwrap(), "USD");
+        assert_eq!(normalize_asset_currency(Some(" eur ")).unwrap(), "EUR");
+        for bad in ["US", "USDD", "U1D"] {
+            let err = normalize_asset_currency(Some(bad)).unwrap_err();
+            assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY, "input: {bad}");
+            assert_eq!(err.message, "currency must be a 3-letter code");
+        }
+        // Patch: absent/blank → None (keep existing), valid → normalized.
+        assert_eq!(patch_asset_currency(None).unwrap(), None);
+        assert_eq!(patch_asset_currency(Some("")).unwrap(), None);
+        assert_eq!(patch_asset_currency(Some("gbp")).unwrap(), Some("GBP".to_string()));
+        assert_eq!(
+            patch_asset_currency(Some("US")).unwrap_err().status,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
     }
 
     #[test]
@@ -2245,6 +2344,7 @@ mod asset_tag_tests {
             purchase_date: None,
             warranty_expiry: None,
             unit_cost: None,
+            currency: None,
             expected_eol: None,
             vendor_id: None,
             location_id: None,
@@ -2384,6 +2484,23 @@ mod asset_tag_tests {
                 .unwrap();
         assert!(!persisted, "unknown-vendor create must not persist a row");
 
+        // Garbage currency → 422, nothing persisted (A8/A9).
+        let serial_bad_cur = format!("SER-P2-{marker}-badcur");
+        let mut bad = create_body(format!("r3p2-{marker}"), serial_bad_cur.clone());
+        bad.currency = Some("US1".into());
+        let err = create_asset(State(state.clone()), Extension(actor), Json(bad))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "currency must be a 3-letter code");
+        let persisted: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)")
+                .bind(&serial_bad_cur)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!persisted, "rejected currency must not persist a row");
+
         // Valid create, then duplicate serial → 409 on create and on PATCH.
         let serial_dup = format!("SER-P2-{marker}-dup");
         let first = create_body(format!("r3p2-first-{marker}"), serial_dup.clone());
@@ -2392,6 +2509,7 @@ mod asset_tag_tests {
                 .await
                 .expect("first create");
         assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(created.currency, "INR", "absent currency defaults to INR on create");
 
         let dup = create_body(format!("r3p2-second-{marker}"), serial_dup.clone());
         let err = create_asset(State(state.clone()), Extension(actor), Json(dup))
@@ -2415,6 +2533,7 @@ mod asset_tag_tests {
             purchase_date: None,
             warranty_expiry: None,
             unit_cost: None,
+            currency: None,
             expected_eol: None,
             vendor_id: None,
             location_id: None,
@@ -2429,6 +2548,57 @@ mod asset_tag_tests {
         .unwrap_err();
         assert_eq!(err.status, StatusCode::CONFLICT);
         assert_eq!(err.message, "serial_number already exists");
+
+        // A8/A9 patch legs: lowercase → uppercase stored; invalid → 422;
+        // empty keeps the stored value; GET /{id} echoes it.
+        let mut patch = patch_text(None, None, None);
+        patch.currency = Some("eur".into());
+        let Json(patched) = update_asset(
+            State(state.clone()),
+            Path(other_asset.id),
+            Extension(actor),
+            Json(patch),
+        )
+        .await
+        .expect("currency patch");
+        assert_eq!(patched.currency, "EUR", "patch currency normalized to uppercase");
+
+        let Json(fetched) = get_asset(State(state.clone()), Path(other_asset.id))
+            .await
+            .expect("get asset by id");
+        assert_eq!(fetched.currency, "EUR");
+        assert_eq!(
+            get_asset(State(state.clone()), Path(Uuid::new_v4()))
+                .await
+                .unwrap_err()
+                .status,
+            StatusCode::NOT_FOUND
+        );
+
+        let mut patch = patch_text(None, None, None);
+        patch.currency = Some("US".into());
+        let err = update_asset(
+            State(state.clone()),
+            Path(other_asset.id),
+            Extension(actor),
+            Json(patch),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(err.message, "currency must be a 3-letter code");
+
+        let mut patch = patch_text(None, None, None);
+        patch.currency = Some("".into());
+        let Json(kept) = update_asset(
+            State(state.clone()),
+            Path(other_asset.id),
+            Extension(actor),
+            Json(patch),
+        )
+        .await
+        .expect("empty currency patch is a no-op");
+        assert_eq!(kept.currency, "EUR", "empty patch currency keeps existing value");
 
         sqlx::query("DELETE FROM audit_logs WHERE target_id = ANY($1)")
             .bind([created.id, other_asset.id])
@@ -2690,6 +2860,71 @@ mod asset_tag_tests {
             .expect("cleanup users");
     }
 
+    /// A8/A9: CSV export carries a `currency` column right after
+    /// `unit_cost`, with the stored code on every row.
+    #[tokio::test]
+    async fn export_csv_contains_currency_column_and_values() {
+        use axum::response::IntoResponse;
+        let Some(pool) = test_pool().await else { return };
+        let _tag_guard = ASSET_TAG_LOCK.lock().await;
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = test_state(&pool);
+        let actor = seed_gl_user(&pool, &marker, "actor", true).await;
+
+        let serial = format!("SER-EXP-{marker}-1");
+        let mut body = create_body(format!("exp-cur-{marker}"), serial.clone());
+        body.unit_cost = Some(42.0);
+        body.currency = Some("usd".into());
+        let (_, Json(created)) = create_asset(State(state.clone()), Extension(actor), Json(body))
+            .await
+            .expect("create for export");
+        assert_eq!(created.currency, "USD");
+
+        let params = AssetListParams {
+            search: Some(marker.clone()),
+            category: None,
+            status: None,
+            limit: None,
+            offset: None,
+            sort: None,
+            order: None,
+            ids: None,
+            location_id: None,
+        };
+        let response = export_assets(State(state.clone()), Query(params))
+            .await
+            .expect("export")
+            .into_response();
+        assert_eq!(response.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("export body");
+        let text = String::from_utf8(bytes.to_vec()).expect("export is utf-8 csv");
+        let mut lines = text.lines();
+        let header = lines.next().expect("csv header row");
+        assert!(header.contains(",unit_cost,currency,expected_eol,"), "header: {header}");
+        let row = lines
+            .find(|l| l.contains(&serial))
+            .unwrap_or_else(|| panic!("export row for {serial} missing in: {text}"));
+        assert!(row.contains(",42.00,USD,"), "row currency cell: {row}");
+
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = $1")
+            .bind(created.id)
+            .execute(&pool)
+            .await
+            .expect("cleanup audit");
+        sqlx::query("DELETE FROM assets WHERE serial_number = $1")
+            .bind(&serial)
+            .execute(&pool)
+            .await
+            .expect("cleanup asset");
+        sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("gl334-%-{marker}@example.com"))
+            .execute(&pool)
+            .await
+            .expect("cleanup users");
+    }
+
     /// Round-2 (#360 review): a CSV `unit_cost` of `inf` parses as f64
     /// infinity — the old `v >= 0.0` guard admitted it; `invalid_money`
     /// must reject the row while a finite cost still imports.
@@ -2702,20 +2937,27 @@ mod asset_tag_tests {
         let actor = seed_gl_user(&pool, &marker, "actor", true).await;
         let serial_inf = format!("SER-INF-{marker}-1");
         let serial_ok = format!("SER-INF-{marker}-2");
+        let serial_badcur = format!("SER-INF-{marker}-3");
         let csv = format!(
-            "name,category,serial_number,unit_cost\n\
-             inf-360-{marker},LAPTOP,{serial_inf},inf\n\
-             ok-360-{marker},LAPTOP,{serial_ok},12.5\n"
+            "name,category,serial_number,unit_cost,currency\n\
+             inf-360-{marker},LAPTOP,{serial_inf},inf,INR\n\
+             ok-360-{marker},LAPTOP,{serial_ok},12.5,usd\n\
+             badcur-360-{marker},LAPTOP,{serial_badcur},1,US\n"
         );
         let Json(result) = import_assets(State(state), Extension(actor), Bytes::from(csv))
             .await
             .expect("import");
         assert_eq!(result.imported, 1);
-        assert_eq!(result.failed.len(), 1, "failed: {:?}", result.failed.iter().map(|f| &f.error).collect::<Vec<_>>());
+        assert_eq!(result.failed.len(), 2, "failed: {:?}", result.failed.iter().map(|f| &f.error).collect::<Vec<_>>());
         assert!(
             result.failed[0].error.contains("invalid unit_cost 'inf'"),
             "error: {}",
             result.failed[0].error
+        );
+        assert!(
+            result.failed[1].error.contains("invalid currency 'US'"),
+            "error: {}",
+            result.failed[1].error
         );
         let inf_exists: bool =
             sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)")
@@ -2731,6 +2973,20 @@ mod asset_tag_tests {
                 .await
                 .unwrap();
         assert_eq!(ok_cost, Some(12.5));
+        let ok_currency: String =
+            sqlx::query_scalar("SELECT currency FROM assets WHERE serial_number = $1")
+                .bind(&serial_ok)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(ok_currency, "USD", "import stores normalized currency code");
+        let badcur_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)")
+                .bind(&serial_badcur)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(!badcur_exists, "invalid-currency row must not persist");
 
         sqlx::query("DELETE FROM audit_logs WHERE actor_id = $1 AND action = 'ASSET_IMPORT'")
             .bind(actor)
