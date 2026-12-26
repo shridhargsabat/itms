@@ -68,6 +68,10 @@ import type {
   DiscoveredApp,
   UpdateAppInput,
   UpdateOnboardingTaskResult,
+  PortalCreateTicketInput,
+  PortalLicenses,
+  PortalSummary,
+  PortalTeam,
 } from '@/api/types';
 
 const TOKEN_KEY = 'itms_token';
@@ -937,6 +941,27 @@ export const deleteApp = (id: string) =>
 /** Empty/whitespace q returns [] by definition server-side. */
 export const checkApps = (q: string) =>
   apiFetch<AppCheckResult[]>(`/apps/check?q=${encodeURIComponent(q)}`);
+
+// ── Employee self-service portal (B5, #446; Opus F12, #458) ─────────────────
+// Every handler scopes by the session user server-side; the client never
+// sends requester_id (create_portal_ticket discards it anyway).
+
+export const getPortalSummary = () => apiFetch<PortalSummary>('/portal/summary');
+export const getPortalAssets = () => apiFetch<Asset[]>('/portal/assets');
+export const getPortalLicenses = () => apiFetch<PortalLicenses>('/portal/licenses');
+export const releasePortalSeat = (licenseId: string) =>
+  apiFetch<LicenseAllocation>(`/portal/licenses/${licenseId}/release`, { method: 'POST' });
+export const createPortalTicket = (input: PortalCreateTicketInput) =>
+  apiFetch<Ticket>('/portal/tickets', { method: 'POST', body: JSON.stringify(input) });
+export const patchPortalTicketStatus = (ticketId: string, status: 'RESOLVED' | 'OPEN') =>
+  apiFetch<Ticket>(`/portal/tickets/${ticketId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+export const getPortalTeam = () => apiFetch<PortalTeam>('/portal/team');
+/** Empty q browses the whole catalogue (cap 500) — unlike /apps/check. */
+export const getPortalApps = (q = '') =>
+  apiFetch<AppCheckResult[]>(`/portal/apps?q=${encodeURIComponent(q)}`);
 
 // ── Ticket comments + attachments (P1-1, issue #42) ─────────────────────────
 

@@ -351,3 +351,18 @@ describe('opus.css auth/leaf block (F11, #457)', () => {
     expect(css).toMatch(/\[data-family="opus"\] \.op-fielderr\s*{[^}]*var\(--op-bad\)/s);
   });
 });
+
+describe('opus.css portal block (F12, #458)', () => {
+  it('carries the portal layout primitives scoped with min-width 0 guards', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-p-head\s*{[^}]*min-width:\s*0/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-p-rows > li\s*{[^}]*min-width:\s*0/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-p-ask input\s*{[^}]*min-width:\s*0/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-p-tracker li\.done\s*{[^}]*var\(--op-accent\)/s);
+  });
+
+  it('wraps long free-text values instead of forcing the page wide', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-p-rows p\s*{[^}]*overflow-wrap:\s*anywhere/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-p-thread p\s*{[^}]*overflow-wrap:\s*anywhere/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-p-verdicts p\s*{[^}]*overflow-wrap:\s*anywhere/s);
+  });
+});

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   BarChart3,
@@ -9,7 +9,6 @@ import {
   KeyRound,
   LayoutDashboard,
   LayoutGrid,
-  LogOut,
   Monitor,
   ShieldCheck,
   Ticket,
@@ -17,13 +16,13 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { clearSession, getCachedUser, getRoles, logout } from '@/api/client';
-import { roleLabel, isStaffUser } from '@/lib/roleLabel';
+import { getCachedUser, getRoles } from '@/api/client';
+import { isStaffUser } from '@/lib/roleLabel';
 import { visibleNavGroups, type NavChild } from '@/lib/nav';
 import { applyTheme, watchSystemTheme } from '@/lib/theme';
 import NotificationsBell from '@/components/NotificationsBell';
-import ThemeToggle from '@/components/ThemeToggle';
 import UpdateToast from '@/components/UpdateToast';
+import { OpusAccountMenu, OpusMenu } from './ui';
 
 /**
  * Opus primary nav in prototype order (F1, #447): Today, Dashboard,
@@ -108,8 +107,8 @@ export function usePhoneNavWidth(): boolean {
   return phone;
 }
 
-// flipped to true by F12 (#458) when /portal routes land
-export const OPUS_PORTAL_AVAILABLE = false;
+// /portal routes landed in F12 (#458); the staff portal link is live.
+export const OPUS_PORTAL_AVAILABLE = true;
 
 /**
  * Which edges of the scrollable phone nav actually overflow and should
@@ -133,73 +132,8 @@ export function navEdgeFades(
   };
 }
 
-/** Popover menu: Escape/outside-click close, focus returns to the trigger. */
-function OpusMenu({
-  label,
-  trigger,
-  children,
-  onClose,
-}: {
-  label: string;
-  trigger: (props: {
-    onClick: () => void;
-    'aria-expanded': boolean;
-    'aria-haspopup': 'menu';
-  }) => ReactNode;
-  children: (close: () => void) => ReactNode;
-  onClose?: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLDivElement>(null);
-
-  const close = () => {
-    setOpen(false);
-    onClose?.();
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        close();
-        triggerRef.current?.querySelector<HTMLElement>('button')?.focus();
-      }
-    };
-    const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) close();
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', onDown);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('mousedown', onDown);
-    };
-    // close is stable enough for this mount-once-per-open wiring
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  return (
-    <div className="op-menu-wrap" ref={wrapRef}>
-      <div ref={triggerRef}>
-        {trigger({
-          onClick: () => setOpen((v) => !v),
-          'aria-expanded': open,
-          'aria-haspopup': 'menu',
-        })}
-      </div>
-      {open && (
-        <div className="op-menu" role="menu" aria-label={label}>
-          {children(close)}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function OpusShell() {
   const location = useLocation();
-  const navigate = useNavigate();
   const navRef = useRef<HTMLElement>(null);
   const [navFades, setNavFades] = useState({ left: false, right: false });
   const user = getCachedUser();
@@ -213,7 +147,6 @@ export default function OpusShell() {
   );
   const rest: NavChild[] = [];
   for (const g of groups) for (const c of g.children) if (!PRIMARY_PATHS.has(c.to)) rest.push(c);
-  const initials = (user?.name ?? user?.email ?? '?').slice(0, 2).toUpperCase();
 
   // Phone bottom tab bar (#485): tabs are the visible primaries at the
   // TAB_PATHS routes (same filter as `primaries` — dropped, never dead);
@@ -348,12 +281,6 @@ export default function OpusShell() {
     updateNavFades();
   }, [location.pathname, staff, primaries.length, updateNavFades, phone]);
 
-  const signOut = async () => {
-    await logout().catch(() => {});
-    await clearSession();
-    navigate('/login', { replace: true });
-  };
-
   return (
     <div className="op-root">
       <UpdateToast />
@@ -414,52 +341,7 @@ export default function OpusShell() {
 
         <div className="op-bar-end">
           <NotificationsBell />
-          <OpusMenu
-            label="Account"
-            trigger={(props) => (
-              <button type="button" className="op-account" aria-label={`Account: ${user?.name ?? user?.email ?? 'account'}`} {...props}>
-                <span className="op-face" aria-hidden="true">
-                  {initials}
-                </span>
-                <span className="op-account-name" style={{ fontWeight: 600, fontSize: 14 }}>
-                  {user?.name ?? user?.email ?? 'Account'}
-                </span>
-              </button>
-            )}
-          >
-            {(close) => (
-              <>
-                <div>
-                  <b>{user?.name ?? user?.email ?? 'Account'}</b>
-                  <small>{user?.email}</small>
-                  <small>
-                    {roleLabel(user?.role, roles.data)} · build {__BUILD_SHA__}
-                  </small>
-                </div>
-                {staff && OPUS_PORTAL_AVAILABLE && (
-                  <NavLink to="/portal" className="op-btn primary" role="menuitem" onClick={close}>
-                    Go to my portal
-                  </NavLink>
-                )}
-                <NavLink to="/account" className="op-menu-row" role="menuitem" onClick={close}>
-                  Account settings
-                </NavLink>
-                <div className="op-menu-row" role="menuitem">
-                  <ThemeToggle showLabel variant="ghost" direction="up" />
-                  <span>Theme</span>
-                </div>
-                <button
-                  type="button"
-                  className="op-menu-row"
-                  role="menuitem"
-                  onClick={() => void signOut()}
-                >
-                  <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
-                  Sign out
-                </button>
-              </>
-            )}
-          </OpusMenu>
+          <OpusAccountMenu mode="workspace" />
         </div>
       </header>
 

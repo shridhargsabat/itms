@@ -1,4 +1,9 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { clearSession, getCachedUser, getRoles, logout } from '@/api/client';
+import { isStaffUser, roleLabel } from '@/lib/roleLabel';
+import ThemeToggle from '@/components/ThemeToggle';
 import {
   AlertTriangle,
   Archive,
@@ -12,6 +17,7 @@ import {
   CircleDot,
   Clock,
   Flame,
+  LogOut,
   Minus,
   Package,
   Search,
@@ -234,5 +240,138 @@ export function OpusToast({
         </div>
       )}
     </div>
+  );
+}
+
+/** Popover menu: Escape/outside-click close, focus returns to the trigger.
+ *  Moved verbatim from OpusShell (F12, #458) so the portal shell reuses the
+ *  single implementation. */
+export function OpusMenu({
+  label,
+  trigger,
+  children,
+  onClose,
+}: {
+  label: string;
+  trigger: (props: {
+    onClick: () => void;
+    'aria-expanded': boolean;
+    'aria-haspopup': 'menu';
+  }) => ReactNode;
+  children: (close: () => void) => ReactNode;
+  onClose?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
+
+  const close = () => {
+    setOpen(false);
+    onClose?.();
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        close();
+        triggerRef.current?.querySelector<HTMLElement>('button')?.focus();
+      }
+    };
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) close();
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('mousedown', onDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('mousedown', onDown);
+    };
+    // close is stable enough for this mount-once-per-open wiring
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  return (
+    <div className="op-menu-wrap" ref={wrapRef}>
+      <div ref={triggerRef}>
+        {trigger({
+          onClick: () => setOpen((v) => !v),
+          'aria-expanded': open,
+          'aria-haspopup': 'menu',
+        })}
+      </div>
+      {open && (
+        <div className="op-menu" role="menu" aria-label={label}>
+          {children(close)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Shared opus account menu (F12, #458): name/email/role+build, theme toggle,
+ * Account settings, Sign out. `mode="workspace"` adds the staff-only
+ * "Go to my portal" link; `mode="portal"` adds the staff-only primary
+ * "Go to my workspace" link instead. Extracted from OpusShell verbatim.
+ */
+export function OpusAccountMenu({ mode }: { mode: 'workspace' | 'portal' }) {
+  const navigate = useNavigate();
+  const user = getCachedUser();
+  const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
+  const staff = isStaffUser(user, roles.data);
+  const initials = (user?.name ?? user?.email ?? '?').slice(0, 2).toUpperCase();
+  const signOut = async () => {
+    await logout().catch(() => {});
+    await clearSession();
+    navigate('/login', { replace: true });
+  };
+  return (
+    <OpusMenu
+      label="Account"
+      trigger={(props) => (
+        <button type="button" className="op-account" aria-label={`Account: ${user?.name ?? user?.email ?? 'account'}`} {...props}>
+          <span className="op-face" aria-hidden="true">
+            {initials}
+          </span>
+          <span className="op-account-name" style={{ fontWeight: 600, fontSize: 14 }}>
+            {user?.name ?? user?.email ?? 'Account'}
+          </span>
+        </button>
+      )}
+    >
+      {(close) => (
+        <>
+          <div>
+            <b>{user?.name ?? user?.email ?? 'Account'}</b>
+            <small>{user?.email}</small>
+            <small>
+              {roleLabel(user?.role, roles.data)} · build {__BUILD_SHA__}
+            </small>
+          </div>
+          {mode === 'workspace' && staff && (
+            <NavLink to="/portal" className="op-btn primary" role="menuitem" onClick={close}>
+              Go to my portal
+            </NavLink>
+          )}
+          {mode === 'portal' && staff && (
+            <NavLink to="/" className="op-btn primary" role="menuitem" onClick={close}>
+              Go to my workspace
+            </NavLink>
+          )}
+          <NavLink to="/account" className="op-menu-row" role="menuitem" onClick={close}>
+            Account settings
+          </NavLink>
+          <div className="op-menu-row" role="menuitem">
+            <ThemeToggle showLabel variant="ghost" direction="up" />
+            <span>Theme</span>
+          </div>
+          <button type="button" className="op-menu-row" role="menuitem" onClick={() => void signOut()}>
+            <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
+            Sign out
+          </button>
+        </>
+      )}
+    </OpusMenu>
   );
 }
