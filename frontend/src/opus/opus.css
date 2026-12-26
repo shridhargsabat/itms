@@ -1089,6 +1089,15 @@
 [data-family="opus"] .op-cmdb-relside { display: grid; gap: 2px; flex: 1; min-width: 0; }
 [data-family="opus"] .op-cmdb-relname { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
 [data-family="opus"] .op-cmdb-relpill { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 12px; font-weight: 600; color: var(--op-accent); background: var(--op-tint); border-radius: 999px; padding: 2px 9px; white-space: nowrap; }
+[data-family="opus"] .op-cmdb-relitem { display: grid; gap: 6px; min-width: 0; }
+[data-family="opus"] .op-cmdb-reltools { display: flex; justify-content: flex-end; }
+[data-family="opus"] .op-cmdb-unlinkbtn { min-height: 36px; font-size: 12px; }
+[data-family="opus"] .op-cmdb-relconfirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: flex-end; min-width: 0; }
+[data-family="opus"] .op-cmdb-relconfirmq { font-size: 13px; font-weight: 600; margin-inline-end: auto; }
+[data-family="opus"] .op-cmdb-relconfirm .op-btn { min-height: 36px; font-size: 12px; }
+[data-family="opus"] .op-cmdb-relerr { flex: 1 1 100%; margin: 0; text-align: end; }
+[data-family="opus"] .op-cmdb-linkbtn { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; }
+[data-family="opus"] .op-cmdb-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 @media (min-width: 1024px) {
   [data-family="opus"] .op-cmdb-grid { grid-template-columns: 480px minmax(0, 1fr); }
 }
