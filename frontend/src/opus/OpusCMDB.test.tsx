@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusCMDB from './OpusCMDB';
-import type { Topology, ImpactResult } from '@/api/types';
+import type { AuthUser, Role, Topology, ImpactResult } from '@/api/types';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 if (!window.ResizeObserver) {
@@ -23,7 +23,10 @@ const IMPACT: ImpactResult = {
   impacted: [{ asset_id: 'a2', asset_tag: 'AST-0002', name: 'App Server', category: 'SERVER', depth: 1 }],
 };
 
-const h = vi.hoisted(() => ({ getTopology: vi.fn(), getImpact: vi.fn() }));
+const h = vi.hoisted(() => ({
+  getTopology: vi.fn(), getImpact: vi.fn(), getRoles: vi.fn(), getCachedUser: vi.fn(),
+  createCiRelationship: vi.fn(), deleteCiRelationship: vi.fn(),
+}));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
   return { ...mod, ...h };
@@ -31,12 +34,39 @@ vi.mock('@/api/client', async (importOriginal) => {
 
 function renderCmdb() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={['/cmdb']}><OpusCMDB /></MemoryRouter></QueryClientProvider>);
+  const utils = render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={['/cmdb']}><OpusCMDB /></MemoryRouter></QueryClientProvider>);
+  return { ...utils, qc };
+}
+
+const STAFF_USER: AuthUser = { id: 'u1', email: 'staff@itms.local', name: 'Staff User', role: 'AGENT', department: 'IT' };
+const ADMIN_USER: AuthUser = { id: 'u2', email: 'admin@itms.local', name: 'Admin User', role: 'ADMIN', department: 'IT' };
+const STAFF_ROLE: Role = { code: 'AGENT', name: 'IT Support Engineer', description: '', tier: 'staff', is_system: true, active: true, user_count: 1 };
+const ADMIN_ROLE: Role = { code: 'ADMIN', name: 'Administrator', description: '', tier: 'admin', is_system: true, active: true, user_count: 1 };
+
+function setAdmin() {
+  h.getCachedUser.mockReturnValue(ADMIN_USER);
+  h.getRoles.mockResolvedValue([ADMIN_ROLE]);
+}
+
+async function openLinkDialog() {
+  setAdmin();
+  renderCmdb();
+  fireEvent.click(await screen.findByRole('button', { name: 'Link this CI' }));
+  return screen.findByRole('dialog', { name: 'Link this CI' });
+}
+
+async function pickOtherCi(dialog: HTMLElement, optionName: RegExp) {
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Other CI' }));
+  fireEvent.click(await screen.findByRole('option', { name: optionName }));
 }
 
 beforeEach(() => {
   h.getTopology.mockResolvedValue(TOPO);
   h.getImpact.mockImplementation((id: string) => Promise.resolve(id === 'a1' ? IMPACT : { root_asset_id: id, impact_count: 0, impacted: [] }));
+  h.getCachedUser.mockReturnValue(STAFF_USER);
+  h.getRoles.mockResolvedValue([STAFF_ROLE]);
+  h.createCiRelationship.mockResolvedValue({ id: 'e2', parent_asset_id: 'a1', child_asset_id: 'a2', relationship_type: 'DEPENDS_ON', created_at: '2026-12-26T00:00:00Z' });
+  h.deleteCiRelationship.mockResolvedValue(undefined);
 });
 
 describe('OpusCMDB', () => {
@@ -113,5 +143,117 @@ describe('OpusCMDB', () => {
     h.getImpact.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(h.getImpact).toHaveBeenCalledWith('a1'));
+  });
+
+  // ── A1 link/unlink (admin only) ──────────────────────────────────────────
+
+  it('non-admin sees no Link or Unlink controls (read-only view unchanged)', async () => {
+    renderCmdb();
+    await screen.findAllByText('Core Router');
+    expect(screen.queryByRole('button', { name: 'Link this CI' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Unlink relationship/ })).toBeNull();
+  });
+
+  it('admin sees Link this CI and per-row Unlink', async () => {
+    setAdmin();
+    renderCmdb();
+    expect(await screen.findByRole('button', { name: 'Link this CI' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Unlink relationship between Core Router and App Server/ })).toBeTruthy();
+  });
+
+  it('successful link: picker excludes self, no native select/date, closes + toasts + refetches topology', async () => {
+    const dialog = await openLinkDialog();
+    expect(dialog.querySelector('select')).toBeNull();
+    expect(dialog.querySelector('input[type="date"]')).toBeNull();
+    // Picker excludes the selected CI (a1 Core Router), offers a2.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Other CI' }));
+    expect(await screen.findByRole('option', { name: /App Server/ })).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /Core Router/ })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: /App Server/ }));
+    const topoCallsBefore = h.getTopology.mock.calls.length;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link CI' }));
+    await waitFor(() => expect(h.createCiRelationship).toHaveBeenCalledWith({
+      parent_asset_id: 'a1', child_asset_id: 'a2', relationship_type: 'DEPENDS_ON',
+    }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Link this CI' })).toBeNull());
+    expect(await screen.findByText('CI linked')).toBeTruthy();
+    await waitFor(() => expect(h.getTopology.mock.calls.length).toBeGreaterThan(topoCallsBefore));
+    await waitFor(() => expect(h.getImpact.mock.calls.length).toBeGreaterThan(0));
+  });
+
+  it('"depended on by" direction makes the picked CI the parent', async () => {
+    const dialog = await openLinkDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'This CI is depended on by' }));
+    await pickOtherCi(dialog, /App Server/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link CI' }));
+    await waitFor(() => expect(h.createCiRelationship).toHaveBeenCalledWith({
+      parent_asset_id: 'a2', child_asset_id: 'a1', relationship_type: 'DEPENDS_ON',
+    }));
+  });
+
+  it('409 conflict message is shown inline and the dialog stays open', async () => {
+    h.createCiRelationship.mockRejectedValue(new Error('relationship already exists'));
+    const dialog = await openLinkDialog();
+    await pickOtherCi(dialog, /App Server/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link CI' }));
+    expect(await within(dialog).findByText('relationship already exists')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Link this CI' })).toBeTruthy();
+  });
+
+  it('cycle 422 message is shown inline', async () => {
+    h.createCiRelationship.mockRejectedValue(new Error('relationship would create a cycle'));
+    const dialog = await openLinkDialog();
+    await pickOtherCi(dialog, /App Server/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link CI' }));
+    expect(await within(dialog).findByText('relationship would create a cycle')).toBeTruthy();
+  });
+
+  it('bad custom relationship_type is validated client-side and never submitted', async () => {
+    const dialog = await openLinkDialog();
+    await pickOtherCi(dialog, /App Server/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Custom…' }));
+    fireEvent.change(within(dialog).getByLabelText('Custom relationship type'), { target: { value: 'bad-type!' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link CI' }));
+    expect(await within(dialog).findByText(/uppercase letters, digits, and underscores/)).toBeTruthy();
+    expect(h.createCiRelationship).not.toHaveBeenCalled();
+  });
+
+  it('valid custom relationship_type is submitted verbatim', async () => {
+    const dialog = await openLinkDialog();
+    await pickOtherCi(dialog, /App Server/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Custom…' }));
+    fireEvent.change(within(dialog).getByLabelText('Custom relationship type'), { target: { value: 'HOSTS' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link CI' }));
+    await waitFor(() => expect(h.createCiRelationship).toHaveBeenCalledWith({
+      parent_asset_id: 'a1', child_asset_id: 'a2', relationship_type: 'HOSTS',
+    }));
+  });
+
+  it('submitting without picking another CI shows a form error and does not call the API', async () => {
+    const dialog = await openLinkDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link CI' }));
+    expect(await within(dialog).findByText('Pick another CI to link to.')).toBeTruthy();
+    expect(h.createCiRelationship).not.toHaveBeenCalled();
+  });
+
+  it('unlink is a two-step confirm: Cancel does nothing (focus returns), Confirm deletes + toasts', async () => {
+    setAdmin();
+    renderCmdb();
+    const unlinkBtn = await screen.findByRole('button', { name: /Unlink relationship between Core Router and App Server/ });
+    fireEvent.click(unlinkBtn);
+    expect(await screen.findByText('Remove link?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(h.deleteCiRelationship).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText('Remove link?')).toBeNull());
+    await waitFor(() => expect(document.activeElement?.id).toBe('unlink-e1'));
+    // Second time through: Confirm actually deletes. (Re-query: the button
+    // remounted when the confirm row collapsed.)
+    fireEvent.click(screen.getByRole('button', { name: /Unlink relationship between Core Router and App Server/ }));
+    expect(await screen.findByText('Remove link?')).toBeTruthy();
+    const topoCallsBefore = h.getTopology.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(h.deleteCiRelationship).toHaveBeenCalledWith('e1'));
+    expect(await screen.findByText('CI unlinked')).toBeTruthy();
+    await waitFor(() => expect(h.getTopology.mock.calls.length).toBeGreaterThan(topoCallsBefore));
   });
 });

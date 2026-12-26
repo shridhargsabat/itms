@@ -11,7 +11,9 @@ import type {
   TicketComment,
   TicketTimeline,
   CatalogItem,
+  CiRelationship,
   CreateAssetInput,
+  CreateCiRelationshipInput,
   CreateLicenseInput,
   CreateOnboardingInput,
   CreateRequestInput,
@@ -750,6 +752,10 @@ export const patchTicketStatus = (ticketId: string, status: string) =>
 // ---- cmdb ----
 export const getTopology = () => apiFetch<Topology>('/cmdb/topology');
 export const getImpact = (assetId: string) => apiFetch<ImpactResult>(`/cmdb/impact/${assetId}`);
+export const createCiRelationship = (input: CreateCiRelationshipInput) =>
+  apiFetch<CiRelationship>('/cmdb/relationships', { method: 'POST', body: JSON.stringify(input) });
+export const deleteCiRelationship = (id: string) =>
+  apiFetch<void>(`/cmdb/relationships/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
 // ---- users master ----
 export const listUsers = (params?: { search?: string; role?: string; department?: string; limit?: number; offset?: number; sort?: string; order?: 'asc' | 'desc' }) => {

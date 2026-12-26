@@ -354,6 +354,21 @@ export interface Topology {
   edges: TopologyEdge[];
 }
 
+/** Row returned by POST /cmdb/relationships (201). */
+export interface CiRelationship {
+  id: string;
+  parent_asset_id: string;
+  child_asset_id: string;
+  relationship_type: string;
+  created_at: string;
+}
+
+export interface CreateCiRelationshipInput {
+  parent_asset_id: string;
+  child_asset_id: string;
+  relationship_type: string;
+}
+
 export interface ImpactedAsset {
   asset_id: string;
   asset_tag: string;

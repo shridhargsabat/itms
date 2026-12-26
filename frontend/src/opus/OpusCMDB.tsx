@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { GitBranch, MoveRight, Network } from 'lucide-react';
-import { getImpact, getTopology } from '@/api/client';
-import type { TopologyNode } from '@/api/types';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { GitBranch, Link2, MoveRight, Network } from 'lucide-react';
+import { createCiRelationship, deleteCiRelationship, getCachedUser, getImpact, getRoles, getTopology } from '@/api/client';
+import type { CreateCiRelationshipInput, TopologyNode } from '@/api/types';
 import { AssetStatusBadge } from '@/components/TicketBadge';
+import { FieldError, errProps } from '@/components/FieldError';
+import Select from '@/components/Select';
 import { formatEnum } from '@/lib/formatEnum';
-import { Find } from '@/opus/ui';
+import { OpusModal } from '@/opus/OpusDialog';
+import { Choice, Find, OpusToast, useOpusToast } from '@/opus/ui';
 
 /**
  * Opus CMDB (F9a, #455) — behaviour ported from the fixed calm/CalmCMDB.tsx
@@ -17,8 +20,17 @@ import { Find } from '@/opus/ui';
  * family, so none is invented. Changing selection refetches impact only
  * (['impact', selectedId]), never topology. Relationship click selects
  * the CHILD edge endpoint (calm parity).
+ *
+ * A1 (admin-only): "Link this CI" opens an OpusModal picking the other CI
+ * + a relationship type; each Relationships row gets an Unlink control
+ * with an inline two-step confirm. Non-admins see the read-only view
+ * unchanged (the glass CMDB view stays read-only too — opus family only).
  */
 const PAGE_SIZE = 20;
+const REL_TYPE_PRESETS = ['RUNS_ON', 'CONNECTS_TO', 'DEPENDS_ON'] as const;
+const REL_TYPE_RE = /^[A-Z0-9_]{1,50}$/;
+type LinkDirection = 'depends_on' | 'depended_on_by';
+type RelTypeChoice = (typeof REL_TYPE_PRESETS)[number] | 'CUSTOM';
 
 function LoadError({ title, error, onRetry }: { title: string; error: unknown; onRetry: () => void }) {
   return (
@@ -31,6 +43,12 @@ function LoadError({ title, error, onRetry }: { title: string; error: unknown; o
 }
 
 export default function OpusCMDB() {
+  const qc = useQueryClient();
+  const { toast, show: showToast, dismiss } = useOpusToast();
+  const user = getCachedUser();
+  const rolesQ = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
+  const adminRole = rolesQ.data?.find((r) => r.code === user?.role);
+  const isAdmin = adminRole ? adminRole.tier === 'admin' : user?.role === 'ADMIN';
   const topology = useQuery({ queryKey: ['topology'], queryFn: getTopology });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
@@ -73,6 +91,85 @@ export default function OpusCMDB() {
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const selected = selectedId ? nodeById.get(selectedId) : undefined;
   const root = impact.data ? nodeById.get(impact.data.root_asset_id) : undefined;
+
+  // ── A1 link/unlink (admin only) ──────────────────────────────────────────
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [direction, setDirection] = useState<LinkDirection>('depends_on');
+  const [otherId, setOtherId] = useState('');
+  const [relChoice, setRelChoice] = useState<RelTypeChoice>('DEPENDS_ON');
+  const [customRel, setCustomRel] = useState('');
+  const [customRelError, setCustomRelError] = useState<string | null>(null);
+  const [linkFormError, setLinkFormError] = useState<string | null>(null);
+  const [confirmingUnlinkId, setConfirmingUnlinkId] = useState<string | null>(null);
+
+  const invalidateCmdb = () => {
+    void qc.invalidateQueries({ queryKey: ['topology'] });
+    if (selectedId) void qc.invalidateQueries({ queryKey: ['impact', selectedId] });
+    void qc.invalidateQueries({ queryKey: ['impact'] });
+  };
+
+  const createRel = useMutation({
+    mutationFn: (input: CreateCiRelationshipInput) => createCiRelationship(input),
+    onSuccess: () => {
+      invalidateCmdb();
+      setLinkOpen(false);
+      showToast('CI linked');
+    },
+  });
+
+  const deleteRel = useMutation({
+    mutationFn: (id: string) => deleteCiRelationship(id),
+    onSuccess: () => {
+      invalidateCmdb();
+      setConfirmingUnlinkId(null);
+      showToast('CI unlinked');
+    },
+  });
+
+  const openLink = () => {
+    setDirection('depends_on');
+    setOtherId('');
+    setRelChoice('DEPENDS_ON');
+    setCustomRel('');
+    setCustomRelError(null);
+    setLinkFormError(null);
+    createRel.reset();
+    setLinkOpen(true);
+  };
+
+  const submitLink = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedId) return;
+    setLinkFormError(null);
+    setCustomRelError(null);
+    if (!otherId || otherId === selectedId) {
+      setLinkFormError('Pick another CI to link to.');
+      return;
+    }
+    let relationshipType: string = relChoice;
+    if (relChoice === 'CUSTOM') {
+      const custom = customRel.trim();
+      if (!REL_TYPE_RE.test(custom)) {
+        setCustomRelError('Use uppercase letters, digits, and underscores only (1–50 characters).');
+        return;
+      }
+      relationshipType = custom;
+    }
+    // depends_on: this CI is the parent, the picked CI is the child.
+    // depended_on_by: the picked CI is the parent, this CI is the child.
+    const input: CreateCiRelationshipInput =
+      direction === 'depends_on'
+        ? { parent_asset_id: selectedId, child_asset_id: otherId, relationship_type: relationshipType }
+        : { parent_asset_id: otherId, child_asset_id: selectedId, relationship_type: relationshipType };
+    createRel.mutate(input);
+  };
+
+  const cancelUnlink = (edgeId: string) => {
+    setConfirmingUnlinkId(null);
+    deleteRel.reset();
+    // Focus returns to the row's Unlink button once it remounts.
+    window.setTimeout(() => document.getElementById(`unlink-${edgeId}`)?.focus(), 0);
+  };
 
   const toggleSort = (key: string) => {
     setSort((s) => (s?.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }));
@@ -220,6 +317,11 @@ export default function OpusCMDB() {
               </div>
               <p className="op-cmdb-detailname">{selected.name}</p>
               <p className="op-quiet op-cmdb-rootcat">{formatEnum(selected.category)}</p>
+              {isAdmin && (
+                <button type="button" className="op-btn op-cmdb-linkbtn" onClick={openLink}>
+                  <Link2 className="h-4 w-4" aria-hidden="true" /> Link this CI
+                </button>
+              )}
             </section>
           )}
 
@@ -246,9 +348,11 @@ export default function OpusCMDB() {
                 visibleEdges.map((e) => {
                   const parent = nodeById.get(e.parent_asset_id);
                   const child = nodeById.get(e.child_asset_id);
+                  const unlinkLabel = `Unlink relationship between ${parent?.name ?? e.parent_asset_id} and ${child?.name ?? e.child_asset_id}`;
+                  const pendingThis = deleteRel.isPending && deleteRel.variables === e.id;
                   return (
+                    <div key={e.id} className="op-cmdb-relitem">
                     <button
-                      key={e.id}
                       type="button"
                       onClick={() => setSelectedId(e.child_asset_id)}
                       aria-label={`${parent?.name ?? e.parent_asset_id} (${parent?.asset_tag ?? '?'}) ${formatEnum(e.relationship_type)} ${child?.name ?? e.child_asset_id} (${child?.asset_tag ?? '?'})`}
@@ -266,6 +370,32 @@ export default function OpusCMDB() {
                         <span className="op-cmdb-tag">{child?.asset_tag ?? e.child_asset_id}</span>
                       </span>
                     </button>
+                    {isAdmin && confirmingUnlinkId === e.id ? (
+                      <div className="op-cmdb-relconfirm">
+                        <span className="op-cmdb-relconfirmq">Remove link?</span>
+                        <button type="button" className="op-btn" disabled={pendingThis} onClick={() => cancelUnlink(e.id)}>Cancel</button>
+                        <button type="button" className="op-btn danger" disabled={pendingThis} onClick={() => deleteRel.mutate(e.id)}>Confirm</button>
+                        {deleteRel.isError && deleteRel.variables === e.id && (
+                          <p role="alert" className="op-dialog-error op-cmdb-relerr">
+                            {deleteRel.error instanceof Error ? deleteRel.error.message : 'Something went wrong while unlinking the CI.'}
+                          </p>
+                        )}
+                      </div>
+                    ) : isAdmin ? (
+                      <div className="op-cmdb-reltools">
+                        <button
+                          type="button"
+                          id={`unlink-${e.id}`}
+                          className="op-btn op-cmdb-unlinkbtn"
+                          aria-label={unlinkLabel}
+                          disabled={deleteRel.isPending}
+                          onClick={() => { deleteRel.reset(); setConfirmingUnlinkId(e.id); }}
+                        >
+                          Unlink
+                        </button>
+                      </div>
+                    ) : null}
+                    </div>
                   );
                 })
               )}
@@ -273,6 +403,79 @@ export default function OpusCMDB() {
           </section>
         </div>
       </div>
+
+      {isAdmin && linkOpen && selected && (
+        <OpusModal label="Link this CI" onClose={() => setLinkOpen(false)} pending={createRel.isPending}>
+          <form onSubmit={submitLink} noValidate className="op-req-form op-cmdb-linkform">
+            <fieldset disabled={createRel.isPending} className="op-field op-cmdb-fieldset">
+              <span>Direction</span>
+              <Choice
+                label="Link direction"
+                options={['depends_on', 'depended_on_by'] as const}
+                value={direction}
+                onChange={setDirection}
+                optionLabels={{ depends_on: 'This CI depends on', depended_on_by: 'This CI is depended on by' }}
+              />
+            </fieldset>
+            <label className="op-field" htmlFor="opus-cmdb-other-ci">
+              <span>{direction === 'depends_on' ? 'Depends on' : 'Depended on by'}</span>
+              <Select
+                id="opus-cmdb-other-ci"
+                ariaLabel="Other CI"
+                value={otherId}
+                onChange={(v) => { setOtherId(v); setLinkFormError(null); }}
+                options={(topology.data?.nodes ?? [])
+                  .filter((n) => n.id !== selected.id)
+                  .map((n) => ({ value: n.id, label: `${n.name} (${n.asset_tag})` }))}
+                searchable
+                disabled={createRel.isPending}
+                placeholder="Pick a CI…"
+              />
+            </label>
+            <fieldset disabled={createRel.isPending} className="op-field op-cmdb-fieldset">
+              <span>Relationship type</span>
+              <Choice
+                label="Relationship type"
+                options={[...REL_TYPE_PRESETS, 'CUSTOM'] as const}
+                value={relChoice}
+                onChange={(v) => { setRelChoice(v); setCustomRelError(null); }}
+                optionLabels={{ RUNS_ON: 'Runs on', CONNECTS_TO: 'Connects to', DEPENDS_ON: 'Depends on', CUSTOM: 'Custom…' }}
+              />
+            </fieldset>
+            {relChoice === 'CUSTOM' && (
+              <label className="op-field" htmlFor="opus-cmdb-custom-rel-type">
+                <span>Custom relationship type</span>
+                <input
+                  id="opus-cmdb-custom-rel-type"
+                  name="cmdb-custom-relationship-type"
+                  placeholder="e.g. HOSTS"
+                  value={customRel}
+                  disabled={createRel.isPending}
+                  aria-required="true"
+                  {...errProps('opus-cmdb-custom-rel-type', customRelError)}
+                  onChange={(e) => { setCustomRel(e.target.value); setCustomRelError(null); }}
+                />
+                <FieldError id="opus-cmdb-custom-rel-type-error" error={customRelError} />
+              </label>
+            )}
+            {linkFormError && (
+              <p role="alert" className="op-dialog-error">{linkFormError}</p>
+            )}
+            {createRel.isError && (
+              <p role="alert" className="op-dialog-error">
+                {createRel.error instanceof Error ? createRel.error.message : 'Something went wrong while linking the CI.'}
+              </p>
+            )}
+            <div className="op-dialog-actions">
+              <button type="button" className="op-btn" disabled={createRel.isPending} onClick={() => setLinkOpen(false)}>Cancel</button>
+              <button type="submit" className="op-btn primary" disabled={createRel.isPending}>
+                {createRel.isPending ? 'Linking…' : 'Link CI'}
+              </button>
+            </div>
+          </form>
+        </OpusModal>
+      )}
+      <OpusToast toast={toast} onDismiss={dismiss} />
     </div>
   );
 }
