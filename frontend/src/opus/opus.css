@@ -1298,10 +1298,11 @@
 }
 
 /* — Masters (F9b, #455 part 2) — */
-/* Audit #8: the strip scrolls inside its own row (never the page) as tabs are
-   added, and each tab's icon sits 8px clear of its label — the base
-   `.op-choice button` is a gapless inline-flex, so icons touched labels. */
-[data-family="opus"] .op-mst-tabs { margin-bottom: 16px; max-width: 100%; overflow-x: auto; }
+/* Audit #8: each tab's icon sits 8px clear of its label — the base
+   `.op-choice button` is a gapless inline-flex, so icons touched labels.
+   PR #520 round 2: the strip WRAPS (never clips a label mid-word, never a
+   hidden scroller) once the 10 tabs + 8px gaps exceed the row at ~1280px. */
+[data-family="opus"] .op-mst-tabs { margin-bottom: 16px; max-width: 100%; flex-wrap: wrap; row-gap: 8px; overflow-x: visible; }
 [data-family="opus"] .op-mst-tabs button { gap: 8px; }
 [data-family="opus"] .op-choice button[aria-selected="true"] { background: var(--op-ink); color: var(--op-bg); }
 [data-family="opus"] .op-btn.danger { color: var(--op-bad); border-color: var(--op-bad); background: var(--op-surface); }
