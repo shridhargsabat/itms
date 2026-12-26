@@ -169,32 +169,12 @@ fn col(name: &str, col_type: &str) -> ReportColumn {
     ReportColumn { name: name.to_string(), col_type: col_type.to_string() }
 }
 
-/// INR money for summary prose: `₹12,34,567` (en-IN grouping, rounded).
-/// Report payloads carry no currency code; ITMS's default currency is INR.
+/// Backend money string for report summaries: INR by default (`₹` +
+/// en-IN grouping, 0 decimals when whole — see `crate::money`). Report
+/// columns carry no currency of their own, so INR is the documented
+/// default; amounts are never rendered as USD.
 fn money_str(n: f64) -> String {
-    let v = n.round() as i64;
-    let sign = if v < 0 { "-" } else { "" };
-    let digits = v.unsigned_abs().to_string();
-    format!("₹{sign}{}", group_en_in(&digits))
-}
-
-/// Indian digit grouping: last 3 digits, then pairs (`1234567` -> `12,34,567`).
-fn group_en_in(digits: &str) -> String {
-    let len = digits.len();
-    if len <= 3 {
-        return digits.to_string();
-    }
-    let (head, tail) = digits.split_at(len - 3);
-    let mut parts: Vec<&str> = Vec::new();
-    let mut rest = head;
-    while rest.len() > 2 {
-        let cut = rest.len() - 2;
-        parts.push(&rest[cut..]);
-        rest = &rest[..cut];
-    }
-    parts.push(rest);
-    parts.reverse();
-    format!("{},{}", parts.join(","), tail)
+    crate::money::format_money(n, None)
 }
 
 fn plural(n: i64, one: &str, many: &str) -> String {
@@ -823,15 +803,6 @@ mod tests {
 
     const DEFAULT_TEST_DB_URL: &str = "postgres://itms_test:testpw_r4@127.0.0.1:55434/itms_test";
 
-    #[test]
-    fn money_str_is_inr_en_in_grouped() {
-        assert_eq!(money_str(1200.0), "₹1,200");
-        assert_eq!(money_str(1234567.0), "₹12,34,567");
-        assert_eq!(money_str(100000.0), "₹1,00,000");
-        assert_eq!(money_str(999.0), "₹999");
-        assert_eq!(money_str(1200.6), "₹1,201");
-    }
-
     async fn test_pool() -> Option<sqlx::PgPool> {
         let url = std::env::var("TEST_DATABASE_URL").unwrap_or_else(|_| DEFAULT_TEST_DB_URL.to_string());
         match PgPoolOptions::new().max_connections(5).connect(&url).await {
@@ -908,6 +879,28 @@ mod tests {
 
     // ── Opus B3 (#444) report suite tests ──────────────────────────────────
 
+    #[test]
+    fn money_str_is_inr_en_in_never_usd() {
+        // INR default: ₹ + en-IN grouping, 0 decimals when whole.
+        assert_eq!(money_str(1200.0), "₹1,200");
+        assert_eq!(money_str(1234567.0), "₹12,34,567");
+        assert_eq!(money_str(100000.0), "₹1,00,000");
+        assert_eq!(money_str(0.0), "₹0");
+        // Fractional: ≤2 decimals (merged pin: not rounded-to-whole).
+        assert_eq!(money_str(1200.5), "₹1,200.5");
+        assert_eq!(money_str(1200.55), "₹1,200.55");
+        assert_eq!(money_str(1200.6), "₹1,200.6");
+        // Explicit currencies via the shared formatter money_str delegates to.
+        assert_eq!(
+            crate::money::format_money(1234567.0, Some("USD")),
+            "$1,234,567"
+        );
+        assert_eq!(
+            crate::money::format_money(1234567.0, Some("EUR")),
+            "EUR 12,34,567"
+        );
+    }
+
     fn b3_lazy_state() -> AppState {
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(1)
@@ -948,9 +941,7 @@ mod tests {
     }
 
     fn b3_money(n: f64) -> String {
-        let v = n.round() as i64;
-        let digits = v.unsigned_abs().to_string();
-        format!("₹{}", group_en_in(&digits))
+        money_str(n)
     }
 
     async fn b3_call(state: &AppState, id: &str, days: Option<&str>) -> ReportResponse {

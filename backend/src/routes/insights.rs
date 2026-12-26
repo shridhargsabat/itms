@@ -70,54 +70,11 @@ fn fmt_short(d: NaiveDate) -> String {
     format!("{} {}", d.format("%b"), d.day())
 }
 
-/// Rounded amount with en-IN grouping, no symbol (`12,34,567`).
-fn fmt_money(n: f64) -> String {
-    let v = n.round() as i64;
-    let sign = if v < 0 { "-" } else { "" };
-    format!("{sign}{}", group_en_in(&v.unsigned_abs().to_string()))
-}
-
-fn group_en_in(digits: &str) -> String {
-    let len = digits.len();
-    if len <= 3 {
-        return digits.to_string();
-    }
-    let (head, tail) = digits.split_at(len - 3);
-    let mut parts: Vec<&str> = Vec::new();
-    let mut rest = head;
-    while rest.len() > 2 {
-        let cut = rest.len() - 2;
-        parts.push(&rest[cut..]);
-        rest = &rest[..cut];
-    }
-    parts.push(rest);
-    parts.reverse();
-    format!("{},{}", parts.join(","), tail)
-}
-
-fn group_en_us(digits: &str) -> String {
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
-}
-
-/// Currency-aware label mirroring the FE opus/money formatter: empty/INR
-/// -> `₹` en-IN, USD -> `$` en-US, other codes -> `CODE ` + en-IN.
-fn money_label(n: f64, currency: &str) -> String {
-    let v = n.round() as i64;
-    let sign = if v < 0 { "-" } else { "" };
-    let digits = v.unsigned_abs().to_string();
-    let code = currency.trim().to_uppercase();
-    match code.as_str() {
-        "" | "INR" => format!("₹{sign}{}", group_en_in(&digits)),
-        "USD" => format!("${sign}{}", group_en_us(&digits)),
-        _ => format!("{code} {sign}{}", group_en_in(&digits)),
-    }
+/// Money string in the licence's own currency: `₹` + en-IN for INR
+/// (incl. empty, the licenses-table default), `$` + en-US for USD,
+/// `<CODE>` + en-IN otherwise — mirrors the frontend `money()` helper.
+fn fmt_money_currency(n: f64, currency: &str) -> String {
+    crate::money::format_money(n, Some(currency))
 }
 
 fn lower_first(s: &str) -> String {
@@ -156,8 +113,9 @@ pub struct TodayItem {
     /// LICENSES trim items only: yearly saving of free + inactive seats.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub savings: Option<f64>,
-    /// LICENSES trim items only: currency of `savings` (the license's own
-    /// code), so FE money renders match the `why` text's format.
+    /// LICENSES trim items only: currency code of `savings` (the licence's
+    /// own currency, normalised — empty defaults to INR), so FE clients
+    /// never have to guess. Absent on non-trim items.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub savings_currency: Option<String>,
     /// LICENSES trim items only: "unused" only when every counted
@@ -386,13 +344,13 @@ async fn today(State(state): State<AppState>) -> Result<Json<TodayResponse>, App
                 format!(
                     "Renews {}, {} a year on unused seats",
                     expiry.map(fmt_short).unwrap_or_default(),
-                    money_label(saving, &currency)
+                    fmt_money_currency(saving, &currency)
                 )
             } else {
                 format!(
                     "Renews {}, {} a year on seats assigned over 60 days ago",
                     expiry.map(fmt_short).unwrap_or_default(),
-                    money_label(saving, &currency)
+                    fmt_money_currency(saving, &currency)
                 )
             };
             let mut s = item(
@@ -405,7 +363,7 @@ async fn today(State(state): State<AppState>) -> Result<Json<TodayResponse>, App
                 expiry,
             );
             s.item.savings = Some(saving);
-            s.item.savings_currency = Some(currency.clone());
+            s.item.savings_currency = Some(crate::money::normalize_currency(Some(&currency)));
             s.item.savings_basis = Some(basis.to_string());
             licenses.push(s);
         }
@@ -602,6 +560,9 @@ pub struct OpenByAgent {
 #[derive(Debug, Serialize)]
 pub struct SoftwareByDepartment {
     pub department: String,
+    /// Currency of `yearly_cost` (rows are per department × currency —
+    /// never summed across currencies).
+    pub currency: String,
     pub yearly_cost: f64,
 }
 
@@ -611,6 +572,12 @@ pub struct Commitment {
     pub devices: f64,
     pub software: f64,
     pub total: f64,
+    /// Documented assumption, not a conversion: `devices` sums asset
+    /// `unit_cost`, which has no currency column — migration 0004 records
+    /// it as INR — and `software` sums licence renewal/`cost_per_seat`
+    /// amounts as stored (licences default to INR). A non-INR licence
+    /// renewal would be summed unconverted; there is no FX conversion.
+    pub currency: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -725,23 +692,27 @@ async fn overview(
     .collect();
 
     // Active allocations only (revoked_at IS NULL) on active licenses,
-    // at cost_per_seat.
+    // at cost_per_seat. Grouped per department × currency so amounts in
+    // different currencies are never summed together; empty currency
+    // (pre-default rows) normalises to INR, matching the column default.
     let software_by_department: Vec<SoftwareByDepartment> =
-        sqlx::query_as::<_, (String, f64)>(
+        sqlx::query_as::<_, (String, String, f64)>(
             "SELECT u.department AS department, \
+                    UPPER(COALESCE(NULLIF(TRIM(l.currency), ''), 'INR')) AS currency, \
                     COALESCE(SUM(COALESCE(l.cost_per_seat, 0)), 0)::double precision AS yearly_cost \
              FROM license_allocations a \
              JOIN licenses l ON l.id = a.license_id \
              JOIN users u ON u.id = a.user_id \
              WHERE a.revoked_at IS NULL AND l.active = TRUE \
-             GROUP BY u.department \
-             ORDER BY yearly_cost DESC, u.department ASC",
+             GROUP BY u.department, currency \
+             ORDER BY yearly_cost DESC, u.department ASC, currency ASC",
         )
         .fetch_all(pool)
         .await?
         .into_iter()
-        .map(|(department, yearly_cost)| SoftwareByDepartment {
+        .map(|(department, currency, yearly_cost)| SoftwareByDepartment {
             department,
+            currency: crate::money::normalize_currency(Some(&currency)),
             yearly_cost,
         })
         .collect();
@@ -775,6 +746,8 @@ async fn overview(
         month,
         devices,
         software,
+        // Documented INR assumption (see struct field) — not a conversion.
+        currency: "INR".to_string(),
     })
     .collect();
 
@@ -852,13 +825,18 @@ mod tests {
         assert_eq!(relative_days(-12), "12 days ago");
         // >60 days collapses to months (prototype domain.ts:33).
         assert_eq!(relative_days(61), "in 2 months");
-        assert_eq!(fmt_money(12000.0), "12,000");
-        assert_eq!(fmt_money(999.0), "999");
-        assert_eq!(fmt_money(1234567.0), "12,34,567");
-        assert_eq!(money_label(1200.0, "INR"), "₹1,200");
-        assert_eq!(money_label(1234567.0, ""), "₹12,34,567");
-        assert_eq!(money_label(1234567.0, "USD"), "$1,234,567");
-        assert_eq!(money_label(96.0, "EUR"), "EUR 96");
+        assert_eq!(crate::money::format_amount(12000.0, true), "12,000");
+        assert_eq!(crate::money::format_amount(999.0, true), "999");
+        // en-IN grouping (was en-US): 1,23,456 not 123,456.
+        assert_eq!(crate::money::format_amount(123456.0, true), "1,23,456");
+        assert_eq!(crate::money::format_amount(1234567.0, false), "1,234,567");
+        // why-text rendering per licence currency.
+        assert_eq!(fmt_money_currency(1200.0, "INR"), "₹1,200");
+        assert_eq!(fmt_money_currency(1200.0, ""), "₹1,200");
+        assert_eq!(fmt_money_currency(1234567.0, "INR"), "₹12,34,567");
+        assert_eq!(fmt_money_currency(1234567.0, "USD"), "$1,234,567");
+        assert_eq!(fmt_money_currency(1234567.0, "EUR"), "EUR 12,34,567");
+        assert_eq!(fmt_money_currency(96.0, "EUR"), "EUR 96");
         assert_eq!(fmt_short(NaiveDate::from_ymd_opt(2026, 12, 24).unwrap()), "Dec 24");
         assert_eq!(encode_query_value("AST 1/+"), "AST%201%2F%2B");
         assert_eq!(lower_first("Uses SSO"), "uses SSO");
@@ -1248,6 +1226,23 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
+        // Second currency on the same fresh department: a 250-cost USD
+        // seat must land in its own software_by_department row — never
+        // summed into the INR 100 row (would read 350 before the fix).
+        let dept_usd_lic: Uuid = sqlx::query_scalar(
+            "INSERT INTO licenses (name, seats_total, cost_per_seat, currency, expiry_date) \
+             VALUES ($1, 5, 250, 'USD', CURRENT_DATE + 200) RETURNING id",
+        )
+        .bind(format!("DeptUsdLic {marker}"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query("INSERT INTO license_allocations (license_id, user_id) VALUES ($1, $2)")
+            .bind(dept_usd_lic)
+            .bind(agent)
+            .execute(&pool)
+            .await
+            .unwrap();
         // Inactive decoy for software_by_department: a 777-cost seat on
         // the same fresh department must NOT count toward yearly_cost.
         let inactive_dept_lic: Uuid = sqlx::query_scalar(
@@ -1400,9 +1395,19 @@ mod tests {
             .expect("over-limit fires");
         assert!(over.title.starts_with("OverLic"), "title: {}", over.title);
         assert_eq!(over.why, "2 people assigned to 1 paid seats");
+        assert_eq!(
+            over.savings_currency, None,
+            "non-trim items carry no savings_currency"
+        );
         assert_eq!(over.action, "Fix seats");
         let trim = find("Trim TrimLic", &resp).expect("trim (assigned) fires");
         assert_eq!(trim.savings, Some(30.0), "free 2 + inactive 1, ×10");
+        assert_eq!(trim.savings_currency.as_deref(), Some("INR"));
+        assert!(
+            trim.why.contains("₹30 a year"),
+            "why renders ₹ en-IN: {}",
+            trim.why
+        );
         assert_eq!(trim.savings_basis.as_deref(), Some("assigned"));
         assert!(
             trim.why.contains("assigned over 60 days ago") && !trim.why.contains("unused"),
@@ -1623,14 +1628,33 @@ mod tests {
         assert_eq!(mine.name, agent_name);
 
         // software_by_department: fresh department, one active 100-cost
-        // seat only — the inactive 777-cost license on the same
-        // department must be excluded (l.active filter).
-        let dept = ov
+        // INR seat and one active 250-cost USD seat — per-currency rows,
+        // never a cross-currency 350 sum. The inactive 777-cost license
+        // on the same department must be excluded (l.active filter).
+        let dept_rows: Vec<&SoftwareByDepartment> = ov
             .software_by_department
             .iter()
-            .find(|d| d.department == agent_dept)
-            .expect("department bucket");
-        assert_eq!(dept.yearly_cost, 100.0);
+            .filter(|d| d.department == agent_dept)
+            .collect();
+        assert_eq!(dept_rows.len(), 2, "one row per currency: {dept_rows:?}");
+        let dept_inr = dept_rows
+            .iter()
+            .find(|d| d.currency == "INR")
+            .expect("INR department bucket");
+        assert_eq!(dept_inr.yearly_cost, 100.0);
+        let dept_usd = dept_rows
+            .iter()
+            .find(|d| d.currency == "USD")
+            .expect("USD department bucket");
+        assert_eq!(dept_usd.yearly_cost, 250.0);
+        assert!(
+            dept_rows.iter().all(|d| d.yearly_cost != 350.0),
+            "no cross-currency sum: {dept_rows:?}"
+        );
+        assert!(
+            ov.commitments.iter().all(|c| c.currency == "INR"),
+            "commitments carry the documented INR assumption"
+        );
 
         // warranty_cover deltas: +1 covered (+100d), +2 ending soon
         // (+14d fire, +15d decoy), +1 expired (-5d); RETIRED and NULL
