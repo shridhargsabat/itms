@@ -220,3 +220,45 @@ describe('DatePicker date helpers (timezone safety)', () => {
     expect(formatIsoDate(addMonths(parseIsoDate('2026-02-28') as Date, 12))).toBe('2027-02-28');
   });
 });
+
+// iOS visual-viewport placement (t_4d7cf722): same stub pattern as Select.
+describe('DatePicker iOS visual viewport (soft keyboard)', () => {
+  it('clamps the panel top inside a stubbed visualViewport box', () => {
+    const vv = Object.assign(new EventTarget(), { width: 375, height: 400, offsetTop: 100, offsetLeft: 0, scale: 1 });
+    Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true });
+    // Trigger y=300..340 inside vv box [100,500): only 160px below, so the
+    // panel flips above with preferred top 300-340-6=-46 → clamped to 108.
+    const gbr = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      left: 20, top: 300, right: 180, bottom: 340, width: 160, height: 40, x: 20, y: 300, toJSON: () => {},
+    } as DOMRect);
+    try {
+      render(<DatePicker value="2026-01-05" onChange={vi.fn()} ariaLabel="Expiry date" />);
+      fireEvent.click(screen.getByRole('button', { name: 'Expiry date' }));
+      const panel = dialog();
+      const top = parseFloat(panel.style.top);
+      expect(top).toBe(108);
+      expect(top).toBeGreaterThanOrEqual(100 + 8);
+      expect(top).toBeLessThanOrEqual(500 - 340 - 8);
+    } finally {
+      gbr.mockRestore();
+      delete (window as unknown as Record<string, unknown>).visualViewport;
+      delete (window as unknown as Record<string, unknown>).innerHeight;
+    }
+  });
+
+  it('blurs a focused textarea on open (dismisses the soft keyboard)', () => {
+    render(
+      <>
+        <textarea aria-label="Notes" />
+        <DatePicker value="" onChange={vi.fn()} ariaLabel="Expiry date" />
+      </>,
+    );
+    const ta = screen.getByLabelText('Notes');
+    ta.focus();
+    expect(document.activeElement).toBe(ta);
+    fireEvent.click(screen.getByRole('button', { name: 'Expiry date' }));
+    expect(dialog()).toBeInTheDocument();
+    expect(document.activeElement).not.toBe(ta);
+  });
+});

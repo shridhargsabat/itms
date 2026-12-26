@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpusModal } from './OpusDialog';
 
@@ -45,5 +45,31 @@ describe('OpusModal', () => {
     unmount();
     expect(document.activeElement).toBe(opener);
     opener.remove();
+  });
+
+  it('tracks visualViewport resize into --op-vv-* vars on the wrap (iOS keyboard)', () => {
+    const vv = Object.assign(new EventTarget(), { width: 390, height: 700, offsetTop: 20, offsetLeft: 0, scale: 1 });
+    Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+    try {
+      render(
+        <OpusModal label="Edit thing" onClose={vi.fn()}>
+          <input aria-label="Name" />
+        </OpusModal>,
+      );
+      const wrap = document.querySelector('.op-modal-wrap') as HTMLElement;
+      expect(wrap).not.toBeNull();
+      expect(wrap.style.getPropertyValue('--op-vv-height')).toBe('700px');
+      expect(wrap.style.getPropertyValue('--op-vv-top')).toBe('20px');
+      // Soft keyboard opens: visual viewport shrinks/pans, resize fires.
+      vv.height = 320;
+      vv.offsetTop = 44;
+      act(() => {
+        vv.dispatchEvent(new Event('resize'));
+      });
+      expect(wrap.style.getPropertyValue('--op-vv-height')).toBe('320px');
+      expect(wrap.style.getPropertyValue('--op-vv-top')).toBe('44px');
+    } finally {
+      delete (window as unknown as Record<string, unknown>).visualViewport;
+    }
   });
 });

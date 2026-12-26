@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn, inputCls } from '@/lib/utils';
-import { hidePopoverEl, useNativePopover } from '@/lib/popover';
+import { clampMenuTop, dismissSoftKeyboard, hidePopoverEl, menuShouldClose, subscribeVisualViewport, useNativePopover, viewportBox } from '@/lib/popover';
 
 export interface SelectOption {
   value: string;
@@ -121,6 +121,11 @@ export default function Select({
 
   const openMenu = (initialActive?: number) => {
     if (disabled) return;
+    // iOS: tapping the trigger doesn't blur a focused textarea/input, so the
+    // soft keyboard would stay up under the menu (and pan the visual
+    // viewport out from under the placement). Dismiss it first — scoped to
+    // INPUT/TEXTAREA, never the menu's own search filter.
+    dismissSoftKeyboard(searchRef.current);
     setQuery('');
     setActive(initialActive ?? (selectedIndex >= 0 ? selectedIndex : 0));
     setOpen(true);
@@ -219,20 +224,29 @@ export default function Select({
     const el = ref.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
+    // Place against the *visual* viewport: on iOS the soft keyboard
+    // shrinks/pans it without window resize/scroll, so innerHeight goes
+    // stale while the trigger moves (menu landed on top of the trigger).
+    const box = viewportBox();
+    if (menuShouldClose(r, box)) {
+      close();
+      return;
+    }
     const mh = menuHeight.current || 224;
-    const spaceBelow = window.innerHeight - r.bottom;
+    const spaceBelow = box.bottom - r.bottom;
     // Cap: never wider than 340px nor wider than the viewport (minus a
     // small margin). The menu grows to fit its longest option up to this.
-    const cappedW = Math.min(340, window.innerWidth - 16);
+    const cappedW = Math.min(340, box.width - 16);
     const actualW = Math.min(
       cappedW,
       Math.max(r.width, menuRef.current?.offsetWidth || r.width),
     );
-    const clampedLeft = Math.max(8, Math.min(r.left, window.innerWidth - actualW - 8));
+    const clampedLeft = Math.max(box.left + 8, Math.min(r.left, box.right - actualW - 8));
     setMenu({
       // Flip upward only when the menu wouldn't fit below; exact height
-      // (measured, not guessed) so there's never a floating gap.
-      top: spaceBelow >= mh + 12 ? r.bottom + 6 : Math.max(8, r.top - mh - 6),
+      // (measured, not guessed) so there's never a floating gap. Clamped
+      // inside the visual viewport box either way.
+      top: clampMenuTop(spaceBelow >= mh + 12 ? r.bottom + 6 : r.top - mh - 6, box, mh),
       left: clampedLeft,
       width: r.width,
       maxWidth: cappedW,
@@ -263,10 +277,14 @@ export default function Select({
     // (mobile users scroll under an open dropdown all the time).
     window.addEventListener('scroll', reposition, true);
     window.addEventListener('resize', reposition);
+    // iOS keyboard pans/resizes the *visual* viewport with no window
+    // scroll/resize — reposition (or close, via placeMenu) on those too.
+    const unsubscribeVv = subscribeVisualViewport(reposition);
     return () => {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('scroll', reposition, true);
       window.removeEventListener('resize', reposition);
+      unsubscribeVv();
       cancelAnimationFrame(raf);
     };
   }, [open]);
