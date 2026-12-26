@@ -1072,3 +1072,62 @@
 [data-family="opus"] .op-mst-switch.on .op-mst-switch-knob { left: calc(100% - 20px); }
 [data-family="opus"] .op-mst-checkbox { width: 20px; height: 20px; accent-color: var(--op-accent); flex: none; }
 [data-family="opus"] .op-mst-claimrow { display: flex; justify-content: space-between; gap: 10px; background: var(--op-tint); border-radius: 8px; padding: 8px 12px; min-width: 0; }
+
+/* — Settings (F9c, #455 part 3): Appearance + Google SSO — */
+[data-family="opus"] .op-set { display: grid; gap: 20px; max-width: 672px; min-width: 0; }
+[data-family="opus"] .op-set .op-page-head { margin-bottom: 0; }
+[data-family="opus"] .op-set-panel { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); padding: 20px; min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-set-state { display: grid; justify-items: start; gap: 12px; color: var(--op-soft); overflow-wrap: anywhere; }
+[data-family="opus"] .op-set-state-title { margin: 0; font-weight: 600; color: var(--op-ink); }
+[data-family="opus"] .op-set-headrow { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-width: 0; }
+[data-family="opus"] .op-set-headtext { min-width: 0; }
+[data-family="opus"] .op-set-h2 { font-size: 14px; font-weight: 650; margin: 0 0 8px; }
+[data-family="opus"] .op-set-theme { display: flex; align-items: center; gap: 10px; min-width: 0; }
+[data-family="opus"] .op-set-themeicon { width: 20px; height: 20px; color: var(--op-accent); flex: none; }
+[data-family="opus"] .op-set-themetext { min-width: 0; }
+[data-family="opus"] .op-set-themename { font-size: 14px; font-weight: 650; margin: 0; color: var(--op-ink); overflow-wrap: anywhere; }
+[data-family="opus"] .op-set-themedesc { font-size: 12px; margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-set-note { margin: 12px 0 0; font-size: 12px; color: var(--op-soft); background: var(--op-tint); border-radius: 8px; padding: 8px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-set-ssotitle { display: flex; gap: 10px; min-width: 0; }
+[data-family="opus"] .op-set-shield { width: 20px; height: 20px; color: var(--op-accent); flex: none; }
+[data-family="opus"] .op-set-sub { font-size: 12px; margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-set-switchwrap { position: relative; display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; justify-content: center; cursor: pointer; flex: none; }
+[data-family="opus"] .op-set-switchwrap:has(.op-set-switchinput:disabled) { opacity: 0.5; cursor: not-allowed; }
+[data-family="opus"] .op-set-switch { width: 44px; height: 24px; border-radius: 999px; border: 1px solid var(--op-line-strong); background: var(--op-track); display: inline-block; position: relative; flex: none; }
+[data-family="opus"] .op-set-switch.on { background: var(--op-accent); border-color: var(--op-accent); }
+[data-family="opus"] .op-set-switchknob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--op-surface); }
+[data-family="opus"] .op-set-switch.on .op-set-switchknob { left: calc(100% - 20px); }
+[data-family="opus"] .op-set-switchinput { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[data-family="opus"] .op-set-switchinput:focus-visible + .op-set-switch { outline: 2px solid var(--op-focus); outline-offset: 2px; }
+[data-family="opus"] .op-set-banner { margin: 12px 0 0; border-radius: 8px; padding: 8px; font-size: 12px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-set-banner.on { background: var(--op-tint); color: var(--op-accent); }
+[data-family="opus"] .op-set-banner.off { background: var(--op-tint); color: var(--op-soft); }
+[data-family="opus"] .op-set-form { display: grid; gap: 16px; margin-top: 20px; min-width: 0; }
+[data-family="opus"] .op-set-field { display: grid; gap: 4px; align-content: start; font-size: 14px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-set-fieldhint { font-weight: 400; }
+[data-family="opus"] .op-set-input { width: 100%; box-sizing: border-box; min-width: 0; min-height: 44px; padding: 7px 10px; border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); background: var(--op-surface); color: var(--op-ink); font: inherit; font-weight: 400; }
+[data-family="opus"] .op-set-input:disabled { opacity: 0.6; cursor: not-allowed; }
+[data-family="opus"] .op-set-mono { font-family: ui-monospace, "SF Mono", monospace; font-size: 13px; }
+[data-family="opus"] .op-set-secretwrap { position: relative; min-width: 0; }
+[data-family="opus"] .op-set-secretinput { padding-right: 44px; }
+[data-family="opus"] .op-set-eye { position: absolute; inset: 0 0 0 auto; width: 44px; min-height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--op-soft); cursor: pointer; border-radius: 0 var(--op-radius) var(--op-radius) 0; }
+[data-family="opus"] .op-set-eye:hover { color: var(--op-ink); }
+[data-family="opus"] .op-set-eye:disabled { opacity: 0.5; cursor: not-allowed; }
+[data-family="opus"] .op-set-eye svg { width: 18px; height: 18px; }
+[data-family="opus"] .op-set-domainsnote { font-size: 11px; margin: 4px 0 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-set-redirectrow { display: flex; gap: 8px; align-items: center; margin-top: 4px; min-width: 0; }
+[data-family="opus"] .op-set-redirectinput { flex: 1; font-size: 11px; color: var(--op-accent); }
+[data-family="opus"] .op-set-copybtn { flex: none; }
+[data-family="opus"] .op-set-copybtn svg { width: 16px; height: 16px; }
+[data-family="opus"] .op-set-alert { display: flex; align-items: center; gap: 6px; margin: 0; border-radius: 8px; padding: 8px; font-size: 12px; border: 1px solid var(--op-bad); color: var(--op-bad); background: var(--op-surface); overflow-wrap: anywhere; min-width: 0; }
+[data-family="opus"] .op-set-saved { display: flex; align-items: center; gap: 6px; margin: 0; border-radius: 8px; padding: 8px; font-size: 12px; background: var(--op-tint); color: var(--op-good); overflow-wrap: anywhere; min-width: 0; }
+[data-family="opus"] .op-set-actions { display: flex; justify-content: flex-end; }
+[data-family="opus"] .op-set-footnote { font-size: 11px; line-height: 1.6; margin: 0; overflow-wrap: anywhere; }
+/* Shared Modal (ThemeManager) panel carries .liquid-glass-panel, which the
+   opus glass-hiding rule above sets to display:none — without this the
+   bare shared ThemeManager modal is invisible under opus (F9c probe). */
+[data-family="opus"] .modal-panel { display: flex; }
+@media (max-width: 640px) {
+  [data-family="opus"] .op-set-panel { padding: 16px; }
+  [data-family="opus"] .op-set-redirectrow { flex-wrap: wrap; }
+}
