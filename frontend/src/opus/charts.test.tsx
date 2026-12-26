@@ -84,6 +84,37 @@ describe('Donut', () => {
     expect(screen.getByText('60%')).toBeTruthy();
     expect(screen.getByText('covered')).toBeTruthy();
   });
+
+  it('draws a neutral track under the segments', () => {
+    const { container } = render(
+      <Donut
+        word="covered"
+        parts={[
+          { name: 'Covered', value: 3, color: 'var(--op-s1)' },
+          { name: 'Out of cover', value: 1, color: 'var(--op-bad)' },
+        ]}
+      />,
+    );
+    expect(container.querySelector('.op-donut-track')).toBeTruthy();
+  });
+
+  it('zero state: track ring stays, centre says no data instead of a floating 0%', () => {
+    const { container } = render(
+      <Donut
+        word="covered"
+        parts={[
+          { name: 'Covered', value: 0, color: 'var(--op-s1)' },
+          { name: 'Ends within 90 days', value: 0, color: 'var(--op-s2)' },
+          { name: 'Out of cover', value: 0, color: 'var(--op-bad)' },
+        ]}
+      />,
+    );
+    expect(container.querySelector('.op-donut-track')).toBeTruthy();
+    expect(screen.getByText('—')).toBeTruthy();
+    expect(screen.getByText('no data')).toBeTruthy();
+    expect(screen.queryByText('0%')).toBeNull();
+    expect(screen.getByRole('img', { name: /no data yet/i })).toBeTruthy();
+  });
 });
 
 describe('Columns', () => {
@@ -101,6 +132,30 @@ describe('Columns', () => {
     expect(screen.getByRole('group', { name: 'Costs by month' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Dec: ₹3K\. Devices ₹2,000/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Jan: ₹6K\. Devices ₹0/ })).toBeTruthy();
+  });
+
+  it('all-zero columns collapse to the compact empty message with no plot buttons', () => {
+    const items = Array.from({ length: 12 }, (_, i) => ({
+      label: `M${i + 1}`,
+      value: 0,
+      note: 'Devices ₹0, renewals ₹0',
+    }));
+    render(
+      <Columns
+        label="Costs by month"
+        items={items}
+        emptyMessage="Nothing to plan for in the next 12 months yet."
+      />,
+    );
+    expect(screen.getByText('Nothing to plan for in the next 12 months yet.')).toBeTruthy();
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('renders the default empty message when there are no items', () => {
+    render(<Columns label="Costs by month" items={[]} />);
+    expect(screen.getByText('No data yet.')).toBeTruthy();
+    expect(screen.queryByRole('group')).toBeNull();
   });
 });
 
