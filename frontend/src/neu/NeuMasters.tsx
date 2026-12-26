@@ -95,7 +95,7 @@ export default function NeuMasters() {
         ))}
       </div>
 
-      {tab === 'users' ? <UsersTab /> : tab === 'roles' ? <RolesManager variant="glass" /> : tab === 'vendors' ? <VendorsTab /> : tab === 'locations' ? <LocationsTab />
+      {tab === 'users' ? <UsersTab /> : tab === 'roles' ? <RolesManager variant="neu" /> : tab === 'vendors' ? <VendorsTab /> : tab === 'locations' ? <LocationsTab />
         : tab === 'templates' ? <TemplatesTab /> : (
           <LookupTab
             family={tab} options={masters.data?.[tab] ?? []} loading={masters.isLoading}
@@ -927,7 +927,7 @@ function VendorsTab() {
                   {isAdmin && <ConfirmDelete label={v.name} pending={remove.isPending} onConfirm={() => remove.mutate(v.id)} />}
                 </span>
               </div>
-              {coverageId === v.id && <VendorCoverage vendorId={v.id} variant="glass" />}
+              {coverageId === v.id && <VendorCoverage vendorId={v.id} variant="neu" />}
               {expanded === v.id && <VendorClaims vendorId={v.id} />}
             </div>
           ))}
