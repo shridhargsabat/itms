@@ -660,3 +660,45 @@ describe('opus.css custom checkbox (audit #13)', () => {
     expect(css).toMatch(/\.op-mst-tbl th\s*{[^}]*vertical-align:\s*middle/s);
   });
 });
+
+describe('opus.css table surfaces (audit #1 P0)', () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+
+  it('defines the Clarity header-band token in both schemes', () => {
+    expect(css).toContain('--op-table-head: #fbeae4;');
+    expect(css).toContain('--op-table-head: #32203a;');
+  });
+
+  it('re-paints the glass hardcoded slate table washes with opus tokens in both guard chains', () => {
+    // The glass Task-11 rules in index.css hardcode rgb(248 250 252 / .95)
+    // light and rgb(15 23 42 / .95) dark thead washes; their guard chains
+    // match under opus, so opus must outrank them by replicating the chains
+    // verbatim plus [data-family="opus"].
+    expect(css).toContain(`${DAY_GUARD} table thead`);
+    expect(css).toContain(`${DARK_GUARD} table thead`);
+    expect(css).toMatch(new RegExp(`${DAY_GUARD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} table thead[^{]*{[^}]*background-color:\\s*var\\(--op-table-head\\)`, 's'));
+    expect(css).toMatch(new RegExp(`${DARK_GUARD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} table thead[^{]*{[^}]*background-color:\\s*var\\(--op-table-head\\)`, 's'));
+    // Rows sit on the card/page surface, separators on --op-line, hover --op-hover.
+    expect(css).toContain(`${DAY_GUARD} table tbody {`);
+    expect(css).toContain(`${DARK_GUARD} table tbody {`);
+    expect(css).not.toContain('rgb(15 23 42');
+    expect(css).not.toContain('rgb(248 250 252');
+  });
+
+  it('clips the tinted header inside the rounded Masters/Labels card', () => {
+    expect(ruleBody('op-mst-tblwrap')).toContain('overflow: hidden');
+    expect(ruleBody('op-mst-tblwrap')).toContain('border-radius: var(--op-radius-lg)');
+  });
+
+  it('keeps a start inset on the Reports first column and log density on Audit rows', () => {
+    expect(css).toMatch(/\.op-reports th:first-child,\s*\[data-family="opus"\] \.op-reports td:first-child\s*{[^}]*padding-inline-start:\s*12px/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-audit \.op-tkt-table td\s*{[^}]*padding-top:\s*1px[^}]*padding-bottom:\s*1px/s);
+  });
+
+  it('Tickets table carries its name on aria-label, with no visible caption strip', () => {
+    const src = readFileSync(resolve(dir, 'OpusTickets.tsx'), 'utf8');
+    expect(src).not.toContain('<caption>Tickets</caption>');
+    expect(src).toContain('<table className="op-tkt-table" aria-label="Tickets">');
+    expect(css).not.toContain('.op-tkt-table caption');
+  });
+});

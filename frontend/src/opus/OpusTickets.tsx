@@ -710,8 +710,7 @@ export default function OpusTickets() {
               <p role="status" className="op-tkt-updating">Updating…</p>
             )}
             <div className="op-tkt-tablewrap">
-              <table className="op-tkt-table">
-                <caption>Tickets</caption>
+              <table className="op-tkt-table" aria-label="Tickets">
                 <thead>
                   <tr>
                     {SORTABLE.slice(0, 1).map((c) => (

@@ -15,6 +15,7 @@
   --op-line-strong: #cbb3c5;
   --op-hover: #fbf3f7;
   --op-tint: #f8e9ee;
+  --op-table-head: #fbeae4;
   --op-accent: #5b1f52;
   --op-accent-strong: #7a2f6e;
   --op-on-accent: #ffffff;
@@ -68,6 +69,7 @@
   --op-line-strong: #6a4d70;
   --op-hover: #322138;
   --op-tint: #3a2640;
+  --op-table-head: #32203a;
   --op-accent: #ffc2b0;
   --op-accent-strong: #f0b8e2;
   --op-on-accent: #33162f;
@@ -726,10 +728,49 @@
 [data-family="opus"] .op-tkt-trunc { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; }
 [data-family="opus"] .op-tkt-trunc .op-text-btn { display: inline; }
 
+/* Table surfaces (Opus audit #1, P0): the Liquid Glass table rules in
+   index.css (Task 11) hardcode slate washes (slate-50 light, slate-900
+   dark thead, tinted tbody) and their guard chains
+   still match under opus (html carries data-family but no theme-* class),
+   at a specificity no opus class rule can beat. That painted the old
+   prototype palette on every opus table: navy header + blue rows in dark,
+   cold blue-white header in light. Replicate both guard chains verbatim +
+   [data-family="opus"] (same trick as the --t-* token blocks above) so the
+   Clarity tokens win: tinted --op-table-head band, transparent tbody so
+   rows sit on the card surface token (or the page field for Reports, which
+   has no card), --op-line separators, --op-hover row hover. */
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light)[data-family="opus"] table thead,
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light)[data-family="opus"] table thead th {
+  background-color: var(--op-table-head);
+  border-color: var(--op-line);
+}
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light)[data-family="opus"] table tbody {
+  background-color: transparent;
+}
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light)[data-family="opus"] table tbody > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--op-line);
+}
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light)[data-family="opus"] table tbody tr:hover {
+  background-color: var(--op-hover);
+}
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark)[data-family="opus"] table thead,
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark)[data-family="opus"] table thead th {
+  background-color: var(--op-table-head);
+  border-color: var(--op-line);
+}
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark)[data-family="opus"] table tbody {
+  background-color: transparent;
+}
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark)[data-family="opus"] table tbody > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--op-line);
+}
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark)[data-family="opus"] table tbody tr:hover {
+  background-color: var(--op-hover);
+}
+
 /* Dense list table */
 [data-family="opus"] .op-tkt-tablewrap { overflow-x: auto; border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); }
 [data-family="opus"] .op-tkt-table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 14px; }
-[data-family="opus"] .op-tkt-table caption { text-align: start; padding: 12px 16px 0; color: var(--op-soft); font-size: 13px; }
 [data-family="opus"] .op-tkt-table th { text-align: start; font-size: 13px; font-weight: 600; color: var(--op-soft); padding: 10px 12px; border-bottom: 1px solid var(--op-line); white-space: nowrap; }
 [data-family="opus"] .op-tkt-table td { padding: 10px 12px; border-bottom: 1px solid var(--op-line); vertical-align: middle; }
 [data-family="opus"] .op-tkt-table tbody tr:last-child td { border-bottom: 0; }
@@ -1078,6 +1119,8 @@
 [data-family="opus"] .op-reports th { color: var(--op-soft); font-weight: 600; font-size: 14px; vertical-align: bottom; border-color: var(--op-line-strong); }
 [data-family="opus"] .op-reports td { font-variant-numeric: tabular-nums; }
 [data-family="opus"] .op-reports td:first-child { font-weight: 600; white-space: nowrap; }
+/* First column keeps a start inset inside the tinted header band (audit). */
+[data-family="opus"] .op-reports th:first-child, [data-family="opus"] .op-reports td:first-child { padding-inline-start: 12px; }
 [data-family="opus"] .op-reports .op-reports-num { text-align: end; }
 [data-family="opus"] .op-reports-foot { color: var(--op-soft); font-size: 14px; margin-top: 14px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-reports-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; margin-bottom: 16px; border: 1px solid var(--op-bad); border-radius: var(--op-radius); background: var(--op-surface); color: var(--op-bad); min-width: 0; }
@@ -1150,6 +1193,9 @@
 [data-family="opus"] .op-audit-pill.bad { color: var(--op-bad); border-color: var(--op-bad); }
 [data-family="opus"] .op-audit-pill.neutral { color: var(--op-accent); background: var(--op-tint); }
 [data-family="opus"] .op-audit table td .op-audit-mono { color: var(--op-accent); }
+/* Log density (audit): single-line rows at the 44px copy target + 1px
+   padding-block = 47px instead of ~65px at the shared 10px cell padding. */
+[data-family="opus"] .op-audit .op-tkt-table td { padding-top: 1px; padding-bottom: 1px; }
 [data-family="opus"] .op-audit-diffcell { white-space: normal; }
 [data-family="opus"] .op-audit-diff { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55; background: var(--op-tint); border-radius: var(--op-radius); padding: 12px; max-height: 320px; overflow: auto; }
 [data-family="opus"] .op-cmdb { min-width: 0; }
@@ -1236,7 +1282,7 @@
 [data-family="opus"] .op-mst-pill.bad { color: var(--op-bad); border-color: var(--op-bad); }
 [data-family="opus"] .op-mst-pill.risk { color: var(--op-warn); border-color: var(--op-warn); }
 [data-family="opus"] .op-mst-pill.neutral { color: var(--op-soft); }
-[data-family="opus"] .op-mst-tblwrap { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-mst-tblwrap { overflow: hidden; border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); min-width: 0; box-sizing: border-box; }
 [data-family="opus"] .op-mst-tblscroll { overflow-x: auto; min-width: 0; }
 [data-family="opus"] .op-mst-tbl { border-collapse: collapse; width: 100%; font-size: 14px; }
 [data-family="opus"] .op-mst-tbl th { text-align: start; font-size: 13px; font-weight: 600; color: var(--op-soft); padding: 10px 12px; border-bottom: 1px solid var(--op-line); white-space: nowrap; }
