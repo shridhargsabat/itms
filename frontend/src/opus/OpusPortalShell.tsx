@@ -16,7 +16,7 @@ import { applyTheme, watchSystemTheme } from '@/lib/theme';
 import NotificationsBell from '@/components/NotificationsBell';
 import UpdateToast from '@/components/UpdateToast';
 import { useThemeFamily } from '@/views/familyRegistry';
-import { navEdgeFades, usePhoneNavWidth } from './OpusShell';
+import { navEdgeFades, usePhoneNavWidth, useSheetDrag } from './OpusShell';
 import { OpusAccountMenu } from './ui';
 
 /**
@@ -91,6 +91,8 @@ export default function OpusPortalShell() {
     setMoreOpen(false);
     moreBtnRef.current?.focus();
   }, []);
+
+  const sheetDrag = useSheetDrag(sheetRef, moreOpen, closeMore);
 
   useEffect(() => {
     if (!phone) setMoreOpen(false);
@@ -230,22 +232,42 @@ export default function OpusPortalShell() {
                 aria-modal="true"
                 aria-label="All pages"
                 tabIndex={-1}
-                className="op-sheet"
+                className={`op-sheet${sheetDrag.dragging ? ' op-sheet-dragging' : ''}`}
+                style={
+                  sheetDrag.dragY > 0
+                    ? { transform: `translateY(${sheetDrag.dragY}px)` }
+                    : undefined
+                }
               >
-                <span className="op-sheet-handle" aria-hidden="true" />
-                <div className="op-sheet-head">
-                  <h2 className="op-sheet-title">All pages</h2>
-                  <button type="button" className="op-iconbtn" onClick={closeMore} aria-label="Close all pages">
-                    <X className="h-5 w-5" aria-hidden="true" />
-                  </button>
+                <div className="op-sheet-dragzone" {...sheetDrag.handlers}>
+                  <span className="op-sheet-handle" aria-hidden="true" />
+                  <div className="op-sheet-head">
+                    <h2 className="op-sheet-title">All pages</h2>
+                    <button type="button" className="op-iconbtn" onClick={closeMore} aria-label="Close all pages">
+                      <X className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
                 <h3 className="op-sheet-group">Portal</h3>
-                {sheetRoutes.map((r) => (
-                  <NavLink key={r.path} to={r.path} className="op-sheet-row" onClick={() => setMoreOpen(false)}>
-                    <r.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                    <span>{r.label}</span>
-                  </NavLink>
-                ))}
+                <div className="op-sheet-grid">
+                  {sheetRoutes.map((r) => {
+                    const current = pathMatches(r.path);
+                    return (
+                      <NavLink
+                        key={r.path}
+                        to={r.path}
+                        aria-current={current ? 'page' : undefined}
+                        className={current ? 'op-sheet-tile on' : 'op-sheet-tile'}
+                        onClick={() => setMoreOpen(false)}
+                      >
+                        <span className="op-sheet-tile-icon" aria-hidden="true">
+                          <r.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                        </span>
+                        <span className="op-sheet-tile-label">{r.label}</span>
+                      </NavLink>
+                    );
+                  })}
+                </div>
               </div>
             </>
           )}
