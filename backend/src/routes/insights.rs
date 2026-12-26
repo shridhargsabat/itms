@@ -614,6 +614,14 @@ fn parse_days(raw: Option<&str>) -> Result<i32, AppError> {
 /// lifecycle counts once, at resolution. Staff-only here, so no agent
 /// visibility scope applies (velocity scopes only non-staff callers).
 /// Null warranty_expiry is excluded from every warranty_cover bucket.
+///
+/// Window definition (shared with the Reports suite, reports.rs
+/// SOLVED_CTE): the last `days` CALENDAR days including today, weekends
+/// included. `tickets_daily` therefore carries one row per calendar day
+/// and its opened/solved sums equal the Reports totals for the same
+/// window — a weekday-only series silently dropped weekend tickets
+/// from every total derived from it while tickets_by_type (and
+/// Reports) still counted them.
 async fn overview(
     State(state): State<AppState>,
     Query(params): Query<OverviewParams>,
@@ -621,7 +629,8 @@ async fn overview(
     let days = parse_days(params.days.as_deref())?;
     let pool = &state.pool;
 
-    // Weekdays only over the window.
+    // Every calendar day in the window (weekends included — see the
+    // shared-window note above).
     let daily_rows: Vec<(NaiveDate, i64, i64)> = sqlx::query_as(
         "SELECT d::date AS date, COALESCE(o.cnt, 0)::int8 AS opened, \
                 COALESCE(s.cnt, 0)::int8 AS solved \
@@ -639,7 +648,6 @@ async fn overview(
                AND a.created_at::date >= CURRENT_DATE - ($1 - 1) \
              GROUP BY 1 \
          ) s ON s.day = d::date \
-         WHERE EXTRACT(ISODOW FROM d) BETWEEN 1 AND 5 \
          ORDER BY d ASC",
     )
     .bind(days)
@@ -864,6 +872,123 @@ mod tests {
         assert_eq!(parse_days(None).unwrap(), 28);
         assert_eq!(parse_days(Some("7")).unwrap(), 7);
         assert_eq!(parse_days(Some("28")).unwrap(), 28);
+    }
+
+    /// Shared-window proof (Opus audit #2): a ticket created and solved on
+    /// the most recent Saturday lands in BOTH surfaces with the same
+    /// totals — overview tickets_daily sums (Dashboard KPI) and Reports
+    /// problem-types. Before the fix the daily series was weekday-only,
+    /// so the Dashboard read 0/0 while Reports read 1 solved.
+    #[tokio::test]
+    async fn weekend_ticket_counts_the_same_on_dashboard_and_reports() {
+        let Some(pool) = test_pool().await else { return };
+        let marker = Uuid::new_v4().simple().to_string();
+        let state = test_state(pool.clone());
+
+        // A past Saturday inside the 28d window (at least 2 days back, so
+        // other suites' "today" seeds can never land on this row).
+        let mut sat = Utc::now().date_naive() - chrono::Duration::days(2);
+        while sat.weekday() != chrono::Weekday::Sat {
+            sat -= chrono::Duration::days(1);
+        }
+        let days_ago = (Utc::now().date_naive() - sat).num_days();
+        // tickets_ticket_type_check (0026) is a fixed enum, so the
+        // Reports side uses a baseline delta on CHANGE (the same
+        // convention as insights_today_and_overview_rules / b3).
+        let uniq_type = "CHANGE";
+
+        let day_counts = |ov: &OverviewResponse| -> (i64, i64) {
+            ov.tickets_daily
+                .iter()
+                .find(|d| d.date == sat)
+                .map(|d| (d.opened, d.solved))
+                .unwrap_or((0, 0))
+        };
+        let type_counts = |rows: &[Vec<serde_json::Value>]| -> (i64, i64) {
+            rows.iter()
+                .find(|r| r[0].as_str() == Some(uniq_type))
+                .map(|r| (r[1].as_i64().unwrap_or(0), r[2].as_i64().unwrap_or(0)))
+                .unwrap_or((0, 0))
+        };
+
+        let base_ov = overview(
+            State(state.clone()),
+            Query(OverviewParams { days: Some("28".into()) }),
+        )
+        .await
+        .unwrap()
+        .0;
+        let base_day = day_counts(&base_ov);
+        let base_rep = super::super::reports::report_by_id(
+            State(state.clone()),
+            axum::extract::Path("problem-types".to_string()),
+            Query(super::super::reports::ReportParams { days: Some("28".into()) }),
+        )
+        .await
+        .unwrap()
+        .0;
+        let base_type = type_counts(&base_rep.rows);
+
+        let agent = mk_user(&pool, &marker, "wkagent", "WK Agent", "AGENT", "IT").await;
+        let requester = mk_user(&pool, &marker, "wkreq", "WK Requester", "EMPLOYEE", "IT").await;
+        let tid: Uuid = sqlx::query_scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, assignee_id, ticket_type, status, created_at) \
+             VALUES ($1, 'wk weekend', 'd', $2, $3, $5, 'RESOLVED', \
+                     (CURRENT_DATE - ($4 * INTERVAL '1 day') + INTERVAL '10 hours')) RETURNING id",
+        )
+        .bind(format!("INC-WK{marker}"))
+        .bind(requester)
+        .bind(agent)
+        .bind(days_ago)
+        .bind(uniq_type)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff, created_at) \
+             VALUES ($1, 'TICKET_STATUS', 'ticket', $2, $3, \
+                     (CURRENT_DATE - ($4 * INTERVAL '1 day') + INTERVAL '11 hours'))",
+        )
+        .bind(agent)
+        .bind(tid)
+        .bind(serde_json::json!({"from": "OPEN", "to": "RESOLVED"}))
+        .bind(days_ago)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let after_ov = overview(
+            State(state.clone()),
+            Query(OverviewParams { days: Some("28".into()) }),
+        )
+        .await
+        .unwrap()
+        .0;
+        assert_eq!(after_ov.tickets_daily.len(), 28, "one row per calendar day");
+        let after_day = day_counts(&after_ov);
+        assert_eq!(
+            (after_day.0 - base_day.0, after_day.1 - base_day.1),
+            (1, 1),
+            "Saturday row: +1 opened, +1 solved (Dashboard derivation)"
+        );
+
+        let after_rep = super::super::reports::report_by_id(
+            State(state.clone()),
+            axum::extract::Path("problem-types".to_string()),
+            Query(super::super::reports::ReportParams { days: Some("28".into()) }),
+        )
+        .await
+        .unwrap()
+        .0;
+        let after_type = type_counts(&after_rep.rows);
+        assert_eq!(
+            (after_type.0 - base_type.0, after_type.1 - base_type.1),
+            (1, 1),
+            "Reports bucket: +1 opened, +1 solved — same numbers as the Dashboard"
+        );
+
+        sqlx::query("DELETE FROM audit_logs WHERE target_id = $1").bind(tid).execute(&pool).await.unwrap();
+        sqlx::query("DELETE FROM tickets WHERE id = $1").bind(tid).execute(&pool).await.unwrap();
     }
 
     #[test]
@@ -1546,17 +1671,14 @@ mod tests {
         .await
         .unwrap()
         .0;
-        // Weekdays only, exactly the weekday count of the 28d window.
+        // Every calendar day in the window, weekends included — the
+        // shared window definition with Reports (a weekend ticket must
+        // land in tickets_daily exactly as it lands in problem-types).
         let today_d = Utc::now().date_naive();
-        let expected_days = (0..28)
-            .filter(|i| (today_d - chrono::Duration::days(*i)).weekday().num_days_from_monday() < 5)
-            .count();
-        assert_eq!(ov.tickets_daily.len(), expected_days, "weekdays in 28d window");
+        assert_eq!(ov.tickets_daily.len(), 28, "one row per calendar day in 28d window");
         assert!(
-            ov.tickets_daily
-                .iter()
-                .all(|d| d.date.weekday().num_days_from_monday() < 5),
-            "no weekend rows"
+            ov.tickets_daily.iter().any(|d| d.date.weekday().num_days_from_monday() >= 5),
+            "weekend rows present"
         );
         let day_row = ov
             .tickets_daily

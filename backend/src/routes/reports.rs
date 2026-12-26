@@ -125,14 +125,14 @@ pub struct ReportResponse {
     group: String,
     dated: bool,
     columns: Vec<ReportColumn>,
-    rows: Vec<Vec<Value>>,
+    pub(crate) rows: Vec<Vec<Value>>,
     summary: String,
     generated_for: String,
 }
 
 #[derive(Deserialize)]
 pub struct ReportParams {
-    days: Option<String>,
+    pub(crate) days: Option<String>,
 }
 
 struct ReportMeta {
@@ -277,6 +277,24 @@ fn median_cell(m: Option<f64>) -> Value {
     }
 }
 
+/// One-sentence summary for team-performance. The on-time clause exists
+/// only when the denominator does: solved tickets carrying an
+/// `sla_due_at` (`with_sla`) — when none do, `pct` is Null (the column
+/// renders "–") and the summary must say there is no on-time data,
+/// never "0% on time" (that read as every ticket late).
+fn team_summary(global: &SolvedAgg) -> String {
+    let (solved, _median, with_sla, on_time) = *global;
+    if solved == 0 {
+        return "No tickets were solved in this period.".to_string();
+    }
+    let solved_phrase = plural(solved, "ticket", "tickets");
+    if with_sla == 0 {
+        return format!("{solved_phrase} solved, with no on-time data.");
+    }
+    let p = pct(on_time, with_sla).as_i64().unwrap_or(0);
+    format!("{solved_phrase} solved, {p}% on time.")
+}
+
 async fn team_performance(
     pool: &PgPool,
     days: i32,
@@ -350,13 +368,7 @@ async fn team_performance(
         })
         .collect();
 
-    let summary = if global.0 == 0 {
-        "No tickets were solved in this period.".to_string()
-    } else {
-        let p = pct(global.3, global.2);
-        let p = p.as_i64().unwrap_or(0);
-        format!("{} solved, {p}% on time.", plural(global.0, "ticket", "tickets"))
-    };
+    let summary = team_summary(&global);
     Ok((
         vec![
             col("Agent", "text"),
@@ -878,6 +890,25 @@ mod tests {
     }
 
     // ── Opus B3 (#444) report suite tests ──────────────────────────────────
+
+    #[test]
+    fn team_summary_never_claims_zero_percent_without_sla_data() {
+        // (solved, median, with_sla, on_time) -> summary. The audit case:
+        // 1 solved ticket with no sla_due_at — column is Null ("–"), so
+        // the banner must say "no on-time data", not "0% on time".
+        let cases: [(SolvedAgg, &str); 5] = [
+            ((0, None, 0, 0), "No tickets were solved in this period."),
+            ((1, Some(2.0), 0, 0), "1 ticket solved, with no on-time data."),
+            ((3, Some(2.0), 0, 0), "3 tickets solved, with no on-time data."),
+            ((1, Some(2.0), 1, 1), "1 ticket solved, 100% on time."),
+            ((4, Some(2.0), 4, 1), "4 tickets solved, 25% on time."),
+        ];
+        for (agg, expected) in cases {
+            assert_eq!(team_summary(&agg), expected, "agg: {agg:?}");
+        }
+        // And a genuine 0% (denominator present, none on time) still reads 0%.
+        assert_eq!(team_summary(&(2, None, 2, 0)), "2 tickets solved, 0% on time.");
+    }
 
     #[test]
     fn money_str_is_inr_en_in_never_usd() {

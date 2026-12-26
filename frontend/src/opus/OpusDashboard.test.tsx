@@ -61,6 +61,9 @@ const OVERVIEW_28: InsightsOverviewResponse = {
     { date: '2026-12-21', opened: 3, solved: 1 },
     { date: '2026-12-22', opened: 5, solved: 4 },
     { date: '2026-12-23', opened: 2, solved: 2 },
+    // Saturday 2026-12-26: weekend rows count toward the KPI totals
+    // (the audit case — Reports counted this ticket, Dashboard didn't).
+    { date: '2026-12-26', opened: 1, solved: 1 },
   ],
   warranty_cover: { covered: 6, ending_soon: 2, expired: 2 },
   tickets_by_type: [
@@ -93,6 +96,9 @@ const METRICS: DashboardMetrics = {
   open_tickets: 7,
   high_priority_count: 3,
   in_stock_count: 4,
+  // Backend definition: ASSIGNED only (5). The old client derivation
+  // (all except RETIRED) would render 10 from the buckets below.
+  devices_in_service: 5,
   warranty_alerts_count: 2,
   onboarding_overdue: 0,
   open_requests: 0,
@@ -147,17 +153,21 @@ describe('OpusDashboard', () => {
     expect(await screen.findByText('Open tickets')).toBeTruthy();
     expect(screen.getByText('2 overdue now')).toBeTruthy();
     expect(screen.getByText('Tickets solved')).toBeTruthy();
-    expect(screen.getByText('10 opened')).toBeTruthy();
+    expect(screen.getByText('11 opened')).toBeTruthy();
     expect(screen.getByText('High-priority tickets')).toBeTruthy();
     expect(screen.getByText('across all statuses')).toBeTruthy();
     expect(screen.getByText('Devices in service')).toBeTruthy();
+    // Value is the backend devices_in_service (5), not 10 (all-but-RETIRED).
+    expect(
+      screen.getByRole('button', { name: /Devices in service/ }).textContent,
+    ).toContain('5');
     expect(screen.getByText('2 out of cover')).toBeTruthy();
     expect(screen.getByText('Software cost')).toBeTruthy();
     expect(screen.getByText('₹16,000')).toBeTruthy();
     expect(screen.getByText('2 departments spending')).toBeTruthy();
     // Cards + chart labels.
     expect(screen.getByRole('heading', { name: 'Tickets opened and solved' })).toBeTruthy();
-    expect(screen.getByRole('img', { name: /tickets opened and solved per weekday/i })).toBeTruthy();
+    expect(screen.getByRole('img', { name: /tickets opened and solved per day/i })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Warranty cover' })).toBeTruthy();
     expect(screen.getByRole('img', { name: /Covered: 6, Ends within 90 days: 2, Out of cover: 2/ })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'What people ask about' })).toBeTruthy();
@@ -175,7 +185,7 @@ describe('OpusDashboard', () => {
 
   it('period switch refetches the overview with days=7', async () => {
     renderDash();
-    expect(await screen.findByText('10 opened')).toBeTruthy();
+    expect(await screen.findByText('11 opened')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
     expect(await screen.findByText('4 opened')).toBeTruthy();
     expect(mockOverview).toHaveBeenCalledWith(7);
@@ -195,7 +205,7 @@ describe('OpusDashboard', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toMatch(/couldn’t load/i);
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
-    expect(await screen.findByText('10 opened')).toBeTruthy();
+    expect(await screen.findByText('11 opened')).toBeTruthy();
   });
 
   it('empty state when the overview carries no activity', async () => {
