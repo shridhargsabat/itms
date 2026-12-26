@@ -717,3 +717,15 @@ describe('opus.css table surfaces (audit #1 P0)', () => {
     expect(css).not.toContain('.op-tkt-table caption');
   });
 });
+
+describe('opus.css Masters tab strip (audit #8)', () => {
+  it('tab icons sit 8px clear of their labels', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-mst-tabs button\s*{[^}]*gap:\s*8px/s);
+  });
+
+  it('the strip scrolls inside its own row instead of overflowing the page', () => {
+    const body = ruleBody('op-mst-tabs');
+    expect(body).toContain('overflow-x: auto');
+    expect(body).toContain('max-width: 100%');
+  });
+});

@@ -1283,7 +1283,11 @@
 }
 
 /* — Masters (F9b, #455 part 2) — */
-[data-family="opus"] .op-mst-tabs { margin-bottom: 16px; max-width: 100%; }
+/* Audit #8: the strip scrolls inside its own row (never the page) as tabs are
+   added, and each tab's icon sits 8px clear of its label — the base
+   `.op-choice button` is a gapless inline-flex, so icons touched labels. */
+[data-family="opus"] .op-mst-tabs { margin-bottom: 16px; max-width: 100%; overflow-x: auto; }
+[data-family="opus"] .op-mst-tabs button { gap: 8px; }
 [data-family="opus"] .op-choice button[aria-selected="true"] { background: var(--op-ink); color: var(--op-bg); }
 [data-family="opus"] .op-btn.danger { color: var(--op-bad); border-color: var(--op-bad); background: var(--op-surface); }
 [data-family="opus"] .op-btn.danger:hover { background: var(--op-tint); }
