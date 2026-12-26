@@ -836,6 +836,7 @@ mod tests {
         assert_eq!(fmt_money_currency(1234567.0, "INR"), "₹12,34,567");
         assert_eq!(fmt_money_currency(1234567.0, "USD"), "$1,234,567");
         assert_eq!(fmt_money_currency(1234567.0, "EUR"), "EUR 12,34,567");
+        assert_eq!(fmt_money_currency(96.0, "EUR"), "EUR 96");
         assert_eq!(fmt_short(NaiveDate::from_ymd_opt(2026, 12, 24).unwrap()), "Dec 24");
         assert_eq!(encode_query_value("AST 1/+"), "AST%201%2F%2B");
         assert_eq!(lower_first("Uses SSO"), "uses SSO");

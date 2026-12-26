@@ -12,9 +12,9 @@ import {
   PortalLoading,
   errText,
   fmtShort,
-  moneyLabel,
   relative,
 } from './OpusPortalShared';
+import { moneyLabel } from './money';
 
 function mineLine(seat: PortalSeat): string {
   const used = seat.last_used_at ? `Last used ${relative(seat.last_used_at)}.` : `Given to you ${fmtShort(seat.assigned_at)}.`;

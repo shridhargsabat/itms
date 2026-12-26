@@ -49,6 +49,7 @@ import DatePicker from '@/components/DatePicker';
 import Select from '@/components/Select';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
 import { Badge, Empty, Find, OpusToast, useOpusToast, Who } from '@/opus/ui';
+import { money } from '@/opus/money';
 import { allowedAssetStatuses, bulkAllowedAssetStatuses } from '@/lib/assetStatus';
 import { formatDateOnly, pretty } from '@/lib/utils';
 import { useClientPagination } from '@/lib/usePagination';
@@ -113,7 +114,7 @@ export function coverOf(asset: Asset): 'Covered' | 'Ending soon' | 'Expired' | n
 
 function fmtCost(v: number | null | undefined): string {
   if (v === null || v === undefined) return '—';
-  return `₹${v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return money(v);
 }
 
 function deprecBasis(asset: Asset): string {

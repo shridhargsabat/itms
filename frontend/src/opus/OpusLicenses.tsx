@@ -20,6 +20,7 @@ import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
 import { Badge, Empty, Find, Meter, OpusToast, Who, useOpusToast } from '@/opus/ui';
+import { money } from '@/opus/money';
 import { formatDateOnly } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
 
@@ -61,7 +62,7 @@ const typeLabel = (t: LicenseType) =>
   t === 'OPEN_SOURCE' ? 'Open source' : t === 'PERPETUAL' ? 'Perpetual' : 'Subscription';
 
 const fmtMoney = (n: number | null | undefined, cur: string) =>
-  n == null ? '—' : `${cur} ${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  n == null ? '—' : money(n, cur);
 
 function daysLeft(d: string | null): number | null {
   if (!d) return null;

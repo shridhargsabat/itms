@@ -91,16 +91,16 @@ describe('Columns', () => {
     render(
       <Columns
         label="Costs by month"
-        format={(n) => `$${n}K`}
+        format={(n) => `₹${n}K`}
         items={[
-          { label: 'Dec', value: 3, note: 'Devices $2,000, renewals $1,000' },
-          { label: 'Jan', value: 6, note: 'Devices $0, renewals $6,000' },
+          { label: 'Dec', value: 3, note: 'Devices ₹2,000, renewals ₹1,000' },
+          { label: 'Jan', value: 6, note: 'Devices ₹0, renewals ₹6,000' },
         ]}
-      />,
+      />
     );
     expect(screen.getByRole('group', { name: 'Costs by month' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Dec: \$3K\. Devices \$2,000/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Jan: \$6K\. Devices \$0/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Dec: ₹3K\. Devices ₹2,000/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Jan: ₹6K\. Devices ₹0/ })).toBeTruthy();
   });
 });
 

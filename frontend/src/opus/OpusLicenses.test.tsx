@@ -189,7 +189,7 @@ describe('OpusLicenses', () => {
     renderLicenses();
     // Figma (15 free + 2 aging) × 2000 = 34,000; Notion 6 × 500 = 3,000;
     // Slack over-limit contributes 0; Zoom balanced contributes 0.
-    const hero = await screen.findByRole('heading', { name: /INR 37,000/ });
+    const hero = await screen.findByRole('heading', { name: /₹37,000/ });
     expect(hero.textContent).toContain('a year');
     expect(screen.getAllByText(/assigned 60\+ days ago/).length).toBeGreaterThan(0);
     // Honesty: no "unused" claim anywhere (last_used_at is never populated).
@@ -231,7 +231,7 @@ describe('OpusLicenses', () => {
     // Untick one: preview + button follow the picked count.
     fireEvent.click(within(dialog).getByLabelText(/Aging Two/));
     expect(within(dialog).getByRole('button', { name: 'Reclaim 1 seat' })).toBeTruthy();
-    expect(within(dialog).getByText(/saves INR 2,000 a year/)).toBeTruthy();
+    expect(within(dialog).getByText(/saves ₹2,000 a year/)).toBeTruthy();
     fireEvent.click(within(dialog).getByLabelText(/Aging Two/));
 
     fireEvent.click(within(dialog).getByRole('button', { name: 'Reclaim 2 seats' }));
@@ -316,7 +316,7 @@ describe('OpusLicenses', () => {
     );
     // Hero loses only Figma's aging term (15 free × 2000 + Notion 6 × 500)
     // and says aging couldn't be checked — no silent omission.
-    expect(await screen.findByRole('heading', { name: /INR 33,000/ })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /₹33,000/ })).toBeTruthy();
     expect(screen.getByText(/aging seats couldn’t be checked for some licenses/)).toBeTruthy();
   });
 

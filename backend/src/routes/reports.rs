@@ -886,9 +886,10 @@ mod tests {
         assert_eq!(money_str(1234567.0), "₹12,34,567");
         assert_eq!(money_str(100000.0), "₹1,00,000");
         assert_eq!(money_str(0.0), "₹0");
-        // Fractional: ≤2 decimals.
+        // Fractional: ≤2 decimals (merged pin: not rounded-to-whole).
         assert_eq!(money_str(1200.5), "₹1,200.5");
         assert_eq!(money_str(1200.55), "₹1,200.55");
+        assert_eq!(money_str(1200.6), "₹1,200.6");
         // Explicit currencies via the shared formatter money_str delegates to.
         assert_eq!(
             crate::money::format_money(1234567.0, Some("USD")),
