@@ -174,17 +174,28 @@ export function clampMenuTop(preferred: number, box: ViewportBox, menuHeight: nu
  * `pointerup`) and not yet consumed by a bind or by an intervening
  * trigger click. An Escape / programmatic hide therefore never arms:
  * the opening press was already consumed by the click that opened the
- * menu, and no fresh press is active. Once armed the guard has NO age
- * window — a press held any length still closes on release — and it is
- * consumed by the first click it blocks, so it can justify one echo.
- * Cross-popover taps (press dismisses A, opens B) and pointer-less
- * clicks (keyboard/test) are never blocked. Closes are never guarded —
- * only open paths call this.
+ * menu, and no fresh press is active. While the press is still down
+ * the armed guard never expires — a press held any length still
+ * closes on release — and it is consumed by the first click it
+ * blocks, so it can justify one echo. Once the press ends, the guard
+ * expires shortly after (the echo `click` follows `pointerup` within
+ * a frame or two): a `pointercancel`, or a `pointerup` that cannot
+ * produce a trigger click (released off the press target), disarms
+ * it immediately, and any armed guard still lapses
+ * `ARMED_DISMISS_ECHO_MS` after press-end. Without that, a drag-off
+ * or cancelled press would leave the guard armed indefinitely and
+ * swallow the next pointer-less (keyboard) click. Cross-popover taps
+ * (press dismisses A, opens B) and pointer-less clicks (keyboard/test)
+ * are never blocked. Closes are never guarded — only open paths call
+ * this.
  */
 const PRESS_BIND_WINDOW_MS = 400;
+/** After press-end, an armed guard lives only this long (echo-click window). */
+const ARMED_DISMISS_ECHO_MS = 400;
 let lastPointerDownAt = 0;
 let lastPointerDownTarget: Node | null = null;
 let pointerDownActive = false;
+let pressEndedAt = 0;
 let pressConsumed = true;
 let armedDismissEls = new Set<HTMLElement>();
 let armedPressTarget: Node | null = null;
@@ -204,6 +215,7 @@ export function ensurePointerDownTracking(): void {
       lastPointerDownAt = nowMs();
       lastPointerDownTarget = e.target instanceof Node ? e.target : null;
       pointerDownActive = true;
+      pressEndedAt = 0;
       pressConsumed = false;
       // A fresh press starts a new gesture: an earlier armed guard is
       // no longer this gesture's echo.
@@ -212,8 +224,31 @@ export function ensurePointerDownTracking(): void {
     },
     { capture: true, passive: true },
   );
-  const endPress = () => {
+  const endPress = (e: PointerEvent) => {
     pointerDownActive = false;
+    pressEndedAt = nowMs();
+    if (armedDismissEls.size === 0) return;
+    // A cancelled press produces no click at all, and a release off
+    // the press target produces a click on their common ancestor —
+    // never on the trigger — so neither can be this gesture's echo.
+    // Disarm now instead of leaving the guard to swallow the next
+    // pointer-less click. A release on/inside the press target keeps
+    // the guard for the imminent echo click; `dismissedBySameGesture`
+    // lapses it `ARMED_DISMISS_ECHO_MS` after press-end regardless.
+    if (e.type === 'pointercancel') {
+      armedDismissEls = new Set();
+      armedPressTarget = null;
+      return;
+    }
+    const upTarget = e.target instanceof Node ? e.target : null;
+    const canEchoOnTrigger =
+      upTarget != null &&
+      armedPressTarget != null &&
+      (armedPressTarget.contains(upTarget) || upTarget.contains(armedPressTarget));
+    if (!canEchoOnTrigger) {
+      armedDismissEls = new Set();
+      armedPressTarget = null;
+    }
   };
   document.addEventListener('pointerup', endPress, { capture: true, passive: true });
   document.addEventListener('pointercancel', endPress, { capture: true, passive: true });
@@ -251,6 +286,20 @@ export function recordPopoverDismiss(...els: (HTMLElement | null | undefined)[])
 export function dismissedBySameGesture(el?: HTMLElement | null): boolean {
   if (armedDismissEls.size === 0) {
     pressConsumed = true;
+    return false;
+  }
+  // The press ended with no trigger click consuming the guard. The
+  // echo click follows `pointerup` immediately, so an armed guard
+  // consulted long after press-end is stale — drop it rather than
+  // swallow a pointer-less click. A still-active (held) press has
+  // `pressEndedAt === 0` and never lapses here.
+  if (
+    !pointerDownActive &&
+    pressEndedAt > 0 &&
+    nowMs() - pressEndedAt > ARMED_DISMISS_ECHO_MS
+  ) {
+    armedDismissEls = new Set();
+    armedPressTarget = null;
     return false;
   }
   if (el && !armedDismissEls.has(el)) return false;

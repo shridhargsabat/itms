@@ -148,4 +148,53 @@ describe('lib/popover same-gesture dismiss guard', () => {
       spy.mockRestore();
     }
   });
+
+  it('drag-off release (pointerup outside the trigger) does not block the next bare click', () => {
+    const { wrap, trigger, pop, unmount } = harness();
+    const elsewhere = document.createElement('button');
+    document.body.appendChild(elsewhere);
+    try {
+      // Press on the trigger light-dismisses, finger slides off and
+      // releases elsewhere — no trigger click ends this gesture.
+      fireEvent.pointerDown(trigger);
+      fireToggleClosed(pop);
+      fireEvent.pointerUp(elsewhere);
+      // A following bare (keyboard) click must open, never be swallowed.
+      expect(dismissedBySameGesture(wrap)).toBe(false);
+      expect(dismissedBySameGesture(wrap)).toBe(false);
+    } finally {
+      unmount();
+    }
+  });
+
+  it('pointercancel does not block the next bare click', () => {
+    const { wrap, trigger, pop, unmount } = harness();
+    try {
+      fireEvent.pointerDown(trigger);
+      fireToggleClosed(pop);
+      fireEvent.pointerCancel(trigger);
+      expect(dismissedBySameGesture(wrap)).toBe(false);
+      expect(dismissedBySameGesture(wrap)).toBe(false);
+    } finally {
+      unmount();
+    }
+  });
+
+  it('armed guard lapses shortly after press-end when no echo click consumes it', () => {
+    let now = 1000;
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const { wrap, trigger, pop, unmount } = harness();
+    try {
+      fireEvent.pointerDown(trigger);
+      fireToggleClosed(pop);
+      fireEvent.pointerUp(trigger);
+      // No trigger click follows; long after the echo window a bare
+      // (pointer-less) click must open instead of being swallowed.
+      now += 60_000;
+      expect(dismissedBySameGesture(wrap)).toBe(false);
+    } finally {
+      unmount();
+      spy.mockRestore();
+    }
+  });
 });
