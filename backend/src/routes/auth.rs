@@ -729,8 +729,8 @@ pub async fn demo_login(
 mod theme_tests {
     use super::{is_admin_role, is_staff_role, is_valid_theme};
     #[test]
-    fn allowlist_covers_all_fifteen_modes() {
-        for t in ["light","dark","ledgerly","ledgerly-light","system","paper","console","bold","shell","terminal","clarity","clarity-dark","calm-light","ops-console","neu-light"] {
+    fn allowlist_covers_all_seventeen_modes() {
+        for t in ["light","dark","ledgerly","ledgerly-light","system","paper","console","bold","shell","terminal","clarity","clarity-dark","calm-light","ops-console","neu-light","opus-light","opus-dark"] {
             assert!(is_valid_theme(t), "missing {t}");
         }
         assert!(!is_valid_theme("paper "));
@@ -739,16 +739,16 @@ mod theme_tests {
     }
 
     #[test]
-    fn default_theme_migration_is_calm_light() {
-        // 0029 flipped the column default to Calm Light for NEW users;
+    fn default_theme_migration_is_opus_light() {
+        // 0037 flipped the column default to Opus Light for NEW users;
         // existing rows are untouched (no backfill in the migration).
-        let sql = include_str!("../../migrations/0029_theme_default_calm.sql");
+        let sql = include_str!("../../migrations/0037_theme_default_opus.sql");
         assert!(
-            sql.contains("ALTER TABLE users ALTER COLUMN theme SET DEFAULT 'calm-light'"),
-            "0029 must set the users.theme default to calm-light: {sql}"
+            sql.contains("ALTER TABLE users ALTER COLUMN theme SET DEFAULT 'opus-light'"),
+            "0037 must set the users.theme default to opus-light: {sql}"
         );
-        assert!(!sql.contains("'light'"), "0029 must not re-default to light: {sql}");
-        assert!(is_valid_theme("calm-light"));
+        assert!(!sql.contains("'calm-light'"), "0037 must not re-default to calm-light: {sql}");
+        assert!(is_valid_theme("opus-light"));
     }
 
     #[test]
