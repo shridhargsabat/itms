@@ -22,9 +22,16 @@ vi.mock('@/api/client', async (importOriginal) => {
   return { ...mod, ...h };
 });
 
+// Anchor to UTC midnight: daysUntil() measures from UTC-midnight-today,
+// so a plain `Date.now() - 3d` renders "2 days ago" after 12:00 UTC.
+const NOW = new Date();
+const THREE_DAYS_AGO_UTC = new Date(
+  Date.UTC(NOW.getUTCFullYear(), NOW.getUTCMonth(), NOW.getUTCDate()) - 3 * 86_400_000,
+).toISOString();
+
 const DATA: PortalLicenses = {
   mine: [
-    { license_id: 'lic-used', name: 'Figma', vendor: 'Figma Inc', license_type: 'SUBSCRIPTION', cost_per_seat: 180, currency: 'USD', assigned_at: '2026-01-05T00:00:00Z', last_used_at: new Date(Date.now() - 3 * 86_400_000).toISOString() },
+    { license_id: 'lic-used', name: 'Figma', vendor: 'Figma Inc', license_type: 'SUBSCRIPTION', cost_per_seat: 180, currency: 'USD', assigned_at: '2026-01-05T00:00:00Z', last_used_at: THREE_DAYS_AGO_UTC },
     { license_id: 'lic-unused', name: 'Miro', vendor: 'Miro', license_type: 'SUBSCRIPTION', cost_per_seat: 96, currency: 'EUR', assigned_at: '2026-02-10T00:00:00Z', last_used_at: null },
   ],
   catalogue: [

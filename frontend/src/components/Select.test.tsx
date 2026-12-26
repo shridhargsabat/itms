@@ -309,6 +309,37 @@ describe('Select native popover (MWG wave C)', () => {
     expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
   });
 
+  it('Escape-close does not arm the echo guard: a bare click right after re-opens', () => {
+    render(<Select ariaLabel="Priority" value="" onChange={vi.fn()} options={options} />);
+    const trigger = screen.getByRole('button', { name: 'Priority' });
+    // Pointer-open with the full press sequence, finger lifted.
+    fireEvent.pointerDown(trigger);
+    fireEvent.click(trigger);
+    fireEvent.pointerUp(trigger);
+    const menu = document.body.querySelector('[role="listbox"]') as HTMLElement;
+    expect(menu).not.toBeNull();
+    // Escape-style native dismiss (toggle closed, no press in flight).
+    act(() => { menu.hidePopover(); });
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+    // A pointer-less click (keyboard Enter/Space) immediately after
+    // must NOT be swallowed by the stale echo guard.
+    fireEvent.click(trigger);
+    expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+  });
+
+  it('keyboard-open, Escape, keyboard reopen all work with no pointerdown at all', () => {
+    render(<Select ariaLabel="Priority" value="" onChange={vi.fn()} options={options} />);
+    const trigger = screen.getByRole('button', { name: 'Priority' });
+    // Enter/Space on a button dispatch click with no pointerdown.
+    fireEvent.click(trigger);
+    const menu = document.body.querySelector('[role="listbox"]') as HTMLElement;
+    expect(menu).not.toBeNull();
+    fireEvent.keyDown(menu, { key: 'Escape' });
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+    fireEvent.click(trigger);
+    expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+  });
+
   it('trigger toggle closes through the popover and the menu can reopen cleanly', () => {
     render(<Select ariaLabel="Priority" value="" onChange={vi.fn()} options={options} />);
     const trigger = screen.getByRole('button', { name: 'Priority' });

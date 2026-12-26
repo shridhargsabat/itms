@@ -5,7 +5,6 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   dismissedBySameGesture,
-  justDismissed,
   recordPopoverDismiss,
   useNativePopover,
 } from './popover';
@@ -72,8 +71,8 @@ describe('lib/popover same-gesture dismiss guard', () => {
       fireToggleClosed(pop);
       expect(onNativeDismiss).toHaveBeenCalledTimes(1);
       expect(dismissedBySameGesture(wrap)).toBe(true);
-      expect(dismissedBySameGesture()).toBe(true);
-      expect(justDismissed()).toBe(true);
+      // The armed guard justifies exactly one echo click.
+      expect(dismissedBySameGesture()).toBe(false);
       // A fresh press starts a new gesture — the echo window is gone.
       fireEvent.pointerDown(trigger);
       expect(dismissedBySameGesture(wrap)).toBe(false);
@@ -106,10 +105,47 @@ describe('lib/popover same-gesture dismiss guard', () => {
       fireEvent.pointerDown(elsewhere);
       recordPopoverDismiss(wrap);
       expect(dismissedBySameGesture(wrap)).toBe(false);
-      // ... but the dismiss itself was still recorded (time-only check).
-      expect(justDismissed()).toBe(true);
+      // ... but the dismiss did bind to that press (targetless check).
+      expect(dismissedBySameGesture()).toBe(true);
     } finally {
       unmount();
+    }
+  });
+
+  it('Escape-style dismiss after the opening press ended does not arm the guard', () => {
+    const { wrap, trigger, pop, unmount } = harness();
+    try {
+      // Pointer-open: the opening click consults the guard (consuming
+      // the press for binding), then the finger lifts.
+      fireEvent.pointerDown(trigger);
+      expect(dismissedBySameGesture(wrap)).toBe(false);
+      fireEvent.pointerUp(trigger);
+      // Escape arrives long after — no active/unconsumed press, so the
+      // dismiss must NOT arm against a following bare (keyboard) click.
+      fireToggleClosed(pop);
+      expect(dismissedBySameGesture(wrap)).toBe(false);
+    } finally {
+      unmount();
+    }
+  });
+
+  it('a press held 1.1s still binds its light-dismiss (no dismiss-age window)', () => {
+    let now = 1000;
+    const spy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const { wrap, trigger, pop, unmount } = harness();
+    try {
+      // Press lands (browser light-dismisses during the hold)...
+      fireEvent.pointerDown(trigger);
+      fireToggleClosed(pop);
+      // ...finger stays down 1.1s, then releases; the echo click that
+      // follows must still be recognised despite the age.
+      now += 1100;
+      fireEvent.pointerUp(trigger);
+      expect(dismissedBySameGesture(wrap)).toBe(true);
+      expect(dismissedBySameGesture(wrap)).toBe(false);
+    } finally {
+      unmount();
+      spy.mockRestore();
     }
   });
 });

@@ -163,21 +163,31 @@ export function clampMenuTop(preferred: number, box: ViewportBox, menuHeight: nu
  * handler, which now reads closed and RE-OPENS the menu. Automation
  * (pointerdown+click in one tick) never sees it; a finger press does.
  *
- * The echo is detectable instead of timed: a module-level capture
- * `pointerdown` listener records the press (time + target) and clears
- * any earlier dismiss; `useNativePopover` records each native dismiss
- * with the popover element and its wrapper (`insideRefs[0]`). A trigger
- * about to OPEN on a click asks `dismissedBySameGesture(wrapper)` —
- * true only when that same press (target inside this wrapper) dismissed
- * THIS popover. Cross-popover taps (press dismisses A, opens B) and
- * pointer-less synthetic clicks (keyboard/test) are never blocked.
- * Closes are never guarded — only open paths call this.
+ * The echo is detectable instead of timed — and a dismiss is BOUND to
+ * the press that caused it: a module-level capture `pointerdown`
+ * listener records the press (time + target, still-active until
+ * `pointerup`) and clears any earlier armed guard. `useNativePopover`
+ * records each native dismiss with the popover element and its wrapper
+ * (`insideRefs[0]`), but the guard arms ONLY when that dismiss follows
+ * the recorded press in the same gesture — the press is still down (or
+ * ended <400 ms ago, covering a queued `toggle` that lands after
+ * `pointerup`) and not yet consumed by a bind or by an intervening
+ * trigger click. An Escape / programmatic hide therefore never arms:
+ * the opening press was already consumed by the click that opened the
+ * menu, and no fresh press is active. Once armed the guard has NO age
+ * window — a press held any length still closes on release — and it is
+ * consumed by the first click it blocks, so it can justify one echo.
+ * Cross-popover taps (press dismisses A, opens B) and pointer-less
+ * clicks (keyboard/test) are never blocked. Closes are never guarded —
+ * only open paths call this.
  */
-const SAME_GESTURE_WINDOW_MS = 1000;
+const PRESS_BIND_WINDOW_MS = 400;
 let lastPointerDownAt = 0;
 let lastPointerDownTarget: Node | null = null;
-let lastNativeDismissAt = 0;
-let lastDismissedEls = new Set<HTMLElement>();
+let pointerDownActive = false;
+let pressConsumed = true;
+let armedDismissEls = new Set<HTMLElement>();
+let armedPressTarget: Node | null = null;
 let pointerDownTrackingInstalled = false;
 
 function nowMs(): number {
@@ -193,44 +203,60 @@ export function ensurePointerDownTracking(): void {
     (e) => {
       lastPointerDownAt = nowMs();
       lastPointerDownTarget = e.target instanceof Node ? e.target : null;
-      // A fresh press starts a new gesture: an earlier dismiss is no
-      // longer this gesture's echo.
-      lastNativeDismissAt = 0;
-      lastDismissedEls = new Set();
+      pointerDownActive = true;
+      pressConsumed = false;
+      // A fresh press starts a new gesture: an earlier armed guard is
+      // no longer this gesture's echo.
+      armedDismissEls = new Set();
+      armedPressTarget = null;
     },
     { capture: true, passive: true },
   );
+  const endPress = () => {
+    pointerDownActive = false;
+  };
+  document.addEventListener('pointerup', endPress, { capture: true, passive: true });
+  document.addEventListener('pointercancel', endPress, { capture: true, passive: true });
 }
 
 /**
- * Record a native (or native-style) dismiss. `els` identifies the
- * popover: its own element plus its stable wrapper — the trigger guard
- * passes the wrapper, which stays mounted while the popover unmounts.
- * Non-popover menus (OpusMenu) call this from their outside-close path.
+ * Record a dismiss, binding it to the press that caused it when one is
+ * in flight. `els` identifies the popover: its own element plus its
+ * stable wrapper — the trigger guard passes the wrapper, which stays
+ * mounted while the popover unmounts. A dismiss with no active,
+ * unconsumed press (Escape, programmatic hide) arms nothing.
  */
 export function recordPopoverDismiss(...els: (HTMLElement | null | undefined)[]): void {
   ensurePointerDownTracking();
-  lastNativeDismissAt = nowMs();
-  lastDismissedEls = new Set(els.filter((el): el is HTMLElement => el != null));
-}
-
-/** True when a dismiss was recorded within the last `ms` milliseconds. */
-export function justDismissed(ms = 400): boolean {
-  return lastNativeDismissAt > 0 && nowMs() - lastNativeDismissAt <= ms;
+  const at = nowMs();
+  const bindable =
+    !pressConsumed &&
+    lastPointerDownAt > 0 &&
+    (pointerDownActive || at - lastPointerDownAt <= PRESS_BIND_WINDOW_MS);
+  armedDismissEls = bindable
+    ? new Set(els.filter((el): el is HTMLElement => el != null))
+    : new Set();
+  armedPressTarget = bindable ? lastPointerDownTarget : null;
+  if (bindable) pressConsumed = true;
 }
 
 /**
- * True when the last recorded dismiss was caused by the current press:
- * recorded at/after the last `pointerdown` and still fresh. With `el`
- * (the calling component's stable wrapper), the press target must be
- * inside `el` and the dismiss must belong to `el`'s popover.
+ * True exactly once when the last recorded dismiss was caused by the
+ * current press, clearing the armed guard. With `el` (the calling
+ * component's stable wrapper), the press target must be inside `el`
+ * and the dismiss must belong to `el`'s popover. A consult with
+ * nothing armed consumes the press for binding purposes — that click
+ * already ended the gesture, so a later Escape cannot bind to it.
  */
 export function dismissedBySameGesture(el?: HTMLElement | null): boolean {
-  if (!justDismissed(SAME_GESTURE_WINDOW_MS)) return false;
-  if (lastNativeDismissAt < lastPointerDownAt) return false;
-  if (!el) return true;
-  if (lastDismissedEls.size > 0 && !lastDismissedEls.has(el)) return false;
-  if (!lastPointerDownTarget || !el.contains(lastPointerDownTarget)) return false;
+  if (armedDismissEls.size === 0) {
+    pressConsumed = true;
+    return false;
+  }
+  if (el && !armedDismissEls.has(el)) return false;
+  if (el && (!armedPressTarget || !el.contains(armedPressTarget))) return false;
+  armedDismissEls = new Set();
+  armedPressTarget = null;
   return true;
 }
 
