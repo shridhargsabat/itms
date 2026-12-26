@@ -1,30 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>ITMS</title>
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#111827"/>
-      <stop offset="0.55" stop-color="#0f172a"/>
-      <stop offset="1" stop-color="#1e1b4b"/>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b9fc1"/>
+      <stop offset="1" stop-color="#1f8fb0"/>
     </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.62">
-      <stop offset="0" stop-color="#6366f1" stop-opacity="0.45"/>
-      <stop offset="1" stop-color="#6366f1" stop-opacity="0"/>
-    </radialGradient>
   </defs>
-  <!-- full-bleed background: maskable-safe (no transparent corners) -->
   <rect width="512" height="512" fill="url(#bg)"/>
-  <rect width="512" height="512" fill="url(#glow)"/>
-  <!-- network edges (hub → two leaves, leaf ↔ leaf) -->
-  <g stroke="#818cf8" stroke-width="15" stroke-linecap="round" opacity="0.95">
-    <line x1="256" y1="126" x2="172" y2="342"/>
-    <line x1="256" y1="126" x2="340" y2="342"/>
-    <line x1="172" y1="342" x2="340" y2="342"/>
+  <!-- headband, and mic boom running from the right cup to the microphone -->
+  <g fill="none" stroke="#33162f" stroke-width="28" stroke-linecap="round">
+    <path d="M112 236 A144 144 0 0 1 400 236"/>
+    <path d="M400 290 V326 A72 72 0 0 1 328 398 H270"/>
   </g>
-  <!-- leaf nodes -->
-  <circle cx="172" cy="342" r="36" fill="#818cf8"/>
-  <circle cx="340" cy="342" r="36" fill="#818cf8"/>
-  <!-- hub node -->
-  <circle cx="256" cy="126" r="40" fill="#a5b4fc"/>
-  <!-- center router node -->
-  <circle cx="256" cy="256" r="30" fill="#0f172a" stroke="#6366f1" stroke-width="9"/>
-  <circle cx="256" cy="256" r="11" fill="#c7d2fe"/>
+  <!-- monitor -->
+  <rect x="140" y="188" width="232" height="160" rx="34" fill="#fff6f1"/>
+  <!-- smile on the screen -->
+  <path d="M206 254 Q256 312 306 254" fill="none" stroke="#33162f" stroke-width="28" stroke-linecap="round"/>
+  <!-- ear cups, overlapping the monitor edges -->
+  <rect x="84" y="208" width="60" height="104" rx="26" fill="#33162f"/>
+  <rect x="368" y="208" width="60" height="104" rx="26" fill="#33162f"/>
+  <!-- microphone, sitting where the monitor's foot would be -->
+  <rect x="200" y="374" width="112" height="48" rx="24" fill="#ffcdbd"/>
 </svg>
