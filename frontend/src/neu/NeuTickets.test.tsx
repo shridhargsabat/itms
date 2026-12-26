@@ -26,7 +26,7 @@ const TICKET = {
   created_at: '2026-12-23T09:00:00Z', updated_at: '2026-12-23T09:00:00Z',
 };
 
-const { mockList, mockGet, mockUpdate, mockPatchStatus, mockTimeline, mockUsers, mockAssets, mockSlaPolicy, mockRoles, mockCanned, mockUpload, mockDownload, mockDelAtt, mockDelComment, mockPostComment, mockConvert } = vi.hoisted(() => ({
+const { mockList, mockGet, mockUpdate, mockPatchStatus, mockTimeline, mockUsers, mockAssets, mockSlaPolicy, mockRoles, mockCanned, mockUpload, mockDownload, mockDelAtt, mockDelComment, mockPostComment, mockConvert, mockCreate, mockExport } = vi.hoisted(() => ({
   mockList: vi.fn(), mockGet: vi.fn(), mockUpdate: vi.fn(), mockPatchStatus: vi.fn(),
   mockTimeline: vi.fn(),
   mockUsers: vi.fn(),
@@ -40,6 +40,8 @@ const { mockList, mockGet, mockUpdate, mockPatchStatus, mockTimeline, mockUsers,
   mockDelComment: vi.fn(),
   mockPostComment: vi.fn(),
   mockConvert: vi.fn(),
+  mockCreate: vi.fn(),
+  mockExport: vi.fn(),
 }));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
@@ -62,6 +64,10 @@ vi.mock('@/api/client', async (importOriginal) => {
     convertTicketToArticle: (...a: unknown[]) => mockConvert(...a),
     updateTicket: (...a: unknown[]) => mockUpdate(...a),
     patchTicketStatus: (...a: unknown[]) => mockPatchStatus(...a),
+    createTicket: (...a: unknown[]) => mockCreate(...a),
+    exportTicketsCsv: (...a: unknown[]) => mockExport(...a),
+    listTemplates: () => Promise.resolve([]),
+    suggestArticles: () => Promise.resolve([]),
   };
 });
 
@@ -73,6 +79,10 @@ function renderTickets(path = '/tickets') {
 beforeEach(() => {
   isMobileBranch = true;
   mockList.mockResolvedValue({ items: [TICKET], total: 1 });
+  mockCreate.mockResolvedValue(TICKET);
+  mockExport.mockResolvedValue(undefined);
+  localStorage.removeItem('itms_user');
+  localStorage.removeItem('itms-ticket-recent-searches');
   mockGet.mockResolvedValue(TICKET);
   mockTimeline.mockResolvedValue({ comments: [], changes: [], attachments: [] });
   mockUsers.mockResolvedValue({ items: [{ id: 'u3', name: 'Meera Agent', email: 'meera@itms.local', role: 'AGENT', department: 'IT', active: true }, { id: 'u2', name: 'Budi', email: 'budi@itms.local', role: 'AGENT', department: 'IT', active: true }], total: 2 });
@@ -338,6 +348,14 @@ describe('NeuTickets detail parity (T5-T10)', () => {
     await waitFor(() => expect(mockDelComment.mock.calls.some((c) => c[1] === 'cm1')).toBe(true));
   });
 
+  it('EMPLOYEE still sees the closed-ticket note on a CLOSED ticket (gate round-2 minor 2)', async () => {
+    seedUser('EMPLOYEE', 'u9');
+    mockGet.mockResolvedValue({ ...TICKET, status: 'CLOSED' });
+    renderTickets('/tickets?open=t1');
+    expect(await screen.findByText(/This ticket is closed/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Update status' })).toBeNull();
+  });
+
   it('convert-to-KB opens the confirm and calls the API for RESOLVED tickets (T10)', async () => {
     seedUser('AGENT');
     mockGet.mockResolvedValue({ ...TICKET, status: 'RESOLVED' });
@@ -346,5 +364,98 @@ describe('NeuTickets detail parity (T5-T10)', () => {
     expect(await screen.findByRole('alertdialog', { name: 'Convert to KB article' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Convert' }));
     await waitFor(() => expect(mockConvert.mock.calls.length).toBeGreaterThan(0));
+  });
+});
+
+describe('Neu tickets LIST parity (T1-T4)', () => {
+  it('New Ticket opens the shared form, submits via createTicket, and opens the created ticket detail', async () => {
+    mockCreate.mockResolvedValue({ ...TICKET, id: 't-new' });
+    renderTickets();
+    fireEvent.click(await screen.findByRole('button', { name: /New Ticket/ }));
+    expect(await screen.findByRole('dialog', { name: 'New Ticket' })).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText(/Title/), { target: { value: 'Brand new issue' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Ticket' }));
+    await waitFor(() => expect(mockCreate.mock.calls.length).toBeGreaterThan(0));
+    expect((mockCreate.mock.calls[0][0] as { title?: string }).title).toBe('Brand new issue');
+    // Modal closes onto the created ticket's detail (All tickets back button).
+    expect(await screen.findByRole('button', { name: /All tickets/ })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'New Ticket' })).toBeNull();
+  });
+
+  it('empty-state New Ticket CTA opens the create modal', async () => {
+    mockList.mockResolvedValue({ items: [], total: 0 });
+    renderTickets();
+    expect(await screen.findByText('No tickets found')).toBeTruthy();
+    const ctas = screen.getAllByRole('button', { name: /New Ticket/ });
+    fireEvent.click(ctas[ctas.length - 1]);
+    expect(await screen.findByRole('button', { name: 'Create Ticket' })).toBeTruthy();
+  });
+
+  it('priority picker, type filter and Overdue toggle drive server params', async () => {
+    renderTickets();
+    await screen.findByText('INC-0001');
+    fireEvent.click(screen.getByRole('button', { name: 'Filter tickets by priority' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'HIGH' }));
+    await waitFor(() => expect(mockList.mock.calls.some((c) => (c[0] as { priority?: string }).priority === 'HIGH')).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Filter tickets by type' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'SERVICE REQUEST' }));
+    await waitFor(() => expect(mockList.mock.calls.some((c) => (c[0] as { type?: string }).type === 'SERVICE_REQUEST')).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Show overdue only' }));
+    await waitFor(() => expect(mockList.mock.calls.some((c) => (c[0] as { overdue?: boolean }).overdue === true)).toBe(true));
+    expect(await screen.findByText(/filters? active/)).toBeTruthy();
+  });
+
+  it('Clear all drops priority/overdue params', async () => {
+    renderTickets('/tickets?priority=HIGH&overdue=true');
+    await screen.findByText('INC-0001');
+    expect(mockList.mock.calls.some((c) => (c[0] as { priority?: string }).priority === 'HIGH')).toBe(true);
+    expect(await screen.findByText('2 filters active')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
+    await waitFor(() => expect(mockList.mock.calls.some((c) => (c[0] as { priority?: string }).priority === undefined && (c[0] as { overdue?: boolean }).overdue === undefined)).toBe(true));
+  });
+
+  it('Table/Kanban toggle renders the board with the 200 cap and kanban sort writes sort/order', async () => {
+    renderTickets();
+    await screen.findByText('INC-0001');
+    fireEvent.click(screen.getByRole('button', { name: /Kanban/ }));
+    await waitFor(() => expect(mockList.mock.calls.some((c) => (c[0] as { limit?: number }).limit === 200)).toBe(true));
+    expect(await screen.findByText('Laptop will not boot')).toBeTruthy();
+    expect(screen.getByLabelText('Kanban board')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Sort kanban tickets' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'SLA due ↑' }));
+    await waitFor(() => expect(mockList.mock.calls.some((c) => (c[0] as { sort?: string }).sort === 'sla_due_at' && (c[0] as { order?: string }).order === 'asc')).toBe(true));
+  });
+
+  it('Export calls exportTicketsCsv for staff and is hidden for EMPLOYEE (New Ticket stays)', async () => {
+    renderTickets();
+    await screen.findByText('INC-0001');
+    fireEvent.click(screen.getByRole('button', { name: /Export/ }));
+    await waitFor(() => expect(mockExport.mock.calls.length).toBeGreaterThan(0));
+    cleanup();
+    localStorage.setItem('itms_user', JSON.stringify({ id: 'e1', name: 'Emp', role: 'EMPLOYEE' }));
+    renderTickets();
+    await screen.findByText('INC-0001');
+    expect(screen.queryByRole('button', { name: /Export/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /New Ticket/ })).toBeTruthy();
+  });
+
+  it('recent-search chip reapplies the stored search term', async () => {
+    localStorage.setItem('itms-ticket-recent-searches', JSON.stringify(['laptop boot']));
+    renderTickets();
+    fireEvent.click(await screen.findByRole('button', { name: 'laptop boot' }));
+    await waitFor(() => expect(mockList.mock.calls.some((c) => (c[0] as { search?: string }).search === 'laptop boot')).toBe(true));
+  });
+});
+
+describe('NeuTickets LIST parity extras (sortable headers)', () => {
+  beforeEach(() => { isMobileBranch = false; });
+
+  it('desktop header sort buttons write ?sort=&order= server params', async () => {
+    renderTickets();
+    await screen.findByText('INC-0001');
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by SLA' }));
+    await waitFor(() => expect(mockList.mock.calls.some((c) => (c[0] as { sort?: string }).sort === 'sla_due_at' && (c[0] as { order?: string }).order === 'asc')).toBe(true));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sort by SLA' }));
+    await waitFor(() => expect(mockList.mock.calls.some((c) => (c[0] as { sort?: string }).sort === 'sla_due_at' && (c[0] as { order?: string }).order === 'desc')).toBe(true));
   });
 });

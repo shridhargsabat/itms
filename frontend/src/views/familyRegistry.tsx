@@ -18,6 +18,7 @@ import { isThemeFamily, type ThemeFamily } from '@/lib/theme-registry';
  */
 export type RouteKey =
   | 'DASHBOARD'
+  | 'ANALYTICS'
   | 'ASSETS'
   | 'WARRANTY'
   | 'ONBOARDING'
@@ -46,6 +47,9 @@ export type ViewComponent = LazyExoticComponent<ComponentType<object>>;
 /** Today's views — the fallback for every family and route. */
 export const GLASS_VIEWS: Record<RouteKey, ViewComponent> = {
   DASHBOARD: lazy(() => import('@/views/Dashboard')),
+  // F2 (#448): `/analytics` aliases the glass Dashboard for glass and as the
+  // fallback for families without their own analytics view.
+  ANALYTICS: lazy(() => import('@/views/Dashboard')),
   ASSETS: lazy(() => import('@/views/Assets')),
   WARRANTY: lazy(() => import('@/views/Warranty')),
   ONBOARDING: lazy(() => import('@/views/Onboarding')),
@@ -76,6 +80,7 @@ export const GLASS_VIEWS: Record<RouteKey, ViewComponent> = {
 export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<RouteKey, ViewComponent>>> = {
   calm: {
     DASHBOARD: lazy(() => import('@/calm/CalmDashboard')),
+    ANALYTICS: lazy(() => import('@/calm/CalmDashboard')),
     ASSETS: lazy(() => import('@/calm/CalmAssets')),
     TICKETS: lazy(() => import('@/calm/CalmTickets')),
     LICENSES: lazy(() => import('@/calm/CalmLicenses')),
@@ -99,6 +104,7 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
   },
   console: {
     DASHBOARD: lazy(() => import('@/console/ConsoleDashboard')),
+    ANALYTICS: lazy(() => import('@/console/ConsoleDashboard')),
     ASSETS: lazy(() => import('@/console/ConsoleAssets')),
     TICKETS: lazy(() => import('@/console/ConsoleTickets')),
     LICENSES: lazy(() => import('@/console/ConsoleLicenses')),
@@ -122,6 +128,7 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
   },
   neu: {
     DASHBOARD: lazy(() => import('@/neu/NeuDashboard')),
+    ANALYTICS: lazy(() => import('@/neu/NeuDashboard')),
     ASSETS: lazy(() => import('@/neu/NeuAssets')),
     TICKETS: lazy(() => import('@/neu/NeuTickets')),
     LICENSES: lazy(() => import('@/neu/NeuLicenses')),
@@ -142,6 +149,35 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     OAUTH_CALLBACK: lazy(() => import('@/neu/NeuOAuthCallback')),
     OFFLINE: lazy(() => import('@/neu/NeuOffline')),
     NOT_FOUND: lazy(() => import('@/neu/NeuNotFound')),
+  },
+  // Opus (F1 #447, F2 #448): Today at `/`, Dashboard at `/analytics`; every
+  // other route falls back to the glass view inside OpusShell until its
+  // slice lands.
+  opus: {
+    DASHBOARD: lazy(() => import('@/opus/OpusToday')),
+    ANALYTICS: lazy(() => import('@/opus/OpusDashboard')),
+    TICKETS: lazy(() => import('@/opus/OpusTickets')),
+    ASSETS: lazy(() => import('@/opus/OpusAssets')),
+    WARRANTY: lazy(() => import('@/opus/OpusWarranty')),
+    LICENSES: lazy(() => import('@/opus/OpusLicenses')),
+    ONBOARDING: lazy(() => import('@/opus/OpusOnboarding')),
+    REQUESTS: lazy(() => import('@/opus/OpusRequests')),
+    KB: lazy(() => import('@/opus/OpusKnowledgeBase')),
+    REPORTS: lazy(() => import('@/opus/OpusReports')),
+    CMDB: lazy(() => import('@/opus/OpusCMDB')),
+    AUDIT: lazy(() => import('@/opus/OpusAuditLog')),
+    MASTERS: lazy(() => import('@/opus/OpusMasters')),
+    SETTINGS: lazy(() => import('@/opus/OpusSettings')),
+    NOTIFICATIONS: lazy(() => import('@/opus/OpusNotifications')),
+    ACCOUNT: lazy(() => import('@/opus/OpusAccount')),
+    LABELS: lazy(() => import('@/opus/OpusLabels')),
+    SCAN: lazy(() => import('@/opus/OpusScan')),
+    // F11 (#457): auth/leaf views. LOGIN stays glass-resolved (the Opus
+    // login is a skin selected via skinForTheme, not a registry override).
+    PASSWORD_FLOW: lazy(() => import('@/opus/OpusPasswordFlow')),
+    OAUTH_CALLBACK: lazy(() => import('@/opus/OpusOAuthCallback')),
+    OFFLINE: lazy(() => import('@/opus/OpusOffline')),
+    NOT_FOUND: lazy(() => import('@/opus/OpusNotFound')),
   },
 };
 

@@ -114,29 +114,41 @@ describe('design-family axis', () => {
     expect(document.documentElement.classList.contains('theme-console')).toBe(false);
   });
 
+  it('opus-light sets data-family=opus with no skin classes; opus-dark adds .dark', () => {
+    setThemeModeLocal('opus-light');
+    expect(getThemeMode()).toBe('opus-light');
+    expect(getThemeFamily()).toBe('opus');
+    expect(document.documentElement.getAttribute('data-family')).toBe('opus');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    setThemeModeLocal('opus-dark');
+    expect(getThemeMode()).toBe('opus-dark');
+    expect(getThemeFamily()).toBe('opus');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+  });
+
   it('existing modes keep data-family=glass (zero visual change by default)', () => {
     setThemeModeLocal('light');
     expect(getThemeFamily()).toBe('glass');
     expect(document.documentElement.getAttribute('data-family')).toBe('glass');
   });
 
-  it('unknown stored values resolve to the default (calm-light / calm family)', () => {
+  it('unknown stored values resolve to the default (opus-light / opus family)', () => {
     localStorage.setItem('itms_theme', 'banana');
-    expect(getThemeMode()).toBe('calm-light');
-    expect(getThemeFamily()).toBe('calm');
+    expect(getThemeMode()).toBe('opus-light');
+    expect(getThemeFamily()).toBe('opus');
   });
 
-  it('a fresh client (no localStorage, no server pref) boots into calm-light', () => {
+  it('a fresh client (no localStorage, no server pref) boots into opus-light', () => {
     expect(localStorage.getItem('itms_theme')).toBeNull();
-    expect(getThemeMode()).toBe('calm-light');
-    expect(getThemeFamily()).toBe('calm');
+    expect(getThemeMode()).toBe('opus-light');
+    expect(getThemeFamily()).toBe('opus');
     hydrateThemeFromUser(null);
-    expect(getThemeMode()).toBe('calm-light');
-    expect(getThemeFamily()).toBe('calm');
+    expect(getThemeMode()).toBe('opus-light');
+    expect(getThemeFamily()).toBe('opus');
   });
 
   it('existing stored prefs are still honoured verbatim (no remap to the new default)', () => {
-    for (const stored of ['light', 'dark', 'ops-console', 'system'] as const) {
+    for (const stored of ['light', 'dark', 'ops-console', 'system', 'calm-light'] as const) {
       localStorage.setItem('itms_theme', stored);
       expect(getThemeMode()).toBe(stored);
     }

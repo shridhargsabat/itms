@@ -10,6 +10,7 @@ import { FieldError, errProps } from '@/components/FieldError';
 import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import InvoiceAssetUpload from '@/components/InvoiceAssetUpload';
+import UserPicker from '@/components/UserPicker';
 
 /**
  * Shared Add-Asset form used by BOTH the Dashboard and Assets page (via
@@ -44,7 +45,8 @@ export default function AddAssetForm({
   const [expectedEol, setExpectedEol] = useState('');
   const [locationId, setLocationId] = useState('');
   const [vendorId, setVendorId] = useState('');
-  const [errors, setErrors] = useState<{ name?: string; unitCost?: string }>({});
+  const [assignedTo, setAssignedTo] = useState<string | null>(null);
+  const [errors, setErrors] = useState<{ name?: string; unitCost?: string; assignedTo?: string }>({});
   const manualTabRef = useRef<HTMLButtonElement>(null);
   const invoiceTabRef = useRef<HTMLButtonElement>(null);
   const onTabKeyDown = (e: React.KeyboardEvent) => {
@@ -85,6 +87,9 @@ export default function AddAssetForm({
         specs: Object.keys(specs).length ? specs : undefined,
         location_id: locationId || null,
         vendor_id: vendorId || null,
+        // ASSIGNED assets must name their assignee (backend 422s otherwise);
+        // every other status sends an explicit null.
+        assigned_to_user_id: form.status === 'ASSIGNED' ? assignedTo : null,
       });
     },
     onSuccess: () => {
@@ -146,14 +151,21 @@ export default function AddAssetForm({
       onSubmit={(ev) => {
         ev.preventDefault();
         // FORM-02: submit-time inline validation replaces native-required-only.
-        const e: { name?: string; unitCost?: string } = {};
+        const e: { name?: string; unitCost?: string; assignedTo?: string } = {};
         if (!form.name.trim()) e.name = 'Asset name is required';
+        if (form.status === 'ASSIGNED' && !assignedTo) {
+          e.assignedTo = 'Select a user to assign this asset to';
+        }
         if (unitCost !== '' && (Number.isNaN(Number(unitCost)) || Number(unitCost) < 0)) {
           e.unitCost = 'Unit cost must be a number of 0 or more';
         }
         setErrors(e);
         if (e.name) {
           document.getElementById('asset-name')?.focus();
+          return;
+        }
+        if (e.assignedTo) {
+          document.getElementById('asset-assigned-to-user')?.focus();
           return;
         }
         if (e.unitCost) {
@@ -221,10 +233,37 @@ export default function AddAssetForm({
         <Select
           className="w-full"
           value={form.status ?? ''}
-          onChange={(v) => set('status', v as CreateAssetInput['status'])}
+          onChange={(v) => {
+            set('status', v as CreateAssetInput['status']);
+            // Leaving ASSIGNED clears the assignee (and its error) — the
+            // picker unmounts below, so no stale selection can ride along.
+            if (v !== 'ASSIGNED') {
+              setAssignedTo(null);
+              if (errors.assignedTo) setErrors((er) => ({ ...er, assignedTo: undefined }));
+            }
+          }}
           options={ASSET_STATUSES.map((s) => ({ value: s, label: s.replace('_', ' ') }))}
         />
       </div>
+      {form.status === 'ASSIGNED' && (
+        <div>
+          <label className={labelCls} htmlFor="asset-assigned-to-user">
+            Assigned to <span aria-hidden="true">*</span>
+          </label>
+          <UserPicker
+            idPrefix="asset-assigned-to"
+            ariaLabel="Assigned to"
+            required
+            error={errors.assignedTo}
+            value={assignedTo}
+            onChange={(id) => {
+              setAssignedTo(id);
+              if (id && errors.assignedTo) setErrors((er) => ({ ...er, assignedTo: undefined }));
+            }}
+          />
+          <FieldError id="asset-assigned-to-user-error" error={errors.assignedTo} />
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <label className={labelCls} htmlFor="asset-purchase-date">Purchase Date</label>

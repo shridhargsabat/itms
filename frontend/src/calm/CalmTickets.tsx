@@ -1,15 +1,17 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
-import { ArrowLeft, LoaderCircle, Search } from 'lucide-react';
+import { ArrowLeft, LoaderCircle, Plus, Search } from 'lucide-react';
 import {
-  getTicket, listAssets, listTickets, listUsers, patchTicketStatus, updateTicket,
+  exportTicketsCsv, getCachedUser, getTicket, listAssets, listTickets, listUsers, patchTicketStatus, updateTicket,
 } from '@/api/client';
 import { ALLOWED_TICKET_TRANSITIONS, PRIORITIES, TICKET_TYPES } from '@/api/types';
 import type { Ticket, TicketStatus, UpdateTicketInput } from '@/api/types';
 import Select from '@/components/Select';
 import { ConvertToKbButton, TicketSlaPanel, TicketThread, useTicketStaff } from '@/components/TicketThread';
 import { isStaffRole } from '@/lib/roleLabel';
+import NewTicketForm from '@/components/NewTicketForm';
+import { CalmModal } from './CalmDialog';
+import { KANBAN_LIMIT, TicketKanbanBoard, TicketListToolbar, useTicketListParams } from '@/components/TicketListControls';
 import { formatDate } from '@/lib/utils';
 
 const GlassTickets = lazy(() => import('@/views/Tickets'));
@@ -229,9 +231,9 @@ function CalmTicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
             </>
           )}
 
-          {isClosed && isStaff && (
+          {isClosed && (
             <p role="note" className="calm-mut" style={{ fontSize: 13, marginTop: 14 }}>
-              This ticket is closed. Reopen it above to make changes or add comments.
+              This ticket is closed. Reopen it to make changes or add comments.
             </p>
           )}
 
@@ -305,108 +307,166 @@ function CalmTicketDetail({ id, onBack }: { id: string; onBack: () => void }) {
 }
 
 function CalmTicketsMobile() {
-  const [params] = useSearchParams();
-  const [chip, setChip] = useState<string | undefined>(() => params.get('status') ?? undefined);
-  const [searchInput, setSearchInput] = useState('');
-  // Debounce search ~300ms before it drives the query.
-  const [search, setSearch] = useState('');
-  useEffect(() => {
-    const t = setTimeout(() => setSearch(searchInput), 300);
-    return () => clearTimeout(t);
-  }, [searchInput]);
-  const [openId, setOpenId] = useState<string | null>(() => params.get('open'));
+  const list = useTicketListParams();
+  const chip = list.status || undefined;
+  const [openId, setOpenId] = useState<string | null>(() => list.openParam);
+  useEffect(() => { setOpenId(list.openParam); }, [list.openParam]);
+  const select = (id: string | null) => { setOpenId(id); list.setOpenParam(id); };
+  const [newOpen, setNewOpen] = useState(false);
+  const [newPending, setNewPending] = useState(false);
+  // Glass rule (views/Tickets.tsx): EMPLOYEE is read-only for staff actions;
+  // New Ticket itself is shown to every role.
+  const isStaff = getCachedUser()?.role !== 'EMPLOYEE';
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const handleExport = async () => {
+    setExporting(true);
+    setExportError(null);
+    try {
+      await exportTicketsCsv({ ...list.filters });
+    } catch (e) {
+      setExportError(e instanceof Error ? e.message : 'Export failed.');
+    } finally {
+      setExporting(false);
+    }
+  };
   // Explicit paging: the header shows the full total, so grow the page
   // size with a Load more control instead of silently capping at 50.
+  // Kanban fetches the capped 200-row board (glass KANBAN_LIMIT).
   const PAGE = 50;
   const [pageSize, setPageSize] = useState(PAGE);
-  useEffect(() => { setPageSize(PAGE); }, [chip, search]);
+  useEffect(() => { setPageSize(PAGE); }, [list.status, list.priority, list.type, list.search, list.view, list.sort, list.order, list.overdueOnly]);
+  const limit = list.view === 'kanban' ? KANBAN_LIMIT : pageSize;
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['tickets', { status: chip, search, limit: pageSize }],
-    queryFn: () => listTickets({ status: chip, search: search || undefined, limit: pageSize }),
+    queryKey: ['tickets', { ...list.filters, view: list.view, limit }],
+    queryFn: () => listTickets({ ...list.filters, limit }),
     enabled: !openId,
   });
 
-  if (openId) return <CalmTicketDetail id={openId} onBack={() => setOpenId(null)} />;
+  if (openId) return <CalmTicketDetail id={openId} onBack={() => select(null)} />;
 
   const items = data?.items ?? [];
+  const p = 'calm';
   return (
     <div>
-      <div className="calm-top">
+      <div className={`${p}-top`}>
         <div>
           <h1>Tickets</h1>
           <p>{data ? `${data.total} ticket${data.total === 1 ? '' : 's'}` : 'Service desk'}</p>
         </div>
       </div>
 
-      <form role="search" onSubmit={(e) => e.preventDefault()} className="calm-fsearch" style={{ marginBottom: 12 }}>
+      <form role="search" onSubmit={(e) => { e.preventDefault(); list.commitSearch(list.searchInput); }} className={`${p}-fsearch`} style={{ marginBottom: 12 }}>
         <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <input type="search" aria-label="Search tickets" placeholder="Search tickets…" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
+        <input type="search" aria-label="Search tickets" placeholder="Search tickets…" value={list.searchInput} onChange={(e) => list.setSearchInput(e.target.value)} />
       </form>
 
       <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6, marginBottom: 10 }} role="group" aria-label="Filter by status">
         {CHIPS.map((c) => (
           <button
             key={c.label} type="button"
-            className={`calm-chip${chip === c.status ? ' on' : ''}`}
+            className={`${p}-chip${chip === c.status ? ' on' : ''}`}
             aria-pressed={chip === c.status}
-            onClick={() => setChip(c.status)}
+            onClick={() => list.update('status', c.status ?? '')}
           >
             {c.label}
           </button>
         ))}
       </div>
 
+      <TicketListToolbar
+        prefix={p}
+        list={list}
+        isStaff={isStaff}
+        exporting={exporting}
+        exportError={exportError}
+        onExport={() => void handleExport()}
+        onNewTicket={() => setNewOpen(true)}
+      />
+
       {isLoading && (
         <div aria-label="Loading">
-          {[0, 1, 2].map((i) => <div key={i} className="calm-skel" style={{ margin: '10px 0' }} />)}
+          {[0, 1, 2].map((i) => <div key={i} className={`${p}-skel`} style={{ margin: '10px 0' }} />)}
         </div>
       )}
       {!!isError && (
-        <div role="alert" className="calm-alert">
+        <div role="alert" className={`${p}-alert`}>
           Couldn&apos;t load tickets.{error instanceof Error ? ` — ${error.message}` : ''}{' '}
-          <button type="button" className="calm-btn" onClick={() => void refetch()}>Retry</button>
+          <button type="button" className={`${p}-btn`} onClick={() => void refetch()}>Retry</button>
         </div>
       )}
       {!isLoading && !isError && items.length === 0 && (
-        <div className="calm-panel calm-empty">
-          <p style={{ fontWeight: 600, color: 'var(--calm-ink)' }}>No tickets found</p>
+        <div className={`${p}-panel ${p}-empty`}>
+          <p style={{ fontWeight: 600, color: `var(--calm-ink)` }}>No tickets found</p>
           <p style={{ marginTop: 6 }}>Try a different filter or search.</p>
+          <button type="button" className={`${p}-btn primary`} style={{ marginTop: 12 }} onClick={() => setNewOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> New Ticket
+          </button>
+          {list.activeFilterCount > 0 && (
+            <button type="button" className={`${p}-btn`} style={{ marginTop: 12, marginLeft: 8 }} onClick={list.clearFilters}>
+              Clear search &amp; filters
+            </button>
+          )}
         </div>
       )}
 
-      <div style={{ display: 'grid', gap: 10 }}>
-        {items.map((t) => {
-          const sla = slaText(t);
-          return (
-            <button key={t.id} type="button" className="calm-card" onClick={() => setOpenId(t.id)}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span className="calm-tag">{t.ticket_number}</span>
-                <span className={`calm-pill ${prioPill(t.priority)}`}>{t.priority}</span>
-                <span className="calm-pill neutral">{t.status.replace(/_/g, ' ')}</span>
-                <span className={`calm-pill ${sla.cls}`} style={{ marginLeft: 'auto' }}>{sla.text}</span>
-              </div>
-              <div style={{ fontWeight: 600, fontSize: 15, marginTop: 8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</div>
-              <div className="calm-mut" style={{ fontSize: 12.5, marginTop: 4 }}>
-                {t.requester_name} · {formatDate(t.created_at)}{t.assignee_name ? ` · ${t.assignee_name}` : ''}
-              </div>
-            </button>
-          );
-        })}
-      </div>
+      {list.view === 'kanban' ? (
+        items.length > 0 && (
+          <TicketKanbanBoard
+            prefix={p}
+            rows={items}
+            total={data?.total ?? items.length}
+            onOpen={(t) => select(t.id)}
+            onViewTable={() => list.setView('table')}
+            prioPill={prioPill}
+            slaText={slaText}
+          />
+        )
+      ) : (
+        <div style={{ display: 'grid', gap: 10 }}>
+          {items.map((t) => {
+            const sla = slaText(t);
+            return (
+              <button key={t.id} type="button" className={`${p}-card`} onClick={() => select(t.id)}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span className={`${p}-tag`}>{t.ticket_number}</span>
+                  <span className={`${p}-pill ${prioPill(t.priority)}`}>{t.priority}</span>
+                  <span className={`${p}-pill neutral`}>{t.status.replace(/_/g, ' ')}</span>
+                  <span className={`${p}-pill ${sla.cls}`} style={{ marginLeft: 'auto' }}>{sla.text}</span>
+                </div>
+                <div style={{ fontWeight: 600, fontSize: 15, marginTop: 8, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title}</div>
+                <div className={`${p}-mut`} style={{ fontSize: 12.5, marginTop: 4 }}>
+                  {t.requester_name} · {formatDate(t.created_at)}{t.assignee_name ? ` · ${t.assignee_name}` : ''}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
-      {data && data.total > items.length && (
+      {list.view === 'table' && data && data.total > items.length && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14 }}>
-          <span className="calm-mut" style={{ fontSize: 12.5 }}>
+          <span className={`${p}-mut`} style={{ fontSize: 12.5 }}>
             Showing {items.length} of {data.total} tickets
           </span>
           <button
-            type="button" className="calm-btn" style={{ marginLeft: 'auto' }}
+            type="button" className={`${p}-btn`} style={{ marginLeft: 'auto' }}
             disabled={isLoading} onClick={() => setPageSize((n) => n + PAGE)}
           >
             Load more
           </button>
         </div>
+      )}
+
+      {newOpen && (
+        <CalmModal label="New Ticket" pending={newPending} onClose={() => setNewOpen(false)}>
+          <NewTicketForm
+            onDone={() => setNewOpen(false)}
+            onPendingChange={setNewPending}
+            onNewTicket={(id) => { setNewOpen(false); select(id); }}
+          />
+        </CalmModal>
       )}
     </div>
   );

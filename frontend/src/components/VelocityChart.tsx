@@ -23,7 +23,12 @@ type Range = '7d' | '30d';
  * the AppleLiquidGlassDashboard reference verbatim; grid/axis ink follows
  * the resolved theme (day/night glass).
  */
-export default function VelocityChart({ className }: { className?: string }) {
+export type DashboardWidgetVariant = 'glass' | 'calm' | 'console' | 'neu';
+
+export default function VelocityChart({ className, variant = 'glass' }: { className?: string; variant?: DashboardWidgetVariant }) {
+  const panelCls = variant === 'glass' ? 'liquid-glass-panel' : 'dash-panel';
+  const pillCls = variant === 'glass' ? 'liquid-glass-pill' : 'dash-pill';
+  const toggleOnCls = variant === 'glass' ? 'bg-[#007AFF] text-white' : 'dash-toggle-on';
   const [range, setRange] = useState<Range>('7d');
   const { isDark } = useLiquidGlassThemeState();
   const { data, isLoading } = useQuery({
@@ -35,14 +40,15 @@ export default function VelocityChart({ className }: { className?: string }) {
   return (
     <section
       data-testid="velocity-chart"
-      className={cn('liquid-glass-panel min-w-0 rounded-[28px] p-5 sm:p-6', className)}
+      data-variant={variant}
+      className={cn(panelCls, 'min-w-0 rounded-[28px] p-5 sm:p-6', className)}
     >
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-semibold text-primary">Service Velocity & Resolution</h2>
           <p className="text-xs text-muted">Incidents vs resolved throughput</p>
         </div>
-        <div className="liquid-glass-pill flex shrink-0 rounded-full p-0.5" role="group" aria-label="Velocity range">
+        <div className={cn(pillCls, 'flex shrink-0 rounded-full p-0.5')} role="group" aria-label="Velocity range">
           {(['7d', '30d'] as const).map((r) => (
             <button
               key={r}
@@ -51,7 +57,7 @@ export default function VelocityChart({ className }: { className?: string }) {
               aria-pressed={range === r}
               className={cn(
                 'rounded-full px-3 py-1 text-[11px] font-medium transition',
-                range === r ? 'bg-[#007AFF] text-white' : 'text-secondary',
+                range === r ? toggleOnCls : 'text-secondary',
               )}
             >
               {r}

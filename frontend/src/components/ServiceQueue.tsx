@@ -11,6 +11,8 @@ import SlaChip from '@/components/SlaChip';
 import Select from '@/components/Select';
 import EmptyState from '@/components/EmptyState';
 import { Button } from '@/components/Button';
+import type { DashboardWidgetVariant } from '@/components/VelocityChart';
+import { cn } from '@/lib/utils';
 
 // TFE-28: fallback only — live values come from GET /sla/policy (slaHours below).
 const FALLBACK_SLA_HOURS: Record<string, number> = { URGENT: 4, HIGH: 8, MEDIUM: 24, LOW: 72 };
@@ -27,7 +29,10 @@ const FOCUSABLE_SELECTOR =
  * filter, PriorityBadge + SlaChip rows, and an inspect slide-over with an
  * inline status Select. No admin gate — every signed-in user sees it.
  */
-export default function ServiceQueue() {
+export default function ServiceQueue({ className, variant = 'glass' }: { className?: string; variant?: DashboardWidgetVariant }) {
+  const panelCls = variant === 'glass' ? 'liquid-glass-panel' : 'dash-panel';
+  const rowCls = variant === 'glass' ? 'liquid-glass-subcard' : 'dash-row';
+  const pillCls = variant === 'glass' ? 'liquid-glass-pill' : 'dash-pill';
   const qc = useQueryClient();
   const [filter, setFilter] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -180,7 +185,8 @@ export default function ServiceQueue() {
     <>
       <section
         data-testid="service-queue"
-        className="liquid-glass-panel min-w-0 space-y-3 rounded-[28px] p-5 sm:p-6"
+        data-variant={variant}
+        className={cn(panelCls, 'min-w-0 space-y-3 rounded-[28px] p-5 sm:p-6', className)}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-sm font-semibold text-primary">Live Service Queue</h2>
@@ -198,7 +204,7 @@ export default function ServiceQueue() {
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Filter tickets..."
-                className="liquid-glass-pill rounded-full py-1.5 pr-4 pl-8 text-xs text-primary focus:outline-none"
+                className={cn(pillCls, 'rounded-full py-1.5 pr-4 pl-8 text-xs text-primary focus:outline-none')}
               />
             </div>
           </div>
@@ -254,7 +260,7 @@ export default function ServiceQueue() {
                   setConfirmed(null);
                   setStatusError(null);
                 }}
-                className="liquid-glass-subcard w-full cursor-pointer rounded-[20px] p-3.5 transition"
+                className={cn(rowCls, 'w-full cursor-pointer rounded-[20px] p-3.5 transition')}
               >
                 <span className="flex flex-wrap items-center justify-between gap-3 text-left">
                   <span className="min-w-0">
@@ -305,7 +311,7 @@ export default function ServiceQueue() {
               aria-modal="true"
               tabIndex={-1}
               aria-label={`Inspect ${selected.ticket_number}`}
-              className="liquid-glass-panel fixed inset-y-0 right-0 z-[60] w-full max-w-md overflow-y-auto p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
+              className={cn(panelCls, 'fixed inset-y-0 right-0 z-[60] w-full max-w-md overflow-y-auto p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]')}
             >
             <div className="flex flex-col justify-between gap-6">
               <div className="space-y-4">
@@ -318,7 +324,7 @@ export default function ServiceQueue() {
                     type="button"
                     onClick={close}
                     aria-label="Close ticket details"
-                    className="liquid-glass-subcard flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full p-1.5"
+                    className={cn(rowCls, 'flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full p-1.5')}
                   >
                     <X className="h-4 w-4 text-secondary" />
                   </button>

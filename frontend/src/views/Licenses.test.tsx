@@ -38,7 +38,7 @@ function license(partial: Partial<License> & { id: string; name: string }): Lice
 
 // Nested buckets (backend semantics): expiring_30 ⊆ expiring_60 ⊆ expiring_90.
 const licA = license({ id: 'a', name: 'Alpha Suite' });
-const licB = license({ id: 'b', name: 'Beta Suite' });
+const licB = license({ id: 'b', name: 'Beta Suite', currency: 'USD', cost_per_seat: 100 });
 const licC = license({ id: 'c', name: 'Gamma Suite' });
 const licD = license({ id: 'd', name: 'Delta Suite' });
 
@@ -124,6 +124,17 @@ it('license cards show total cost, never a blank — total', async () => {
   const cards = await screen.findAllByTestId('license-card');
   expect(cards.length).toBeGreaterThan(0);
   for (const c of cards) expect(c.textContent).not.toMatch(/— total/);
+});
+
+it('money renders via the shared helper: ₹ en-IN grouping, wasted grouped per currency', async () => {
+  renderLicenses();
+  const cards = await screen.findAllByTestId('license-card');
+  // Beta Suite is USD 100/seat — its total/unused use its own currency, not INR.
+  expect(cards[1].textContent).toContain('$100/seat');
+  expect(cards[1].textContent).toContain('$1,000 total');
+  // Wasted: INR 3 licences × 4 unused × ₹29,304 = ₹3,51,648 (en-IN) · USD $400.
+  expect(screen.getByText('₹3,51,648 · $400')).toBeTruthy();
+  expect(screen.queryByText(/INR 29,304/)).toBeNull();
 });
 
 it('KPI labels meet 12px minimum', async () => {

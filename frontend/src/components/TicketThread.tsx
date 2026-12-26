@@ -39,7 +39,7 @@ function famVars(variant: TicketDetailVariant): { body: string; muted: string; l
   return {
     body: `var(--${p}-body)`,
     muted: `var(--${p}-muted)`,
-    line: variant === 'neu' ? 'var(--neu-edge)' : `var(--${p}-line-soft)`,
+    line: `var(--${p}-line-soft)`,
   };
 }
 
@@ -165,6 +165,7 @@ export function TicketThread({
   const [uploadErr, setUploadErr] = useState('');
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [cannedOpen, setCannedOpen] = useState(false);
+  const [activeCannedIdx, setActiveCannedIdx] = useState<number | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const tl = useQuery({
@@ -203,6 +204,14 @@ export function TicketThread({
   const comments = tl.data?.comments ?? [];
   const changes = tl.data?.changes ?? [];
   const attachments = tl.data?.attachments ?? [];
+
+  // Glass CT-07 parity: a section at the 100-row window edge means earlier
+  // rows were cut server-side — name the capped section(s), don't go silent.
+  const truncatedSections = [
+    ...(comments.length >= TIMELINE_LIMIT ? ['comments'] : []),
+    ...(changes.length >= TIMELINE_LIMIT ? ['ticket updates'] : []),
+    ...(attachments.length >= TIMELINE_LIMIT ? ['attachments'] : []),
+  ];
 
   const entries = [
     ...comments.map((c) => ({ kind: 'comment' as const, at: c.created_at, key: `c-${c.id}`, comment: c })),
@@ -323,6 +332,12 @@ export function TicketThread({
         );
       })}
 
+      {truncatedSections.length > 0 && (
+        <p className={`${p}-mut`} style={{ fontSize: 12, marginTop: 10 }}>
+          {`Showing the latest ${TIMELINE_LIMIT} ${truncatedSections.join(', ')} — earlier items are hidden.`}
+        </p>
+      )}
+
       <form
         onSubmit={(e) => { e.preventDefault(); if (draft.trim() && !readOnly && !post.isPending) post.mutate(draft.trim()); }}
         style={{ display: 'grid', gap: 8, marginTop: 14 }}
@@ -346,14 +361,16 @@ export function TicketThread({
                 onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setCannedOpen(false); } }}
                 style={{ display: 'grid', gap: 6, marginTop: 8 }}
               >
-                {cannedItems.map((c) => (
+                {cannedItems.map((c, i) => (
                   <button
                     key={c.id}
                     type="button"
                     role="option"
-                    aria-selected={false}
+                    aria-selected={i === activeCannedIdx}
                     className={btnCls}
                     title={c.body}
+                    onMouseEnter={() => setActiveCannedIdx(i)}
+                    onFocus={() => setActiveCannedIdx(i)}
                     onClick={() => pickCanned(c.body)}
                     style={{ textAlign: 'left', whiteSpace: 'normal' }}
                   >

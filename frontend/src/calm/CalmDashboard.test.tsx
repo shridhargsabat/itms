@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,8 +12,9 @@ const METRICS = {
   tickets_by_priority: [{ key: 'HIGH', count: 5 }],
   assets_by_status: [{ key: 'IN_STOCK', count: 15 }, { key: 'ASSIGNED', count: 3 }],
 };
-const { mockMetrics, mockAudit, mockOverdue } = vi.hoisted(() => ({
-  mockMetrics: vi.fn(), mockAudit: vi.fn(), mockOverdue: vi.fn(),
+const { mockMetrics, mockAudit, mockOverdue, mockVelocity, mockWarranty, mockLicenses, mockSlaPolicy, mockPatchStatus, mockListTickets } = vi.hoisted(() => ({
+  mockMetrics: vi.fn(), mockAudit: vi.fn(), mockOverdue: vi.fn(), mockVelocity: vi.fn(), mockWarranty: vi.fn(),
+  mockLicenses: vi.fn(), mockSlaPolicy: vi.fn(), mockPatchStatus: vi.fn(), mockListTickets: vi.fn(),
 }));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
@@ -22,7 +23,12 @@ vi.mock('@/api/client', async (importOriginal) => {
     getDashboardMetrics: (...a: unknown[]) => mockMetrics(...a),
     getAuditLog: (...a: unknown[]) => mockAudit(...a),
     listOverdueTickets: (...a: unknown[]) => mockOverdue(...a),
-    listTickets: () => Promise.resolve({ items: [], total: 0 }),
+    listTickets: (...a: unknown[]) => mockListTickets(...a),
+    getVelocity: (...a: unknown[]) => mockVelocity(...a),
+    getWarrantyAlerts: (...a: unknown[]) => mockWarranty(...a),
+    getLicenses: (...a: unknown[]) => mockLicenses(...a),
+    getSlaPolicy: (...a: unknown[]) => mockSlaPolicy(...a),
+    patchTicketStatus: (...a: unknown[]) => mockPatchStatus(...a),
   };
 });
 
@@ -42,7 +48,35 @@ beforeEach(() => {
   mockMetrics.mockResolvedValue(METRICS);
   mockAudit.mockResolvedValue({ items: [] });
   mockOverdue.mockResolvedValue({ items: [] });
+  mockVelocity.mockResolvedValue({ range: '7d', points: [] });
+  mockWarranty.mockResolvedValue([]);
+  mockLicenses.mockResolvedValue({ items: [], total: 0 });
+  mockSlaPolicy.mockResolvedValue({});
+  mockPatchStatus.mockImplementation((id: string, status: string) => Promise.resolve({ ...QUEUE_TICKET, id, status }));
+  mockListTickets.mockResolvedValue({ items: [], total: 0 });
 });
+
+
+// Recharts-in-jsdom recipe (mirrors AnalyticsRow.test.tsx) + Select stub.
+class ResizeObserverStub {
+  private cb: ResizeObserverCallback;
+  constructor(cb: ResizeObserverCallback) { this.cb = cb; }
+  observe() { this.cb([{ contentRect: { width: 800, height: 240 } } as unknown as ResizeObserverEntry], this as unknown as ResizeObserver); }
+  unobserve() {}
+  disconnect() {}
+}
+vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 800 });
+Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, value: 240 });
+window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
+const QUEUE_TICKET = {
+  id: 't1', ticket_number: 'INC-9001', title: 'Queue widget ticket', description: 'd',
+  ticket_type: 'INCIDENT', priority: 'HIGH', status: 'OPEN', sla_due_at: null,
+  sla_escalated_at: null, requester_id: 'u9', requester_name: 'Ravi',
+  assignee_id: null, assignee_name: null, asset_id: null, asset_tag: 'AST-1', asset_name: null,
+  created_at: '2026-12-23T09:00:00Z', updated_at: '2026-12-23T09:00:00Z',
+};
 
 describe('CalmDashboard', () => {
   it('renders the 4-metric ledger from mocked metrics', async () => {
@@ -87,5 +121,70 @@ describe('CalmDashboard', () => {
     renderDash();
     expect(await screen.findByText('ASSET_CREATED')).toBeTruthy();
     expect(screen.getByText('Ada')).toBeTruthy();
+  });
+});
+
+describe('CalmDashboard analytics widgets + pause toggle (D1-D2)', () => {
+  it('renders VelocityChart, ExpiringSoon and ServiceQueue in family variant', async () => {
+    mockVelocity.mockResolvedValue({ range: '7d', points: [{ day: 'Mon', incidents: 3, requests: 1, resolved: 2 }] });
+    mockWarranty.mockResolvedValue([{ id: 'w1', asset_tag: 'AST-1', name: 'Expiring widget asset', status: 'IN_STOCK', warranty_expiry: '2027-01-01', days_left: 12 }]);
+    mockListTickets.mockResolvedValue({ items: [QUEUE_TICKET], total: 1 });
+    renderDash();
+    expect(await screen.findByText('Service Velocity & Resolution')).toBeTruthy();
+    expect(screen.getByTestId('analytics-row')).toBeTruthy();
+    expect(screen.getByTestId('velocity-chart').getAttribute('data-variant')).toBe('calm');
+    expect(screen.getByTestId('expiring-soon').getAttribute('data-variant')).toBe('calm');
+    expect(await screen.findByText('Expiring widget asset')).toBeTruthy();
+    expect(screen.getByText('12d')).toBeTruthy();
+    const queue = await screen.findByTestId('service-queue');
+    expect(queue.getAttribute('data-variant')).toBe('calm');
+    expect(await within(queue).findByText('INC-9001')).toBeTruthy();
+    expect(mockVelocity).toHaveBeenCalledWith('7d');
+    expect(mockWarranty).toHaveBeenCalledWith('expiring');
+  });
+
+  it('staff status change in the queue drawer calls patchTicketStatus', async () => {
+    mockListTickets.mockResolvedValue({ items: [QUEUE_TICKET], total: 1 });
+    renderDash();
+    const queue = await screen.findByTestId('service-queue');
+    fireEvent.click(await within(queue).findByText('INC-9001'));
+    const drawer = await screen.findByTestId('service-queue-drawer');
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Update Status' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'IN PROGRESS' }));
+    expect(await within(drawer).findByText('Status updated to IN_PROGRESS')).toBeTruthy();
+    expect(mockPatchStatus).toHaveBeenCalledWith('t1', 'IN_PROGRESS');
+  });
+
+  it('EMPLOYEE sees the queue rows but no status mutation (Glass role gate)', async () => {
+    localStorage.setItem('itms_user', JSON.stringify({ id: 'u9', email: 'e@x.com', name: 'E', role: 'EMPLOYEE', department: 'IT' }));
+    mockListTickets.mockResolvedValue({ items: [QUEUE_TICKET], total: 1 });
+    renderDash();
+    const queue = await screen.findByTestId('service-queue');
+    fireEvent.click(await within(queue).findByText('INC-9001'));
+    const drawer = await screen.findByTestId('service-queue-drawer');
+    expect(within(drawer).queryByRole('button', { name: 'Update Status' })).toBeNull();
+    expect(mockPatchStatus).not.toHaveBeenCalled();
+  });
+
+  it('pause toggle stops the 30s audit refetch and resume restarts it (fake timers)', async () => {
+    vi.useFakeTimers();
+    try {
+      renderDash();
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      const callsAfterLoad = mockAudit.mock.calls.length;
+      expect(callsAfterLoad).toBeGreaterThan(0);
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      expect(mockAudit.mock.calls.length).toBeGreaterThan(callsAfterLoad);
+      const locked = mockAudit.mock.calls.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Pause auto-refresh' }));
+      expect(screen.getByRole('button', { name: 'Resume auto-refresh' }).getAttribute('aria-pressed')).toBe('true');
+      await act(async () => { await vi.advanceTimersByTimeAsync(90_000); });
+      expect(mockAudit.mock.calls.length).toBe(locked);
+      fireEvent.click(screen.getByRole('button', { name: 'Resume auto-refresh' }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      expect(mockAudit.mock.calls.length).toBeGreaterThan(locked);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

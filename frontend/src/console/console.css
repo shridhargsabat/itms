@@ -256,3 +256,15 @@ html[data-family="console"] {
 [data-family="console"] .con-center h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--con-ink); margin: 0; }
 [data-family="console"] .con-center p { max-width: 384px; font-size: 14px; color: var(--con-body); margin: 0; overflow-wrap: anywhere; }
 [data-family="console"] .con-center-cta { text-decoration: none; margin-top: 8px; }
+
+/* Shared dashboard widgets (VelocityChart/ExpiringSoon/ServiceQueue) in Console
+   variant: dark panel + line, amber accent for the active range toggle. */
+[data-family="console"] .dash-panel { background: var(--con-panel); border: 1px solid var(--con-line); border-radius: var(--con-radius-panel); }
+[data-family="console"] .dash-row { background: var(--con-panel-2); border: 1px solid var(--con-line-soft); }
+[data-family="console"] .dash-pill { background: var(--con-panel-2); border: 1px solid var(--con-line); }
+[data-family="console"] .dash-toggle-on { background: var(--con-accent); color: var(--con-on-accent); }
+/* Ticket kanban board (shared TicketKanbanBoard, console look) */
+[data-family="console"] .con-kanban { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; max-width: 100%; }
+[data-family="console"] .con-kanban-col { flex: 0 0 260px; min-width: 0; box-sizing: border-box; background: var(--con-panel-2); border: 1px solid var(--con-line); border-radius: var(--con-radius-panel); padding: 10px; }
+[data-family="console"] .con-kanban-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; color: var(--con-body); }
+[data-family="console"] .con-kanban-stack { display: grid; gap: 10px; max-height: calc(100dvh - 19rem); overflow-y: auto; padding-right: 2px; }

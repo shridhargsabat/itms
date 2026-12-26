@@ -276,3 +276,15 @@ html[data-family="calm"] {
 [data-family="calm"] .calm-notice { background: var(--calm-warn-bg); color: var(--calm-warn); border: 1px solid var(--calm-line); border-radius: var(--calm-radius-control); padding: 10px 14px; font-size: 13px; margin: 16px 0 0; }
 [data-family="calm"] .calm-login-divider { display: flex; align-items: center; gap: 8px; color: var(--calm-muted); font-size: 11px; margin: 16px 0; }
 [data-family="calm"] .calm-login-dividerline { flex: 1; height: 1px; background: var(--calm-line); }
+
+/* Shared dashboard widgets (VelocityChart/ExpiringSoon/ServiceQueue) in Calm
+   variant: flat surface + hairline, accent teal for the active range toggle. */
+[data-family="calm"] .dash-panel { background: var(--calm-surface); border: 1px solid var(--calm-line); border-radius: var(--calm-radius-panel); }
+[data-family="calm"] .dash-row { background: var(--calm-surface); border: 1px solid var(--calm-line-soft); }
+[data-family="calm"] .dash-pill { background: var(--calm-surface); border: 1px solid #dde0da; }
+[data-family="calm"] .dash-toggle-on { background: var(--calm-accent); color: #fff; }
+/* Ticket kanban board (shared TicketKanbanBoard, calm look) */
+[data-family="calm"] .calm-kanban { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; max-width: 100%; }
+[data-family="calm"] .calm-kanban-col { flex: 0 0 260px; min-width: 0; box-sizing: border-box; background: var(--calm-hover); border: 1px solid var(--calm-line); border-radius: var(--calm-radius-panel); padding: 10px; }
+[data-family="calm"] .calm-kanban-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; color: var(--calm-body); }
+[data-family="calm"] .calm-kanban-stack { display: grid; gap: 10px; max-height: calc(100dvh - 19rem); overflow-y: auto; padding-right: 2px; }

@@ -27,8 +27,8 @@ export default defineConfig({
         scope: './',
         id: './',
         display: 'standalone',
-        theme_color: '#f7f7f5',
-        background_color: '#f7f7f5',
+        theme_color: '#ffcdbd',
+        background_color: '#ffcdbd',
         icons: [
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },

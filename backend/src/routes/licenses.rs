@@ -11,7 +11,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::json;
-use sqlx::{Postgres, QueryBuilder};
+use sqlx::{PgConnection, Postgres, QueryBuilder};
 use uuid::Uuid;
 
 use crate::{
@@ -411,22 +411,31 @@ async fn delete_license(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn assign_seat(
-    State(state): State<AppState>,
-    Extension(actor_id): Extension<Uuid>,
-    Path(id): Path<Uuid>,
-    Json(body): Json<AssignSeatRequest>,
-) -> Result<(StatusCode, Json<LicenseAllocation>), AppError> {
-    let pool = &state.pool;
-    // R3-OPS-23 (#252): seat count + insert must be serialized — take the
-    // license row lock (SELECT … FOR UPDATE) inside one transaction so two
-    // concurrent assigns on the last seat cannot both pass the count check.
-    let mut tx = pool.begin().await?;
+/// Outcome of `allocate_seat_in_tx` (B5 #446): a fresh allocation, or the
+/// existing active allocation id when the user already holds a seat
+/// (callers decide: `assign_seat` maps it to 409, grant-seat idempotently).
+pub(crate) enum AllocateSeatOutcome {
+    Allocated(LicenseAllocation),
+    AlreadyHeld(Uuid),
+}
+
+/// Shared seat-allocation core (B5 #446): the exact `assign_seat` rules —
+/// license row locked FOR UPDATE (R3-OPS-23), active license, active user,
+/// duplicate check, capacity check, insert + `LICENSE_ASSIGN` audit — run
+/// inside the caller's transaction/connection. The duplicate check runs
+/// before capacity so an already-held seat reports `AlreadyHeld` even on a
+/// full license (both surface as 409 from `assign_seat`, as before).
+pub(crate) async fn allocate_seat_in_tx(
+    conn: &mut PgConnection,
+    license_id: Uuid,
+    user_id: Uuid,
+    actor_id: Uuid,
+) -> Result<AllocateSeatOutcome, AppError> {
     let lic = sqlx::query_as::<_, (String, i32, bool)>(
         "SELECT name, seats_total, active FROM licenses WHERE id = $1 FOR UPDATE",
     )
-    .bind(id)
-    .fetch_optional(&mut *tx)
+    .bind(license_id)
+    .fetch_optional(&mut *conn)
     .await?
     .ok_or_else(|| AppError::not_found("license not found"))?;
 
@@ -440,35 +449,32 @@ async fn assign_seat(
 
     let user_ok =
         sqlx::query_as::<_, (String,)>("SELECT name FROM users WHERE id = $1 AND active = TRUE")
-            .bind(body.user_id)
-            .fetch_optional(&mut *tx)
+            .bind(user_id)
+            .fetch_optional(&mut *conn)
             .await?
             .ok_or_else(|| AppError::not_found("user not found or inactive"))?;
+
+    let dup = sqlx::query_as::<_, (Uuid,)>(
+        "SELECT id FROM license_allocations WHERE license_id = $1 AND user_id = $2 AND revoked_at IS NULL",
+    )
+    .bind(license_id)
+    .bind(user_id)
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some((existing_id,)) = dup {
+        return Ok(AllocateSeatOutcome::AlreadyHeld(existing_id));
+    }
 
     let used: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM license_allocations WHERE license_id = $1 AND revoked_at IS NULL",
     )
-    .bind(id)
-    .fetch_one(&mut *tx)
+    .bind(license_id)
+    .fetch_one(&mut *conn)
     .await?;
     if used >= lic.1 as i64 {
         return Err(AppError::new(
             StatusCode::CONFLICT,
             format!("no seats left on {0} ({1}/{1} used)", lic.0, lic.1),
-        ));
-    }
-
-    let dup = sqlx::query_as::<_, (Uuid,)>(
-        "SELECT id FROM license_allocations WHERE license_id = $1 AND user_id = $2 AND revoked_at IS NULL",
-    )
-    .bind(id)
-    .bind(body.user_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    if dup.is_some() {
-        return Err(AppError::new(
-            StatusCode::CONFLICT,
-            "user already has a seat on this license",
         ));
     }
 
@@ -478,20 +484,43 @@ async fn assign_seat(
                    (SELECT name FROM users WHERE id = $2) AS user_name, \
                    (SELECT email FROM users WHERE id = $2) AS user_email",
     )
-    .bind(id)
-    .bind(body.user_id)
-    .fetch_one(&mut *tx)
+    .bind(license_id)
+    .bind(user_id)
+    .fetch_one(&mut *conn)
     .await?;
 
     write(
-        &mut *tx,
+        &mut *conn,
         Some(actor_id),
         "LICENSE_ASSIGN",
         "license",
-        id,
+        license_id,
         json!({"name": lic.0, "user": user_ok.0}),
     )
     .await?;
+    Ok(AllocateSeatOutcome::Allocated(alloc))
+}
+
+async fn assign_seat(
+    State(state): State<AppState>,
+    Extension(actor_id): Extension<Uuid>,
+    Path(id): Path<Uuid>,
+    Json(body): Json<AssignSeatRequest>,
+) -> Result<(StatusCode, Json<LicenseAllocation>), AppError> {
+    let pool = &state.pool;
+    // R3-OPS-23 (#252): seat count + insert must be serialized — take the
+    // license row lock (SELECT … FOR UPDATE) inside one transaction so two
+    // concurrent assigns on the last seat cannot both pass the count check.
+    let mut tx = pool.begin().await?;
+    let alloc = match allocate_seat_in_tx(&mut tx, id, body.user_id, actor_id).await? {
+        AllocateSeatOutcome::Allocated(alloc) => alloc,
+        AllocateSeatOutcome::AlreadyHeld(_) => {
+            return Err(AppError::new(
+                StatusCode::CONFLICT,
+                "user already has a seat on this license",
+            ));
+        }
+    };
     tx.commit().await?;
     Ok((StatusCode::CREATED, Json(alloc)))
 }

@@ -11,7 +11,9 @@ import type {
   TicketComment,
   TicketTimeline,
   CatalogItem,
+  CiRelationship,
   CreateAssetInput,
+  CreateCiRelationshipInput,
   CreateLicenseInput,
   CreateOnboardingInput,
   CreateRequestInput,
@@ -19,6 +21,7 @@ import type {
   CreateTaskInput,
   CreateUserInput,
   DashboardMetrics,
+  InsightsOverviewResponse,
   ImpactResult,
   InvoiceParseResult,
   License,
@@ -51,15 +54,26 @@ import type {
   WarrantyAlert,
   QrScanResult,
   RepeatIncident,
+  ReportPayload,
   Vendor,
   VendorClaim,
   VendorCoverage,
   VendorInput,
   ClaimInput,
   VelocityResponse,
+  TodayResponse,
   Role,
   CreateRoleInput,
   UpdateRoleInput,
+  AppCheckResult,
+  CreateAppInput,
+  DiscoveredApp,
+  UpdateAppInput,
+  UpdateOnboardingTaskResult,
+  PortalCreateTicketInput,
+  PortalLicenses,
+  PortalSummary,
+  PortalTeam,
 } from '@/api/types';
 
 const TOKEN_KEY = 'itms_token';
@@ -457,6 +471,9 @@ export const setThemePref = (theme: string) =>
   });
 
 // ---- dashboard ----
+export const getInsightsToday = () => apiFetch<TodayResponse>('/insights/today');
+export const getInsightsOverview = (days: 7 | 28) =>
+  apiFetch<InsightsOverviewResponse>(`/insights/overview?days=${days}`);
 export const getDashboardMetrics = () => apiFetch<DashboardMetrics>('/dashboard/metrics');
 export const getVelocity = (range: '7d' | '30d') => {
   const q = new URLSearchParams();
@@ -510,6 +527,11 @@ export const assignAsset = (assetId: string, userId: string | null) =>
   apiFetch<Asset>(`/assets/${assetId}/assign`, { method: 'PATCH', body: JSON.stringify({ assigned_to_user_id: userId }) });
 export const updateAsset = (assetId: string, input: UpdateAssetInput) =>
   apiFetch<Asset>(`/assets/${assetId}`, { method: 'PATCH', body: JSON.stringify(input) });
+/** POST /assets/{id}/extend-warranty (Opus B4, #445): +12 months of cover
+ *  from max(today, current expiry). ADMIN-only server-side; returns the
+ *  updated asset (404 unknown id). */
+export const extendAssetWarranty = (assetId: string) =>
+  apiFetch<Asset>(`/assets/${assetId}/extend-warranty`, { method: 'POST' });
 export const getAssetLifecycle = (assetId: string) =>
   apiFetch<LifecycleEvent[]>(`/assets/${assetId}/lifecycle`);
 // Warranty alerts: fetch the full bounded bucket list (≤500/server cap); the
@@ -730,6 +752,10 @@ export const patchTicketStatus = (ticketId: string, status: string) =>
 // ---- cmdb ----
 export const getTopology = () => apiFetch<Topology>('/cmdb/topology');
 export const getImpact = (assetId: string) => apiFetch<ImpactResult>(`/cmdb/impact/${assetId}`);
+export const createCiRelationship = (input: CreateCiRelationshipInput) =>
+  apiFetch<CiRelationship>('/cmdb/relationships', { method: 'POST', body: JSON.stringify(input) });
+export const deleteCiRelationship = (id: string) =>
+  apiFetch<void>(`/cmdb/relationships/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
 // ---- users master ----
 export const listUsers = (params?: { search?: string; role?: string; department?: string; limit?: number; offset?: number; sort?: string; order?: 'asc' | 'desc' }) => {
@@ -809,7 +835,7 @@ export const addOnboardingTask = (eventId: string, input: CreateTaskInput) =>
   apiFetch<OnboardingTask>(`/onboarding/${eventId}/tasks`, { method: 'POST', body: JSON.stringify(input) });
 
 export const updateOnboardingTask = (taskId: string, input: UpdateTaskInput) =>
-  apiFetch<{ task: OnboardingTask }>(`/onboarding/tasks/${taskId}`, { method: 'PATCH', body: JSON.stringify(input) });
+  apiFetch<UpdateOnboardingTaskResult>(`/onboarding/tasks/${taskId}`, { method: 'PATCH', body: JSON.stringify(input) });
 
 export const deleteOnboardingTask = (taskId: string) =>
   apiFetch<void>(`/onboarding/tasks/${taskId}`, { method: 'DELETE' });
@@ -895,7 +921,55 @@ export const assignSeat = (id: string, userId: string) =>
 export const revokeSeat = (id: string, userId: string) =>
   apiFetch<LicenseAllocation>(`/licenses/${id}/revoke`, { method: 'POST', body: JSON.stringify({ user_id: userId }) });
 
-// ── Ticket comments + attachments (P1-1) ────────────────────────────────────
+// ── Discovered-apps register (Opus B1, #442) ────────────────────────────────
+// Staff tier for list/create/patch, admin-only delete; /check is any authed
+// user (portal "Can I use this app?", F12 reuse).
+
+export const listApps = (params?: { search?: string; status?: string; limit?: number; offset?: number }) => {
+  const q = new URLSearchParams();
+  if (params?.search) q.set('search', params.search);
+  if (params?.status) q.set('status', params.status);
+  if (params?.limit) q.set('limit', String(params.limit));
+  if (params?.offset) q.set('offset', String(params.offset));
+  const qs = q.toString();
+  return apiFetchCount<DiscoveredApp>(`/apps${qs ? `?${qs}` : ''}`);
+};
+
+export const createApp = (input: CreateAppInput) =>
+  apiFetch<DiscoveredApp>('/apps', { method: 'POST', body: JSON.stringify(input) });
+
+export const updateApp = (id: string, input: UpdateAppInput) =>
+  apiFetch<DiscoveredApp>(`/apps/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
+
+export const deleteApp = (id: string) =>
+  apiFetch<void>(`/apps/${id}`, { method: 'DELETE' });
+
+/** Empty/whitespace q returns [] by definition server-side. */
+export const checkApps = (q: string) =>
+  apiFetch<AppCheckResult[]>(`/apps/check?q=${encodeURIComponent(q)}`);
+
+// ── Employee self-service portal (B5, #446; Opus F12, #458) ─────────────────
+// Every handler scopes by the session user server-side; the client never
+// sends requester_id (create_portal_ticket discards it anyway).
+
+export const getPortalSummary = () => apiFetch<PortalSummary>('/portal/summary');
+export const getPortalAssets = () => apiFetch<Asset[]>('/portal/assets');
+export const getPortalLicenses = () => apiFetch<PortalLicenses>('/portal/licenses');
+export const releasePortalSeat = (licenseId: string) =>
+  apiFetch<LicenseAllocation>(`/portal/licenses/${licenseId}/release`, { method: 'POST' });
+export const createPortalTicket = (input: PortalCreateTicketInput) =>
+  apiFetch<Ticket>('/portal/tickets', { method: 'POST', body: JSON.stringify(input) });
+export const patchPortalTicketStatus = (ticketId: string, status: 'RESOLVED' | 'OPEN') =>
+  apiFetch<Ticket>(`/portal/tickets/${ticketId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+export const getPortalTeam = () => apiFetch<PortalTeam>('/portal/team');
+/** Empty q browses the whole catalogue (cap 500) — unlike /apps/check. */
+export const getPortalApps = (q = '') =>
+  apiFetch<AppCheckResult[]>(`/portal/apps?q=${encodeURIComponent(q)}`);
+
+// ── Ticket comments + attachments (P1-1, issue #42) ─────────────────────────
 
 export const getTicketComments = (ticketId: string) =>
   apiFetch<TicketComment[]>(`/tickets/${ticketId}/comments`);
@@ -1042,6 +1116,15 @@ export const getRepeatIncidents = (params?: { days?: number; min_count?: number;
   if (params?.ticket_type) q.set('ticket_type', params.ticket_type);
   return apiFetch<RepeatIncident[]>(`/reports/repeat-incidents${q.toString() ? `?${q}` : ''}`);
 };
+
+/**
+ * B3 report suite (#444): GET /reports/{id}?days=7|28 (staff-tier).
+ * `days` is parsed server-side for EVERY id (reports.rs parse_days), so
+ * callers must send it only for dated reports, and only `7|28` — an undated
+ * id with a bad `days` still 422s.
+ */
+export const getReport = (id: string, days?: 7 | 28) =>
+  apiFetch<ReportPayload>(`/reports/${encodeURIComponent(id)}${days ? `?days=${days}` : ''}`);
 
 // ── Phase 2 (#65): QR scan audit ────────────────────────────────────────────
 export const scanAudit = (id: string) =>

@@ -1,0 +1,390 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import { CheckCircle2 } from 'lucide-react';
+import {
+  extendAssetWarranty,
+  getCachedUser,
+  getWarrantyAlerts,
+  listAssets,
+} from '@/api/client';
+import type { Asset, WarrantyAlert } from '@/api/types';
+import { OpusAssetDrawer } from '@/opus/OpusAssets';
+import { Badge, Empty, Find, OpusToast, useOpusToast } from '@/opus/ui';
+import { formatDateOnly } from '@/lib/utils';
+import { useClientPagination } from '@/lib/usePagination';
+
+/**
+ * Opus Warranty (F4, #450) — prototype action-led grouping over the real
+ * alerts API: This month (≤30d) / Next three months (31–90d) / Already out
+ * of cover (<0), computed from `days_left`. Glass parity kept reachable:
+ * All/Expired/Expiring≤90d tabs (ARIA roving tabs), search, per-group
+ * 20-row client pagination, per-scope failure Retry panels, Open Assets.
+ *
+ * Deviations (stated): glass bucketed 31–60/61–90 separately — Opus
+ * collapses them into the prototype's 31–90 group (same rows, coarser
+ * grouping); row click opens the asset drawer instead of navigating to
+ * /assets?search=<tag> (the ?search= deep link still works there).
+ * Owner/site/EOL enrichment comes from a bounded assets window matched by
+ * id (alerts API carries only tag/name/status/expiry/days_left); rows
+ * beyond the window degrade to tag/name with no replacement note.
+ */
+
+type Tab = 'all' | 'expired' | 'expiring';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'expired', label: 'Expired' },
+  { id: 'expiring', label: 'Expiring ≤90d' },
+];
+
+type GroupKey = 'month' | 'quarter' | 'out';
+const GROUPS: { key: GroupKey; title: string; sub: string }[] = [
+  { key: 'month', title: 'This month', sub: 'Decide now, before cover ends' },
+  { key: 'quarter', title: 'Next three months', sub: 'Plan ahead' },
+  { key: 'out', title: 'Already out of cover', sub: 'Repairs are at your own cost' },
+];
+
+function groupOf(a: WarrantyAlert): GroupKey {
+  const d = a.days_left;
+  if (d === null) return 'quarter';
+  if (d < 0) return 'out';
+  if (d <= 30) return 'month';
+  return 'quarter';
+}
+
+/** Prototype rule: replacement planning wins when EOL is <180 days away. */
+function nearEol(asset: Asset | undefined): boolean {
+  if (!asset?.expected_eol) return false;
+  const d = Math.ceil((new Date(asset.expected_eol).getTime() - Date.now()) / 86_400_000);
+  return d < 180;
+}
+
+function eolNote(asset: Asset | undefined): string | null {
+  if (!asset?.expected_eol) return null;
+  const d = Math.ceil((new Date(asset.expected_eol).getTime() - Date.now()) / 86_400_000);
+  if (d < 0) return `Due for replacement (${formatDateOnly(asset.expected_eol)})`;
+  if (d < 180) return `Due for replacement in ${d}d`;
+  return `Good until ${formatDateOnly(asset.expected_eol)}`;
+}
+
+function daysLabel(a: WarrantyAlert): string {
+  if (a.days_left === null) return 'expiry unknown';
+  if (a.days_left < 0) return `${-a.days_left}d past`;
+  return `${a.days_left}d left`;
+}
+
+interface GroupSectionProps {
+  title: string;
+  sub: string;
+  items: WarrantyAlert[];
+  assetById: Map<string, Asset>;
+  isAdmin: boolean;
+  extendingId: string | null;
+  extendPending: boolean;
+  extendErrorById: Map<string, string>;
+  onExtend: (a: WarrantyAlert) => void;
+  onOpen: (a: WarrantyAlert) => void;
+}
+
+function GroupSection({ title, sub, items, assetById, isAdmin, extendingId, extendPending, extendErrorById, onExtend, onOpen }: GroupSectionProps) {
+  const { page, setPage, pageRows, total } = useClientPagination(items, 20);
+  const pageCount = Math.max(1, Math.ceil(total / 20));
+  useEffect(() => {
+    setPage(1);
+  }, [total, setPage]);
+
+  return (
+    <section className="op-warr-group" aria-label={title}>
+      <header className="op-warr-group-head">
+        <h2>{title} <small>{total}</small></h2>
+        <p>{sub}</p>
+      </header>
+      <ul className="op-warr-rows">
+        {pageRows.map((a) => {
+          const asset = assetById.get(a.id);
+          const old = nearEol(asset);
+          const note = eolNote(asset);
+          const extending = extendingId === a.id;
+          const extendErr = extendErrorById.get(a.id);
+          return (
+            <li key={a.id} className="op-warr-row-wrap">
+              <div className="op-warr-row">
+                <button type="button" className="op-warr-main" onClick={() => onOpen(a)} aria-label={`${a.name}, ${a.asset_tag}`}>
+                  <b>{a.name}</b>
+                  <small>
+                    {a.asset_tag}
+                    {asset?.assigned_user_name ? ` · ${asset.assigned_user_name}` : asset?.location_name ? ` · ${asset.location_name}` : ''}
+                  </small>
+                </button>
+                <span className="op-warr-exp">
+                  {a.days_left !== null && a.days_left < 0 ? 'Ended' : 'Ends'} {formatDateOnly(a.warranty_expiry)}
+                  <small>
+                    {daysLabel(a)}
+                    {note ? ` · ${note}` : ''}
+                  </small>
+                </span>
+                <Badge v={a.days_left === null ? 'Ending soon' : a.days_left < 0 ? 'Expired' : a.days_left <= 30 ? 'Ending soon' : 'Covered'} />
+                {old || !isAdmin ? (
+                  <button type="button" className="op-btn" onClick={() => onOpen(a)}>
+                    {old ? 'Plan replacement' : 'View asset'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="op-btn primary"
+                    aria-label={`Extend cover for ${a.name}, ${a.asset_tag}`}
+                    disabled={extending || extendPending}
+                    onClick={() => onExtend(a)}
+                  >
+                    {extending ? 'Extending…' : 'Extend 1 year'}
+                  </button>
+                )}
+              </div>
+              {extendErr && (
+                <p role="alert" className="op-dialog-error">
+                  {extendErr}
+                </p>
+              )}
+            </li>
+          );
+        })}
+        {pageRows.length === 0 && <li className="op-quiet">Nothing here.</li>}
+      </ul>
+      {total > 20 && (
+        <div className="op-warr-pager">
+          <span role="status">Showing {(page - 1) * 20 + 1}–{Math.min(page * 20, total)} of {total} · Page {page} of {pageCount}</span>
+          <span className="op-asset-pager-tools">
+            <button type="button" className="op-btn" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</button>
+            <button type="button" className="op-btn" disabled={page >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>Next</button>
+          </span>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function BucketError({ title, error, onRetry }: { title: string; error: unknown; onRetry: () => void }) {
+  return (
+    <div role="alert" className="op-asset-panel">
+      <p className="op-asset-panel-title">{title}</p>
+      <p className="op-quiet">{error instanceof Error ? error.message : 'Something went wrong while fetching warranty alerts.'}</p>
+      <button type="button" className="op-btn" onClick={onRetry}>Retry</button>
+    </div>
+  );
+}
+
+export default function OpusWarranty() {
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const { toast, show: showToast, dismiss } = useOpusToast();
+  const isAdmin = getCachedUser()?.role === 'ADMIN';
+
+  const expiredQ = useQuery({ queryKey: ['alerts', 'expired'], queryFn: () => getWarrantyAlerts('expired') });
+  const expiringQ = useQuery({ queryKey: ['alerts', 'expiring'], queryFn: () => getWarrantyAlerts('expiring') });
+  // Enrichment window (owner/site/EOL by asset id); best-effort only.
+  const assetsQ = useQuery({
+    queryKey: ['assets', 'opus-warranty-window'],
+    queryFn: () => listAssets({ limit: 500 }),
+    retry: false,
+  });
+  const assetById = useMemo(() => {
+    const m = new Map<string, Asset>();
+    for (const a of assetsQ.data?.items ?? []) m.set(a.id, a);
+    return m;
+  }, [assetsQ.data]);
+
+  const [search, setSearch] = useState('');
+  const [tab, setTab] = useState<Tab>('all');
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const onTabKeyDown = (e: React.KeyboardEvent, index: number) => {
+    let nextIndex: number | null = null;
+    if (e.key === 'ArrowRight') nextIndex = (index + 1) % TABS.length;
+    else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + TABS.length) % TABS.length;
+    else if (e.key === 'Home') nextIndex = 0;
+    else if (e.key === 'End') nextIndex = TABS.length - 1;
+    else return;
+    e.preventDefault();
+    setTab(TABS[nextIndex].id);
+    tabRefs.current[nextIndex]?.focus();
+  };
+
+  const [extendErrorById, setExtendErrorById] = useState<Map<string, string>>(new Map());
+  const extendM = useMutation({
+    mutationFn: (a: WarrantyAlert) => extendAssetWarranty(a.id),
+    onSuccess: (updated, a) => {
+      qc.invalidateQueries({ queryKey: ['alerts'] });
+      qc.invalidateQueries({ queryKey: ['assets'] });
+      setExtendErrorById((prev) => {
+        const next = new Map(prev);
+        next.delete(a.id);
+        return next;
+      });
+      showToast(`Cover on ${a.asset_tag} extended by a year`);
+      void updated;
+    },
+    onError: (err, a) => {
+      setExtendErrorById((prev) => {
+        const next = new Map(prev);
+        next.set(a.id, err instanceof Error ? err.message : 'Could not extend cover.');
+        return next;
+      });
+    },
+  });
+
+  const [selectedAlert, setSelectedAlert] = useState<WarrantyAlert | null>(null);
+  const tagQ = useQuery({
+    queryKey: ['asset-by-tag', selectedAlert?.asset_tag],
+    queryFn: async () => {
+      const res = await listAssets({ search: selectedAlert!.asset_tag, limit: 5 });
+      return res.items.find((x) => x.asset_tag === selectedAlert!.asset_tag) ?? null;
+    },
+    enabled: Boolean(selectedAlert && !assetById.has(selectedAlert.id)),
+    retry: false,
+  });
+  const drawerAsset = selectedAlert
+    ? (assetById.get(selectedAlert.id) ?? tagQ.data ?? null)
+    : null;
+
+  const loading = expiredQ.isLoading || expiringQ.isLoading;
+  const expiredData = expiredQ.data ?? [];
+  const expiringData = expiringQ.data ?? [];
+  const expiredVisible = tab !== 'expiring';
+  const expiringVisible = tab !== 'expired';
+
+  const q = search.trim().toLowerCase();
+  const matches = (a: WarrantyAlert) => {
+    if (!q) return true;
+    const asset = assetById.get(a.id);
+    const hay = [a.asset_tag, a.name, asset?.assigned_user_name ?? '', asset?.location_name ?? ''].join(' ').toLowerCase();
+    return hay.includes(q);
+  };
+
+  const groups = GROUPS.map((g) => {
+    if (g.key === 'out') {
+      return { ...g, items: expiredVisible ? expiredData.filter(matches) : [] };
+    }
+    return {
+      ...g,
+      items: expiringVisible ? expiringData.filter((a) => groupOf(a) === g.key && matches(a)) : [],
+    };
+  }).filter((g) => g.items.length > 0);
+
+  const hasAlerts = expiredData.length + expiringData.length > 0;
+  const hasBucketError =
+    (expiredVisible && expiredQ.isError) || (expiringVisible && expiringQ.isError);
+
+  // Header summary: honest counts from the alerts API; the covered/live
+  // line uses the enrichment window only when it actually loaded.
+  const liveAssets = (assetsQ.data?.items ?? []).filter((a) => a.status !== 'RETIRED');
+  const covered = liveAssets.filter((a) => {
+    if (!a.warranty_expiry) return false;
+    return Math.ceil((new Date(a.warranty_expiry).getTime() - Date.now()) / 86_400_000) > 90;
+  }).length;
+  const summary = assetsQ.data
+    ? `${covered} of ${liveAssets.length} devices are covered for at least three more months.`
+    : hasAlerts
+      ? `${expiredData.length + expiringData.length} assets need attention in the next 90 days (or are already out of cover).`
+      : 'Everything has ≥ 90 days of warranty (or none recorded).';
+
+  return (
+    <div className="op-warranty">
+      <header className="op-page-head">
+        <div>
+          <h1>Warranty</h1>
+          <p>{summary}</p>
+        </div>
+        <div className="op-head-tools">
+          <button type="button" className="op-btn" onClick={() => nav('/assets')}>
+            <CheckCircle2 aria-hidden="true" /> Open Assets
+          </button>
+        </div>
+      </header>
+
+      {loading ? (
+        <p className="op-empty" role="status">Loading warranty alerts…</p>
+      ) : (
+        <>
+          <div className="op-warr-toolbar">
+            <Find label="Search asset tag or name" value={search} onChange={setSearch} />
+            <div role="tablist" aria-label="Warranty views" className="op-choice">
+              {TABS.map((t, i) => (
+                <button
+                  key={t.id}
+                  ref={(el) => {
+                    tabRefs.current[i] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  id={`op-warranty-tab-${t.id}`}
+                  aria-selected={tab === t.id}
+                  aria-controls={`op-warranty-panel-${t.id}`}
+                  tabIndex={tab === t.id ? 0 : -1}
+                  onClick={() => setTab(t.id)}
+                  onKeyDown={(e) => onTabKeyDown(e, i)}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div
+            role="tabpanel"
+            id={`op-warranty-panel-${tab}`}
+            aria-labelledby={`op-warranty-tab-${tab}`}
+            tabIndex={0}
+          >
+            {expiredVisible && expiredQ.isError && (
+              <BucketError title="Couldn't load expired warranty alerts" error={expiredQ.error} onRetry={() => void expiredQ.refetch()} />
+            )}
+            {expiringVisible && expiringQ.isError && (
+              <BucketError title="Couldn't load expiring warranty alerts" error={expiringQ.error} onRetry={() => void expiringQ.refetch()} />
+            )}
+
+            {groups.length === 0 ? (
+              hasBucketError ? null : hasAlerts ? (
+                <Empty onClear={() => setSearch('')}>No matching warranty alerts. Clear the search to see everything.</Empty>
+              ) : (
+                <Empty>Everything has ≥ 90 days of warranty (or none recorded).</Empty>
+              )
+            ) : (
+              groups.map((g) => (
+                <GroupSection
+                  key={g.key}
+                  title={g.title}
+                  sub={g.sub}
+                  items={g.items}
+                  assetById={assetById}
+                  isAdmin={isAdmin}
+                  extendingId={extendM.isPending ? (extendM.variables?.id ?? null) : null}
+                  extendPending={extendM.isPending}
+                  extendErrorById={extendErrorById}
+                  onExtend={(a) => extendM.mutate(a)}
+                  onOpen={(a) => setSelectedAlert(a)}
+                />
+              ))
+            )}
+          </div>
+        </>
+      )}
+
+      {selectedAlert && tagQ.isError && !drawerAsset && (
+        <div role="alert" className="op-asset-panel">
+          <p className="op-asset-panel-title">Couldn’t load {selectedAlert.asset_tag}</p>
+          <p className="op-quiet">{tagQ.error instanceof Error ? tagQ.error.message : 'Something went wrong.'}</p>
+          <button type="button" className="op-btn" onClick={() => setSelectedAlert(null)}>Dismiss</button>
+        </div>
+      )}
+      {selectedAlert && drawerAsset && (
+        <OpusAssetDrawer
+          key={drawerAsset.id}
+          asset={drawerAsset}
+          onClose={() => setSelectedAlert(null)}
+          onToast={(m) => showToast(m)}
+        />
+      )}
+
+      <OpusToast toast={toast} onDismiss={dismiss} />
+    </div>
+  );
+}

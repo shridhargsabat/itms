@@ -488,3 +488,131 @@ describe('Select disabled (R4-FE-02, issue 310)', () => {
     expect(document.body.querySelector('[role="listbox"]')).toBeNull();
   });
 });
+
+// iOS soft-keyboard / visual-viewport behaviour (t_4d7cf722): jsdom has no
+// visualViewport, so stub it with a plain EventTarget carrying the metrics.
+type VvStub = EventTarget & { width: number; height: number; offsetTop: number; offsetLeft: number };
+function stubVisualViewport(init: { width: number; height: number; offsetTop: number }): VvStub {
+  const vv = Object.assign(new EventTarget(), { width: init.width, height: init.height, offsetTop: init.offsetTop, offsetLeft: 0, scale: 1 }) as VvStub;
+  Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+  return vv;
+}
+function removeVisualViewport() {
+  delete (window as unknown as Record<string, unknown>).visualViewport;
+}
+function rectStub(top: number, bottom: number, left = 20, width = 160) {
+  return {
+    left, top, right: left + width, bottom, width, height: bottom - top, x: left, y: top, toJSON: () => {},
+  } as DOMRect;
+}
+
+describe('Select iOS visual viewport (soft keyboard)', () => {
+  const options = [
+    { value: 'LOW', label: 'LOW' },
+    { value: 'MEDIUM', label: 'MEDIUM' },
+  ];
+
+  it('blurs a focused textarea on open (dismisses the soft keyboard)', () => {
+    render(
+      <>
+        <textarea aria-label="Description" />
+        <Select ariaLabel="Requester" value="" onChange={vi.fn()} options={options} />
+      </>,
+    );
+    const ta = screen.getByLabelText('Description');
+    ta.focus();
+    expect(document.activeElement).toBe(ta);
+    fireEvent.click(screen.getByRole('button', { name: 'Requester' }));
+    expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+    expect(document.activeElement).not.toBe(ta);
+  });
+
+  it('never blurs a focused button on open', () => {
+    render(
+      <>
+        <button type="button">Other action</button>
+        <Select ariaLabel="Requester" value="" onChange={vi.fn()} options={options} />
+      </>,
+    );
+    const other = screen.getByRole('button', { name: 'Other action' });
+    const blurSpy = vi.spyOn(other, 'blur');
+    other.focus();
+    expect(document.activeElement).toBe(other);
+    fireEvent.click(screen.getByRole('button', { name: 'Requester' }));
+    expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+    expect(blurSpy).not.toHaveBeenCalled();
+  });
+
+  it('clamps the menu top inside a stubbed visualViewport box (not innerHeight)', () => {
+    stubVisualViewport({ width: 375, height: 400, offsetTop: 100 });
+    Object.defineProperty(window, 'innerWidth', { value: 1024, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 900, configurable: true });
+    // Trigger at y=400..440 inside vv box [100,500): 60px below, so the menu
+    // flips above the trigger: 400 - 224 (fallback mh) - 6 = 170.
+    const gbr = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rectStub(400, 440));
+    try {
+      render(<Select ariaLabel="Requester" value="" onChange={vi.fn()} options={options} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Requester' }));
+      const menu = document.body.querySelector('[role="listbox"]') as HTMLElement;
+      expect(menu).not.toBeNull();
+      const top = parseFloat(menu.style.top);
+      expect(top).toBe(170);
+      expect(top).toBeGreaterThanOrEqual(100 + 8);
+      expect(top).toBeLessThanOrEqual(500 - 224 - 8);
+    } finally {
+      gbr.mockRestore();
+      removeVisualViewport();
+      delete (window as unknown as Record<string, unknown>).innerWidth;
+      delete (window as unknown as Record<string, unknown>).innerHeight;
+    }
+  });
+
+  it('repositions when visualViewport fires resize (keyboard pan)', async () => {
+    const vv = stubVisualViewport({ width: 375, height: 600, offsetTop: 0 });
+    const gbr = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rectStub(100, 140));
+    try {
+      render(<Select ariaLabel="Requester" value="" onChange={vi.fn()} options={options} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Requester' }));
+      const menu = document.body.querySelector('[role="listbox"]') as HTMLElement;
+      expect(menu).not.toBeNull();
+      expect(menu.style.top).toBe('146px'); // 140 + 6, placed below
+      // Keyboard pans: trigger moves to y=200..240, vv shrinks to [100,500).
+      gbr.mockReturnValue(rectStub(200, 240));
+      vv.height = 400;
+      vv.offsetTop = 100;
+      act(() => {
+        vv.dispatchEvent(new Event('resize'));
+      });
+      await vi.waitFor(() => expect(menu.style.top).toBe('246px'));
+    } finally {
+      gbr.mockRestore();
+      removeVisualViewport();
+    }
+  });
+
+  it('closes instead of misplacing when the trigger is outside the visual viewport', () => {
+    stubVisualViewport({ width: 375, height: 300, offsetTop: 0 });
+    const gbr = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rectStub(500, 540));
+    try {
+      render(<Select ariaLabel="Requester" value="" onChange={vi.fn()} options={options} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Requester' }));
+      expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+    } finally {
+      gbr.mockRestore();
+      removeVisualViewport();
+    }
+  });
+
+  it('closes when the visible space above+below the trigger is under 120px', () => {
+    stubVisualViewport({ width: 375, height: 150, offsetTop: 0 });
+    const gbr = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rectStub(60, 100));
+    try {
+      render(<Select ariaLabel="Requester" value="" onChange={vi.fn()} options={options} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Requester' }));
+      expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+    } finally {
+      gbr.mockRestore();
+      removeVisualViewport();
+    }
+  });
+});

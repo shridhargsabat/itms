@@ -44,7 +44,7 @@ beforeEach(() => {
   vi.mocked(api.deleteRole).mockResolvedValue(undefined);
 });
 
-function renderManager(props: { variant?: 'glass' | 'calm' | 'console'; readOnly?: boolean } = {}) {
+function renderManager(props: { variant?: 'glass' | 'calm' | 'console' | 'neu'; readOnly?: boolean } = {}) {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <RolesManager {...props} />
@@ -165,5 +165,33 @@ describe('RolesManager delete', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Delete role OPS_LEAD' }));
     fireEvent.click(screen.getByRole('button', { name: /confirm delete/i }));
     expect(await screen.findByText(/role is assigned to 3 users/)).toBeInTheDocument();
+  });
+});
+
+describe('RolesManager neu variant', () => {
+  it('renders neu table chrome (not glass) and opens the form in a NeuModal', async () => {
+    renderManager({ variant: 'neu' });
+    expect(await screen.findByText('OPS_LEAD')).toBeInTheDocument();
+
+    const table = screen.getByText('OPS_LEAD').closest('table');
+    expect(table).toHaveClass('neu-tbl');
+    expect(table?.closest('.neu-tblwrap')).not.toBeNull();
+    expect(table?.closest('.neu-tblscroll')).not.toBeNull();
+    expect(screen.getByLabelText('Tier: staff')).toHaveClass('neu-pill', 'neutral');
+    expect(document.querySelector('.liquid-glass-subcard')).toBeNull();
+    expect(document.querySelector('.neu-skel')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /new role/i }));
+    const dialog = await screen.findByRole('dialog', { name: 'New role' });
+    expect(dialog).toHaveClass('neu-modal');
+    expect(dialog.closest('.modal-panel')).toBeNull();
+    expect(document.querySelector('.neu-modal')).not.toBeNull();
+  });
+
+  it('uses the neu alert chrome for a delete confirm', async () => {
+    renderManager({ variant: 'neu' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete role OPS_LEAD' }));
+    const confirm = screen.getByRole('alertdialog', { name: /delete role OPS_LEAD/i });
+    expect(confirm).toHaveClass('neu-alert');
   });
 });

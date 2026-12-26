@@ -47,6 +47,8 @@ pub struct Asset {
     pub purchase_date: Option<NaiveDate>,
     pub warranty_expiry: Option<NaiveDate>,
     pub unit_cost: Option<f64>,
+    /// A8/A9 (migration 0038): ISO code for unit_cost, default INR.
+    pub currency: String,
     pub expected_eol: Option<NaiveDate>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -100,6 +102,10 @@ pub struct Ticket {
     pub requester_id: Uuid,
     pub assignee_id: Option<Uuid>,
     pub asset_id: Option<Uuid>,
+    /// B5 (#446): optional seat-request license link (migration 0036).
+    /// `#[sqlx(default)]` keeps SELECT lists that omit the column decoding.
+    #[sqlx(default)]
+    pub license_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     // P1-4 SLA (only in TICKET_SELECT-based queries; #[sqlx(default)] keeps
@@ -216,6 +222,9 @@ pub struct CreateAssetRequest {
     pub purchase_date: Option<NaiveDate>,
     pub warranty_expiry: Option<NaiveDate>,
     pub unit_cost: Option<f64>,
+    /// A8/A9 (migration 0038): ISO code for unit_cost; absent/empty → INR.
+    #[serde(default)]
+    pub currency: Option<String>,
     pub expected_eol: Option<NaiveDate>,
     /// #39: vendor master link (validated against vendors table).
     /// GL-CT-04 (#346): "" from a cleared select = None, like ticket payloads.
@@ -252,6 +261,8 @@ pub struct UpdateAssetRequest {
     pub warranty_expiry: Option<Option<NaiveDate>>,
     #[serde(default, deserialize_with = "double_option")]
     pub unit_cost: Option<Option<f64>>,
+    /// A8/A9: absent/empty = unchanged (never clearable to empty).
+    pub currency: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
     pub expected_eol: Option<Option<NaiveDate>>,
     /// #39: None = unchanged, Some(None) = clear the vendor link.
@@ -273,6 +284,18 @@ where
     T: serde::Deserialize<'de>,
 {
     Ok(Some(Option::<T>::deserialize(d)?))
+}
+
+/// A8/A9 (migration 0038): normalize an ISO currency code — trim +
+/// uppercase, valid iff exactly 3 ASCII letters (`^[A-Z]{3}$`, mirroring
+/// the DB CHECK). Empty/invalid → None; callers decide default vs 422.
+pub(crate) fn normalize_currency_code(raw: &str) -> Option<String> {
+    let v = raw.trim().to_uppercase();
+    if v.len() == 3 && v.bytes().all(|b| b.is_ascii_alphabetic()) {
+        Some(v)
+    } else {
+        None
+    }
 }
 
 /// Empty-string-tolerant UUID: missing/absent/"" → None, otherwise parse.
@@ -297,7 +320,7 @@ where
 
 /// Double-option UUID with empty-string tolerance: explicit null or "" →
 /// Some(None) (clear), absent → None (unchanged), otherwise parse.
-fn double_option_uuid<'de, D>(d: D) -> Result<Option<Option<Uuid>>, D::Error>
+pub(crate) fn double_option_uuid<'de, D>(d: D) -> Result<Option<Option<Uuid>>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {
@@ -352,6 +375,9 @@ pub struct CreateTicketRequest {
     pub assignee_id: Option<Uuid>,
     #[serde(default, deserialize_with = "empty_string_as_none_uuid")]
     pub asset_id: Option<Uuid>,
+    /// B5 (#446): optional seat-request license; "" = None like asset_id.
+    #[serde(default, deserialize_with = "empty_string_as_none_uuid")]
+    pub license_id: Option<Uuid>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -430,7 +456,7 @@ pub struct OnboardingEvent {
     pub created_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
-    /// task progress columns (list queries only)
+    /// task progress columns (list/detail/update/create responses)
     #[sqlx(default)]
     pub total_tasks: i64,
     #[sqlx(default)]
@@ -448,6 +474,11 @@ pub struct OnboardingTask {
     pub due_date: Option<NaiveDate>,
     pub status: String,
     pub asset_id: Option<Uuid>,
+    /// B4 (#445): optional license link — completing the task allocates /
+    /// revokes a seat on this license. `#[sqlx(default)]` so pre-0035
+    /// SELECT lists that omit the column still decode.
+    #[sqlx(default)]
+    pub license_id: Option<Uuid>,
     pub note: Option<String>,
     pub completed_by: Option<Uuid>,
     pub completed_at: Option<DateTime<Utc>>,
@@ -479,6 +510,9 @@ pub struct CreateTaskInput {
     /// GL-CT-04 (#346): "" = None, same as ticket payloads.
     #[serde(default, deserialize_with = "empty_string_as_none_uuid")]
     pub asset_id: Option<Uuid>,
+    /// B4 (#445): "" = None, same semantics as asset_id.
+    #[serde(default, deserialize_with = "empty_string_as_none_uuid")]
+    pub license_id: Option<Uuid>,
     #[serde(default)]
     pub note: Option<String>,
 }
@@ -503,6 +537,9 @@ pub struct UpdateTaskRequest {
     /// GL-CT-04 (#346): "" = clear, same as ticket payloads.
     #[serde(default, deserialize_with = "double_option_uuid")]
     pub asset_id: Option<Option<Uuid>>,
+    /// B4 (#445): None = unchanged, Some(None) = clear, "" = clear.
+    #[serde(default, deserialize_with = "double_option_uuid")]
+    pub license_id: Option<Option<Uuid>>,
     #[serde(default, deserialize_with = "double_option")]
     pub note: Option<Option<String>>,
     pub status: Option<String>,

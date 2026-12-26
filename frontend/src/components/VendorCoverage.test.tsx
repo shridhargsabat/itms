@@ -63,7 +63,7 @@ function stubFetch(impl: (url: string, call: number) => Promise<Response>) {
   return fetchMock;
 }
 
-function renderCoverage(variant: 'glass' | 'calm' | 'console' = 'glass') {
+function renderCoverage(variant: 'glass' | 'calm' | 'console' | 'neu' = 'glass') {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <VendorCoverage vendorId="v-1" variant={variant} />
@@ -155,7 +155,7 @@ describe('VendorCoverage', () => {
     expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument();
   });
 
-  it.each(['calm', 'console'] as const)('renders the %s variant with the same headings and footnote', async (variant) => {
+  it.each(['calm', 'console', 'neu'] as const)('renders the %s variant with the same headings and footnote', async (variant) => {
     stubFetch(async () => jsonResponse(200, FULL));
     renderCoverage(variant);
 
@@ -165,5 +165,31 @@ describe('VendorCoverage', () => {
     await waitFor(() => {
       expect(screen.queryByRole('status', { name: 'Loading vendor coverage' })).not.toBeInTheDocument();
     });
+  });
+
+  it('neu variant uses neu chrome tokens/classes, not glass', async () => {
+    stubFetch(async () => jsonResponse(200, FULL));
+    const { container } = renderCoverage('neu');
+
+    const heading = await screen.findByRole('heading', { name: 'Departments' });
+    expect(heading.getAttribute('style')).toContain('--neu-ink');
+    const footnote = screen.getByText(/Derived from current assets/);
+    expect(footnote).toHaveClass('neu-mut');
+    // Wrap carries the neu top-border token inline (calm/console pattern).
+    const wrap = heading.closest('section')?.parentElement?.parentElement as HTMLElement;
+    expect(wrap.getAttribute('style')).toContain('--neu-line');
+    expect(container.querySelector('.neu-skel')).toBeNull();
+    // Bar fill uses the neu accent token.
+    const laptopBar = screen.getByText('Laptop').closest('li')?.querySelector('[aria-hidden="true"] > span') as HTMLElement;
+    expect(laptopBar.getAttribute('style')).toContain('--neu-accent');
+    expect(laptopBar.style.width).toBe('100%');
+  });
+
+  it('neu variant uses the neu alert chrome on error', async () => {
+    stubFetch(async () => jsonResponse(500, { error: 'coverage exploded' }));
+    renderCoverage('neu');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveClass('neu-alert');
+    expect(alert).toHaveTextContent(/Couldn't load vendor coverage/);
   });
 });

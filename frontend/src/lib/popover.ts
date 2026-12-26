@@ -52,6 +52,107 @@ export function hidePopoverEl(el: HTMLElement | null): void {
   }
 }
 
+/**
+ * iOS visual-viewport awareness.
+ *
+ * On iOS Safari the soft keyboard shrinks/pans the *visual* viewport
+ * (`window.visualViewport`) without firing window `resize`/`scroll`
+ * (the pan can happen with no scroll event at all) and `100dvh` ignores
+ * the keyboard. Placement measured against `window.innerHeight` therefore
+ * goes stale while the trigger (inside a scrolled dialog) moves — the
+ * menu landed on top of its own trigger. All measured-fixed popovers
+ * place against `viewportBox()` (visualViewport when present, layout
+ * viewport otherwise) and reposition on visualViewport resize/scroll.
+ */
+export interface ViewportBox {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+  right: number;
+  bottom: number;
+}
+
+/** The currently visible box: `window.visualViewport` when present. */
+export function viewportBox(): ViewportBox {
+  const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+  if (vv) {
+    const top = vv.offsetTop || 0;
+    const left = vv.offsetLeft || 0;
+    return {
+      top,
+      left,
+      width: vv.width,
+      height: vv.height,
+      right: left + vv.width,
+      bottom: top + vv.height,
+    };
+  }
+  const width = typeof window !== 'undefined' ? window.innerWidth : 0;
+  const height = typeof window !== 'undefined' ? window.innerHeight : 0;
+  return { top: 0, left: 0, width, height, right: width, bottom: height };
+}
+
+/**
+ * Subscribe to visualViewport `resize` AND `scroll` (both fire as the iOS
+ * keyboard opens/pans). No-op where visualViewport is unsupported.
+ * Returns the unsubscribe function.
+ */
+export function subscribeVisualViewport(handler: () => void): () => void {
+  const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+  if (!vv) return () => {};
+  vv.addEventListener('resize', handler, { passive: true });
+  vv.addEventListener('scroll', handler, { passive: true });
+  return () => {
+    vv.removeEventListener('resize', handler);
+    vv.removeEventListener('scroll', handler);
+  };
+}
+
+/**
+ * Dismiss the soft keyboard before a menu opens. Tapping a button does
+ * not move focus on iOS Safari, so a focused textarea would keep its
+ * keyboard up under the menu. Scoped: only INPUT/TEXTAREA blur, never
+ * buttons/links, and never `except` (the menu's own search filter).
+ */
+export function dismissSoftKeyboard(except?: HTMLElement | null): void {
+  const el = document.activeElement;
+  if (!el || el === except) return;
+  if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+    (el as HTMLInputElement | HTMLTextAreaElement).blur();
+  }
+}
+
+/** Minimum combined space (above+below trigger, inside the box) to show a menu. */
+export const MIN_MENU_SPACE = 120;
+
+/**
+ * True when a menu should close instead of lying about its placement:
+ * the trigger is entirely outside the visible box, or the keyboard has
+ * covered so much that above+below space is under MIN_MENU_SPACE.
+ * Strict inequalities keep zero-size jsdom rects (top==bottom==box.top)
+ * "visible", matching pre-existing test behaviour.
+ */
+export function menuShouldClose(
+  r: { top: number; bottom: number; left: number; right: number },
+  box: ViewportBox,
+): boolean {
+  if (r.bottom < box.top || r.top > box.bottom || r.right < box.left || r.left > box.right) {
+    return true;
+  }
+  const spaceAbove = r.top - box.top;
+  const spaceBelow = box.bottom - r.bottom;
+  return spaceAbove + spaceBelow < MIN_MENU_SPACE;
+}
+
+/** Clamp a menu `top` inside `[box.top + 8, box.bottom - menuHeight - 8]`. */
+export function clampMenuTop(preferred: number, box: ViewportBox, menuHeight: number): number {
+  const min = box.top + 8;
+  const max = box.bottom - menuHeight - 8;
+  if (max < min) return min;
+  return Math.max(min, Math.min(preferred, max));
+}
+
 /** Minimal structural ref type (covariant — accepts any element ref). */
 export interface PopoverRef {
   readonly current: HTMLElement | null;

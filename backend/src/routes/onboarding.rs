@@ -59,10 +59,27 @@ pub struct EventQuery {
     pub offset: Option<i64>,
 }
 
-const EVENT_SELECT: &str = "SELECT id, event_type, person_name, person_email, start_date, notes, \
-    status, created_by, created_at, updated_at, \
-    0::bigint AS total_tasks, 0::bigint AS done_tasks, 0::bigint AS overdue_tasks \
-    FROM onboarding_events";
+/// QA D2: real task counts for one event, with the same semantics as
+/// `list_events` (total = all tasks, done = DONE, overdue = PENDING past
+/// due). INSERT/UPDATE `RETURNING` cannot aggregate over the tasks table,
+/// so detail/update/create assign these after their row write instead of
+/// the old hardcoded `0::bigint` placeholders.
+/// Parameterised (`$1`) — the id is bound, never interpolated.
+async fn task_counts<'e, E>(exec: E, event_id: Uuid) -> Result<(i64, i64, i64), AppError>
+where
+    E: sqlx::Executor<'e, Database = Postgres>,
+{
+    Ok(sqlx::query_as(
+        "SELECT COUNT(*)::bigint, \
+                COUNT(*) FILTER (WHERE status = 'DONE')::bigint, \
+                COUNT(*) FILTER (WHERE status = 'PENDING' AND due_date IS NOT NULL \
+                    AND due_date < CURRENT_DATE)::bigint \
+         FROM onboarding_tasks WHERE event_id = $1",
+    )
+    .bind(event_id)
+    .fetch_one(exec)
+    .await?)
+}
 
 // ── list / get ──────────────────────────────────────────────────────────────
 
@@ -158,7 +175,7 @@ async fn get_event(
     Path(id): Path<Uuid>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     let pool = &state.pool;
-    let event = sqlx::query_as::<_, OnboardingEvent>(
+    let mut event = sqlx::query_as::<_, OnboardingEvent>(
         "SELECT id, event_type, person_name, person_email, start_date, notes, status, \
                 created_by, created_at, updated_at, \
                 0::bigint AS total_tasks, 0::bigint AS done_tasks, 0::bigint AS overdue_tasks \
@@ -169,8 +186,15 @@ async fn get_event(
     .await?
     .ok_or_else(|| AppError::not_found("onboarding event not found"))?;
 
+    // QA D2: the SELECT above still carries 0 placeholders (OnboardingEvent
+    // decodes them); replace with the real counts before responding.
+    let (total, done, overdue) = task_counts(pool, id).await?;
+    event.total_tasks = total;
+    event.done_tasks = done;
+    event.overdue_tasks = overdue;
+
     let tasks = sqlx::query_as::<_, OnboardingTask>(
-        "SELECT t.id, t.event_id, t.title, t.category, t.due_date, t.status, t.asset_id, \
+        "SELECT t.id, t.event_id, t.title, t.category, t.due_date, t.status, t.asset_id, t.license_id, \
                 t.note, t.completed_by, t.completed_at, t.created_at, a.asset_tag \
          FROM onboarding_tasks t \
          LEFT JOIN assets a ON a.id = t.asset_id \
@@ -208,6 +232,7 @@ fn default_checklist(event_type: &str, due: Option<chrono::NaiveDate>) -> Vec<Cr
             category: cat.to_string(),
             due_date: due,
             asset_id: None,
+            license_id: None,
             note: None,
         })
         .collect()
@@ -246,6 +271,26 @@ async fn create_event(
         ) {
             return Err(AppError::new(axum::http::StatusCode::BAD_REQUEST, "invalid task category"));
         }
+        // B4 (#445): FK-existence pre-checks → 422 (add_task/update_task
+        // parity) instead of a 500 FK violation mid-transaction.
+        if let Some(asset_id) = t.asset_id {
+            let ok: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)")
+                .bind(asset_id)
+                .fetch_one(pool)
+                .await?;
+            if !ok {
+                return Err(AppError::new(axum::http::StatusCode::UNPROCESSABLE_ENTITY, "invalid asset_id"));
+            }
+        }
+        if let Some(license_id) = t.license_id {
+            let ok: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM licenses WHERE id = $1)")
+                .bind(license_id)
+                .fetch_one(pool)
+                .await?;
+            if !ok {
+                return Err(AppError::new(axum::http::StatusCode::UNPROCESSABLE_ENTITY, "invalid license_id"));
+            }
+        }
     }
 
     // Atomic: event + all tasks + audit, or nothing.
@@ -269,18 +314,23 @@ async fn create_event(
         let title = t.title.trim();
         let cat = t.category.trim().to_uppercase();
         sqlx::query(
-            "INSERT INTO onboarding_tasks (event_id, title, category, due_date, asset_id, note) \
-             VALUES ($1, $2, $3, $4, $5, $6)",
+            "INSERT INTO onboarding_tasks (event_id, title, category, due_date, asset_id, license_id, note) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
         )
         .bind(event.id)
         .bind(title)
         .bind(cat)
         .bind(t.due_date)
         .bind(t.asset_id)
+        .bind(t.license_id)
         .bind(t.note.clone())
         .execute(&mut *tx)
         .await?;
     }
+
+    // QA D2: real counts inside the tx (tasks just inserted are visible);
+    // a past-due PENDING task created now already counts as overdue.
+    let (total, done, overdue) = task_counts(&mut *tx, event.id).await?;
 
     write(
         &mut *tx,
@@ -294,7 +344,9 @@ async fn create_event(
     tx.commit().await?;
 
     let mut ev = event;
-    ev.total_tasks = tasks.len() as i64;
+    ev.total_tasks = total;
+    ev.done_tasks = done;
+    ev.overdue_tasks = overdue;
     Ok((StatusCode::CREATED, Json(ev)))
 }
 
@@ -322,7 +374,7 @@ async fn update_event(
     }
 
     // Explicit null clears (double_option pattern from P0-4).
-    let event = sqlx::query_as::<_, OnboardingEvent>(
+    let mut event = sqlx::query_as::<_, OnboardingEvent>(
         "UPDATE onboarding_events SET \
             person_name = COALESCE($2, person_name), \
             person_email = COALESCE($3, person_email), \
@@ -345,6 +397,13 @@ async fn update_event(
     .bind(body.status)
     .fetch_one(pool)
     .await?;
+
+    // QA D2: RETURNING cannot aggregate over tasks — replace the 0
+    // placeholders with the real counts (same semantics as list_events).
+    let (total, done, overdue) = task_counts(pool, id).await?;
+    event.total_tasks = total;
+    event.done_tasks = done;
+    event.overdue_tasks = overdue;
 
     write(
         pool,
@@ -431,11 +490,25 @@ async fn add_task(
             ));
         }
     }
+    // B4 (#445): same FK-existence guard for the license link.
+    if let Some(license_id) = body.license_id {
+        let license_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM licenses WHERE id = $1)")
+                .bind(license_id)
+                .fetch_one(pool)
+                .await?;
+        if !license_exists {
+            return Err(AppError::new(
+                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid license_id",
+            ));
+        }
+    }
 
     let task = sqlx::query_as::<_, OnboardingTask>(
-        "INSERT INTO onboarding_tasks (event_id, title, category, due_date, asset_id, note) \
-         VALUES ($1, $2, $3, $4, $5, $6) \
-         RETURNING id, event_id, title, category, due_date, status, asset_id, note, \
+        "INSERT INTO onboarding_tasks (event_id, title, category, due_date, asset_id, license_id, note) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7) \
+         RETURNING id, event_id, title, category, due_date, status, asset_id, license_id, note, \
                    completed_by, completed_at, created_at, NULL::text AS asset_tag",
     )
     .bind(event_id)
@@ -443,6 +516,7 @@ async fn add_task(
     .bind(cat)
     .bind(body.due_date)
     .bind(body.asset_id)
+    .bind(body.license_id)
     .bind(body.note)
     .fetch_one(pool)
     .await?;
@@ -467,7 +541,7 @@ async fn update_task(
 ) -> Result<Json<serde_json::Value>, AppError> {
     let pool = &state.pool;
     let current = sqlx::query_as::<_, OnboardingTask>(
-        "SELECT id, event_id, title, category, due_date, status, asset_id, note, \
+        "SELECT id, event_id, title, category, due_date, status, asset_id, license_id, note, \
                 completed_by, completed_at, created_at, NULL::text AS asset_tag \
          FROM onboarding_tasks WHERE id = $1",
     )
@@ -516,6 +590,20 @@ async fn update_task(
             ));
         }
     }
+    // B4 (#445): same FK-existence guard for the license link.
+    if let Some(Some(license_id)) = body.license_id {
+        let license_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM licenses WHERE id = $1)")
+                .bind(license_id)
+                .fetch_one(pool)
+                .await?;
+        if !license_exists {
+            return Err(AppError::new(
+                axum::http::StatusCode::UNPROCESSABLE_ENTITY,
+                "invalid license_id",
+            ));
+        }
+    }
 
     // R3-OPS-22 (#251): task update + asset auto-move/history/audit in ONE
     // transaction — if the asset write fails, the task flip rolls back so a
@@ -527,12 +615,13 @@ async fn update_task(
             category = COALESCE($4, category), \
             due_date = CASE WHEN $5 THEN $6 ELSE COALESCE($6, due_date) END, \
             asset_id = CASE WHEN $7 THEN $8 ELSE COALESCE($8, asset_id) END, \
+            license_id = CASE WHEN $12 THEN $13 ELSE COALESCE($13, license_id) END, \
             note = CASE WHEN $9 THEN $10 ELSE COALESCE($10, note) END, \
             status = COALESCE($11, status), \
             completed_by = CASE WHEN $11 = 'DONE' THEN $2 ELSE NULL END, \
             completed_at = CASE WHEN $11 = 'DONE' THEN NOW() ELSE NULL END \
          WHERE id = $1 \
-         RETURNING id, event_id, title, category, due_date, status, asset_id, note, \
+         RETURNING id, event_id, title, category, due_date, status, asset_id, license_id, note, \
                    completed_by, completed_at, created_at, \
                    (SELECT asset_tag FROM assets WHERE id = asset_id) AS asset_tag",
     )
@@ -547,78 +636,267 @@ async fn update_task(
     .bind(body.note.is_some())
     .bind(body.note.flatten())
     .bind(new_status)
+    .bind(body.license_id.is_some())
+    .bind(body.license_id.flatten())
     .fetch_one(&mut *tx)
     .await?;
 
-    // Auto asset transitions when an ASSET/RETURN task flips to DONE:
-    // ONBOARDING → link the person (if an active ITMS user matches the email)
-    // and move the asset to ASSIGNED; OFFBOARDING → unassign + IN_STOCK.
-    // This is the ghost-asset killer: separation always recovers hardware.
-    if task.status == "DONE" && current.status != "DONE" {
-        if let Some(asset_id) = task.asset_id {
-            let ev: Option<(String, String)> = sqlx::query_as(
-                "SELECT e.event_type, e.person_email FROM onboarding_events e \
-                 JOIN onboarding_tasks t ON t.event_id = e.id WHERE t.id = $1",
+    // B4 (#445) lifecycle write-through — runs ONLY on the PENDING -> DONE
+    // transition, inside this same transaction: completing an asset task
+    // assigns (joiner) / releases (leaver) the linked asset; completing a
+    // license task allocates (joiner) / revokes (leaver) a seat. Reopening
+    // (DONE -> PENDING) and re-completing an already-applied change are
+    // idempotent no-ops (SKIPPED effects / no state change), so a task can
+    // never double-apply. Seat rules mirror licenses::assign_seat
+    // (FOR UPDATE lock, inactive / over-limit / duplicate rejections);
+    // here a rejection is reported as a SKIPPED effect instead of failing
+    // the task flip, so the checklist completes and the operator sees why
+    // the seat was not allocated (deviation noted in the PR).
+    let mut effects: Vec<serde_json::Value> = Vec::new();
+    if task.status == "DONE" && current.status != "DONE" && (task.asset_id.is_some() || task.license_id.is_some()) {
+        let ev: Option<(String, String)> = sqlx::query_as(
+            "SELECT e.event_type, e.person_email FROM onboarding_events e \
+             JOIN onboarding_tasks t ON t.event_id = e.id WHERE t.id = $1",
+        )
+        .bind(task_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some((event_type, person_email)) = ev {
+            // Resolve the person once for both legs. Never invent a user:
+            // no active ITMS user for the email -> legs record SKIPPED.
+            let person: Option<(Uuid, String)> = sqlx::query_as(
+                "SELECT id, name FROM users WHERE LOWER(email) = LOWER($1) AND active = TRUE",
             )
-            .bind(task_id)
+            .bind(&person_email)
             .fetch_optional(&mut *tx)
             .await?;
-            if let Some((event_type, person_email)) = ev {
-                if event_type == "ONBOARDING" {
-                    let target: Option<(Uuid, String)> = sqlx::query_as(
-                        "SELECT id, name FROM users WHERE email = $1 AND active = TRUE",
-                    )
-                    .bind(&person_email)
-                    .fetch_optional(&mut *tx)
-                    .await?;
-                    if let Some((uid, uname)) = target {
-                        let from_status: String =
-                            sqlx::query_scalar("SELECT status FROM assets WHERE id = $1")
+
+            // asset leg
+            if let Some(asset_id) = task.asset_id {
+                let asset_row: Option<(String, Option<Uuid>, String)> = sqlx::query_as(
+                    "SELECT status, assigned_to_user_id, asset_tag FROM assets WHERE id = $1",
+                )
+                .bind(asset_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+                match asset_row {
+                    None => effects.push(json!({
+                        "type": "SKIPPED",
+                        "detail": format!("asset {asset_id} not found; nothing to change"),
+                    })),
+                    Some((from_status, assigned_to, tag)) => {
+                        if event_type == "ONBOARDING" {
+                            match &person {
+                                None => effects.push(json!({
+                                    "type": "SKIPPED",
+                                    "detail": format!("no active ITMS user for {person_email}; asset {tag} not assigned"),
+                                })),
+                                Some((uid, uname)) => {
+                                    if assigned_to == Some(*uid) && from_status == "ASSIGNED" {
+                                        effects.push(json!({
+                                            "type": "SKIPPED",
+                                            "detail": format!("asset {tag} already assigned to {uname}"),
+                                        }));
+                                    } else {
+                                        sqlx::query(
+                                            "UPDATE assets SET status = 'ASSIGNED', assigned_to_user_id = $2, updated_at = NOW() \
+                                             WHERE id = $1",
+                                        )
+                                        .bind(asset_id)
+                                        .bind(uid)
+                                        .execute(&mut *tx)
+                                        .await?;
+                                        sqlx::query(
+                                            "INSERT INTO asset_lifecycle_events (asset_id, from_status, to_status, actor_id, note) \
+                                             VALUES ($1, $2, 'ASSIGNED', $3, $4)",
+                                        )
+                                        .bind(asset_id)
+                                        .bind(&from_status)
+                                        .bind(actor_id)
+                                        .bind(format!("auto-assigned via onboarding checklist → {uname}"))
+                                        .execute(&mut *tx)
+                                        .await?;
+                                        effects.push(json!({
+                                            "type": "ASSET_ASSIGNED",
+                                            "detail": format!("asset {tag} assigned to {uname} <{person_email}>"),
+                                        }));
+                                        write(
+                                            &mut *tx,
+                                            Some(actor_id),
+                                            "ONBOARDING_ASSET_ASSIGNED",
+                                            "asset",
+                                            asset_id,
+                                            json!({"asset_tag": tag, "user": uname, "email": person_email, "task_id": task_id}),
+                                        )
+                                        .await?;
+                                    }
+                                }
+                            }
+                        } else {
+                            // OFFBOARDING: release only a currently-assigned asset.
+                            if assigned_to.is_none() {
+                                effects.push(json!({
+                                    "type": "SKIPPED",
+                                    "detail": format!("asset {tag} is not assigned; nothing to release"),
+                                }));
+                            } else {
+                                sqlx::query(
+                                    "UPDATE assets SET status = 'IN_STOCK', assigned_to_user_id = NULL, updated_at = NOW() \
+                                     WHERE id = $1",
+                                )
                                 .bind(asset_id)
-                                .fetch_one(&mut *tx)
+                                .execute(&mut *tx)
                                 .await?;
-                        sqlx::query(
-                            "UPDATE assets SET status = 'ASSIGNED', assigned_to_user_id = $2, updated_at = NOW() \
-                             WHERE id = $1",
-                        )
-                        .bind(asset_id)
-                        .bind(uid)
-                        .execute(&mut *tx)
-                        .await?;
-                        sqlx::query(
-                            "INSERT INTO asset_lifecycle_events (asset_id, from_status, to_status, actor_id, note) \
-                             VALUES ($1, $2, 'ASSIGNED', $3, $4)",
-                        )
-                        .bind(asset_id)
-                        .bind(from_status)
-                        .bind(actor_id)
-                        .bind(format!("auto-assigned via onboarding checklist → {uname}"))
-                        .execute(&mut *tx)
-                        .await?;
+                                sqlx::query(
+                                    "INSERT INTO asset_lifecycle_events (asset_id, from_status, to_status, actor_id, note) \
+                                     VALUES ($1, $2, 'IN_STOCK', $3, $4)",
+                                )
+                                .bind(asset_id)
+                                .bind(&from_status)
+                                .bind(actor_id)
+                                .bind("returned via offboarding checklist")
+                                .execute(&mut *tx)
+                                .await?;
+                                effects.push(json!({
+                                    "type": "ASSET_RELEASED",
+                                    "detail": format!("asset {tag} released to stock for {person_email}"),
+                                }));
+                                write(
+                                    &mut *tx,
+                                    Some(actor_id),
+                                    "ONBOARDING_ASSET_RELEASED",
+                                    "asset",
+                                    asset_id,
+                                    json!({"asset_tag": tag, "email": person_email, "task_id": task_id}),
+                                )
+                                .await?;
+                            }
+                        }
                     }
-                } else {
-                    let from_status: String =
-                        sqlx::query_scalar("SELECT status FROM assets WHERE id = $1")
-                            .bind(asset_id)
-                            .fetch_one(&mut *tx)
+                }
+            }
+
+            // license leg
+            if let Some(license_id) = task.license_id {
+                match &person {
+                    None => effects.push(json!({
+                        "type": "SKIPPED",
+                        "detail": format!("no active ITMS user for {person_email}; no seat change on license {license_id}"),
+                    })),
+                    Some((uid, uname)) => {
+                        if event_type == "ONBOARDING" {
+                            // Mirror licenses::assign_seat exactly: lock the
+                            // license row, reject inactive, over-limit (409)
+                            // and duplicate active seats (409).
+                            let lic: Option<(String, i32, bool)> = sqlx::query_as(
+                                "SELECT name, seats_total, active FROM licenses WHERE id = $1 FOR UPDATE",
+                            )
+                            .bind(license_id)
+                            .fetch_optional(&mut *tx)
                             .await?;
-                    sqlx::query(
-                        "UPDATE assets SET status = 'IN_STOCK', assigned_to_user_id = NULL, updated_at = NOW() \
-                         WHERE id = $1",
-                    )
-                    .bind(asset_id)
-                    .execute(&mut *tx)
-                    .await?;
-                    sqlx::query(
-                        "INSERT INTO asset_lifecycle_events (asset_id, from_status, to_status, actor_id, note) \
-                         VALUES ($1, $2, 'IN_STOCK', $3, $4)",
-                    )
-                    .bind(asset_id)
-                    .bind(from_status)
-                    .bind(actor_id)
-                    .bind("returned via offboarding checklist")
-                    .execute(&mut *tx)
-                    .await?;
+                            match lic {
+                                None => effects.push(json!({
+                                    "type": "SKIPPED",
+                                    "detail": format!("license {license_id} not found; seat not assigned"),
+                                })),
+                                Some((lname, seats_total, active)) => {
+                                    if !active {
+                                        effects.push(json!({
+                                            "type": "SKIPPED",
+                                            "detail": format!("license {lname} is inactive; seat not assigned"),
+                                        }));
+                                    } else {
+                                        let used: i64 = sqlx::query_scalar(
+                                            "SELECT COUNT(*) FROM license_allocations WHERE license_id = $1 AND revoked_at IS NULL",
+                                        )
+                                        .bind(license_id)
+                                        .fetch_one(&mut *tx)
+                                        .await?;
+                                        if used >= seats_total as i64 {
+                                            effects.push(json!({
+                                                "type": "SKIPPED",
+                                                "detail": format!("no seats left on {lname} ({seats_total}/{seats_total} used)"),
+                                            }));
+                                        } else {
+                                            let dup: bool = sqlx::query_scalar(
+                                                "SELECT EXISTS(SELECT 1 FROM license_allocations WHERE license_id = $1 AND user_id = $2 AND revoked_at IS NULL)",
+                                            )
+                                            .bind(license_id)
+                                            .bind(uid)
+                                            .fetch_one(&mut *tx)
+                                            .await?;
+                                            if dup {
+                                                effects.push(json!({
+                                                    "type": "SKIPPED",
+                                                    "detail": format!("{uname} already has a seat on {lname}"),
+                                                }));
+                                            } else {
+                                                sqlx::query(
+                                                    "INSERT INTO license_allocations (license_id, user_id) VALUES ($1, $2)",
+                                                )
+                                                .bind(license_id)
+                                                .bind(uid)
+                                                .execute(&mut *tx)
+                                                .await?;
+                                                effects.push(json!({
+                                                    "type": "SEAT_ASSIGNED",
+                                                    "detail": format!("seat on {lname} assigned to {uname} <{person_email}>"),
+                                                }));
+                                                write(
+                                                    &mut *tx,
+                                                    Some(actor_id),
+                                                    "ONBOARDING_SEAT_ASSIGNED",
+                                                    "license",
+                                                    license_id,
+                                                    json!({"license": lname, "user": uname, "email": person_email, "task_id": task_id}),
+                                                )
+                                                .await?;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            // OFFBOARDING: revoke the person's active seat, if any.
+                            let lname: Option<String> = sqlx::query_scalar(
+                                "SELECT name FROM licenses WHERE id = $1",
+                            )
+                            .bind(license_id)
+                            .fetch_optional(&mut *tx)
+                            .await?;
+                            let revoked: Option<Uuid> = sqlx::query_scalar(
+                                "UPDATE license_allocations SET revoked_at = NOW() \
+                                 WHERE license_id = $1 AND user_id = $2 AND revoked_at IS NULL \
+                                 RETURNING id",
+                            )
+                            .bind(license_id)
+                            .bind(uid)
+                            .fetch_optional(&mut *tx)
+                            .await?;
+                            match revoked {
+                                Some(_) => {
+                                    let lname = lname.unwrap_or_else(|| license_id.to_string());
+                                    effects.push(json!({
+                                        "type": "SEAT_REVOKED",
+                                        "detail": format!("seat on {lname} revoked for {uname} <{person_email}>"),
+                                    }));
+                                    write(
+                                        &mut *tx,
+                                        Some(actor_id),
+                                        "ONBOARDING_SEAT_REVOKED",
+                                        "license",
+                                        license_id,
+                                        json!({"license": lname, "user": uname, "email": person_email, "task_id": task_id}),
+                                    )
+                                    .await?;
+                                }
+                                None => effects.push(json!({
+                                    "type": "SKIPPED",
+                                    "detail": format!("no active seat on license {license_id} for {person_email}; nothing to revoke"),
+                                })),
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -630,12 +908,12 @@ async fn update_task(
         "ONBOARDING_TASK_UPDATE",
         "onboarding_task",
         task_id,
-        json!({"title": task.title, "status": task.status}),
+        json!({"title": task.title, "status": task.status, "effects": effects}),
     )
     .await?;
     tx.commit().await?;
 
-    Ok(Json(json!({ "task": task })))
+    Ok(Json(json!({ "task": task, "effects": effects })))
 }
 
 async fn delete_task(
@@ -910,6 +1188,7 @@ mod r3_p1_regression_tests {
             category: "ACCESS".to_string(),
             due_date: None,
             asset_id,
+            license_id: None,
             note: None,
         }
     }
@@ -920,6 +1199,7 @@ mod r3_p1_regression_tests {
             category: category.map(str::to_string),
             due_date: None,
             asset_id,
+            license_id: None,
             note: None,
             status: None,
         }
@@ -1056,6 +1336,7 @@ mod r3_ops22_tx_tests {
             category: None,
             due_date: None,
             asset_id: None,
+            license_id: None,
             note: None,
             status: Some("DONE".to_string()),
         }
@@ -1241,5 +1522,625 @@ mod r3_ops22_tx_tests {
             .execute(&pool)
             .await
             .unwrap();
+    }
+}
+
+// ── B4 (#445): lifecycle write-through regression tests ──────────────────────
+#[cfg(test)]
+mod b4_write_through_tests {
+    use super::*;
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://itms:***@localhost:5432/itms_test".to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("b4: skipping — no test DB ({e})");
+                None
+            }
+        }
+    }
+
+    fn state(pool: &sqlx::PgPool) -> AppState {
+        AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        }
+    }
+
+    fn upd(status: &str) -> UpdateTaskRequest {
+        UpdateTaskRequest {
+            title: None,
+            category: None,
+            due_date: None,
+            asset_id: None,
+            license_id: None,
+            note: None,
+            status: Some(status.to_string()),
+        }
+    }
+
+    async fn mk_user(pool: &sqlx::PgPool, marker: &str, label: &str) -> (Uuid, String) {
+        let email = format!("b4-{label}-{marker}@example.com");
+        let id: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ($1, $2, 'EMPLOYEE', 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(format!("b4-{label}-{marker}"))
+        .bind(&email)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        (id, email)
+    }
+
+    async fn mk_asset(
+        pool: &sqlx::PgPool,
+        marker: &str,
+        label: &str,
+        status: &str,
+        assigned: Option<Uuid>,
+    ) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO assets (asset_tag, name, category, serial_number, status, assigned_to_user_id) \
+             VALUES ($1, $2, 'LAPTOP', $3, $4, $5) RETURNING id",
+        )
+        .bind(format!("B4-{marker}-{label}"))
+        .bind(format!("b4 asset {label} {marker}"))
+        .bind(format!("SER-B4-{marker}-{label}"))
+        .bind(status)
+        .bind(assigned)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn mk_license(pool: &sqlx::PgPool, marker: &str, label: &str, seats: i32) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO licenses (name, vendor, license_type, seats_total, active) \
+             VALUES ($1, 'B4 Vendor', 'SUBSCRIPTION', $2, TRUE) RETURNING id",
+        )
+        .bind(format!("b4-license-{label}-{marker}"))
+        .bind(seats)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn mk_event(
+        pool: &sqlx::PgPool,
+        ty: &str,
+        email: &str,
+        by: Uuid,
+        marker: &str,
+    ) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO onboarding_events (event_type, person_name, person_email, created_by) \
+             VALUES ($1, $2, $3, $4) RETURNING id",
+        )
+        .bind(ty)
+        .bind(format!("b4 person {marker}"))
+        .bind(email)
+        .bind(by)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn mk_task(
+        pool: &sqlx::PgPool,
+        event: Uuid,
+        category: &str,
+        asset_id: Option<Uuid>,
+        license_id: Option<Uuid>,
+    ) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO onboarding_tasks (event_id, title, category, asset_id, license_id) \
+             VALUES ($1, 'b4 task', $2, $3, $4) RETURNING id",
+        )
+        .bind(event)
+        .bind(category)
+        .bind(asset_id)
+        .bind(license_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
+    async fn flip(
+        pool: &sqlx::PgPool,
+        actor: Uuid,
+        task: Uuid,
+        status: &str,
+    ) -> serde_json::Value {
+        let st = state(pool);
+        let Json(body) = update_task(State(st), Extension(actor), Path(task), Json(upd(status)))
+            .await
+            .expect("task flip must succeed");
+        body
+    }
+
+    fn effect_types(body: &serde_json::Value) -> Vec<String> {
+        body["effects"]
+            .as_array()
+            .expect("response must carry an effects array")
+            .iter()
+            .map(|e| e["type"].as_str().expect("effect type").to_string())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn offboarding_asset_task_releases_and_reopen_is_noop() {
+        let Some(pool) = test_pool().await else { return };
+        let marker = Uuid::new_v4().simple().to_string();
+        let (actor, _) = mk_user(&pool, &marker, "actor").await;
+        let (person, email) = mk_user(&pool, &marker, "person").await;
+        let asset = mk_asset(&pool, &marker, "off", "ASSIGNED", Some(person)).await;
+        let event = mk_event(&pool, "OFFBOARDING", &email, actor, &marker).await;
+        let task = mk_task(&pool, event, "RETURN", Some(asset), None).await;
+
+        let body = flip(&pool, actor, task, "DONE").await;
+        assert_eq!(effect_types(&body), vec!["ASSET_RELEASED"]);
+        let (status, assigned): (String, Option<Uuid>) =
+            sqlx::query_as("SELECT status, assigned_to_user_id FROM assets WHERE id = $1")
+                .bind(asset)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(status, "IN_STOCK");
+        assert!(assigned.is_none());
+        let hist: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = $1 AND to_status = 'IN_STOCK'",
+        )
+        .bind(asset)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(hist, 1);
+        let audits: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'ONBOARDING_ASSET_RELEASED'",
+        )
+        .bind(asset)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(audits, 1);
+
+        // Reopen (DONE -> PENDING): no effects, asset state untouched.
+        let body = flip(&pool, actor, task, "PENDING").await;
+        assert_eq!(effect_types(&body), Vec::<String>::new());
+        let (status, assigned): (String, Option<Uuid>) =
+            sqlx::query_as("SELECT status, assigned_to_user_id FROM assets WHERE id = $1")
+                .bind(asset)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(status, "IN_STOCK");
+        assert!(assigned.is_none());
+
+        // Re-complete: asset no longer assigned -> SKIPPED, no double-apply.
+        let body = flip(&pool, actor, task, "DONE").await;
+        assert_eq!(effect_types(&body), vec!["SKIPPED"]);
+        let hist: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = $1 AND to_status = 'IN_STOCK'",
+        )
+        .bind(asset)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(hist, 1);
+
+        cleanup(&pool, &marker, &[asset], &[]).await;
+    }
+
+    #[tokio::test]
+    async fn onboarding_asset_task_assigns_and_missing_user_skips() {
+        let Some(pool) = test_pool().await else { return };
+        let marker = Uuid::new_v4().simple().to_string();
+        let (actor, _) = mk_user(&pool, &marker, "actor").await;
+        let (person, email) = mk_user(&pool, &marker, "joiner").await;
+        let asset = mk_asset(&pool, &marker, "on", "IN_STOCK", None).await;
+        let event = mk_event(&pool, "ONBOARDING", &email, actor, &marker).await;
+        let task = mk_task(&pool, event, "ASSET", Some(asset), None).await;
+
+        let body = flip(&pool, actor, task, "DONE").await;
+        assert_eq!(effect_types(&body), vec!["ASSET_ASSIGNED"]);
+        let (status, assigned): (String, Option<Uuid>) =
+            sqlx::query_as("SELECT status, assigned_to_user_id FROM assets WHERE id = $1")
+                .bind(asset)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(status, "ASSIGNED");
+        assert_eq!(assigned, Some(person));
+        let audits: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'ONBOARDING_ASSET_ASSIGNED'",
+        )
+        .bind(asset)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(audits, 1);
+
+        // Reopen leaves the assignment in place.
+        let body = flip(&pool, actor, task, "PENDING").await;
+        assert_eq!(effect_types(&body), Vec::<String>::new());
+        let assigned: Option<Uuid> =
+            sqlx::query_scalar("SELECT assigned_to_user_id FROM assets WHERE id = $1")
+                .bind(asset)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(assigned, Some(person));
+
+        // Re-complete is idempotent: SKIPPED, still one lifecycle row.
+        let body = flip(&pool, actor, task, "DONE").await;
+        assert_eq!(effect_types(&body), vec!["SKIPPED"]);
+        let hist: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = $1 AND to_status = 'ASSIGNED'",
+        )
+        .bind(asset)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(hist, 1);
+
+        // Missing user: no ITMS user for the email -> SKIPPED, asset untouched.
+        let ghost = format!("b4-ghost-{marker}@example.com");
+        let asset2 = mk_asset(&pool, &marker, "ghost", "IN_STOCK", None).await;
+        let event2 = mk_event(&pool, "ONBOARDING", &ghost, actor, &marker).await;
+        let task2 = mk_task(&pool, event2, "ASSET", Some(asset2), None).await;
+        let body = flip(&pool, actor, task2, "DONE").await;
+        assert_eq!(effect_types(&body), vec!["SKIPPED"]);
+        assert!(body["effects"][0]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("no active ITMS user"));
+        let (status, assigned): (String, Option<Uuid>) =
+            sqlx::query_as("SELECT status, assigned_to_user_id FROM assets WHERE id = $1")
+                .bind(asset2)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(status, "IN_STOCK");
+        assert!(assigned.is_none());
+
+        cleanup(&pool, &marker, &[asset, asset2], &[]).await;
+    }
+
+    #[tokio::test]
+    async fn license_tasks_revoke_allocate_and_skip_over_limit() {
+        let Some(pool) = test_pool().await else { return };
+        let marker = Uuid::new_v4().simple().to_string();
+        let (actor, _) = mk_user(&pool, &marker, "actor").await;
+        let (person, email) = mk_user(&pool, &marker, "seatholder").await;
+        let lic = mk_license(&pool, &marker, "main", 5).await;
+        sqlx::query("INSERT INTO license_allocations (license_id, user_id) VALUES ($1, $2)")
+            .bind(lic)
+            .bind(person)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        // OFFBOARDING license task revokes the active seat.
+        let ev_off = mk_event(&pool, "OFFBOARDING", &email, actor, &marker).await;
+        let task_off = mk_task(&pool, ev_off, "LICENSE", None, Some(lic)).await;
+        let body = flip(&pool, actor, task_off, "DONE").await;
+        assert_eq!(effect_types(&body), vec!["SEAT_REVOKED"]);
+        let active: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM license_allocations WHERE license_id = $1 AND user_id = $2 AND revoked_at IS NULL",
+        )
+        .bind(lic)
+        .bind(person)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(active, 0);
+        let audits: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'ONBOARDING_SEAT_REVOKED'",
+        )
+        .bind(lic)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(audits, 1);
+
+        // ONBOARDING license task allocates a fresh seat.
+        let ev_on = mk_event(&pool, "ONBOARDING", &email, actor, &marker).await;
+        let task_on = mk_task(&pool, ev_on, "LICENSE", None, Some(lic)).await;
+        let body = flip(&pool, actor, task_on, "DONE").await;
+        assert_eq!(effect_types(&body), vec!["SEAT_ASSIGNED"]);
+        let active: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM license_allocations WHERE license_id = $1 AND user_id = $2 AND revoked_at IS NULL",
+        )
+        .bind(lic)
+        .bind(person)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(active, 1);
+        let audits: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'ONBOARDING_SEAT_ASSIGNED'",
+        )
+        .bind(lic)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(audits, 1);
+
+        // DONE -> PENDING must not revoke the freshly allocated seat.
+        let body = flip(&pool, actor, task_on, "PENDING").await;
+        assert_eq!(effect_types(&body), Vec::<String>::new());
+        let active: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM license_allocations WHERE license_id = $1 AND user_id = $2 AND revoked_at IS NULL",
+        )
+        .bind(lic)
+        .bind(person)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(active, 1, "reopening must leave the seat untouched");
+
+        // Over-limit (assign_seat's 409 mirror): seats_total = 0 -> SKIPPED.
+        let full = mk_license(&pool, &marker, "full", 0).await;
+        let ev_full = mk_event(&pool, "ONBOARDING", &email, actor, &marker).await;
+        let task_full = mk_task(&pool, ev_full, "LICENSE", None, Some(full)).await;
+        let body = flip(&pool, actor, task_full, "DONE").await;
+        assert_eq!(effect_types(&body), vec!["SKIPPED"]);
+        assert!(body["effects"][0]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("no seats left"));
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM license_allocations WHERE license_id = $1")
+            .bind(full)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 0);
+
+        // Missing user on a license task -> SKIPPED, no allocation invented.
+        let ghost = format!("b4-ghostlic-{marker}@example.com");
+        let ev_ghost = mk_event(&pool, "ONBOARDING", &ghost, actor, &marker).await;
+        let task_ghost = mk_task(&pool, ev_ghost, "LICENSE", None, Some(lic)).await;
+        let body = flip(&pool, actor, task_ghost, "DONE").await;
+        assert_eq!(effect_types(&body), vec!["SKIPPED"]);
+
+        cleanup(&pool, &marker, &[], &[lic, full]).await;
+    }
+
+    async fn cleanup(pool: &sqlx::PgPool, marker: &str, assets: &[Uuid], licenses: &[Uuid]) {
+        if !assets.is_empty() {
+            let _ = sqlx::query("DELETE FROM audit_logs WHERE target_id = ANY($1)")
+                .bind(assets)
+                .execute(pool)
+                .await;
+            let _ = sqlx::query("DELETE FROM asset_lifecycle_events WHERE asset_id = ANY($1)")
+                .bind(assets)
+                .execute(pool)
+                .await;
+            let _ = sqlx::query("DELETE FROM assets WHERE id = ANY($1)")
+                .bind(assets)
+                .execute(pool)
+                .await;
+        }
+        if !licenses.is_empty() {
+            let _ = sqlx::query("DELETE FROM audit_logs WHERE target_id = ANY($1)")
+                .bind(licenses)
+                .execute(pool)
+                .await;
+            let _ = sqlx::query("DELETE FROM license_allocations WHERE license_id = ANY($1)")
+                .bind(licenses)
+                .execute(pool)
+                .await;
+            let _ = sqlx::query("DELETE FROM licenses WHERE id = ANY($1)")
+                .bind(licenses)
+                .execute(pool)
+                .await;
+        }
+        // Task audit rows key off the task ids of this run's events.
+        let task_ids: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT t.id FROM onboarding_tasks t JOIN onboarding_events e ON e.id = t.event_id \
+             WHERE e.person_email LIKE $1",
+        )
+        .bind(format!("%{marker}%"))
+        .fetch_all(pool)
+        .await
+        .unwrap_or_default();
+        if !task_ids.is_empty() {
+            let _ = sqlx::query("DELETE FROM audit_logs WHERE target_id = ANY($1)")
+                .bind(&task_ids)
+                .execute(pool)
+                .await;
+        }
+        let _ = sqlx::query(
+            "DELETE FROM onboarding_events WHERE person_email LIKE $1",
+        )
+        .bind(format!("%{marker}%"))
+        .execute(pool)
+        .await;
+        let _ = sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("%{marker}%"))
+            .execute(pool)
+            .await;
+    }
+}
+
+// ── QA D2: detail/update/create return real task counts ────────────────────
+// Regression: get_event/update_event hardcoded 0::bigint placeholders, so the
+// drawer header always read "0 of 0 done". list_events already computed the
+// real counts; detail/update must match its semantics exactly:
+// total = COUNT(*), done = FILTER status='DONE',
+// overdue = FILTER status='PENDING' AND due_date < CURRENT_DATE.
+#[cfg(test)]
+mod qa_d2_counts_tests {
+    use super::*;
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://itms:***@localhost:5432/itms_test".to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("qa_d2: skipping — no test DB ({e})");
+                None
+            }
+        }
+    }
+
+    fn state(pool: &sqlx::PgPool) -> AppState {
+        AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn detail_and_update_return_real_task_counts() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let st = state(&pool);
+        let admin: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('D2 Tester', $1, 'ADMIN', 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(format!("d2-admin-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let email = format!("d2-{marker}@example.com");
+        let event: Uuid = sqlx::query_scalar(
+            "INSERT INTO onboarding_events (event_type, person_name, person_email, created_by) \
+             VALUES ('ONBOARDING', $1, $2, $3) RETURNING id",
+        )
+        .bind(format!("d2 person {marker}"))
+        .bind(&email)
+        .bind(admin)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        // done (past due), overdue (past due), pending-future, pending-no-due.
+        for (title, due_sql, status) in [
+            ("d2 done task", "CURRENT_DATE - INTERVAL '1 day'", "DONE"),
+            (
+                "d2 overdue task",
+                "CURRENT_DATE - INTERVAL '1 day'",
+                "PENDING",
+            ),
+            (
+                "d2 future task",
+                "CURRENT_DATE + INTERVAL '30 days'",
+                "PENDING",
+            ),
+            ("d2 nodue task", "NULL", "PENDING"),
+        ] {
+            sqlx::query(&format!(
+                "INSERT INTO onboarding_tasks (event_id, title, category, due_date, status) \
+                 VALUES ($1, $2, 'ACCESS', {due_sql}, $3)"
+            ))
+            .bind(event)
+            .bind(format!("{title} {marker}"))
+            .bind(status)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        let Json(detail) = get_event(State(st.clone()), Path(event)).await.unwrap();
+        assert_eq!(detail["event"]["total_tasks"], 4, "detail: {detail}");
+        assert_eq!(detail["event"]["done_tasks"], 1, "detail: {detail}");
+        assert_eq!(detail["event"]["overdue_tasks"], 1, "detail: {detail}");
+        assert_eq!(detail["tasks"].as_array().unwrap().len(), 4);
+
+        let Json(updated) = update_event(
+            State(st.clone()),
+            Extension(admin),
+            Path(event),
+            Json(UpdateOnboardingRequest {
+                person_name: Some(format!("d2 renamed {marker}")),
+                person_email: None,
+                start_date: None,
+                notes: None,
+                status: None,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(updated.total_tasks, 4);
+        assert_eq!(updated.done_tasks, 1);
+        assert_eq!(updated.overdue_tasks, 1);
+
+        // Unknown id still 404s.
+        let err = get_event(State(st.clone()), Path(Uuid::new_v4()))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::NOT_FOUND);
+
+        // create_event is consistent: a past-due PENDING task created now
+        // already counts as overdue (done stays 0 on create).
+        let yesterday = chrono::Utc::now().date_naive() - chrono::Duration::days(1);
+        let (code, Json(created)) = create_event(
+            State(st.clone()),
+            Extension(admin),
+            Json(CreateOnboardingRequest {
+                event_type: "ONBOARDING".to_string(),
+                person_name: format!("d2 created {marker}"),
+                person_email: format!("d2-created-{marker}@example.com"),
+                start_date: None,
+                notes: None,
+                tasks: Some(vec![CreateTaskInput {
+                    title: "d2 created overdue".to_string(),
+                    category: "ACCESS".to_string(),
+                    due_date: Some(yesterday),
+                    asset_id: None,
+                    license_id: None,
+                    note: None,
+                }]),
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(created.total_tasks, 1);
+        assert_eq!(created.done_tasks, 0);
+        assert_eq!(created.overdue_tasks, 1);
+
+        let _ = sqlx::query("DELETE FROM audit_logs WHERE target_id = $1 OR target_id IN (SELECT e.id FROM onboarding_events e WHERE e.person_email LIKE $2)")
+            .bind(event)
+            .bind(format!("%{marker}%"))
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM onboarding_events WHERE person_email LIKE $1")
+            .bind(format!("%{marker}%"))
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("%{marker}%"))
+            .execute(&pool)
+            .await;
     }
 }

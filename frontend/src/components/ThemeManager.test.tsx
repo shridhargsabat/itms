@@ -24,10 +24,10 @@ describe('theme manager preview chip', () => {
 });
 
 describe('theme manager entries', () => {
-  it('covers every registry mode exactly once (all 15)', () => {
+  it('covers every registry mode exactly once (all 17)', () => {
     const values = THEMES.map((t) => t.value).sort();
     const registry = (Object.keys(THEME_REGISTRY) as ThemeMode[]).sort();
-    expect(registry).toHaveLength(15);
+    expect(registry).toHaveLength(17);
     expect(values).toEqual(registry);
   });
   it('previews clarity with opaque wrapper classes and no glass', () => {
@@ -58,8 +58,10 @@ describe('theme manager picker (design families)', () => {
     expect(screen.getByText('Calm')).toBeInTheDocument();
     expect(screen.getByText('Console (Ops)')).toBeInTheDocument();
     expect(screen.getByText('Neu')).toBeInTheDocument();
+    expect(screen.getByText('Opus')).toBeInTheDocument();
+    expect(screen.getByText('Opus Dark')).toBeInTheDocument();
     // One radio card per registry mode.
-    expect(screen.getAllByRole('radio')).toHaveLength(15);
+    expect(screen.getAllByRole('radio')).toHaveLength(17);
   });
 
   it('selecting Calm and applying persists calm-light to the itms_theme key', () => {
