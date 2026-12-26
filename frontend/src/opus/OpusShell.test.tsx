@@ -9,10 +9,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const { mockRoles } = vi.hoisted(() => ({ mockRoles: vi.fn() }));
+const { mockRoles, mockMe } = vi.hoisted(() => ({ mockRoles: vi.fn(), mockMe: vi.fn() }));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
-  return { ...mod, getRoles: (...a: unknown[]) => mockRoles(...a) };
+  return {
+    ...mod,
+    getRoles: (...a: unknown[]) => mockRoles(...a),
+    me: (...a: unknown[]) => mockMe(...a),
+  };
 });
 vi.mock('@/components/NotificationsBell', () => ({
   default: () => (
@@ -66,6 +70,10 @@ function renderShell(path = '/') {
 
 beforeEach(() => {
   mockRoles.mockResolvedValue(ROLES);
+  // Default: me() offline — shells fall back to the cached snapshot
+  // (existing setUser cases). Identity-from-me cases override per-test.
+  mockMe.mockRejectedValue(new TypeError('Failed to fetch'));
+  localStorage.clear();
 });
 
 describe('OpusShell', () => {
@@ -101,6 +109,50 @@ describe('OpusShell', () => {
     expect(screen.queryByRole('menuitem', { name: /Masters/ })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /Settings/ })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /Audit Log/ })).toBeNull();
+  });
+
+  // Identity-from-/auth/me (PWA cookie session with no USER_KEY cache):
+  // the shell must render as the live user, not a guest.
+  it('no USER_KEY + me() ADMIN → staff nav + Administration group + name initials', async () => {
+    mockMe.mockResolvedValue({ id: 'u1', email: 'ada@x.com', name: 'Ada Admin', role: 'ADMIN', department: 'IT' });
+    renderShell();
+    expect(await screen.findByRole('link', { name: 'Dashboard' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Apps' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Reports' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Licenses' })).toBeTruthy();
+    // Avatar initials from the live name — never the literal '?'.
+    const account = screen.getByRole('button', { name: /Account: Ada Admin/ });
+    expect(account.querySelector('.op-face')?.textContent).toBe('AD');
+    // Administration group reachable via the nav More menu.
+    fireEvent.click(screen.getByRole('button', { name: /more/i }));
+    for (const label of ['Audit Log', 'Masters', 'Settings']) {
+      expect(screen.getByRole('menuitem', { name: new RegExp(label) })).toBeTruthy();
+    }
+  });
+
+  it('me() offline + cache present → cached user used', async () => {
+    setUser('ADMIN');
+    renderShell();
+    expect(await screen.findByRole('link', { name: 'Dashboard' })).toBeTruthy();
+  });
+
+  it('no USER_KEY + me() EMPLOYEE → staff nav still hidden (fail-closed)', async () => {
+    mockMe.mockResolvedValue({ id: 'u2', email: 'emp@x.com', name: 'Erin Employee', role: 'EMPLOYEE', department: 'Ops' });
+    renderShell();
+    expect(await screen.findByRole('link', { name: 'Today' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Dashboard' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Licenses' })).toBeNull();
+    const account = await screen.findByRole('button', { name: /Account: Erin Employee/ });
+    expect(account.querySelector('.op-face')?.textContent).toBe('ER');
+  });
+
+  it('unknown identity renders the user glyph, never a literal ? avatar', async () => {
+    renderShell();
+    const account = await screen.findByRole('button', { name: /Account:/ });
+    const face = account.querySelector('.op-face');
+    expect(face?.textContent).not.toContain('?');
+    expect(face?.querySelector('svg')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Dashboard' })).toBeNull();
   });
 
   it('marks Dashboard aria-current on /analytics for staff (F2)', async () => {

@@ -5,6 +5,7 @@ import {
   evaluateSessionFreshness,
   getToken,
   IDLE_TIMEOUT_MS,
+  me,
   setSession,
 } from '@/api/client';
 
@@ -145,5 +146,27 @@ describe('wave-2b memory-only Bearer (code-scanning #2)', () => {
     vi.resetModules();
     await import('@/api/client');
     expect(localStorage.getItem('itms_token')).toBeNull();
+  });
+
+  it('me() rehydrates the USER_KEY cache from the live session', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ ...user }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+    try {
+      const got = await me();
+      expect(got).toMatchObject({ email: 'a@b.c', role: 'ADMIN' });
+      expect(JSON.parse(localStorage.getItem('itms_user') ?? 'null')).toMatchObject({
+        email: 'a@b.c',
+        role: 'ADMIN',
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

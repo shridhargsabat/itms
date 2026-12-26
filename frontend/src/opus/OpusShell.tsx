@@ -16,7 +16,8 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { getCachedUser, getRoles } from '@/api/client';
+import { getRoles } from '@/api/client';
+import { useMe } from '@/lib/useMe';
 import { isStaffUser } from '@/lib/roleLabel';
 import { visibleNavGroups, type NavChild } from '@/lib/nav';
 import { applyTheme, watchSystemTheme } from '@/lib/theme';
@@ -263,7 +264,7 @@ export default function OpusShell() {
   const location = useLocation();
   const navRef = useRef<HTMLElement>(null);
   const [navFades, setNavFades] = useState({ left: false, right: false });
-  const user = getCachedUser();
+  const user = useMe();
   const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   const groups = visibleNavGroups(user, roles.data);
   const visibleByPath = new Map<string, NavChild>();

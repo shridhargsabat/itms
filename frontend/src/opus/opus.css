@@ -318,6 +318,14 @@
   transition: transform 0.22s cubic-bezier(0.22, 0.68, 0.32, 1);
 }
 [data-family="opus"] .op-sheet-dragging { transition: none; }
+/* Same below-viewport extension as .op-tabbar::before: the sheet is
+   also position:fixed; bottom:0 and stopped ~59pt above the physical
+   bottom on iOS standalone. Paints --op-surface under the sheet's
+   bottom edge (offscreen where the viewport already reaches it). */
+[data-family="opus"] .op-sheet::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 100%;
+  height: calc(env(safe-area-inset-bottom, 0px) + 64px); background: var(--op-surface);
+}
 [data-family="opus"] .op-sheet-dragzone {
   /* Handle + header row only: the tile grid below keeps normal scrolling. */
   touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
@@ -522,11 +530,27 @@
     padding: 6px max(8px, env(safe-area-inset-left), env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom, 0px));
   }
   /* Safe-area paint (#468): fill the home-indicator strip with the bar
-     background so page content never bleeds through below it. */
+     background so page content never bleeds through below it. The strip
+     extends BELOW the bar box (top: 100%), not inside it: on iOS
+     standalone (black-translucent + viewport-fit=cover) the layout
+     viewport bottom measured ~59pt above the physical screen bottom on
+     device — both this bar and the More sheet stopped at that line with
+     page --op-bg below. The extension (env + 64px headroom over the
+     observed gap) paints --op-surface to the physical bottom; on
+     browsers whose viewport already reaches the screen bottom the
+     extension is simply offscreen. The html canvas paint in this same
+     media block backstops any residual band. Tab-row padding is
+     unchanged, so no double pad and the row stays centred. */
   [data-family="opus"] .op-tabbar::before {
-    content: ""; position: absolute; left: 0; right: 0; bottom: 0;
-    height: env(safe-area-inset-bottom, 0px); background: var(--op-surface); z-index: -1;
+    content: ""; position: absolute; left: 0; right: 0; top: 100%;
+    height: calc(env(safe-area-inset-bottom, 0px) + 64px); background: var(--op-surface); z-index: -1;
   }
+  /* Canvas paint for the below-viewport band: html background paints
+     the whole canvas (incl. the strip under a shortened iOS standalone
+     viewport) while the guarded body rule above keeps --op-bg on the
+     body box inside the viewport. Scoped to mounted shells (:has
+     .op-root) so login/other surfaces keep their page bg. */
+  [data-family="opus"]:has(.op-root) { background: var(--op-surface); }
   /* Clearance: last rows/buttons scroll fully above the fixed bar. */
   [data-family="opus"] .op-main { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
   [data-family="opus"] .op-main.flush { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }

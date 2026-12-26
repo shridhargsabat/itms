@@ -183,6 +183,18 @@ export function getCachedUser(): AuthUser | null {
   }
 }
 
+/**
+ * Rehydrate the USER_KEY profile cache from a live /auth/me verdict.
+ * The httpOnly cookie can outlive localStorage (PWA storage eviction,
+ * older installs), leaving getCachedUser() null for a signed-in user —
+ * shells then degrade to the employee nav. Writing the cache on every
+ * successful me() self-heals reloads/restores; useMe() covers the
+ * first paint reactively.
+ */
+export function cacheUser(user: AuthUser): void {
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string, options?: { cause?: unknown }) {
@@ -461,7 +473,11 @@ export async function signOut(): Promise<void> {
   await clearSession();
 }
 
-export const me = () => apiFetch<AuthUser>('/auth/me');
+export const me = async (): Promise<AuthUser> => {
+  const user = await apiFetch<AuthUser>('/auth/me');
+  cacheUser(user); // self-heal USER_KEY (see cacheUser doc)
+  return user;
+};
 
 /** Theme manager: persist the caller's theme pref (syncs across devices). */
 export const setThemePref = (theme: string) =>
