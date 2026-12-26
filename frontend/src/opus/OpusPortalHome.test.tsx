@@ -84,6 +84,14 @@ describe('OpusPortalHome', () => {
     expect(screen.getByLabelText('Progress: Sent')).toBeTruthy();
   });
 
+  it('search placeholder is the short phone-safe copy (audit #4: old copy clipped mid-letter at 390px)', async () => {
+    renderHome();
+    await screen.findByText(/Hi Ada/);
+    const input = screen.getByLabelText('Describe the problem');
+    expect(input.getAttribute('placeholder')).toBe('Search fixes, apps, people');
+    expect(input.getAttribute('placeholder')!.length).toBeLessThanOrEqual(26);
+  });
+
   it('move notice renders for onboarding and offboarding, null date safe', async () => {
     h.getPortalSummary.mockResolvedValue(
       summary({ onboarding: { event_type: 'OFFBOARDING', start_date: '2027-01-31', tasks: [] } }),
