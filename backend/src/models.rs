@@ -456,7 +456,7 @@ pub struct OnboardingEvent {
     pub created_by: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
-    /// task progress columns (list queries only)
+    /// task progress columns (list/detail/update/create responses)
     #[sqlx(default)]
     pub total_tasks: i64,
     #[sqlx(default)]
