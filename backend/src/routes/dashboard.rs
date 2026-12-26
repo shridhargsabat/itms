@@ -55,6 +55,8 @@ async fn metrics(
             (SELECT COUNT(*) FROM tickets WHERE status = 'OPEN')                                 AS open_tickets,
             (SELECT COUNT(*) FROM tickets WHERE priority = 'HIGH')                                AS high_priority_count,
             (SELECT COUNT(*) FROM assets WHERE status = 'IN_STOCK')                              AS in_stock_count,
+            -- Devices in service = ASSIGNED only (see DashboardMetrics).
+            (SELECT COUNT(*) FROM assets WHERE status = 'ASSIGNED')                              AS devices_in_service,
             (SELECT COUNT(*) FROM assets
                 WHERE status <> 'RETIRED' AND warranty_expiry IS NOT NULL
                   AND warranty_expiry <= CURRENT_DATE + 90)                                       AS warranty_alerts_count,
@@ -128,6 +130,7 @@ async fn metrics(
         open_tickets: scalars.open_tickets,
         high_priority_count: scalars.high_priority_count,
         in_stock_count: scalars.in_stock_count,
+        devices_in_service: scalars.devices_in_service,
         warranty_alerts_count: scalars.warranty_alerts_count,
         onboarding_overdue: scalars.onboarding_overdue,
         open_requests: scalars.open_requests,
@@ -369,6 +372,67 @@ mod tests {
         assert!(staff_metrics.open_tickets >= emp_metrics.open_tickets + 3,
             "staff sees global incl. other's 3 (staff={} emp={})", staff_metrics.open_tickets, emp_metrics.open_tickets);
         assert!(staff_metrics.overdue_tickets >= emp_metrics.overdue_tickets + 3);
+    }
+
+    /// Devices-in-service definition (Opus audit #2): ASSIGNED only —
+    /// IN_STOCK / MAINTENANCE / RETIRED marker assets must not move the
+    /// count (before the fix the Dashboard derived "all except RETIRED"
+    /// client-side and counted shelf stock as in service).
+    #[tokio::test]
+    async fn devices_in_service_counts_assigned_only() {
+        let Some(pool) = test_pool().await else { return };
+        let emp = create_user(&pool, "EMPLOYEE").await;
+        let staff = create_user(&pool, "AGENT").await;
+        let uniq = Uuid::new_v4().simple().to_string();
+        let uniq = &uniq[..8]; // asset_tag is VARCHAR(50)
+        let state = test_state(pool.clone());
+
+        let before = metrics(
+            State(state.clone()),
+            AxExtension(staff),
+            AxExtension("AGENT".to_string()),
+        )
+        .await
+        .unwrap()
+        .0
+        .devices_in_service;
+
+        for (status, assignee) in [
+            ("ASSIGNED", Some(emp)),
+            ("IN_STOCK", None),
+            ("MAINTENANCE", None),
+            ("RETIRED", None),
+        ] {
+            sqlx::query(
+                "INSERT INTO assets (asset_tag, name, category, serial_number, status, assigned_to_user_id) \
+                 VALUES ($1, $2, 'LAPTOP', $3, $4, $5)",
+            )
+            .bind(format!("AST-DIS{uniq}-{status}"))
+            .bind(format!("dis device {status}"))
+            .bind(format!("DIS-{uniq}-{status}"))
+            .bind(status)
+            .bind(assignee)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        let after = metrics(
+            State(state.clone()),
+            AxExtension(staff),
+            AxExtension("AGENT".to_string()),
+        )
+        .await
+        .unwrap()
+        .0
+        .devices_in_service;
+        assert_eq!(after - before, 1, "only the ASSIGNED marker is in service");
+
+        sqlx::query("DELETE FROM assets WHERE asset_tag LIKE $1")
+            .bind(format!("AST-DIS{uniq}%"))
+            .execute(&pool)
+            .await
+            .unwrap();
     }
 
     async fn velocity_resolved(pool: sqlx::PgPool, actor: Uuid, range: &str) -> Vec<i64> {

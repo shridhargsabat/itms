@@ -121,10 +121,13 @@ export default function OpusDashboard() {
   const commitmentsTotal = data.commitments.reduce((a, c) => a + c.total, 0);
   const softwareTotal = data.software_by_department.reduce((a, d) => a + d.yearly_cost, 0);
   const assignedOpen = data.open_by_agent.reduce((a, r) => a + r.count, 0);
-  // Devices in service = every asset status except RETIRED (metrics buckets).
-  const devicesInService = m.assets_by_status
-    .filter((b) => b.key !== 'RETIRED')
-    .reduce((a, b) => a + b.count, 0);
+  // Devices in service: the backend's shared definition (ASSIGNED only —
+  // IN_STOCK shelf stock, MAINTENANCE and RETIRED excluded). The bucket
+  // fallback encodes the identical definition for payloads cached before
+  // the field existed.
+  const devicesInService =
+    m.devices_in_service ??
+    m.assets_by_status.filter((b) => b.key === 'ASSIGNED').reduce((a, b) => a + b.count, 0);
 
   const figures: Array<{ label: string; value: string; note: string; to: string }> = [
     { label: 'Open tickets', value: String(m.open_tickets), note: `${m.overdue_tickets} overdue now`, to: '/tickets' },
@@ -195,11 +198,11 @@ export default function OpusDashboard() {
             <ChartCard
               className="wide"
               title="Tickets opened and solved"
-              sub={`Each weekday, ${period.toLowerCase()}`}
+              sub={`Each day, ${period.toLowerCase()}`}
             >
               <Lines
                 height={230}
-                title="Tickets opened and solved per weekday"
+                title="Tickets opened and solved per day"
                 labels={data.tickets_daily.map((d) => fmtShort(d.date))}
                 series={[
                   { name: 'Opened', values: data.tickets_daily.map((d) => d.opened) },
