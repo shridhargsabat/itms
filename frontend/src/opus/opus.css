@@ -394,6 +394,12 @@
   border-radius: var(--op-radius-lg); box-shadow: 0 24px 64px rgb(0 0 0 / 0.3);
 }
 [data-family="opus"] .op-modal-body { padding: 24px; display: grid; gap: 14px; }
+/* Dialog/drawer form choices hold a few long labels (e.g. CMDB "Link this
+   CI"): wrap them instead of the default single-line hidden scroller, which
+   clips labels at phone widths with no visible scroll affordance. The
+   default .op-choice stays a scroller for page-level tab rows. */
+[data-family="opus"] .op-modal .op-choice,
+[data-family="opus"] .op-drawer .op-choice { flex-wrap: wrap; overflow-x: visible; }
 [data-family="opus"] .op-dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 [data-family="opus"] .op-dialog-head h2 { font-size: 24px; font-weight: 600; margin: 0; min-width: 0; }
 [data-family="opus"] .op-drawer {
