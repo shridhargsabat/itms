@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -53,7 +53,9 @@ function renderShell(path = '/') {
             <Route path="/" element={<div>today page</div>} />
             <Route path="/analytics" element={<div>analytics page</div>} />
             <Route path="/tickets" element={<div>tickets page</div>} />
+            <Route path="/tickets/:id" element={<div>ticket detail page</div>} />
             <Route path="/assets" element={<div>devices page</div>} />
+            <Route path="/assets/:id" element={<div>device detail page</div>} />
             <Route path="/apps" element={<div>apps page</div>} />
           </Route>
         </Routes>
@@ -185,6 +187,125 @@ describe('OpusShell', () => {
     } finally {
       HTMLElement.prototype.scrollIntoView = orig;
     }
+  });
+});
+
+describe('OpusShell phone bottom tab bar (#485)', () => {
+  const origMatchMedia = window.matchMedia;
+
+  function mockPhoneWidth() {
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('640'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+  }
+
+  afterEach(() => {
+    window.matchMedia = origMatchMedia;
+  });
+
+  it('staff admin gets Today/Tickets/Devices/Licenses + More; top strip unmounted', async () => {
+    mockPhoneWidth();
+    setUser('ADMIN');
+    renderShell();
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    expect(nav.className).toContain('op-tabbar');
+    // Exactly one Primary nav at phone width.
+    expect(screen.getAllByRole('navigation', { name: 'Primary' })).toHaveLength(1);
+    for (const label of ['Today', 'Tickets', 'Devices', 'Licenses']) {
+      expect(within(nav).getByRole('link', { name: label })).toBeTruthy();
+    }
+    const more = within(nav).getByRole('button', { name: /more/i });
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    // Remaining primaries live only in the sheet, not on the bar.
+    expect(screen.queryByRole('link', { name: 'Dashboard' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Apps' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Reports' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Warranty' })).toBeNull();
+  });
+
+  it('non-staff drops the Licenses tab and never gets Dashboard/Apps/Reports, even in the sheet', async () => {
+    mockPhoneWidth();
+    setUser('EMPLOYEE');
+    renderShell();
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    expect(nav.className).toContain('op-tabbar');
+    for (const label of ['Today', 'Tickets', 'Devices']) {
+      expect(within(nav).getByRole('link', { name: label })).toBeTruthy();
+    }
+    expect(within(nav).queryByRole('link', { name: 'Licenses' })).toBeNull();
+    fireEvent.click(within(nav).getByRole('button', { name: /more/i }));
+    const sheet = await screen.findByRole('dialog', { name: 'All pages' });
+    expect(within(sheet).getByRole('link', { name: /Warranty/ })).toBeTruthy();
+    expect(within(sheet).getByRole('link', { name: /People/ })).toBeTruthy();
+    expect(within(sheet).getByRole('link', { name: /Requests/ })).toBeTruthy();
+    expect(within(sheet).queryByRole('link', { name: /Dashboard/ })).toBeNull();
+    expect(within(sheet).queryByRole('link', { name: /^Apps$/ })).toBeNull();
+    expect(within(sheet).queryByRole('link', { name: /Reports/ })).toBeNull();
+    expect(within(sheet).queryByRole('link', { name: /Licenses/ })).toBeNull();
+  });
+
+  it('More sheet lists remaining primaries + rest routes; Escape and scrim close with focus back', async () => {
+    mockPhoneWidth();
+    setUser('ADMIN');
+    const { container } = renderShell();
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    const more = within(nav).getByRole('button', { name: /more/i });
+    fireEvent.click(more);
+    const sheet = await screen.findByRole('dialog', { name: 'All pages' });
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    for (const label of ['Dashboard', 'Warranty', 'People', 'Apps', 'Reports', 'Requests', 'Knowledge', 'CMDB', 'Audit Log', 'Masters', 'Settings']) {
+      expect(within(sheet).getByRole('link', { name: new RegExp(label) })).toBeTruthy();
+    }
+    // Escape closes and returns focus to the More trigger.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'All pages' })).toBeNull();
+    expect(document.activeElement).toBe(more);
+    // Scrim click also closes (and refocuses the trigger).
+    fireEvent.click(more);
+    expect(await screen.findByRole('dialog', { name: 'All pages' })).toBeTruthy();
+    fireEvent.click(container.querySelector('.op-sheet-scrim') as HTMLElement);
+    expect(screen.queryByRole('dialog', { name: 'All pages' })).toBeNull();
+    expect(document.activeElement).toBe(more);
+  });
+
+  it('sheet closes on route change when a sheet link is followed', async () => {
+    mockPhoneWidth();
+    setUser('ADMIN');
+    renderShell();
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    fireEvent.click(within(nav).getByRole('button', { name: /more/i }));
+    const sheet = await screen.findByRole('dialog', { name: 'All pages' });
+    fireEvent.click(within(sheet).getByRole('link', { name: /Warranty/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'All pages' })).toBeNull());
+  });
+
+  it('marks Tickets aria-current="page" on /tickets/123 (sub-route)', async () => {
+    mockPhoneWidth();
+    setUser('ADMIN');
+    renderShell('/tickets/123');
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    expect(await screen.findByText('ticket detail page')).toBeTruthy();
+    expect(within(nav).getByRole('link', { name: 'Tickets' }).getAttribute('aria-current')).toBe('page');
+    expect(within(nav).getByRole('link', { name: 'Today' }).getAttribute('aria-current')).toBeNull();
+  });
+
+  it('marks Devices aria-current="page" on /assets/:id and Today on /', async () => {
+    mockPhoneWidth();
+    setUser('ADMIN');
+    renderShell('/assets/abc-123');
+    let nav = await screen.findByRole('navigation', { name: 'Primary' });
+    expect(within(nav).getByRole('link', { name: 'Devices' }).getAttribute('aria-current')).toBe('page');
+    cleanup();
+    renderShell('/');
+    nav = await screen.findByRole('navigation', { name: 'Primary' });
+    expect(within(nav).getByRole('link', { name: 'Today' }).getAttribute('aria-current')).toBe('page');
   });
 });
 

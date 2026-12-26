@@ -13,6 +13,7 @@ import BoldLogin from './BoldLogin';
 import ShellLogin from './ShellLogin';
 import TerminalLogin from './TerminalLogin';
 import NeuLogin from './NeuLogin';
+import OpusLogin from './OpusLogin';
 
 // Go-live B1: prod runs DEMO_LOGIN_ENABLED=false, so POST /auth/demo 404s
 // there and every login skin must hide its demo affordance unless the
@@ -52,6 +53,7 @@ const SKINS: Array<[string, React.ReactNode]> = [
   ['ShellLogin', <ShellLogin />],
   ['TerminalLogin', <TerminalLogin />],
   ['NeuLogin', <NeuLogin />],
+  ['OpusLogin', <OpusLogin />],
 ];
 
 describe('demo affordance gating (demo_enabled from oauth status)', () => {

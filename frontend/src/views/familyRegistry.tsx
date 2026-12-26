@@ -168,6 +168,16 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     AUDIT: lazy(() => import('@/opus/OpusAuditLog')),
     MASTERS: lazy(() => import('@/opus/OpusMasters')),
     SETTINGS: lazy(() => import('@/opus/OpusSettings')),
+    NOTIFICATIONS: lazy(() => import('@/opus/OpusNotifications')),
+    ACCOUNT: lazy(() => import('@/opus/OpusAccount')),
+    LABELS: lazy(() => import('@/opus/OpusLabels')),
+    SCAN: lazy(() => import('@/opus/OpusScan')),
+    // F11 (#457): auth/leaf views. LOGIN stays glass-resolved (the Opus
+    // login is a skin selected via skinForTheme, not a registry override).
+    PASSWORD_FLOW: lazy(() => import('@/opus/OpusPasswordFlow')),
+    OAUTH_CALLBACK: lazy(() => import('@/opus/OpusOAuthCallback')),
+    OFFLINE: lazy(() => import('@/opus/OpusOffline')),
+    NOT_FOUND: lazy(() => import('@/opus/OpusNotFound')),
   },
 };
 
