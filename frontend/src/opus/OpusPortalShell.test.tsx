@@ -138,6 +138,23 @@ describe('OpusPortalShell', () => {
     expect(await screen.findByText('portal assets')).toBeTruthy();
   });
 
+  it('portal bar: no brand logo, quiet bell kept, portal scope + flush home main', async () => {
+    setUser('EMPLOYEE');
+    const { container } = renderPortal('/portal');
+    expect(await screen.findByText('portal home')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /ITMS portal home/i })).toBeNull();
+    expect(screen.getByRole('button', { name: /notifications/i })).toBeTruthy();
+    const root = container.querySelector('.op-portal');
+    expect(root).toBeTruthy();
+    expect(root?.querySelector('header.op-p-bar')).toBeTruthy();
+    expect(root?.querySelector('main.op-p-main.flush')).toBeTruthy();
+    cleanup();
+    renderPortal('/portal/tickets');
+    expect(await screen.findByText('portal tickets')).toBeTruthy();
+    expect(document.querySelector('main.op-p-main.flush')).toBeNull();
+    expect(document.querySelector('main.op-p-main')).toBeTruthy();
+  });
+
   it('account menu: staff gets Go to my workspace; employees do not', async () => {
     setUser('AGENT');
     renderPortal();

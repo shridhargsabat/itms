@@ -86,14 +86,14 @@ export default function OpusPortalRequests() {
       )}
 
       {openId && !openTicket && deepLink.isPending && (
-        <OpusDrawer label="Request" onClose={() => setOpen(null)}>
+        <OpusDrawer label="Request" onClose={() => setOpen(null)} className="op-portal">
           <p role="status" className="op-p-quiet">
             Loading request…
           </p>
         </OpusDrawer>
       )}
       {openId && !openTicket && deepLink.isError && (
-        <OpusDrawer label="Request" onClose={() => setOpen(null)}>
+        <OpusDrawer label="Request" onClose={() => setOpen(null)} className="op-portal">
           <p role="alert" className="op-dialog-error">
             Couldn’t load that request. It may have been removed, or you may not have access to it.
           </p>

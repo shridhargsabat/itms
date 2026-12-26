@@ -107,11 +107,14 @@ interface OpusDialogProps {
   closeLabel?: string;
   /** Inline error surfaced INSIDE the dialog, above the body. */
   error?: string | null;
+  /** Extra class on the dialog/drawer surface. Portal callers pass
+   *  `op-portal` so portalled dialogs resolve the portal token scope. */
+  className?: string;
   children: ReactNode;
 }
 
 /** Right slide-over drawer, portalled to body. */
-export function OpusDrawer({ label, onClose, pending = false, preventClose = false, closeLabel, error, children }: OpusDialogProps) {
+export function OpusDrawer({ label, onClose, pending = false, preventClose = false, closeLabel, error, className, children }: OpusDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const locked = pending || preventClose;
   const { tryClose } = useOpusDialogTrap(ref, onClose, locked);
@@ -119,7 +122,7 @@ export function OpusDrawer({ label, onClose, pending = false, preventClose = fal
   return createPortal(
     <>
       <div className="op-drawer-scrim" onClick={tryClose} aria-hidden="true" />
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} className="op-drawer" tabIndex={-1}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} className={`op-drawer${className ? ` ${className}` : ''}`} tabIndex={-1}>
         <div className="op-dialog-head">
           <h2 style={{ fontSize: 20, fontWeight: 600, margin: 0, minWidth: 0 }}>{label}</h2>
           <button
@@ -145,7 +148,7 @@ export function OpusDrawer({ label, onClose, pending = false, preventClose = fal
 }
 
 /** Centered modal (forms/confirms), portalled to body. */
-export function OpusModal({ label, onClose, pending = false, preventClose = false, closeLabel, error, children }: OpusDialogProps) {
+export function OpusModal({ label, onClose, pending = false, preventClose = false, closeLabel, error, className, children }: OpusDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const locked = pending || preventClose;
@@ -156,7 +159,7 @@ export function OpusModal({ label, onClose, pending = false, preventClose = fals
     <>
       <div className="op-modal-scrim" onClick={tryClose} aria-hidden="true" />
       <div className="op-modal-wrap" ref={wrapRef}>
-        <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className="op-modal">
+        <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className={`op-modal${className ? ` ${className}` : ''}`}>
           <div className="op-modal-body">
             <div className="op-dialog-head">
               <h2 id={titleId}>{label}</h2>
