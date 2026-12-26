@@ -185,6 +185,7 @@ export interface TodayItem {
   action: string;
   link: string;
   savings?: number;
+  savings_currency?: string;
   savings_basis?: string;
 }
 

@@ -25,7 +25,7 @@ const topicLabel = (t: string) => TOPIC_LABELS[t] ?? t;
 
 function savingsLine(item: TodayItem): string | null {
   if (item.savings == null) return null;
-  const amount = `${money(item.savings)}/yr`;
+  const amount = `${money(item.savings, item.savings_currency)}/yr`;
   // Honesty wording (B2): "unused" only when every counted seat carries
   // last_used_at evidence; otherwise the saving is seats assigned 60+ days
   // ago. Never claim more than the API basis supports.

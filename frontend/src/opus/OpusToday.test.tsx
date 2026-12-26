@@ -45,6 +45,7 @@ const DATA: TodayResponse = {
       action: 'Reclaim',
       link: '/licenses?open=33333333-3333-3333-3333-333333333333',
       savings: 480,
+      savings_currency: 'USD',
       savings_basis: 'unused',
     },
   ],
@@ -77,7 +78,7 @@ describe('OpusToday', () => {
     expect(screen.getByText('Sam Chen, overdue')).toBeTruthy();
     // assigned basis — never "unused"
     expect(screen.getByText(/Could save ₹1,200\/yr — seats assigned over 60 days ago/)).toBeTruthy();
-    expect(screen.getByText(/Could save ₹480\/yr — unused seats/)).toBeTruthy();
+    expect(screen.getByText(/Could save \$480\/yr — unused seats/)).toBeTruthy();
     // Topic filter counts: All=3, Tickets=1, Licenses=2
     expect(screen.getByRole('button', { name: /all\s*3/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /tickets\s*1/i })).toBeTruthy();

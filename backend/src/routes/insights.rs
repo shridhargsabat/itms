@@ -70,12 +70,32 @@ fn fmt_short(d: NaiveDate) -> String {
     format!("{} {}", d.format("%b"), d.day())
 }
 
-/// Prototype `money()`-style amount: rounded, en-US grouping, no symbol —
-/// the license's own currency code is prefixed by the caller.
+/// Rounded amount with en-IN grouping, no symbol (`12,34,567`).
 fn fmt_money(n: f64) -> String {
     let v = n.round() as i64;
     let sign = if v < 0 { "-" } else { "" };
-    let digits = v.unsigned_abs().to_string();
+    format!("{sign}{}", group_en_in(&v.unsigned_abs().to_string()))
+}
+
+fn group_en_in(digits: &str) -> String {
+    let len = digits.len();
+    if len <= 3 {
+        return digits.to_string();
+    }
+    let (head, tail) = digits.split_at(len - 3);
+    let mut parts: Vec<&str> = Vec::new();
+    let mut rest = head;
+    while rest.len() > 2 {
+        let cut = rest.len() - 2;
+        parts.push(&rest[cut..]);
+        rest = &rest[..cut];
+    }
+    parts.push(rest);
+    parts.reverse();
+    format!("{},{}", parts.join(","), tail)
+}
+
+fn group_en_us(digits: &str) -> String {
     let mut out = String::new();
     for (i, c) in digits.chars().enumerate() {
         if i > 0 && (digits.len() - i).is_multiple_of(3) {
@@ -83,7 +103,21 @@ fn fmt_money(n: f64) -> String {
         }
         out.push(c);
     }
-    format!("{sign}{out}")
+    out
+}
+
+/// Currency-aware label mirroring the FE opus/money formatter: empty/INR
+/// -> `₹` en-IN, USD -> `$` en-US, other codes -> `CODE ` + en-IN.
+fn money_label(n: f64, currency: &str) -> String {
+    let v = n.round() as i64;
+    let sign = if v < 0 { "-" } else { "" };
+    let digits = v.unsigned_abs().to_string();
+    let code = currency.trim().to_uppercase();
+    match code.as_str() {
+        "" | "INR" => format!("₹{sign}{}", group_en_in(&digits)),
+        "USD" => format!("${sign}{}", group_en_us(&digits)),
+        _ => format!("{code} {sign}{}", group_en_in(&digits)),
+    }
 }
 
 fn lower_first(s: &str) -> String {
@@ -122,6 +156,10 @@ pub struct TodayItem {
     /// LICENSES trim items only: yearly saving of free + inactive seats.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub savings: Option<f64>,
+    /// LICENSES trim items only: currency of `savings` (the license's own
+    /// code), so FE money renders match the `why` text's format.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub savings_currency: Option<String>,
     /// LICENSES trim items only: "unused" only when every counted
     /// inactive seat has last_used_at evidence (inactive_unused ==
     /// inactive), else "assigned" (assigned_at-only evidence — see
@@ -186,6 +224,7 @@ fn item(
             action: action.to_string(),
             link,
             savings: None,
+            savings_currency: None,
             savings_basis: None,
         },
     }
@@ -345,17 +384,15 @@ async fn today(State(state): State<AppState>) -> Result<Json<TodayResponse>, App
             }
             let why = if basis == "unused" {
                 format!(
-                    "Renews {}, {} {} a year on unused seats",
+                    "Renews {}, {} a year on unused seats",
                     expiry.map(fmt_short).unwrap_or_default(),
-                    currency,
-                    fmt_money(saving)
+                    money_label(saving, &currency)
                 )
             } else {
                 format!(
-                    "Renews {}, {} {} a year on seats assigned over 60 days ago",
+                    "Renews {}, {} a year on seats assigned over 60 days ago",
                     expiry.map(fmt_short).unwrap_or_default(),
-                    currency,
-                    fmt_money(saving)
+                    money_label(saving, &currency)
                 )
             };
             let mut s = item(
@@ -368,6 +405,7 @@ async fn today(State(state): State<AppState>) -> Result<Json<TodayResponse>, App
                 expiry,
             );
             s.item.savings = Some(saving);
+            s.item.savings_currency = Some(currency.clone());
             s.item.savings_basis = Some(basis.to_string());
             licenses.push(s);
         }
@@ -816,6 +854,11 @@ mod tests {
         assert_eq!(relative_days(61), "in 2 months");
         assert_eq!(fmt_money(12000.0), "12,000");
         assert_eq!(fmt_money(999.0), "999");
+        assert_eq!(fmt_money(1234567.0), "12,34,567");
+        assert_eq!(money_label(1200.0, "INR"), "₹1,200");
+        assert_eq!(money_label(1234567.0, ""), "₹12,34,567");
+        assert_eq!(money_label(1234567.0, "USD"), "$1,234,567");
+        assert_eq!(money_label(96.0, "EUR"), "EUR 96");
         assert_eq!(fmt_short(NaiveDate::from_ymd_opt(2026, 12, 24).unwrap()), "Dec 24");
         assert_eq!(encode_query_value("AST 1/+"), "AST%201%2F%2B");
         assert_eq!(lower_first("Uses SSO"), "uses SSO");
