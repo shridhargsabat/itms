@@ -104,6 +104,21 @@ describe('opus.css family scoping', () => {
     expect(css).toMatch(/\.op-choice button\s*{[^}]*display:\s*inline-flex/s);
   });
 
+  it('choice rows wrap inside dialogs/drawers but stay single-line scrollers elsewhere (D1)', () => {
+    // Dialog form choices (e.g. CMDB "Link this CI") carry 2-4 long labels
+    // that clipped horizontally at 390px under the default hidden scroller.
+    for (const surface of ['op-modal', 'op-drawer']) {
+      const body = css.match(new RegExp(`\\.${surface} \\.op-choice[^{]*{([^}]*)}`))?.[1] ?? '';
+      expect(body, `.${surface} .op-choice`).toContain('flex-wrap: wrap');
+      expect(body, `.${surface} .op-choice`).toContain('overflow-x: visible');
+    }
+    // Default .op-choice unchanged: page-level tab rows rely on the
+    // single-line hidden scroller.
+    const base = css.match(/\[data-family="opus"\] \.op-choice\s*{([^}]*)}/)?.[1] ?? '';
+    expect(base).toContain('overflow-x: auto');
+    expect(base).not.toContain('flex-wrap');
+  });
+
   it('masters (F9b) tab selected state + table scroll region are opus-scoped', () => {
     expect(css).toMatch(/\[data-family="opus"\] \.op-choice button\[aria-selected="true"\]/);
     expect(css).toMatch(/\[data-family="opus"\] \.op-mst-tblscroll\s*{[^}]*overflow-x:\s*auto/s);
