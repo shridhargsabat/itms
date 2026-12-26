@@ -53,7 +53,7 @@ import { PriorityBadge, StatusBadge } from '@/components/TicketBadge';
 import SlaChip, { SlaBar } from '@/components/SlaChip';
 import { Button } from '@/components/Button';
 import { cn, formatDate, inputCls, labelCls } from '@/lib/utils';
-import { hidePopoverEl, useNativePopover } from '@/lib/popover';
+import { dismissedBySameGesture, hidePopoverEl, useNativePopover } from '@/lib/popover';
 import { useServerPagination } from '@/lib/usePagination';
 
 // Fallback when GET /sla/policy is unreachable (TFE-28) — mirrors the server policy today.
@@ -2130,7 +2130,10 @@ function CannedPicker({ onPick, disabled = false }: { onPick: (text: string) => 
       <Button
         type="button"
         disabled={disabled}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          if (open) closeMenu();
+          else if (!dismissedBySameGesture(wrapRef.current)) setOpen(true);
+        }}
         variant="secondary"
         size="sm"
         aria-haspopup="listbox"

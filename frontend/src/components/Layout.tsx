@@ -23,7 +23,7 @@ import UpdateToast from '@/components/UpdateToast';
 import BottomNav from '@/components/BottomNav';
 import NotificationsBell from '@/components/NotificationsBell';
 import { clearSession, getCachedUser, getRoles, logout } from '@/api/client';
-import { hidePopoverEl, useNativePopover } from '@/lib/popover';
+import { dismissedBySameGesture, hidePopoverEl, useNativePopover } from '@/lib/popover';
 import { usePwaInstallable } from '@/lib/pwa';
 
 export default function Layout() {
@@ -225,7 +225,10 @@ export default function Layout() {
             <Button
               ref={profileTriggerRef}
               type="button"
-              onClick={() => (profileOpen ? closeProfile() : setProfileOpen(true))}
+              onClick={() => {
+                if (profileOpen) closeProfile();
+                else if (!dismissedBySameGesture(profileRef.current)) setProfileOpen(true);
+              }}
               onKeyDown={closeProfileOnEscape}
               aria-haspopup="menu"
               aria-expanded={profileOpen}

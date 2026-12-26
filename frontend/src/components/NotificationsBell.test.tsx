@@ -132,6 +132,23 @@ describe('NotificationsBell native popover (MWG wave C)', () => {
     expect(await screen.findByText('Ticket assigned to you')).toBeInTheDocument();
   });
 
+  it('same-gesture echo: press that light-dismisses the panel does not reopen it on click', async () => {
+    const { bell, panel } = openPanel();
+    expect(await screen.findByText('Ticket assigned to you')).toBeInTheDocument();
+    // Real press on the open bell: pointerdown light-dismisses first.
+    fireEvent.pointerDown(bell);
+    act(() => { panel.hidePopover(); });
+    expect(screen.queryByText('Ticket assigned to you')).not.toBeInTheDocument();
+    // The click ending that press must not reopen the panel.
+    fireEvent.click(bell);
+    expect(screen.queryByText('Ticket assigned to you')).not.toBeInTheDocument();
+    expect(bell).toHaveAttribute('aria-expanded', 'false');
+    // A fresh press reopens on the first tap.
+    fireEvent.pointerDown(bell);
+    fireEvent.click(bell);
+    expect(await screen.findByText('Ticket assigned to you')).toBeInTheDocument();
+  });
+
   it('native Escape dismisses the panel without navigating', async () => {
     const { panel } = openPanel();
     expect(await screen.findByText('Ticket assigned to you')).toBeInTheDocument();

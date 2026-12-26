@@ -153,6 +153,162 @@ export function clampMenuTop(preferred: number, box: ViewportBox, menuHeight: nu
   return Math.max(min, Math.min(preferred, max));
 }
 
+/**
+ * Same-gesture light-dismiss echo guard.
+ *
+ * On a real pointer press the browser light-dismisses an open
+ * `popover="auto"` on `pointerdown` (the press is outside the popover),
+ * queues `toggle` (newState closed) and React commits `open=false` —
+ * then the `click` that ends the same press runs the trigger's toggle
+ * handler, which now reads closed and RE-OPENS the menu. Automation
+ * (pointerdown+click in one tick) never sees it; a finger press does.
+ *
+ * The echo is detectable instead of timed — and a dismiss is BOUND to
+ * the press that caused it: a module-level capture `pointerdown`
+ * listener records the press (time + target, still-active until
+ * `pointerup`) and clears any earlier armed guard. `useNativePopover`
+ * records each native dismiss with the popover element and its wrapper
+ * (`insideRefs[0]`), but the guard arms ONLY when that dismiss follows
+ * the recorded press in the same gesture — the press is still down (or
+ * ended <400 ms ago, covering a queued `toggle` that lands after
+ * `pointerup`) and not yet consumed by a bind or by an intervening
+ * trigger click. An Escape / programmatic hide therefore never arms:
+ * the opening press was already consumed by the click that opened the
+ * menu, and no fresh press is active. While the press is still down
+ * the armed guard never expires — a press held any length still
+ * closes on release — and it is consumed by the first click it
+ * blocks, so it can justify one echo. Once the press ends, the guard
+ * expires shortly after (the echo `click` follows `pointerup` within
+ * a frame or two): a `pointercancel`, or a `pointerup` that cannot
+ * produce a trigger click (released off the press target), disarms
+ * it immediately, and any armed guard still lapses
+ * `ARMED_DISMISS_ECHO_MS` after press-end. Without that, a drag-off
+ * or cancelled press would leave the guard armed indefinitely and
+ * swallow the next pointer-less (keyboard) click. Cross-popover taps
+ * (press dismisses A, opens B) and pointer-less clicks (keyboard/test)
+ * are never blocked. Closes are never guarded — only open paths call
+ * this.
+ */
+const PRESS_BIND_WINDOW_MS = 400;
+/** After press-end, an armed guard lives only this long (echo-click window). */
+const ARMED_DISMISS_ECHO_MS = 400;
+let lastPointerDownAt = 0;
+let lastPointerDownTarget: Node | null = null;
+let pointerDownActive = false;
+let pressEndedAt = 0;
+let pressConsumed = true;
+let armedDismissEls = new Set<HTMLElement>();
+let armedPressTarget: Node | null = null;
+let pointerDownTrackingInstalled = false;
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+/** Install the once-for-the-app capture `pointerdown` recorder. */
+export function ensurePointerDownTracking(): void {
+  if (pointerDownTrackingInstalled || typeof document === 'undefined') return;
+  pointerDownTrackingInstalled = true;
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      lastPointerDownAt = nowMs();
+      lastPointerDownTarget = e.target instanceof Node ? e.target : null;
+      pointerDownActive = true;
+      pressEndedAt = 0;
+      pressConsumed = false;
+      // A fresh press starts a new gesture: an earlier armed guard is
+      // no longer this gesture's echo.
+      armedDismissEls = new Set();
+      armedPressTarget = null;
+    },
+    { capture: true, passive: true },
+  );
+  const endPress = (e: PointerEvent) => {
+    pointerDownActive = false;
+    pressEndedAt = nowMs();
+    if (armedDismissEls.size === 0) return;
+    // A cancelled press produces no click at all, and a release off
+    // the press target produces a click on their common ancestor —
+    // never on the trigger — so neither can be this gesture's echo.
+    // Disarm now instead of leaving the guard to swallow the next
+    // pointer-less click. A release on/inside the press target keeps
+    // the guard for the imminent echo click; `dismissedBySameGesture`
+    // lapses it `ARMED_DISMISS_ECHO_MS` after press-end regardless.
+    if (e.type === 'pointercancel') {
+      armedDismissEls = new Set();
+      armedPressTarget = null;
+      return;
+    }
+    const upTarget = e.target instanceof Node ? e.target : null;
+    const canEchoOnTrigger =
+      upTarget != null &&
+      armedPressTarget != null &&
+      (armedPressTarget.contains(upTarget) || upTarget.contains(armedPressTarget));
+    if (!canEchoOnTrigger) {
+      armedDismissEls = new Set();
+      armedPressTarget = null;
+    }
+  };
+  document.addEventListener('pointerup', endPress, { capture: true, passive: true });
+  document.addEventListener('pointercancel', endPress, { capture: true, passive: true });
+}
+
+/**
+ * Record a dismiss, binding it to the press that caused it when one is
+ * in flight. `els` identifies the popover: its own element plus its
+ * stable wrapper — the trigger guard passes the wrapper, which stays
+ * mounted while the popover unmounts. A dismiss with no active,
+ * unconsumed press (Escape, programmatic hide) arms nothing.
+ */
+export function recordPopoverDismiss(...els: (HTMLElement | null | undefined)[]): void {
+  ensurePointerDownTracking();
+  const at = nowMs();
+  const bindable =
+    !pressConsumed &&
+    lastPointerDownAt > 0 &&
+    (pointerDownActive || at - lastPointerDownAt <= PRESS_BIND_WINDOW_MS);
+  armedDismissEls = bindable
+    ? new Set(els.filter((el): el is HTMLElement => el != null))
+    : new Set();
+  armedPressTarget = bindable ? lastPointerDownTarget : null;
+  if (bindable) pressConsumed = true;
+}
+
+/**
+ * True exactly once when the last recorded dismiss was caused by the
+ * current press, clearing the armed guard. With `el` (the calling
+ * component's stable wrapper), the press target must be inside `el`
+ * and the dismiss must belong to `el`'s popover. A consult with
+ * nothing armed consumes the press for binding purposes — that click
+ * already ended the gesture, so a later Escape cannot bind to it.
+ */
+export function dismissedBySameGesture(el?: HTMLElement | null): boolean {
+  if (armedDismissEls.size === 0) {
+    pressConsumed = true;
+    return false;
+  }
+  // The press ended with no trigger click consuming the guard. The
+  // echo click follows `pointerup` immediately, so an armed guard
+  // consulted long after press-end is stale — drop it rather than
+  // swallow a pointer-less click. A still-active (held) press has
+  // `pressEndedAt === 0` and never lapses here.
+  if (
+    !pointerDownActive &&
+    pressEndedAt > 0 &&
+    nowMs() - pressEndedAt > ARMED_DISMISS_ECHO_MS
+  ) {
+    armedDismissEls = new Set();
+    armedPressTarget = null;
+    return false;
+  }
+  if (el && !armedDismissEls.has(el)) return false;
+  if (el && (!armedPressTarget || !el.contains(armedPressTarget))) return false;
+  armedDismissEls = new Set();
+  armedPressTarget = null;
+  return true;
+}
+
 /** Minimal structural ref type (covariant — accepts any element ref). */
 export interface PopoverRef {
   readonly current: HTMLElement | null;
@@ -192,6 +348,7 @@ export function useNativePopover(
   insideRef.current = insideRefs;
 
   useLayoutEffect(() => {
+    ensurePointerDownTracking();
     if (!open) return;
     const el = popRef.current;
     if (!el) return;
@@ -199,7 +356,10 @@ export function useNativePopover(
       showPopoverEl(el);
       // `toggle` does not bubble — listen on the element itself.
       const onToggle = (e: Event) => {
-        if ((e as ToggleEvent).newState === 'closed') dismissRef.current();
+        if ((e as ToggleEvent).newState === 'closed') {
+          recordPopoverDismiss(el, insideRef.current?.[0]?.current);
+          dismissRef.current();
+        }
       };
       el.addEventListener('toggle', onToggle);
       return () => {
@@ -210,12 +370,16 @@ export function useNativePopover(
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node;
       const inside = (insideRef.current ?? []).some((r) => r.current?.contains(t));
-      if (!inside) dismissRef.current();
+      if (!inside) {
+        recordPopoverDismiss(el, insideRef.current?.[0]?.current);
+        dismissRef.current();
+      }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        recordPopoverDismiss(el, insideRef.current?.[0]?.current);
         dismissRef.current();
       }
     };

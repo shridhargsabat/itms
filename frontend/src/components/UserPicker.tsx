@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { listUsers } from '@/api/client';
 import type { UserRecord } from '@/api/types';
 import { inputCls } from '@/lib/utils';
-import { hidePopoverEl, useNativePopover } from '@/lib/popover';
+import { dismissedBySameGesture, hidePopoverEl, useNativePopover } from '@/lib/popover';
 
 export interface UserPickerProps {
   /** Selected user id, or null when no user is selected. */
@@ -182,6 +182,10 @@ const UserPicker = forwardRef<HTMLInputElement, UserPickerProps>(function UserPi
         disabled={disabled}
         onFocus={() => {
           if (disabled) return;
+          // Same-gesture echo: a press that light-dismissed the list may
+          // re-focus this input on its follow-up click — keep it closed.
+          // Typing (onChange below) always reopens.
+          if (dismissedBySameGesture(inputRef.current)) return;
           // A selection leaves "Name (email)" in the input, which would
           // match nothing — reset the query so reopening the picker shows
           // the full directory (pending selection kept).
