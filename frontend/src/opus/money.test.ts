@@ -84,9 +84,11 @@ describe('opus money guard', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('money.ts is the single home of the $ prefix', () => {
-    const src = readFileSync(resolve(dir, 'money.ts'), 'utf8');
+  it('lib/money.ts is the single home of the $ prefix (opus/money re-exports it)', () => {
+    const src = readFileSync(resolve(dir, '../lib/money.ts'), 'utf8');
     expect(src).toContain("prefix: '$'");
     expect(src).toContain("prefix: '₹'");
+    const reExport = readFileSync(resolve(dir, 'money.ts'), 'utf8');
+    expect(reExport).toContain("from '@/lib/money'");
   });
 });

@@ -32,6 +32,7 @@ import {
   updateLicense,
 } from '@/api/client';
 import { useServerPagination } from '@/lib/usePagination';
+import { money } from '@/lib/money';
 import PaginationFooter from '@/components/PaginationFooter';
 import { Button } from '@/components/Button';
 import { FieldError, errProps } from '@/components/FieldError';
@@ -46,7 +47,7 @@ const TYPE_STYLE: Record<LicenseType, string> = {
 const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'SGD', 'AED'];
 
 const fmtMoney = (n: number | null | undefined, cur: string) =>
-  n == null ? '—' : `${cur} ${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  n == null ? '—' : money(n, cur);
 
 function daysLeft(d: string | null): number | null {
   if (!d) return null;
@@ -106,15 +107,20 @@ export default function Licenses() {
   const totalSeats = useMemo(() => allItems.reduce((a, l) => a + l.seats_total, 0), [allItems]);
   const usedSeats = useMemo(() => allItems.reduce((a, l) => a + l.seats_used, 0), [allItems]);
   const utilPct = totalSeats > 0 ? Math.round((usedSeats / totalSeats) * 100) : 0;
-  // wasted cost: (seats_total - seats_used) * cost_per_seat for paid subs
-  const wasted = useMemo(
-    () =>
-      allItems.reduce(
-        (a, l) => a + (l.cost_per_seat ? (l.seats_total - l.seats_used) * l.cost_per_seat : 0),
-        0,
-      ),
-    [allItems],
-  );
+  // wasted cost: (seats_total - seats_used) * cost_per_seat for paid subs,
+  // grouped per currency — never summed across codes as if all INR.
+  const wastedByCurrency = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of allItems) {
+      if (!l.cost_per_seat) continue;
+      const cur = (l.currency ?? '').trim().toUpperCase() || 'INR';
+      m.set(cur, (m.get(cur) ?? 0) + (l.seats_total - l.seats_used) * l.cost_per_seat);
+    }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [allItems]);
+  const wastedText = wastedByCurrency.length > 0
+    ? wastedByCurrency.map(([cur, n]) => fmtMoney(n, cur)).join(' · ')
+    : fmtMoney(0, 'INR');
 
   // Buckets are nested server-side (expiring_30 ⊆ expiring_60 ⊆ expiring_90),
   // so expiring_90 alone is the full ≤90d set — one definition for KPI and
@@ -161,7 +167,7 @@ export default function Licenses() {
         </div>
         <div className="rounded-xl glass-card p-3">
           <p className="text-xs uppercase tracking-wide text-muted">Wasted spend / yr</p>
-          <p className="mt-1 text-lg font-bold tabular-nums text-amber-700 dark:text-amber-400">{fmtMoney(wasted, 'INR')}</p>
+          <p className="mt-1 text-lg font-bold tabular-nums text-amber-700 dark:text-amber-400">{wastedText}</p>
           <p className="mt-1 text-xs text-muted">unused seats × cost</p>
         </div>
         <button onClick={() => setTab('expiring')} className="rounded-xl glass-card p-3 text-left transition hover:border-accent/40">
@@ -394,7 +400,7 @@ function LicenseCard({
 
       <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-muted">
         <span>{fmtMoney(l.cost_per_seat, l.currency)}/seat</span>
-        <span>{fmtMoney((l.seats_total * (l.cost_per_seat ?? 0)) || null, 'INR')} total</span>
+        <span>{fmtMoney((l.seats_total * (l.cost_per_seat ?? 0)) || null, l.currency)} total</span>
         {l.cost_per_seat && l.seats_total > l.seats_used && (
           <span className="font-medium text-amber-700 dark:text-amber-400">
             ~{fmtMoney((l.seats_total - l.seats_used) * l.cost_per_seat, l.currency)} unused/yr

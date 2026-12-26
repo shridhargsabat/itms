@@ -10,6 +10,7 @@ import type { CreateLicenseInput, License, LicenseType } from '@/api/types';
 import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { useServerPagination } from '@/lib/usePagination';
+import { money } from '@/lib/money';
 import { formatDateOnly } from '@/lib/utils';
 import { CalmDrawer, CalmModal } from './CalmDialog';
 
@@ -18,7 +19,7 @@ const TYPES: LicenseType[] = ['SUBSCRIPTION', 'PERPETUAL', 'OPEN_SOURCE'];
 type Tab = 'all' | 'expiring' | 'expired';
 
 const fmtMoney = (n: number | null | undefined, cur: string) =>
-  n == null ? '—' : `${cur} ${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;
+  n == null ? '—' : money(n, cur);
 
 function daysLeft(d: string | null): number | null {
   if (!d) return null;
@@ -83,10 +84,19 @@ export default function CalmLicenses() {
   const totalSeats = useMemo(() => allItems.reduce((a, l) => a + l.seats_total, 0), [allItems]);
   const usedSeats = useMemo(() => allItems.reduce((a, l) => a + l.seats_used, 0), [allItems]);
   const utilPct = totalSeats > 0 ? Math.round((usedSeats / totalSeats) * 100) : 0;
-  const wasted = useMemo(
-    () => allItems.reduce((a, l) => a + (l.cost_per_seat ? (l.seats_total - l.seats_used) * l.cost_per_seat : 0), 0),
-    [allItems],
-  );
+  // Wasted cost grouped per currency — never summed across codes as INR.
+  const wastedByCurrency = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of allItems) {
+      if (!l.cost_per_seat) continue;
+      const cur = (l.currency ?? '').trim().toUpperCase() || 'INR';
+      m.set(cur, (m.get(cur) ?? 0) + (l.seats_total - l.seats_used) * l.cost_per_seat);
+    }
+    return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  }, [allItems]);
+  const wastedText = wastedByCurrency.length > 0
+    ? wastedByCurrency.map(([cur, n]) => fmtMoney(n, cur)).join(' · ')
+    : fmtMoney(0, 'INR');
   const expiringCount = alerts.data?.expiring_90.length ?? 0;
   const expiredCount = alerts.data?.expired.length ?? 0;
   const list = pageQ.data?.items ?? [];
@@ -119,7 +129,7 @@ export default function CalmLicenses() {
         </div>
         <div className="calm-metric">
           <div className="k">Wasted spend / yr</div>
-          <div className="v" style={{ fontSize: 22 }}>{fmtMoney(wasted, 'INR')}</div>
+          <div className="v" style={{ fontSize: 22 }}>{wastedText}</div>
           <div className="d">unused seats × cost</div>
         </div>
         <button type="button" className="calm-metric" onClick={() => setTab('expiring')} aria-label="Show expiring licenses" style={{ textAlign: 'left', background: 'none', font: 'inherit', cursor: 'pointer' }}>
