@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn, inputCls } from '@/lib/utils';
-import { hidePopoverEl, useNativePopover } from '@/lib/popover';
+import { clampMenuTop, dismissSoftKeyboard, hidePopoverEl, menuShouldClose, subscribeVisualViewport, useNativePopover, viewportBox } from '@/lib/popover';
 
 /** Parse an ISO `YYYY-MM-DD` string into a LOCAL-midnight Date (never
  *  `new Date(iso)` — that parses as UTC midnight and shifts a day in
@@ -155,6 +155,9 @@ export default function DatePicker({
 
   const openMenu = () => {
     if (disabled) return;
+    // iOS: dismiss a focused input/textarea's soft keyboard before opening
+    // (tapping the trigger doesn't blur it) — see Select.openMenu.
+    dismissSoftKeyboard();
     const candidate = clampIso(selected ? formatIsoDate(selected) : todayIso);
     const d = parseIsoDate(candidate) as Date;
     setViewMonth(new Date(d.getFullYear(), d.getMonth(), 1));
@@ -269,12 +272,19 @@ export default function DatePicker({
     const el = ref.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
+    // Visual-viewport aware placement (see Select.placeMenu): iOS pans the
+    // visual viewport for the keyboard without window resize/scroll.
+    const box = viewportBox();
+    if (menuShouldClose(r, box)) {
+      close();
+      return;
+    }
     const mh = menuHeight.current || 340;
-    const spaceBelow = window.innerHeight - r.bottom;
+    const spaceBelow = box.bottom - r.bottom;
     const panelW = menuRef.current?.offsetWidth || 300;
-    const clampedLeft = Math.max(8, Math.min(r.left, window.innerWidth - panelW - 8));
+    const clampedLeft = Math.max(box.left + 8, Math.min(r.left, box.right - panelW - 8));
     setMenu({
-      top: spaceBelow >= mh + 12 ? r.bottom + 6 : Math.max(8, r.top - mh - 6),
+      top: clampMenuTop(spaceBelow >= mh + 12 ? r.bottom + 6 : r.top - mh - 6, box, mh),
       left: clampedLeft,
     });
   };
@@ -299,10 +309,12 @@ export default function DatePicker({
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('scroll', reposition, true);
     window.addEventListener('resize', reposition);
+    const unsubscribeVv = subscribeVisualViewport(reposition);
     return () => {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('scroll', reposition, true);
       window.removeEventListener('resize', reposition);
+      unsubscribeVv();
       cancelAnimationFrame(raf);
     };
   }, [open]);

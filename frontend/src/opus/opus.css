@@ -380,10 +380,16 @@
 [data-family="opus"] .op-drawer-scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.45); z-index: 80; }
 [data-family="opus"] .op-modal-wrap {
   position: fixed; inset: 0; z-index: 81; display: grid; place-items: center;
+  /* iOS: size/offset the wrap to the *visual* viewport (set by OpusDialog
+     from window.visualViewport) so the card stays above the soft keyboard
+     and can't pan under the notch; scroll-padding keeps scrollIntoView of a
+     focused field clear of the safe-area top while the wrap is scrolled. */
+  top: var(--op-vv-top, 0px); height: var(--op-vv-height, 100dvh); bottom: auto;
+  scroll-padding-top: calc(12px + env(safe-area-inset-top));
   padding: calc(12px + env(safe-area-inset-top)) max(12px, env(safe-area-inset-left), env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)); overflow-y: auto; pointer-events: none;
 }
 [data-family="opus"] .op-modal {
-  pointer-events: auto; width: min(560px, 100%); max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  pointer-events: auto; width: min(560px, 100%); max-height: min(calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), calc(var(--op-vv-height, 100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
   overflow-y: auto; background: var(--op-surface); color: var(--op-ink);
   border-radius: var(--op-radius-lg); box-shadow: 0 24px 64px rgb(0 0 0 / 0.3);
 }
@@ -391,7 +397,7 @@
 [data-family="opus"] .op-dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 [data-family="opus"] .op-dialog-head h2 { font-size: 24px; font-weight: 600; margin: 0; min-width: 0; }
 [data-family="opus"] .op-drawer {
-  position: fixed; top: 0; right: 0; z-index: 81; height: 100dvh; width: min(500px, 100vw);
+  position: fixed; top: var(--op-vv-top, 0); right: 0; z-index: 81; height: var(--op-vv-height, 100dvh); width: min(500px, 100vw);
   overflow-y: auto; background: var(--op-surface); color: var(--op-ink);
   box-shadow: -24px 0 64px rgb(0 0 0 / 0.3); padding: calc(10px + env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); box-sizing: border-box;
 }

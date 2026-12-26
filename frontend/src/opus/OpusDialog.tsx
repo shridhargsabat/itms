@@ -1,6 +1,34 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { subscribeVisualViewport, viewportBox } from '@/lib/popover';
+
+/**
+ * Keep a dialog/drawer inside the *visual* viewport. On iOS the soft
+ * keyboard shrinks/pans the visual viewport while `100dvh` stays full
+ * height, so the dialog was covered by the keyboard and (scrolled) slid
+ * under the notch. Writes `--op-vv-height`/`--op-vv-top` on the surface
+ * element; opus.css sizes `.op-modal-wrap`/`.op-modal`/`.op-drawer`
+ * against them. No-op values on desktop (vv == layout viewport).
+ */
+function useVisualViewportVars(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const apply = () => {
+      const el = ref.current;
+      if (!el) return;
+      const box = viewportBox();
+      el.style.setProperty('--op-vv-height', `${box.height}px`);
+      el.style.setProperty('--op-vv-top', `${box.top}px`);
+    };
+    apply();
+    const unsubscribe = subscribeVisualViewport(apply);
+    window.addEventListener('resize', apply);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('resize', apply);
+    };
+  }, [ref]);
+}
 
 /**
  * Opus dialog/drawer (F1, #447) — mirrors the NeuDialog/CalmDialog a11y
@@ -87,6 +115,7 @@ export function OpusDrawer({ label, onClose, pending = false, preventClose = fal
   const ref = useRef<HTMLDivElement>(null);
   const locked = pending || preventClose;
   const { tryClose } = useOpusDialogTrap(ref, onClose, locked);
+  useVisualViewportVars(ref);
   return createPortal(
     <>
       <div className="op-drawer-scrim" onClick={tryClose} aria-hidden="true" />
@@ -118,13 +147,15 @@ export function OpusDrawer({ label, onClose, pending = false, preventClose = fal
 /** Centered modal (forms/confirms), portalled to body. */
 export function OpusModal({ label, onClose, pending = false, preventClose = false, closeLabel, error, children }: OpusDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const locked = pending || preventClose;
   const { tryClose } = useOpusDialogTrap(ref, onClose, locked);
+  useVisualViewportVars(wrapRef);
   const titleId = useId();
   return createPortal(
     <>
       <div className="op-modal-scrim" onClick={tryClose} aria-hidden="true" />
-      <div className="op-modal-wrap">
+      <div className="op-modal-wrap" ref={wrapRef}>
         <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className="op-modal">
           <div className="op-modal-body">
             <div className="op-dialog-head">
