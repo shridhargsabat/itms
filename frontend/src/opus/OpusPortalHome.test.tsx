@@ -84,12 +84,17 @@ describe('OpusPortalHome', () => {
     expect(screen.getByLabelText('Progress: Sent')).toBeTruthy();
   });
 
-  it('search placeholder is the short phone-safe copy (audit #4: old copy clipped mid-letter at 390px)', async () => {
+  it('search placeholder is the short 320px-safe copy (audit #4 round 2)', async () => {
     renderHome();
     await screen.findByText(/Hi Ada/);
     const input = screen.getByLabelText('Describe the problem');
-    expect(input.getAttribute('placeholder')).toBe('Search fixes, apps, people');
-    expect(input.getAttribute('placeholder')!.length).toBeLessThanOrEqual(26);
+    // 320px width budget (opus.css): the input gets 320 − 2×16px (.op-p-hello
+    // padding, --op-p-pad floor) − 2×24px (.op-p-ask padding) − 24px search
+    // icon − 14px gap = 202px at the ≤860px 17px font. The previous 26-char
+    // copy rendered wider than that and clipped its final letter at 320px
+    // (proven by screenshot), so pin the exact short string — any lengthening
+    // fails here, unlike a character-count ceiling which let that copy pass.
+    expect(input.getAttribute('placeholder')).toBe("What's wrong?");
   });
 
   it('move notice renders for onboarding and offboarding, null date safe', async () => {

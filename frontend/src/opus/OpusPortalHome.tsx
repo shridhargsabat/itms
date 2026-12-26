@@ -84,7 +84,7 @@ export default function OpusPortalHome() {
               setQ(e.target.value);
               setTopic(null);
             }}
-            placeholder="Search fixes, apps, people"
+            placeholder="What's wrong?"
             aria-label="Describe the problem"
           />
         </label>
