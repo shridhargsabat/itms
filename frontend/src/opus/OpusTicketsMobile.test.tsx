@@ -129,7 +129,8 @@ describe('OpusTickets mobile list (≤640px)', () => {
     expect(within(card).getByText('INC-1001')).toBeInTheDocument();
     expect(within(card).getByText('Printer on fire')).toBeInTheDocument();
     // Status + priority badges and the SLA chip are inside the first card.
-    expect(within(card).getByText('OPEN')).toBeInTheDocument();
+    // (Sentence case per the unified badge, audit #9 — raw code "OPEN" renders "Open".)
+    expect(within(card).getByText('Open')).toBeInTheDocument();
     expect(within(card).getByText('High')).toBeInTheDocument();
     expect(within(card).getByText(/SLA 1h \d+m/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'INC-1002: VPN drops constantly' })).toBeInTheDocument();

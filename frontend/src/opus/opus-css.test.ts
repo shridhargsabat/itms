@@ -678,3 +678,81 @@ describe('opus.css table surfaces (audit #1 P0)', () => {
     expect(css).not.toContain('.op-tkt-table caption');
   });
 });
+
+describe('opus.css unified semantic badge (audit #9/#10, t_56f7e924)', () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+
+  it('defines the five semantic tone pairs at the measured AA hexes in both themes', () => {
+    // Every fg-on-bg pair measures ≥4.5:1 (success light 6.11:1) — pin the
+    // hexes so a palette retune cannot silently drop CMDB back to ~2:1.
+    for (const token of [
+      '--op-badge-neutral-bg: #f8e9ee;',
+      '--op-badge-neutral-fg: #6d4f66;',
+      '--op-badge-info-bg: #f3e2f0;',
+      '--op-badge-info-fg: #5b1f52;',
+      '--op-badge-success-bg: #def5e6;',
+      '--op-badge-success-fg: #17663a;',
+      '--op-badge-warning-bg: #fdeeda;',
+      '--op-badge-warning-fg: #8a4b00;',
+      '--op-badge-danger-bg: #fde3e1;',
+      '--op-badge-danger-fg: #b3201f;',
+      '--op-badge-neutral-bg: #3a2640;',
+      '--op-badge-neutral-fg: #c3a6bb;',
+      '--op-badge-info-bg: #43284a;',
+      '--op-badge-info-fg: #f0b8e2;',
+      '--op-badge-success-bg: #1e3a28;',
+      '--op-badge-success-fg: #5fcb6f;',
+      '--op-badge-warning-bg: #4a3517;',
+      '--op-badge-warning-fg: #f2b04a;',
+      '--op-badge-danger-bg: #3d1f22;',
+      '--op-badge-danger-fg: #ff8b84;',
+    ]) {
+      expect(css).toContain(token);
+    }
+  });
+
+  it('styles .op-badge as one pill with a rule per semantic tone (no legacy tone classes)', () => {
+    expect(ruleBody('op-badge')).toContain('border-radius: 999px');
+    expect(ruleBody('op-badge')).toContain('white-space: nowrap');
+    for (const tone of ['neutral', 'info', 'success', 'warning', 'danger']) {
+      expect(css).toMatch(new RegExp(`\\.op-badge\\.${tone}\\s*{[^}]*var\\(--op-badge-${tone}-fg\\)[^}]*var\\(--op-badge-${tone}-bg\\)`, 's'));
+    }
+    expect(css).not.toMatch(/\.op-badge\.(good|warn|bad|mute)\b/);
+  });
+
+  it('retires the five drifting badge classes from the stylesheet', () => {
+    for (const dead of [
+      '.op-mst-pill',
+      '.op-audit-pill',
+      '.op-rep-pill',
+      '.op-rep-chip {',
+      '.op-ppl-overdue-badge',
+      '.op-cmdb-countpill',
+      '.op-cmdb-depthpill',
+      '.op-cmdb-relpill',
+    ]) {
+      expect(css).not.toContain(dead);
+    }
+  });
+
+  it('keeps CMDB/Masters/Audit/Reports/People/Tickets on the shared Badge (no glass TicketBadge pill)', () => {
+    const read = (f: string) => readFileSync(resolve(dir, f), 'utf8');
+    for (const f of ['OpusCMDB.tsx', 'OpusMasters.tsx', 'OpusAuditLog.tsx', 'OpusReports.tsx', 'OpusOnboarding.tsx', 'OpusTickets.tsx', 'OpusLabels.tsx']) {
+      const src = read(f);
+      expect(src, f).not.toContain('TicketBadge');
+      expect(src, f).not.toContain('op-mst-pill');
+      expect(src, f).not.toContain('op-audit-pill');
+      expect(src, f).not.toContain('op-rep-pill');
+      expect(src, f).not.toContain('op-cmdb-countpill');
+    }
+    // SLA renders through Badge now, not the glass mono SlaChip pill.
+    expect(read('OpusTickets.tsx')).not.toContain('<SlaChip');
+    // Roles are always neutral.
+    expect(read('OpusMasters.tsx')).toContain('tone="neutral"');
+    // Dashboard warranty ring: out-of-cover is danger red, not teal.
+    const dash = read('OpusDashboard.tsx');
+    expect(dash).toContain("name: 'Out of cover'");
+    expect(dash).not.toContain("color: 'var(--op-s3)' },\n                ]");
+    expect(dash).toContain("value: data.warranty_cover.expired, color: 'var(--op-bad)'");
+  });
+});

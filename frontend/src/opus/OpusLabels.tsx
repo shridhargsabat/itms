@@ -235,7 +235,7 @@ export default function OpusLabels() {
                       <td><span className="op-mst-tag op-lab-tag">{a.asset_tag}</span></td>
                       <td className="op-lab-name">{a.name}</td>
                       <td>{formatEnum(a.category)}</td>
-                      <td><Badge v={a.status.replace(/_/g, ' ')} /></td>
+                      <td><Badge v={a.status} /></td>
                       <td className="op-mst-mono">{a.serial_number ?? '—'}</td>
                       <td>
                         <button
