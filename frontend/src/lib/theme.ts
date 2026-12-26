@@ -1,7 +1,7 @@
 /**
  * Theme manager: delegates to the registry (theme-registry.ts), the single
  * source of truth for all 17 theme modes. Default (new/absent/unknown) is
- * calm-light — the Calm family; stored prefs always win over the default.
+ * opus-light — the Opus family; stored prefs always win over the default.
  *
  * Two sources, one goal:
  * - localStorage ('itms_theme') is the fast-path cache — FOUC script +
