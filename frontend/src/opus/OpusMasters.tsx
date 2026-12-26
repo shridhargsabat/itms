@@ -5,7 +5,6 @@ import { Building, CircleDot, ClipboardList, Database, Flag, Layers, MapPin, Pen
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
-import { AssetStatusBadge } from '@/components/TicketBadge';
 import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
@@ -290,12 +289,10 @@ function UsersTab() {
                         <span style={{ fontWeight: 550, color: 'var(--op-ink)' }}>{u.name}</span>
                         <span className="op-quiet" style={{ display: 'block', fontSize: 12 }}>{u.email}</span>
                       </td>
-                      <td><span className={cn('op-mst-pill', u.role === 'ADMIN' ? 'ok' : 'neutral')}>{roleName(u.role)}</span></td>
+                      <td><Badge v={roleName(u.role)} tone="neutral" /></td>
                       <td>{u.department}</td>
                       <td>
-                        <span className="op-mst-pill" style={{ background: u.active ? 'var(--op-tint)' : 'var(--op-tint)', color: u.active ? 'var(--op-accent)' : 'var(--op-quieted)' }}>
-                          {u.active ? 'Active' : 'Disabled'}
-                        </span>
+                        <Badge v={u.active ? 'Active' : 'Disabled'} />
                       </td>
                       <td>
                         <span style={{ display: 'inline-flex', gap: 4 }} onClick={(e) => e.stopPropagation()}>
@@ -878,8 +875,8 @@ function VendorsTab() {
   const amcBadge = (v: Vendor) => {
     if (!v.amc_expiry) return null;
     const days = Math.round((new Date(v.amc_expiry).getTime() - Date.now()) / 86400000);
-    const cls = days < 0 ? 'bad' : days <= 60 ? 'risk' : 'ok';
-    return <span className={cn('op-mst-pill', cls)}>{days < 0 ? `AMC expired ${-days}d ago` : `AMC ${days}d`}</span>;
+    const tone = days < 0 ? 'danger' : days <= 60 ? 'warning' : 'success';
+    return <Badge tone={tone}>{days < 0 ? `AMC expired ${-days}d ago` : `AMC ${days}d`}</Badge>;
   };
   const startEdit = (v: Vendor) => {
     setEditing(v);
@@ -1169,7 +1166,7 @@ function LocationsTab() {
                 <div key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'var(--op-tint)', borderRadius: 8, padding: '8px 12px', fontSize: 12, minWidth: 0 }}>
                   <span className="op-mst-tag">{a.asset_tag}</span>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.name}</span>
-                  <span style={{ marginLeft: 'auto' }}><AssetStatusBadge status={a.status} /></span>
+                  <span style={{ marginLeft: 'auto' }}><Badge v={a.status} /></span>
                 </div>
               ))}
             </div>

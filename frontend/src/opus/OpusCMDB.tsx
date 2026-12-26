@@ -3,12 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { GitBranch, Link2, MoveRight, Network } from 'lucide-react';
 import { createCiRelationship, deleteCiRelationship, getCachedUser, getImpact, getRoles, getTopology } from '@/api/client';
 import type { CreateCiRelationshipInput, TopologyNode } from '@/api/types';
-import { AssetStatusBadge } from '@/components/TicketBadge';
 import { FieldError, errProps } from '@/components/FieldError';
 import Select from '@/components/Select';
 import { formatEnum } from '@/lib/formatEnum';
 import { OpusModal } from '@/opus/OpusDialog';
-import { Choice, Find, OpusToast, useOpusToast } from '@/opus/ui';
+import { Badge, Choice, Find, OpusToast, useOpusToast } from '@/opus/ui';
 
 /**
  * Opus CMDB (F9a, #455) — behaviour ported from the fixed calm/CalmCMDB.tsx
@@ -249,7 +248,7 @@ export default function OpusCMDB() {
                         <td><span className="op-cmdb-tag">{n.asset_tag}</span></td>
                         <td><span className="op-cmdb-name">{n.name}</span></td>
                         <td>{formatEnum(n.category)}</td>
-                        <td><AssetStatusBadge status={n.status} /></td>
+                        <td><Badge v={n.status} /></td>
                       </tr>
                     ))}
                     {pageRows.length === 0 && (
@@ -282,8 +281,8 @@ export default function OpusCMDB() {
             <section className="op-cmdb-panel" aria-label="Impact analysis">
               <div className="op-cmdb-impacthead">
                 <span className="op-cmdb-tag">{root?.asset_tag ?? impact.data.root_asset_id}</span>
-                {root && <AssetStatusBadge status={root.status} />}
-                <span className="op-cmdb-countpill">{impact.data.impact_count} impacted</span>
+                {root && <Badge v={root.status} />}
+                <span style={{ marginInlineStart: 'auto' }}><Badge tone="neutral">{impact.data.impact_count} impacted</Badge></span>
               </div>
               <h2 className="op-cmdb-roottitle">{root?.name ?? 'Root asset'}</h2>
               {root && <p className="op-quiet op-cmdb-rootcat">{formatEnum(root.category)}</p>}
@@ -300,7 +299,7 @@ export default function OpusCMDB() {
                       <span className="op-cmdb-tag op-cmdb-noshink">{a.asset_tag}</span>
                       <span className="op-cmdb-impactname">{a.name}</span>
                       <span className="op-quiet op-cmdb-impactcat">{formatEnum(a.category)}</span>
-                      <span className="op-cmdb-depthpill">depth {a.depth}</span>
+                      <span style={{ marginInlineStart: 'auto' }}><Badge tone="neutral">depth {a.depth}</Badge></span>
                     </div>
                   ))
                 )}
@@ -313,7 +312,7 @@ export default function OpusCMDB() {
               <h2 className="op-cmdb-detailhead">CI Detail</h2>
               <div className="op-cmdb-impacthead">
                 <span className="op-cmdb-tag">{selected.asset_tag}</span>
-                <AssetStatusBadge status={selected.status} />
+                <Badge v={selected.status} />
               </div>
               <p className="op-cmdb-detailname">{selected.name}</p>
               <p className="op-quiet op-cmdb-rootcat">{formatEnum(selected.category)}</p>
@@ -362,9 +361,9 @@ export default function OpusCMDB() {
                         <span className="op-cmdb-relname">{parent?.name ?? e.parent_asset_id}</span>
                         <span className="op-cmdb-tag">{parent?.asset_tag ?? e.parent_asset_id}</span>
                       </span>
-                      <span className="op-cmdb-relpill">
+                      <Badge tone="neutral">
                         {formatEnum(e.relationship_type)} <MoveRight className="h-3 w-3" aria-hidden="true" />
-                      </span>
+                      </Badge>
                       <span className="op-cmdb-relside">
                         <span className="op-cmdb-relname">{child?.name ?? e.child_asset_id}</span>
                         <span className="op-cmdb-tag">{child?.asset_tag ?? e.child_asset_id}</span>

@@ -82,7 +82,7 @@ const VARIANT_CLS: Record<
     table: 'op-mst-tbl',
     th: '',
     td: '',
-    pill: 'op-mst-pill neutral',
+    pill: 'op-badge neutral',
     alert: 'op-mst-alert',
     err: 'op-mst-fielderr',
   },
