@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { clearSession, getCachedUser, getRoles, logout } from '@/api/client';
+import { clearSession, getRoles, logout } from '@/api/client';
+import { useMe } from '@/lib/useMe';
 import { isStaffUser, roleLabel } from '@/lib/roleLabel';
 import ThemeToggle from '@/components/ThemeToggle';
 import {
@@ -24,6 +25,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShieldX,
+  UserRound,
   Wrench,
   X,
   type LucideIcon,
@@ -317,10 +319,12 @@ export function OpusMenu({
  */
 export function OpusAccountMenu({ mode }: { mode: 'workspace' | 'portal' }) {
   const navigate = useNavigate();
-  const user = getCachedUser();
+  const user = useMe();
   const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   const staff = isStaffUser(user, roles.data);
-  const initials = (user?.name ?? user?.email ?? '?').slice(0, 2).toUpperCase();
+  // Identity unknown (me() pending, no cache): render the user glyph,
+  // never a literal "?" — that read as a broken/help avatar on device.
+  const initials = (user?.name ?? user?.email ?? '').slice(0, 2).toUpperCase();
   const signOut = async () => {
     await logout().catch(() => {});
     await clearSession();
@@ -332,7 +336,7 @@ export function OpusAccountMenu({ mode }: { mode: 'workspace' | 'portal' }) {
       trigger={(props) => (
         <button type="button" className="op-account" aria-label={`Account: ${user?.name ?? user?.email ?? 'account'}`} {...props}>
           <span className="op-face" aria-hidden="true">
-            {initials}
+            {initials || <UserRound className="h-4 w-4" aria-hidden="true" />}
           </span>
           <span className="op-account-name" style={{ fontWeight: 600, fontSize: 14 }}>
             {user?.name ?? user?.email ?? 'Account'}

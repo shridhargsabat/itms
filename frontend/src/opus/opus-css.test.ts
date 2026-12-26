@@ -225,7 +225,24 @@ describe('opus.css phone bottom tab bar (#485)', () => {
     expect(media640).toContain('calc(6px + env(safe-area-inset-bottom, 0px))');
     expect(media640).toContain('env(safe-area-inset-left)');
     expect(media640).toContain('.op-tabbar::before');
-    expect(media640).toMatch(/\.op-tabbar::before\s*{[^}]*height:\s*env\(safe-area-inset-bottom/s);
+    // ::before extends BELOW the bar box (top: 100%) by env + headroom —
+    // iOS standalone's layout viewport bottom sits ~59pt above the
+    // physical bottom, so an in-box strip (old bottom: 0) left a page-bg
+    // band under both the bar and the sheet.
+    expect(media640).toMatch(/\.op-tabbar::before\s*{[^}]*top:\s*100%[^}]*height:\s*calc\(env\(safe-area-inset-bottom/s);
+    // Canvas paint carries both fixed bottom surfaces to the physical
+    // bottom. Workspace-scoped; the portal shell gets its OWN surface
+    // scale redeclared on html (#ffffff / #143026 dark) — never the
+    // workspace surface.
+    expect(media640).toContain('[data-family="opus"]:has(.op-root:not(.op-portal))');
+    expect(media640).toMatch(/\[data-family="opus"\]:has\(\.op-portal\)\s*{[^}]*--op-surface:\s*#ffffff[^}]*background:\s*var\(--op-surface\)/s);
+    expect(media640).toMatch(/\.dark\[data-family="opus"\]:has\(\.op-portal\)\s*{[^}]*--op-surface:\s*#143026/s);
+    // NO .op-sheet::before: the sheet scrolls (overflow-y:auto), which
+    // clips a below-box pseudo — round-1's sheet extension painted
+    // nothing and added dead scrollable overflow (pixel-proved scrim
+    // grey below the raised sheet). The canvas paint above covers the
+    // sheet's band. Re-adding the pseudo must fail this test.
+    expect(css).not.toContain('.op-sheet::before');
     // Top strip hidden at the same breakpoint (only one Primary visible).
     expect(media640).toMatch(/\.op-nav\s*{[^}]*display:\s*none/s);
   });

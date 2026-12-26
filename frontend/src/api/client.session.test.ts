@@ -5,6 +5,7 @@ import {
   evaluateSessionFreshness,
   getToken,
   IDLE_TIMEOUT_MS,
+  me,
   setSession,
 } from '@/api/client';
 
@@ -145,5 +146,50 @@ describe('wave-2b memory-only Bearer (code-scanning #2)', () => {
     vi.resetModules();
     await import('@/api/client');
     expect(localStorage.getItem('itms_token')).toBeNull();
+  });
+
+  it('me() rehydrates the USER_KEY cache from the live session', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ ...user }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+    try {
+      const got = await me();
+      expect(got).toMatchObject({ email: 'a@b.c', role: 'ADMIN' });
+      expect(JSON.parse(localStorage.getItem('itms_user') ?? 'null')).toMatchObject({
+        email: 'a@b.c',
+        role: 'ADMIN',
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('me() still resolves when USER_KEY cache write throws (evicted/private storage)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ ...user }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      ),
+    );
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('QuotaExceededError', 'QuotaExceededError');
+    });
+    try {
+      // No throw escapes me(): cacheUser is best-effort, so RequireAuth
+      // never sees a non-network error for a valid cookie session.
+      await expect(me()).resolves.toMatchObject({ email: 'a@b.c', role: 'ADMIN' });
+    } finally {
+      setItem.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });
