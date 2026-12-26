@@ -22,7 +22,7 @@ import type {
 } from '@/api/types';
 import { TICKET_TYPES } from '@/api/types';
 import { OpusDrawer, OpusModal } from './OpusDialog';
-import { Badge } from './ui';
+import { Badge, OpusCheckbox } from './ui';
 
 /** Opus Masters (F9b, #455 part 2) — full parity with glass views/Masters.tsx:
  *  Users, Roles, Vendors (+claims/coverage), Locations, the 5 lookup families,
@@ -787,7 +787,7 @@ function VendorClaims({ vendorId }: { vendorId: string }) {
               onChange={(e) => setOutcome(e.target.value)} placeholder="e.g. 'Motherboard replaced'" />
           </label>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 12 }}>
-            <input name="replacement-unit" type="checkbox" className="op-mst-checkbox" checked={replacement} disabled={add.isPending}
+            <OpusCheckbox name="replacement-unit" checked={replacement} disabled={add.isPending}
               onChange={(e) => setReplacement(e.target.checked)} /> Replacement unit provided
           </label>
           {add.isError && <p role="alert" className="op-mst-fielderr">{(add.error as Error).message}</p>}

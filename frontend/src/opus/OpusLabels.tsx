@@ -12,7 +12,7 @@ import Select from '@/components/Select';
 import { useClientPagination } from '@/lib/usePagination';
 import { LabelPrinter, type LabelPrinterStage } from '@/components/LabelPrinter';
 import { OpusModal } from '@/opus/OpusDialog';
-import { Badge } from '@/opus/ui';
+import { Badge, OpusCheckbox } from '@/opus/ui';
 
 /**
  * Opus QR Labels (F10, #456) — port of views/Labels.tsx via the fixed
@@ -87,6 +87,7 @@ export default function OpusLabels() {
   const selectedRows = allRows.filter((a) => selected.has(a.id));
   const pageSelectable = pageRows.filter((a) => a.status !== 'RETIRED');
   const allPageSelected = pageSelectable.length > 0 && pageSelectable.every((a) => selected.has(a.id));
+  const somePageSelected = pageSelectable.some((a) => selected.has(a.id)) && !allPageSelected;
 
   const toggleRow = (a: Asset, on: boolean) => {
     setSelected((prev) => {
@@ -206,9 +207,8 @@ export default function OpusLabels() {
               <thead>
                 <tr>
                   <th scope="col">
-                    <input
-                      type="checkbox" className="op-mst-checkbox" aria-label="Select all assets on this page"
-                      checked={allPageSelected} disabled={pageSelectable.length === 0}
+                    <OpusCheckbox aria-label="Select all assets on this page"
+                      checked={allPageSelected} indeterminate={somePageSelected} disabled={pageSelectable.length === 0}
                       onChange={(e) => togglePage(e.target.checked)}
                     />
                   </th>
@@ -225,8 +225,7 @@ export default function OpusLabels() {
                   return (
                     <tr key={a.id}>
                       <td>
-                        <input
-                          type="checkbox" className="op-mst-checkbox"
+                        <OpusCheckbox
                           aria-label={`Select ${a.asset_tag}`}
                           checked={selected.has(a.id)} disabled={!selectable}
                           onChange={(e) => toggleRow(a, e.target.checked)}

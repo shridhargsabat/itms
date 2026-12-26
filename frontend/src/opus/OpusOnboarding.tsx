@@ -27,7 +27,7 @@ import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Empty, Find, Meter, OpusToast, useOpusToast } from '@/opus/ui';
+import { Badge, Choice, Empty, Find, Meter, OpusCheckbox, OpusToast, useOpusToast } from '@/opus/ui';
 import { formatDateOnly } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
 
@@ -598,9 +598,7 @@ function EventDetailDrawer(props: {
                   const linkedLicense = licenses.find((l) => l.id === t.license_id);
                   return (
                     <div key={t.id} className="op-ppl-task">
-                      <input
-                        type="checkbox"
-                        className="op-asset-check"
+                      <OpusCheckbox
                         checked={done}
                         disabled={anyPending || props.togglePending}
                         aria-label={done ? `Mark ${t.title} pending` : `Mark ${t.title} done`}

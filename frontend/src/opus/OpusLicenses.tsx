@@ -19,7 +19,7 @@ import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Empty, Find, Meter, OpusToast, Who, useOpusToast } from '@/opus/ui';
+import { Badge, Empty, Find, Meter, OpusCheckbox, OpusToast, Who, useOpusToast } from '@/opus/ui';
 import { money } from '@/opus/money';
 import { formatDateOnly } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
@@ -1082,9 +1082,7 @@ function ReclaimDialog({
         <div className="op-lic-checklist" role="group" aria-label="Seats assigned 60+ days ago">
           {aging.map((a) => (
             <label key={a.id} className="op-lic-checkrow">
-              <input
-                type="checkbox"
-                className="op-asset-check"
+              <OpusCheckbox
                 checked={picked.has(a.user_id)}
                 disabled={reclaimM.isPending}
                 onChange={(e) =>

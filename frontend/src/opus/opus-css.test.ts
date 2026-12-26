@@ -637,6 +637,30 @@ describe('opus.css notification bell glyph (topbar)', () => {
   });
 });
 
+describe('opus.css custom checkbox (audit #13)', () => {
+  it('20px appearance:none box, plum/peach checked via tokens, focus ring, indeterminate dash', () => {
+    const base = css.match(/\[data-family="opus"\] \.op-checkbox\s*{([^}]*)}/)?.[1] ?? '';
+    expect(base).toContain('appearance: none');
+    expect(base).toContain('width: 20px');
+    expect(base).toContain('height: 20px');
+    expect(css).toMatch(/\.op-checkbox:checked\s*{[^}]*background:\s*var\(--op-accent\)/s);
+    expect(css).toMatch(/\.op-checkbox:checked::after\s*{[^}]*background:\s*var\(--op-on-accent\)/s);
+    expect(css).toMatch(/\.op-checkbox:indeterminate::after\s*{[^}]*background:\s*var\(--op-on-accent\)/s);
+    expect(css).toMatch(/\.op-checkbox:focus-visible\s*{[^}]*outline:\s*2px solid var\(--op-focus\)/s);
+    expect(css).toMatch(/\.op-checkbox:disabled\s*{[^}]*opacity:/s);
+  });
+
+  it('no native accent-color checkboxes or legacy checkbox classes remain in opus.css', () => {
+    expect(css).not.toContain('accent-color');
+    expect(css).not.toContain('.op-asset-check');
+    expect(css).not.toContain('.op-mst-checkbox');
+  });
+
+  it('table header cells vertically centre their content (Labels baseline, audit #13)', () => {
+    expect(css).toMatch(/\.op-mst-tbl th\s*{[^}]*vertical-align:\s*middle/s);
+  });
+});
+
 describe('opus.css table surfaces (audit #1 P0)', () => {
   const dir = dirname(fileURLToPath(import.meta.url));
 
