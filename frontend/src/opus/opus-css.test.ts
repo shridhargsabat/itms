@@ -329,3 +329,25 @@ describe('opus.css reports print block (F8, #454)', () => {
     expect(css).toContain('.op-reports-scroll td:not(:first-child)');
   });
 });
+
+describe('opus.css auth/leaf block (F11, #457)', () => {
+  it('scopes the pre-auth shell + card and carries safe-area padding', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-authshell\s*{[^}]*env\(safe-area-inset-top\)/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-authshell\s*{[^}]*env\(safe-area-inset-bottom\)/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-authcard\s*{[^}]*background:\s*var\(--op-surface\)/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-authwrap\s*{[^}]*min-width:\s*0/s);
+  });
+
+  it('keeps auth inputs and the secret eye at 44px targets with min-width 0', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-authinput\s*{[^}]*min-height:\s*var\(--op-ctl\)/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-authinput\s*{[^}]*min-width:\s*0/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-secret-eye\s*{[^}]*44px/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-authinput\[aria-invalid="true"\]\s*{[^}]*var\(--op-bad\)/s);
+  });
+
+  it('centres Offline/NotFound inside the shell main without horizontal overflow', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-center\s*{[^}]*min-width:\s*0/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-center p\s*{[^}]*overflow-wrap:\s*anywhere/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-fielderr\s*{[^}]*var\(--op-bad\)/s);
+  });
+});
