@@ -168,6 +168,10 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     AUDIT: lazy(() => import('@/opus/OpusAuditLog')),
     MASTERS: lazy(() => import('@/opus/OpusMasters')),
     SETTINGS: lazy(() => import('@/opus/OpusSettings')),
+    NOTIFICATIONS: lazy(() => import('@/opus/OpusNotifications')),
+    ACCOUNT: lazy(() => import('@/opus/OpusAccount')),
+    LABELS: lazy(() => import('@/opus/OpusLabels')),
+    SCAN: lazy(() => import('@/opus/OpusScan')),
   },
 };
 

@@ -60,8 +60,8 @@ describe('family view registry', () => {
     expect(resolveFamilyView('LOGIN', 'neu')).toBe(GLASS_VIEWS.LOGIN);
   });
 
-  it('opus family registers DASHBOARD + ANALYTICS + TICKETS + ASSETS + WARRANTY + LICENSES + ONBOARDING + REQUESTS + KB + REPORTS + CMDB + AUDIT + MASTERS + SETTINGS (F1–F9c); other routes fall back to glass', () => {
-    expect(Object.keys(FAMILY_VIEWS.opus).sort()).toEqual(['ANALYTICS', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LICENSES', 'MASTERS', 'ONBOARDING', 'REPORTS', 'REQUESTS', 'SETTINGS', 'TICKETS', 'WARRANTY']);
+  it('opus family registers DASHBOARD + ANALYTICS + TICKETS + ASSETS + WARRANTY + LICENSES + ONBOARDING + REQUESTS + KB + REPORTS + CMDB + AUDIT + MASTERS + SETTINGS + NOTIFICATIONS + ACCOUNT + LABELS + SCAN (F1–F10); other routes fall back to glass', () => {
+    expect(Object.keys(FAMILY_VIEWS.opus).sort()).toEqual(['ACCOUNT', 'ANALYTICS', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'ONBOARDING', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY']);
     expect(resolveFamilyView('DASHBOARD', 'opus')).not.toBe(GLASS_VIEWS.DASHBOARD);
     expect(resolveFamilyView('ANALYTICS', 'opus')).not.toBe(GLASS_VIEWS.ANALYTICS);
     expect(resolveFamilyView('TICKETS', 'opus')).not.toBe(GLASS_VIEWS.TICKETS);
@@ -76,8 +76,12 @@ describe('family view registry', () => {
     expect(resolveFamilyView('AUDIT', 'opus')).not.toBe(GLASS_VIEWS.AUDIT);
     expect(resolveFamilyView('MASTERS', 'opus')).not.toBe(GLASS_VIEWS.MASTERS);
     expect(resolveFamilyView('SETTINGS', 'opus')).not.toBe(GLASS_VIEWS.SETTINGS);
+    expect(resolveFamilyView('NOTIFICATIONS', 'opus')).not.toBe(GLASS_VIEWS.NOTIFICATIONS);
+    expect(resolveFamilyView('ACCOUNT', 'opus')).not.toBe(GLASS_VIEWS.ACCOUNT);
+    expect(resolveFamilyView('LABELS', 'opus')).not.toBe(GLASS_VIEWS.LABELS);
+    expect(resolveFamilyView('SCAN', 'opus')).not.toBe(GLASS_VIEWS.SCAN);
     ROUTES.forEach((r) => {
-      if (r !== 'DASHBOARD' && r !== 'ANALYTICS' && r !== 'TICKETS' && r !== 'ASSETS' && r !== 'WARRANTY' && r !== 'LICENSES' && r !== 'ONBOARDING' && r !== 'REQUESTS' && r !== 'KB' && r !== 'REPORTS' && r !== 'CMDB' && r !== 'AUDIT' && r !== 'MASTERS' && r !== 'SETTINGS') expect(resolveFamilyView(r, 'opus')).toBe(GLASS_VIEWS[r]);
+      if (r !== 'DASHBOARD' && r !== 'ANALYTICS' && r !== 'TICKETS' && r !== 'ASSETS' && r !== 'WARRANTY' && r !== 'LICENSES' && r !== 'ONBOARDING' && r !== 'REQUESTS' && r !== 'KB' && r !== 'REPORTS' && r !== 'CMDB' && r !== 'AUDIT' && r !== 'MASTERS' && r !== 'SETTINGS' && r !== 'NOTIFICATIONS' && r !== 'ACCOUNT' && r !== 'LABELS' && r !== 'SCAN') expect(resolveFamilyView(r, 'opus')).toBe(GLASS_VIEWS[r]);
     });
   });
 
