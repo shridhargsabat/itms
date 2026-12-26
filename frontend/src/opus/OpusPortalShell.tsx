@@ -208,7 +208,7 @@ export default function OpusPortalShell() {
         )}
 
         <div className="op-bar-end">
-          <NotificationsBell />
+          <NotificationsBell className="op-bell" />
           <OpusAccountMenu mode="portal" />
         </div>
       </header>

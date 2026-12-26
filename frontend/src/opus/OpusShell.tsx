@@ -340,7 +340,7 @@ export default function OpusShell() {
         )}
 
         <div className="op-bar-end">
-          <NotificationsBell />
+          <NotificationsBell className="op-bell" />
           <OpusAccountMenu mode="workspace" />
         </div>
       </header>

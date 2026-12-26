@@ -243,6 +243,21 @@
 }
 [data-family="opus"] .op-iconbtn:hover { background: var(--op-hover); }
 [data-family="opus"] .op-iconbtn:disabled { opacity: 0.5; cursor: not-allowed; }
+/* Notification bell (opus top bar only): the shared bell's 20px glyph read
+   undersized in a 44px opus control next to the nav pills + account chip.
+   The opus shells tag it with .op-bell (NotificationsBell's className lands
+   on its wrapper div), so this 24px glyph + scaled badge apply ONLY here —
+   glass/calm/console/neu keep the shared 20px bell unchanged. The trigger
+   keeps the 44px touch target (h-11 w-11 in the shared component, pinned
+   here with var(--op-ctl)), hover uses the opus hover token, and the
+   button padding is zeroed: the shared Button's px-4 left the 44px box
+   only 12px for the glyph, flex-squeezing it to 12×20 (measured) — the
+   real reason the bell read undersized. The badge is the button's only
+   direct <span> child. */
+[data-family="opus"] .op-bell > button { width: var(--op-ctl); height: var(--op-ctl); padding: 0; border-radius: var(--op-radius); color: var(--op-ink); }
+[data-family="opus"] .op-bell > button:hover { background: var(--op-hover); color: var(--op-ink); }
+[data-family="opus"] .op-bell > button > svg { width: 24px; height: 24px; flex: none; }
+[data-family="opus"] .op-bell > button > span { min-width: 18px; height: 18px; font-size: 11px; }
 [data-family="opus"] .op-account {
   display: flex; align-items: center; gap: 8px; min-height: var(--op-ctl);
   padding: 4px 14px 4px 6px; border-radius: 22px; background: transparent; border: 0; cursor: pointer; color: var(--op-ink);

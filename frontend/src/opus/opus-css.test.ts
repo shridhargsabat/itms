@@ -513,3 +513,29 @@ describe('opus.css F13 completeness audits (#459)', () => {
     expect(ruleBody('op-iconbtn')).toContain('height: var(--op-ctl)');
   });
 });
+
+describe('opus.css notification bell glyph (topbar)', () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+
+  it('both opus shells tag the shared bell with the op-bell hook', () => {
+    for (const shell of ['OpusShell.tsx', 'OpusPortalShell.tsx']) {
+      const src = readFileSync(resolve(dir, shell), 'utf8');
+      expect(src, shell).toContain('<NotificationsBell className="op-bell" />');
+    }
+  });
+
+  it('glyph is 24px inside the kept 44px target; badge scales to 18px/11px', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-bell > button\s*{[^}]*width:\s*var\(--op-ctl\)[^}]*height:\s*var\(--op-ctl\)[^}]*padding:\s*0;/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-bell > button:hover\s*{[^}]*background:\s*var\(--op-hover\)/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-bell > button > svg\s*{[^}]*width:\s*24px[^}]*height:\s*24px[^}]*flex:\s*none/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-bell > button > span\s*{[^}]*min-width:\s*18px[^}]*height:\s*18px[^}]*font-size:\s*11px/s);
+  });
+
+  it('no broader .op-bell rule can leak the 24px glyph outside opus', () => {
+    const bellRules = css
+      .split('\n')
+      .filter((l) => l.includes('.op-bell') && l.includes('{'));
+    expect(bellRules.length).toBeGreaterThan(0);
+    expect(bellRules.every((l) => l.startsWith('[data-family="opus"]'))).toBe(true);
+  });
+});
