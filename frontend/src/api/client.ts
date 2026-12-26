@@ -192,7 +192,16 @@ export function getCachedUser(): AuthUser | null {
  * first paint reactively.
  */
 export function cacheUser(user: AuthUser): void {
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  // Best-effort: storage writes throw exactly where this self-heal
+  // matters most (privacy mode / quota / evicted storage). An uncaught
+  // throw inside me() would turn a successful /auth/me into a
+  // RequireAuth hard failure → clearSession + /login bounce for a user
+  // whose cookie is perfectly valid. The live user still resolves.
+  try {
+    localStorage.setItem(USER_KEY, JSON.stringify(user));
+  } catch {
+    /* cache write failed — me() still returns the user */
+  }
 }
 
 export class ApiError extends Error {

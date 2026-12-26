@@ -318,14 +318,12 @@
   transition: transform 0.22s cubic-bezier(0.22, 0.68, 0.32, 1);
 }
 [data-family="opus"] .op-sheet-dragging { transition: none; }
-/* Same below-viewport extension as .op-tabbar::before: the sheet is
-   also position:fixed; bottom:0 and stopped ~59pt above the physical
-   bottom on iOS standalone. Paints --op-surface under the sheet's
-   bottom edge (offscreen where the viewport already reaches it). */
-[data-family="opus"] .op-sheet::before {
-  content: ""; position: absolute; left: 0; right: 0; top: 100%;
-  height: calc(env(safe-area-inset-bottom, 0px) + 64px); background: var(--op-surface);
-}
+/* No sheet ::before below-box extension (round-2): the sheet is a
+   scroll container (overflow-y: auto above), which CLIPS a top:100%
+   pseudo — it painted nothing below the sheet and only added dead
+   scrollable overflow. The sheet's below-viewport band is painted by
+   the html canvas rule in the ≤640px block (same backstop as the tab
+   bar), which is not clipped. */
 [data-family="opus"] .op-sheet-dragzone {
   /* Handle + header row only: the tile grid below keeps normal scrolling. */
   touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
@@ -548,9 +546,20 @@
   /* Canvas paint for the below-viewport band: html background paints
      the whole canvas (incl. the strip under a shortened iOS standalone
      viewport) while the guarded body rule above keeps --op-bg on the
-     body box inside the viewport. Scoped to mounted shells (:has
-     .op-root) so login/other surfaces keep their page bg. */
-  [data-family="opus"]:has(.op-root) { background: var(--op-surface); }
+     body box inside the viewport. Scoped to mounted shells so
+     login/other surfaces keep their page bg. This canvas paint is what
+     carries BOTH fixed bottom surfaces to the physical bottom — the
+     tab bar's ::before above, and the sheet (whose overflow-y:auto
+     would clip a below-box ::before; see the sheet block).
+     Workspace shell: .op-root without .op-portal. Portal shell: its
+     own --op-surface scale (#ffffff light / #143026 dark, matching the
+     .op-portal token blocks) redeclared on html — custom properties
+     defined on the .op-portal descendant never inherit upward, same
+     pattern as the --op-bg overscroll redeclaration outside this
+     block — so the portal canvas never takes the workspace surface. */
+  [data-family="opus"]:has(.op-root:not(.op-portal)) { background: var(--op-surface); }
+  [data-family="opus"]:has(.op-portal) { --op-surface: #ffffff; background: var(--op-surface); }
+  .dark[data-family="opus"]:has(.op-portal) { --op-surface: #143026; }
   /* Clearance: last rows/buttons scroll fully above the fixed bar. */
   [data-family="opus"] .op-main { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
   [data-family="opus"] .op-main.flush { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }

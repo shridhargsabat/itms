@@ -146,6 +146,26 @@ describe('OpusShell', () => {
     expect(account.querySelector('.op-face')?.textContent).toBe('ER');
   });
 
+  it('me() resolves ADMIN while localStorage.setItem throws → staff nav + initials, no bounce', async () => {
+    // Real me() is mocked here, but the shell path must stay renderable
+    // when storage writes fail (evicted/private-mode PWA): useMe treats
+    // the resolved live user as authoritative regardless of cache
+    // writability — the best-effort cacheUser guard itself is covered
+    // in client.session.test.ts with the real me().
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('QuotaExceededError', 'QuotaExceededError');
+    });
+    mockMe.mockResolvedValue({ id: 'u1', email: 'ada@x.com', name: 'Ada Admin', role: 'ADMIN', department: 'IT' });
+    try {
+      renderShell();
+      expect(await screen.findByRole('link', { name: 'Dashboard' })).toBeTruthy();
+      const account = screen.getByRole('button', { name: /Account: Ada Admin/ });
+      expect(account.querySelector('.op-face')?.textContent).toBe('AD');
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
   it('unknown identity renders the user glyph, never a literal ? avatar', async () => {
     renderShell();
     const account = await screen.findByRole('button', { name: /Account:/ });
