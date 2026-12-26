@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   addOnboardingTask,
   createOnboardingEvent,
   deleteOnboardingEvent,
   deleteOnboardingTask,
   getCachedUser,
+  getLicenses,
   getOnboardingDetail,
   getOnboardingEvents,
+  listAssets,
   updateOnboardingEvent,
   updateOnboardingTask,
 } from '@/api/client';
@@ -405,6 +407,7 @@ export default function OpusOnboarding() {
           deleteTaskPending={removeTask.isPending}
           deleteTaskError={removeTask.isError ? removeTask.error : null}
           onChanged={invalidateOnboarding}
+          onToast={showToast}
           onEdit={() => setEditingEventId(selectedId)}
         />
       )}
@@ -446,27 +449,99 @@ function EventDetailDrawer(props: {
   deleteTaskPending: boolean;
   deleteTaskError: unknown;
   onChanged: () => void;
+  onToast: (msg: string) => void;
   onEdit: () => void;
 }) {
-  const { detail, isAdmin, onClose, onChanged, onEdit } = props;
+  const { detail, isAdmin, onClose, onChanged, onToast, onEdit } = props;
   const [deleting, setDeleting] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newCat, setNewCat] = useState<OnboardingTaskCategory>('OTHER');
+  const [newAssetId, setNewAssetId] = useState('');
+  const [newLicenseId, setNewLicenseId] = useState('');
+  const [editingLinksId, setEditingLinksId] = useState<string | null>(null);
+  const [editAssetId, setEditAssetId] = useState('');
+  const [editLicenseId, setEditLicenseId] = useState('');
+
+  // A2: optional asset/license links for a task. One fetch each for the
+  // whole drawer (no per-row N+1); the same cached lists name the chips.
+  const assetsQ = useQuery({
+    queryKey: ['assets', 'onboarding-picker'],
+    queryFn: () => listAssets({ limit: 500 }),
+    enabled: !!detail,
+  });
+  const licensesQ = useQuery({
+    queryKey: ['licenses', 'onboarding-picker'],
+    queryFn: () => getLicenses({ limit: 500 }),
+    enabled: !!detail,
+  });
+  const assets = useMemo(() => assetsQ.data?.items ?? [], [assetsQ.data]);
+  const licenses = useMemo(() => licensesQ.data?.items ?? [], [licensesQ.data]);
+  const assetOptions = useMemo(
+    () => [
+      { value: '', label: 'None' },
+      ...assets.map((a) => ({ value: a.id, label: `${a.asset_tag} · ${a.name}` })),
+    ],
+    [assets],
+  );
+  const licenseOptions = useMemo(
+    () => [
+      { value: '', label: 'None' },
+      ...licenses.map((l) => ({ value: l.id, label: `${l.name} · ${l.seats_used}/${l.seats_total} seats` })),
+    ],
+    [licenses],
+  );
 
   const addTask = useMutation({
-    mutationFn: () => addOnboardingTask(detail!.event.id, { title: newTitle, category: newCat }),
-    onSuccess: () => {
+    mutationFn: (vars: { title: string; category: OnboardingTaskCategory; assetId: string; licenseId: string }) =>
+      addOnboardingTask(detail!.event.id, {
+        title: vars.title,
+        category: vars.category,
+        ...(vars.assetId ? { asset_id: vars.assetId } : {}),
+        ...(vars.licenseId ? { license_id: vars.licenseId } : {}),
+      }),
+    onSuccess: (_result, vars) => {
       // Clear only if the input still holds what was submitted (#269).
-      setNewTitle((cur) => (cur === newTitle ? '' : cur));
+      setNewTitle((cur) => (cur === vars.title ? '' : cur));
+      setNewAssetId((cur) => (cur === vars.assetId ? '' : cur));
+      setNewLicenseId((cur) => (cur === vars.licenseId ? '' : cur));
       onChanged();
     },
   });
 
+  // A2 edit: PATCH both links every save — `null` clears server-side
+  // (Option<Option<Uuid>>), a value sets it; omitting would leave it.
+  const editLinks = useMutation({
+    mutationFn: (vars: { taskId: string; assetId: string; licenseId: string }) =>
+      updateOnboardingTask(vars.taskId, {
+        asset_id: vars.assetId || null,
+        license_id: vars.licenseId || null,
+      }),
+    onSuccess: (result) => {
+      setEditingLinksId(null);
+      onChanged();
+      const effects = result.effects ?? [];
+      if (effects.length > 0) onToast(effects.map((e) => e.detail).join(' · '));
+    },
+  });
+
   const anyPending =
-    props.togglePending || props.toggleEventPending || props.deleteEventPending || props.deleteTaskPending || addTask.isPending;
+    props.togglePending || props.toggleEventPending || props.deleteEventPending || props.deleteTaskPending ||
+    addTask.isPending || editLinks.isPending;
   const alertError =
     props.toggleError ?? props.toggleEventError ?? props.deleteEventError ?? props.deleteTaskError ??
-    (addTask.isError ? addTask.error : null);
+    (addTask.isError ? addTask.error : null) ??
+    (editLinks.isError ? editLinks.error : null);
+
+  const submitAdd = () => {
+    if (!newTitle.trim() || anyPending) return;
+    addTask.mutate({ title: newTitle, category: newCat, assetId: newAssetId, licenseId: newLicenseId });
+  };
+
+  const openEditLinks = (t: OnboardingTask) => {
+    setEditingLinksId(t.id);
+    setEditAssetId(t.asset_id ?? '');
+    setEditLicenseId(t.license_id ?? '');
+  };
 
   if (props.isLoading || !detail) {
     return (
@@ -523,6 +598,8 @@ function EventDetailDrawer(props: {
                 {groupTasks.map((t) => {
                   const done = t.status === 'DONE';
                   const overdue = !done && !!t.due_date && daysFromToday(t.due_date) < 0;
+                  const linkedAsset = assets.find((a) => a.id === t.asset_id);
+                  const linkedLicense = licenses.find((l) => l.id === t.license_id);
                   return (
                     <div key={t.id} className="op-ppl-task">
                       <input
@@ -537,9 +614,25 @@ function EventDetailDrawer(props: {
                         <span className="op-ppl-task-title">
                           <span style={{ textDecoration: done ? 'line-through' : undefined }}>{t.title}</span>
                           <span className="op-ppl-cat">{t.category.replace('_', ' ')}</span>
-                          {t.asset_tag && <span className="op-ppl-chip">{t.asset_tag}</span>}
+                          {t.asset_tag && (
+                            <span
+                              className="op-ppl-chip"
+                              title={linkedAsset ? `${linkedAsset.asset_tag} · ${linkedAsset.name}` : undefined}
+                            >
+                              {t.asset_tag}
+                            </span>
+                          )}
                           {t.license_id && (
-                            <span className="op-ppl-chip" title={`License ${t.license_id}`}>License linked</span>
+                            <span
+                              className="op-ppl-chip"
+                              title={
+                                linkedLicense
+                                  ? `${linkedLicense.name} · ${linkedLicense.seats_used}/${linkedLicense.seats_total} seats`
+                                  : `License ${t.license_id}`
+                              }
+                            >
+                              License linked
+                            </span>
                           )}
                         </span>
                         <span className="op-ppl-task-meta">
@@ -551,18 +644,77 @@ function EventDetailDrawer(props: {
                           {t.completed_at && <span>Done {formatDateOnly(t.completed_at)}</span>}
                           {t.note && <span style={{ overflowWrap: 'anywhere' }}>{t.note}</span>}
                         </span>
+                        {isAdmin && editingLinksId === t.id && (
+                          <div className="op-ppl-addrow">
+                            <div className="op-ppl-linkfield">
+                              <span>Asset (optional)</span>
+                              <Select
+                                value={editAssetId}
+                                disabled={anyPending}
+                                onChange={setEditAssetId}
+                                options={assetOptions}
+                                searchable
+                                name="edit-task-asset-filter"
+                                ariaLabel={`Asset for ${t.title}`}
+                              />
+                            </div>
+                            <div className="op-ppl-linkfield">
+                              <span>License (optional)</span>
+                              <Select
+                                value={editLicenseId}
+                                disabled={anyPending}
+                                onChange={setEditLicenseId}
+                                options={licenseOptions}
+                                searchable
+                                name="edit-task-license-filter"
+                                ariaLabel={`License for ${t.title}`}
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              className="op-btn primary"
+                              disabled={anyPending}
+                              onClick={() =>
+                                editLinks.mutate({ taskId: t.id, assetId: editAssetId, licenseId: editLicenseId })
+                              }
+                            >
+                              {editLinks.isPending ? 'Saving…' : 'Save links'}
+                            </button>
+                            <button
+                              type="button"
+                              className="op-btn"
+                              disabled={anyPending}
+                              onClick={() => setEditingLinksId(null)}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        )}
                       </div>
                       {isAdmin && (
-                        <button
-                          type="button"
-                          className="op-iconbtn"
-                          disabled={anyPending || props.deleteTaskPending}
-                          onClick={() => props.onDeleteTask(t.id)}
-                          aria-label={`Delete task ${t.title}`}
-                          title="Delete task"
-                        >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
-                        </button>
+                        <span style={{ display: 'flex', gap: 6, flex: 'none' }}>
+                          <button
+                            type="button"
+                            className="op-iconbtn"
+                            disabled={anyPending}
+                            onClick={() => (editingLinksId === t.id ? setEditingLinksId(null) : openEditLinks(t))}
+                            aria-label={`Edit links for ${t.title}`}
+                            title="Edit links"
+                            aria-expanded={editingLinksId === t.id}
+                          >
+                            <Link2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="op-iconbtn"
+                            disabled={anyPending || props.deleteTaskPending}
+                            onClick={() => props.onDeleteTask(t.id)}
+                            aria-label={`Delete task ${t.title}`}
+                            title="Delete task"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </span>
                       )}
                     </div>
                   );
@@ -586,7 +738,7 @@ function EventDetailDrawer(props: {
               onKeyDown={(e) => {
                 if (e.key !== 'Enter') return;
                 if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-                if (newTitle.trim() && !anyPending) addTask.mutate();
+                submitAdd();
               }}
             />
             <Select
@@ -596,11 +748,35 @@ function EventDetailDrawer(props: {
               options={CATS.map((c) => ({ value: c, label: c.replace('_', ' ') }))}
               ariaLabel="New checklist item category"
             />
+            <div className="op-ppl-linkfield">
+              <span>Asset (optional)</span>
+              <Select
+                value={newAssetId}
+                disabled={anyPending}
+                onChange={setNewAssetId}
+                options={assetOptions}
+                searchable
+                name="new-task-asset-filter"
+                ariaLabel="Asset for new task"
+              />
+            </div>
+            <div className="op-ppl-linkfield">
+              <span>License (optional)</span>
+              <Select
+                value={newLicenseId}
+                disabled={anyPending}
+                onChange={setNewLicenseId}
+                options={licenseOptions}
+                searchable
+                name="new-task-license-filter"
+                ariaLabel="License for new task"
+              />
+            </div>
             <button
               type="button"
               className="op-btn primary"
               disabled={!newTitle.trim() || anyPending}
-              onClick={() => { if (newTitle.trim()) addTask.mutate(); }}
+              onClick={submitAdd}
             >
               {addTask.isPending ? 'Adding…' : 'Add'}
             </button>
