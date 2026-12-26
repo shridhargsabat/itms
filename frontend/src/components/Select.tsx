@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn, inputCls } from '@/lib/utils';
-import { clampMenuTop, dismissSoftKeyboard, hidePopoverEl, menuShouldClose, subscribeVisualViewport, useNativePopover, viewportBox } from '@/lib/popover';
+import { clampMenuTop, dismissSoftKeyboard, dismissedBySameGesture, hidePopoverEl, menuShouldClose, subscribeVisualViewport, useNativePopover, viewportBox } from '@/lib/popover';
 
 export interface SelectOption {
   value: string;
@@ -318,6 +318,9 @@ export default function Select({
       close();
       return;
     }
+    // Same-gesture echo: this press's pointerdown already light-dismissed
+    // the menu (React committed open=false) — opening now would reopen it.
+    if (dismissedBySameGesture(ref.current)) return;
     const el = ref.current;
     if (!el) return;
     el.scrollIntoView({ block: 'nearest' });

@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Bell, BellOff } from 'lucide-react';
 import { getNotifications, getUnreadCount, markAllNotificationsRead, markNotificationRead } from '@/api/client';
 import { cn, formatDate } from '@/lib/utils';
-import { hidePopoverEl, useNativePopover } from '@/lib/popover';
+import { dismissedBySameGesture, hidePopoverEl, useNativePopover } from '@/lib/popover';
 import { Button } from '@/components/Button';
 
 const KIND_ICON: Record<string, string> = {
@@ -123,7 +123,10 @@ export default function NotificationsBell({ className }: { className?: string })
     <div ref={boxRef} className={cn('relative', className)}>
       <Button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (open) close();
+          else if (!dismissedBySameGesture(boxRef.current)) setOpen(true);
+        }}
         aria-label={`Notifications${count ? ` (${count} unread)` : ''}`}
         aria-expanded={open}
         aria-haspopup="dialog"

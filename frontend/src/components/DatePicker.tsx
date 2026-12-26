@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn, inputCls } from '@/lib/utils';
-import { clampMenuTop, dismissSoftKeyboard, hidePopoverEl, menuShouldClose, subscribeVisualViewport, useNativePopover, viewportBox } from '@/lib/popover';
+import { clampMenuTop, dismissSoftKeyboard, dismissedBySameGesture, hidePopoverEl, menuShouldClose, subscribeVisualViewport, useNativePopover, viewportBox } from '@/lib/popover';
 
 /** Parse an ISO `YYYY-MM-DD` string into a LOCAL-midnight Date (never
  *  `new Date(iso)` — that parses as UTC midnight and shifts a day in
@@ -361,7 +361,12 @@ export default function DatePicker({
         type="button"
         id={id}
         disabled={disabled}
-        onClick={() => (open ? close() : openMenu())}
+        onClick={() => {
+          if (open) close();
+          // Same-gesture echo guard (lib/popover): the press that ends in
+          // this click may already have light-dismissed the panel.
+          else if (!dismissedBySameGesture(ref.current)) openMenu();
+        }}
         onKeyDown={onTriggerKeyDown}
         aria-haspopup="dialog"
         aria-expanded={open}

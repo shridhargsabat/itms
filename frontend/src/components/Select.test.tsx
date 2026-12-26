@@ -286,6 +286,29 @@ describe('Select native popover (MWG wave C)', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('same-gesture echo: a press that light-dismisses on pointerdown does not reopen on its click', () => {
+    render(<Select ariaLabel="Priority" value="" onChange={vi.fn()} options={options} />);
+    const trigger = screen.getByRole('button', { name: 'Priority' });
+    // Open with a real press sequence.
+    fireEvent.pointerDown(trigger);
+    fireEvent.click(trigger);
+    const menu = document.body.querySelector('[role="listbox"]') as HTMLElement;
+    expect(menu).not.toBeNull();
+    // Second press on the OPEN trigger: pointerdown light-dismisses the
+    // popover (toggle closed commits open=false) BEFORE the click lands.
+    fireEvent.pointerDown(trigger);
+    act(() => { menu.hidePopover(); });
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+    // The click ending that same press must NOT reopen the menu.
+    fireEvent.click(trigger);
+    expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    // A fresh press (new pointerdown) opens it on the first tap.
+    fireEvent.pointerDown(trigger);
+    fireEvent.click(trigger);
+    expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+  });
+
   it('trigger toggle closes through the popover and the menu can reopen cleanly', () => {
     render(<Select ariaLabel="Priority" value="" onChange={vi.fn()} options={options} />);
     const trigger = screen.getByRole('button', { name: 'Priority' });

@@ -153,6 +153,87 @@ export function clampMenuTop(preferred: number, box: ViewportBox, menuHeight: nu
   return Math.max(min, Math.min(preferred, max));
 }
 
+/**
+ * Same-gesture light-dismiss echo guard.
+ *
+ * On a real pointer press the browser light-dismisses an open
+ * `popover="auto"` on `pointerdown` (the press is outside the popover),
+ * queues `toggle` (newState closed) and React commits `open=false` —
+ * then the `click` that ends the same press runs the trigger's toggle
+ * handler, which now reads closed and RE-OPENS the menu. Automation
+ * (pointerdown+click in one tick) never sees it; a finger press does.
+ *
+ * The echo is detectable instead of timed: a module-level capture
+ * `pointerdown` listener records the press (time + target) and clears
+ * any earlier dismiss; `useNativePopover` records each native dismiss
+ * with the popover element and its wrapper (`insideRefs[0]`). A trigger
+ * about to OPEN on a click asks `dismissedBySameGesture(wrapper)` —
+ * true only when that same press (target inside this wrapper) dismissed
+ * THIS popover. Cross-popover taps (press dismisses A, opens B) and
+ * pointer-less synthetic clicks (keyboard/test) are never blocked.
+ * Closes are never guarded — only open paths call this.
+ */
+const SAME_GESTURE_WINDOW_MS = 1000;
+let lastPointerDownAt = 0;
+let lastPointerDownTarget: Node | null = null;
+let lastNativeDismissAt = 0;
+let lastDismissedEls = new Set<HTMLElement>();
+let pointerDownTrackingInstalled = false;
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+/** Install the once-for-the-app capture `pointerdown` recorder. */
+export function ensurePointerDownTracking(): void {
+  if (pointerDownTrackingInstalled || typeof document === 'undefined') return;
+  pointerDownTrackingInstalled = true;
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      lastPointerDownAt = nowMs();
+      lastPointerDownTarget = e.target instanceof Node ? e.target : null;
+      // A fresh press starts a new gesture: an earlier dismiss is no
+      // longer this gesture's echo.
+      lastNativeDismissAt = 0;
+      lastDismissedEls = new Set();
+    },
+    { capture: true, passive: true },
+  );
+}
+
+/**
+ * Record a native (or native-style) dismiss. `els` identifies the
+ * popover: its own element plus its stable wrapper — the trigger guard
+ * passes the wrapper, which stays mounted while the popover unmounts.
+ * Non-popover menus (OpusMenu) call this from their outside-close path.
+ */
+export function recordPopoverDismiss(...els: (HTMLElement | null | undefined)[]): void {
+  ensurePointerDownTracking();
+  lastNativeDismissAt = nowMs();
+  lastDismissedEls = new Set(els.filter((el): el is HTMLElement => el != null));
+}
+
+/** True when a dismiss was recorded within the last `ms` milliseconds. */
+export function justDismissed(ms = 400): boolean {
+  return lastNativeDismissAt > 0 && nowMs() - lastNativeDismissAt <= ms;
+}
+
+/**
+ * True when the last recorded dismiss was caused by the current press:
+ * recorded at/after the last `pointerdown` and still fresh. With `el`
+ * (the calling component's stable wrapper), the press target must be
+ * inside `el` and the dismiss must belong to `el`'s popover.
+ */
+export function dismissedBySameGesture(el?: HTMLElement | null): boolean {
+  if (!justDismissed(SAME_GESTURE_WINDOW_MS)) return false;
+  if (lastNativeDismissAt < lastPointerDownAt) return false;
+  if (!el) return true;
+  if (lastDismissedEls.size > 0 && !lastDismissedEls.has(el)) return false;
+  if (!lastPointerDownTarget || !el.contains(lastPointerDownTarget)) return false;
+  return true;
+}
+
 /** Minimal structural ref type (covariant — accepts any element ref). */
 export interface PopoverRef {
   readonly current: HTMLElement | null;
@@ -192,6 +273,7 @@ export function useNativePopover(
   insideRef.current = insideRefs;
 
   useLayoutEffect(() => {
+    ensurePointerDownTracking();
     if (!open) return;
     const el = popRef.current;
     if (!el) return;
@@ -199,7 +281,10 @@ export function useNativePopover(
       showPopoverEl(el);
       // `toggle` does not bubble — listen on the element itself.
       const onToggle = (e: Event) => {
-        if ((e as ToggleEvent).newState === 'closed') dismissRef.current();
+        if ((e as ToggleEvent).newState === 'closed') {
+          recordPopoverDismiss(el, insideRef.current?.[0]?.current);
+          dismissRef.current();
+        }
       };
       el.addEventListener('toggle', onToggle);
       return () => {
@@ -210,12 +295,16 @@ export function useNativePopover(
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node;
       const inside = (insideRef.current ?? []).some((r) => r.current?.contains(t));
-      if (!inside) dismissRef.current();
+      if (!inside) {
+        recordPopoverDismiss(el, insideRef.current?.[0]?.current);
+        dismissRef.current();
+      }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
+        recordPopoverDismiss(el, insideRef.current?.[0]?.current);
         dismissRef.current();
       }
     };

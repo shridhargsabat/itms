@@ -26,7 +26,7 @@ import {
 } from '@/lib/theme';
 import { THEME_REGISTRY, type ThemeMeta as RegistryMeta } from '@/lib/theme-registry';
 import { Button } from '@/components/Button';
-import { hidePopoverEl, useNativePopover } from '@/lib/popover';
+import { dismissedBySameGesture, hidePopoverEl, useNativePopover } from '@/lib/popover';
 import { cn } from '@/lib/utils';
 
 const MODE_ICONS: Record<ThemeMode, typeof Sun> = {
@@ -160,7 +160,10 @@ export default function ThemeToggle({ className, showLabel, direction = 'down', 
         title={labelText}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={() => {
+          if (open) close();
+          else if (!dismissedBySameGesture(rootRef.current)) setOpen(true);
+        }}
         onKeyDown={closeOnEscape}
         variant={variant}
         size="icon"

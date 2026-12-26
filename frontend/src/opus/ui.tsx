@@ -3,6 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { clearSession, getCachedUser, getRoles, logout } from '@/api/client';
 import { isStaffUser, roleLabel } from '@/lib/roleLabel';
+import { dismissedBySameGesture, ensurePointerDownTracking, recordPopoverDismiss } from '@/lib/popover';
 import ThemeToggle from '@/components/ThemeToggle';
 import {
   AlertTriangle,
@@ -265,6 +266,13 @@ export function OpusMenu({
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
 
+  // Install the shared pointerdown recorder now (no useNativePopover here)
+  // so the press that ends in an outside-mousedown close is on record
+  // when its follow-up click reaches the trigger guard.
+  useEffect(() => {
+    ensurePointerDownTracking();
+  }, []);
+
   const close = () => {
     setOpen(false);
     onClose?.();
@@ -279,7 +287,14 @@ export function OpusMenu({
       }
     };
     const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) close();
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+        // Record the outside dismiss so the click that ends this same
+        // press cannot re-open the menu through the trigger toggle
+        // (lib/popover same-gesture guard; OpusMenu is not a native
+        // popover, so its mousedown close is the dismiss source).
+        recordPopoverDismiss(wrapRef.current);
+        close();
+      }
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('mousedown', onDown);
@@ -295,7 +310,10 @@ export function OpusMenu({
     <div className="op-menu-wrap" ref={wrapRef}>
       <div ref={triggerRef}>
         {trigger({
-          onClick: () => setOpen((v) => !v),
+          onClick: () => {
+            if (open) close();
+            else if (!dismissedBySameGesture(wrapRef.current)) setOpen(true);
+          },
           'aria-expanded': open,
           'aria-haspopup': 'menu',
         })}
