@@ -236,13 +236,19 @@
   flex: 0 0 auto; white-space: nowrap; scroll-snap-align: start;
   display: inline-flex; align-items: center; gap: 6px;
   padding: 10px 14px; border-radius: var(--op-radius);
-  color: var(--op-soft); text-decoration: none; font-size: 15px; min-height: var(--op-ctl);
+  color: var(--op-soft); text-decoration: none; font-size: 15px; font-weight: 600; min-height: var(--op-ctl);
 }
+/* The More trigger is a <button> carrying .op-navlink: reset the UA button
+   chrome here (not inline — an inline background would defeat the .on tint,
+   and inline `font: inherit` reset the size to the inherited 16px, making
+   More render larger than its 15px sibling links). font-family inherits;
+   size/weight come from .op-navlink above, same as the sibling links. */
+[data-family="opus"] button.op-navlink { border: 0; background: transparent; cursor: pointer; font-family: inherit; }
 /* The More trigger is the one nav item wrapped in .op-menu-wrap; snap the
    wrapper (the actual flex item) as well as the link items. */
 [data-family="opus"] .op-nav > .op-menu-wrap { flex: 0 0 auto; scroll-snap-align: start; }
 [data-family="opus"] .op-navlink:hover { color: var(--op-ink); }
-[data-family="opus"] .op-navlink.on { color: var(--op-ink); background: var(--op-tint); font-weight: 600; }
+[data-family="opus"] .op-navlink.on { color: var(--op-ink); background: var(--op-tint); }
 [data-family="opus"] .op-bar-end { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; }
 [data-family="opus"] .op-count {
   margin-inline-start: 2px; padding: 1px 7px; border-radius: 10px;
@@ -291,6 +297,7 @@
   color: var(--op-ink); text-decoration: none; background: transparent; border: 0; cursor: pointer; font: inherit; text-align: start; width: calc(100% + 20px);
 }
 [data-family="opus"] .op-menu-row:hover { background: var(--op-hover); }
+[data-family="opus"] .op-menu-row.on { background: var(--op-hover); font-weight: 600; }
 [data-family="opus"] .op-main { padding: 24px max(4vw, 16px, env(safe-area-inset-left), env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)); max-width: 1360px; margin-inline: auto; width: 100%; box-sizing: border-box; }
 [data-family="opus"] .op-main.flush { padding: 0; max-width: none; }
 
@@ -1673,7 +1680,7 @@
   padding: 9px 14px; border-radius: 22px; color: var(--op-ink); min-height: var(--op-ctl);
 }
 [data-family="opus"] .op-portal .op-p-bar .op-navlink:hover { background: var(--op-hover); color: var(--op-ink); }
-[data-family="opus"] .op-portal .op-p-bar .op-navlink.on { background: var(--op-ink); color: var(--op-bg); font-weight: 550; }
+[data-family="opus"] .op-portal .op-p-bar .op-navlink.on { background: var(--op-ink); color: var(--op-bg); }
 [data-family="opus"] .op-portal .op-p-bar .op-account .op-face { background: var(--op-ink); color: var(--op-bg); }
 
 /* — Portal pages: Home is full-bleed; the rest keep the 1240 column. — */

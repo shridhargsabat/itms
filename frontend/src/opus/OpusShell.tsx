@@ -299,6 +299,10 @@ export default function OpusShell() {
   const onSheetRoute =
     sheetPrimaries.some((p) => pathMatches(p.to, p.end)) ||
     sheetRestGroups.some((g) => g.children.some((c) => pathMatches(c.to, c.end)));
+  // Desktop More parity with the phone tab bar (audit #5): when the
+  // current route lives under the desktop More menu, its trigger lights
+  // up as the active item and names the current page.
+  const currentRest = rest.find((c) => pathMatches(c.to, c.end));
 
   // Sheet dismissal (shared BottomNav pattern): Escape/scrim return focus
   // to the More trigger; link clicks navigate and let the pathname effect
@@ -448,20 +452,36 @@ export default function OpusShell() {
             <OpusMenu
               label="More"
               trigger={(props) => (
-                <button type="button" className="op-navlink" style={{ border: 0, background: 'transparent', cursor: 'pointer', font: 'inherit' }} {...props}>
-                  More
+                <button
+                  type="button"
+                  className={currentRest ? 'op-navlink on' : 'op-navlink'}
+                  aria-current={currentRest ? 'page' : undefined}
+                  aria-label={currentRest ? `More menu, current page ${currentRest.label}` : undefined}
+                  {...props}
+                >
+                  {currentRest ? currentRest.label : 'More'}
                   <ChevronDown className="h-4 w-4" aria-hidden="true" />
                 </button>
               )}
             >
               {(close) => (
                 <>
-                  {rest.map((c) => (
-                    <NavLink key={c.to} to={c.to} className="op-menu-row" role="menuitem" onClick={close}>
-                      <c.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                      <span>{c.label}</span>
-                    </NavLink>
-                  ))}
+                  {rest.map((c) => {
+                    const current = pathMatches(c.to, c.end);
+                    return (
+                      <NavLink
+                        key={c.to}
+                        to={c.to}
+                        className={current ? 'op-menu-row on' : 'op-menu-row'}
+                        role="menuitem"
+                        aria-current={current ? 'page' : undefined}
+                        onClick={close}
+                      >
+                        <c.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                        <span>{c.label}</span>
+                      </NavLink>
+                    );
+                  })}
                 </>
               )}
             </OpusMenu>
