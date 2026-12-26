@@ -8,6 +8,7 @@ import {
   MessageSquare,
   Paperclip,
   Plus,
+  SlidersHorizontal,
   Ticket as TicketIcon,
   Trash2,
   X,
@@ -187,6 +188,24 @@ function errText(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
+/** ≤640px branch (same matchMedia pattern as Calm/Neu/Console tickets):
+ *  List renders cards + a Filters drawer instead of the dense table. */
+function useIsMobile(): boolean {
+  const [mobile, setMobile] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 640px)').matches
+      : false,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 640px)');
+    const on = () => setMobile(mq.matches);
+    on();
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return mobile;
+}
+
 /** Inline picker fetch failure + Retry (glass GL-TKT-FE-03 pattern). */
 function PickerLoadError({ label, error, onRetry }: { label: string; error: unknown; onRetry: () => void }) {
   return (
@@ -231,6 +250,8 @@ export default function OpusTickets() {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
   const [newOpen, setNewOpen] = useState(false);
+  const mobile = useIsMobile();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [newTicketPending, setNewTicketPending] = useState(false);
   const { page, pageSize, setPage, setPageSize, reset, offset } = useServerPagination(20);
   useEffect(() => {
@@ -542,6 +563,41 @@ export default function OpusTickets() {
     openTicket(t);
   };
 
+  // Status/priority/type/overdue controls: inline in the desktop toolbar,
+  // behind the Filters drawer on mobile (one copy in the DOM at a time).
+  const filterFieldCount = [status, priority, type].filter(Boolean).length + (overdueOnly ? 1 : 0);
+  const filterFields = (
+    <>
+      <Select
+        ariaLabel="Filter tickets by status"
+        value={status}
+        onChange={(v) => updateParam('status', v)}
+        options={[{ value: '', label: 'All Statuses' }, ...TICKET_STATUSES.map((s) => ({ value: s, label: s.replace('_', ' ') }))]}
+      />
+      <Select
+        ariaLabel="Filter tickets by priority"
+        value={priority}
+        onChange={(v) => updateParam('priority', v)}
+        options={[{ value: '', label: 'All Priorities' }, ...PRIORITIES.map((p) => ({ value: p, label: p }))]}
+      />
+      <Select
+        ariaLabel="Filter tickets by type"
+        value={type}
+        onChange={(v) => updateParam('type', v)}
+        options={[{ value: '', label: 'All Types' }, ...TICKET_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }))]}
+      />
+      <button
+        type="button"
+        className="op-btn"
+        aria-pressed={overdueOnly}
+        aria-label="Show overdue only"
+        onClick={() => updateParam('overdue', overdueOnly ? '' : 'true')}
+      >
+        Overdue
+      </button>
+    </>
+  );
+
   return (
     <div className="op-tkt">
       <header className="op-page-head">
@@ -588,34 +644,34 @@ export default function OpusTickets() {
           value={view === 'board' ? 'Board' : 'List'}
           onChange={(v) => setViewPersist(v === 'Board' ? 'board' : 'list')}
         />
-        <Select
-          ariaLabel="Filter tickets by status"
-          value={status}
-          onChange={(v) => updateParam('status', v)}
-          options={[{ value: '', label: 'All Statuses' }, ...TICKET_STATUSES.map((s) => ({ value: s, label: s.replace('_', ' ') }))]}
-        />
-        <Select
-          ariaLabel="Filter tickets by priority"
-          value={priority}
-          onChange={(v) => updateParam('priority', v)}
-          options={[{ value: '', label: 'All Priorities' }, ...PRIORITIES.map((p) => ({ value: p, label: p }))]}
-        />
-        <Select
-          ariaLabel="Filter tickets by type"
-          value={type}
-          onChange={(v) => updateParam('type', v)}
-          options={[{ value: '', label: 'All Types' }, ...TICKET_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }))]}
-        />
-        <button
-          type="button"
-          className="op-btn"
-          aria-pressed={overdueOnly}
-          aria-label="Show overdue only"
-          onClick={() => updateParam('overdue', overdueOnly ? '' : 'true')}
-        >
-          Overdue
-        </button>
+        {!mobile && filterFields}
+        {mobile && (
+          <button
+            type="button"
+            className="op-btn"
+            aria-haspopup="dialog"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(true)}
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            Filters{filterFieldCount > 0 ? ` (${filterFieldCount})` : ''}
+          </button>
+        )}
       </div>
+
+      {mobile && filtersOpen && (
+        <OpusDrawer label="Filters" onClose={() => setFiltersOpen(false)}>
+          <div className="op-tkt-filter-sheet">
+            {filterFields}
+            {activeFilterCount > 0 && (
+              <button type="button" className="op-btn" onClick={clearFilters}>Clear all</button>
+            )}
+            <button type="button" className="op-btn primary" onClick={() => setFiltersOpen(false)}>
+              Done
+            </button>
+          </div>
+        </OpusDrawer>
+      )}
 
       {recentSearches.length > 0 && (
         <div className="op-tkt-recent">
@@ -644,14 +700,16 @@ export default function OpusTickets() {
 
       <div className="op-tkt-subtoolbar">
         {view === 'list' && (
-          <Choice
-            label="Show"
-            options={SHOWS.map((s) => s.key)}
-            value={currentShow}
-            onChange={(v) => onShowChange(v as ShowKey)}
-            counts={showCounts}
-            optionLabels={Object.fromEntries(SHOWS.map((s) => [s.key, s.label]))}
-          />
+          <div className="op-tkt-showtabs">
+            <Choice
+              label="Show"
+              options={SHOWS.map((s) => s.key)}
+              value={currentShow}
+              onChange={(v) => onShowChange(v as ShowKey)}
+              counts={showCounts}
+              optionLabels={Object.fromEntries(SHOWS.map((s) => [s.key, s.label]))}
+            />
+          </div>
         )}
         {view === 'board' && (
           <Select ariaLabel="Sort board tickets" value={kanbanSortValue} onChange={onBoardSortChange} options={BOARD_SORT_OPTIONS} />
@@ -711,9 +769,39 @@ export default function OpusTickets() {
             {isFetching && !isLoading && (
               <p role="status" className="op-tkt-updating">Updating…</p>
             )}
+            {mobile ? (
+              isLoading ? (
+                <div aria-busy="true" aria-label="Loading tickets" className="op-tkt-cardlist">
+                  {[0, 1, 2].map((i) => <div key={i} className="op-tkt-skel" />)}
+                </div>
+              ) : (
+                <ul className="op-tkt-cardlist" aria-label="Tickets">
+                  {rows.map((t) => (
+                    <li key={t.id}>
+                      <button
+                        type="button"
+                        className={selectedId === t.id ? 'op-tkt-card on' : 'op-tkt-card'}
+                        onClick={() => openTicket(t)}
+                        aria-label={`${t.ticket_number}: ${t.title}`}
+                      >
+                        <span className="op-tkt-card-top">
+                          <span className="op-tkt-num">{t.ticket_number}</span>
+                          {t.source === 'EMAIL' && <span className="op-tkt-email">Email</span>}
+                        </span>
+                        <b>{t.title}</b>
+                        <span className="op-tkt-card-tags">
+                          <Badge v={t.status} />
+                          <Badge v={PRIO_BADGE[t.priority] ?? t.priority} />
+                          <SlaChip dueAt={t.sla_due_at} policyHours={slaHours(t.priority)} status={t.status} />
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : (
             <div className="op-tkt-tablewrap">
-              <table className="op-tkt-table">
-                <caption>Tickets</caption>
+              <table className="op-tkt-table" aria-label="Tickets">
                 <thead>
                   <tr>
                     {SORTABLE.slice(0, 1).map((c) => (
@@ -760,6 +848,7 @@ export default function OpusTickets() {
                 </tbody>
               </table>
             </div>
+            )}
             <div className="op-tkt-pager">
               <span role="status">
                 Showing {showFrom}–{showTo} of {matchCount} tickets

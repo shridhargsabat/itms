@@ -636,3 +636,69 @@ describe('opus.css notification bell glyph (topbar)', () => {
     expect(bellRules.every((l) => l.startsWith('[data-family="opus"]'))).toBe(true);
   });
 });
+
+describe('opus.css custom checkbox (audit #13)', () => {
+  it('20px appearance:none box, plum/peach checked via tokens, focus ring, indeterminate dash', () => {
+    const base = css.match(/\[data-family="opus"\] \.op-checkbox\s*{([^}]*)}/)?.[1] ?? '';
+    expect(base).toContain('appearance: none');
+    expect(base).toContain('width: 20px');
+    expect(base).toContain('height: 20px');
+    expect(css).toMatch(/\.op-checkbox:checked\s*{[^}]*background:\s*var\(--op-accent\)/s);
+    expect(css).toMatch(/\.op-checkbox:checked::after\s*{[^}]*background:\s*var\(--op-on-accent\)/s);
+    expect(css).toMatch(/\.op-checkbox:indeterminate::after\s*{[^}]*background:\s*var\(--op-on-accent\)/s);
+    expect(css).toMatch(/\.op-checkbox:focus-visible\s*{[^}]*outline:\s*2px solid var\(--op-focus\)/s);
+    expect(css).toMatch(/\.op-checkbox:disabled\s*{[^}]*opacity:/s);
+  });
+
+  it('no native accent-color checkboxes or legacy checkbox classes remain in opus.css', () => {
+    expect(css).not.toContain('accent-color');
+    expect(css).not.toContain('.op-asset-check');
+    expect(css).not.toContain('.op-mst-checkbox');
+  });
+
+  it('table header cells vertically centre their content (Labels baseline, audit #13)', () => {
+    expect(css).toMatch(/\.op-mst-tbl th\s*{[^}]*vertical-align:\s*middle/s);
+  });
+});
+
+describe('opus.css table surfaces (audit #1 P0)', () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+
+  it('defines the Clarity header-band token in both schemes', () => {
+    expect(css).toContain('--op-table-head: #fbeae4;');
+    expect(css).toContain('--op-table-head: #32203a;');
+  });
+
+  it('re-paints the glass hardcoded slate table washes with opus tokens in both guard chains', () => {
+    // The glass Task-11 rules in index.css hardcode rgb(248 250 252 / .95)
+    // light and rgb(15 23 42 / .95) dark thead washes; their guard chains
+    // match under opus, so opus must outrank them by replicating the chains
+    // verbatim plus [data-family="opus"].
+    expect(css).toContain(`${DAY_GUARD} table thead`);
+    expect(css).toContain(`${DARK_GUARD} table thead`);
+    expect(css).toMatch(new RegExp(`${DAY_GUARD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} table thead[^{]*{[^}]*background-color:\\s*var\\(--op-table-head\\)`, 's'));
+    expect(css).toMatch(new RegExp(`${DARK_GUARD.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} table thead[^{]*{[^}]*background-color:\\s*var\\(--op-table-head\\)`, 's'));
+    // Rows sit on the card/page surface, separators on --op-line, hover --op-hover.
+    expect(css).toContain(`${DAY_GUARD} table tbody {`);
+    expect(css).toContain(`${DARK_GUARD} table tbody {`);
+    expect(css).not.toContain('rgb(15 23 42');
+    expect(css).not.toContain('rgb(248 250 252');
+  });
+
+  it('clips the tinted header inside the rounded Masters/Labels card', () => {
+    expect(ruleBody('op-mst-tblwrap')).toContain('overflow: hidden');
+    expect(ruleBody('op-mst-tblwrap')).toContain('border-radius: var(--op-radius-lg)');
+  });
+
+  it('keeps a start inset on the Reports first column and log density on Audit rows', () => {
+    expect(css).toMatch(/\.op-reports th:first-child,\s*\[data-family="opus"\] \.op-reports td:first-child\s*{[^}]*padding-inline-start:\s*12px/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-audit \.op-tkt-table td\s*{[^}]*padding-top:\s*1px[^}]*padding-bottom:\s*1px/s);
+  });
+
+  it('Tickets table carries its name on aria-label, with no visible caption strip', () => {
+    const src = readFileSync(resolve(dir, 'OpusTickets.tsx'), 'utf8');
+    expect(src).not.toContain('<caption>Tickets</caption>');
+    expect(src).toContain('<table className="op-tkt-table" aria-label="Tickets">');
+    expect(css).not.toContain('.op-tkt-table caption');
+  });
+});

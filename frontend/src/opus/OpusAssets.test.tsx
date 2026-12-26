@@ -223,6 +223,20 @@ describe('OpusAssets', () => {
     expect(screen.queryByRole('dialog', { name: /HP ProBook 450/ })).toBeNull();
   });
 
+  it('row checkbox is the first element inside the row, before the asset name (audit #13)', async () => {
+    renderAssets();
+    const row = await screen.findByRole('button', { name: /HP ProBook 450, AST-0002/ });
+    const checkbox = within(row).getByLabelText(/Select HP ProBook 450/) as HTMLInputElement;
+    expect(checkbox.className.split(/\s+/)).toContain('op-checkbox');
+    // DOM order: checkbox precedes the name text inside the same row container.
+    const nameEl = within(row).getByText('HP ProBook 450');
+    expect(row.contains(checkbox)).toBe(true);
+    expect(
+      checkbox.compareDocumentPosition(nameEl) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(row.firstElementChild).toBe(checkbox);
+  });
+
   it('extends cover via the B4 endpoint and toasts on success', async () => {
     renderAssets();
     fireEvent.click(await screen.findByRole('button', { name: /Dell Latitude 7440/ }));

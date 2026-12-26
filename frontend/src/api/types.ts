@@ -155,6 +155,10 @@ export interface DashboardMetrics {
   open_tickets: number;
   high_priority_count: number;
   in_stock_count: number;
+  /** Devices in service (backend definition: status ASSIGNED only).
+   * Optional only for stale cached payloads predating the field — the
+   * backend always sends it now. */
+  devices_in_service?: number;
   warranty_alerts_count: number;
   onboarding_overdue: number;
   open_requests: number;
@@ -203,7 +207,7 @@ export interface TodayResponse {
   savings_basis: string;
 }
 
-/** One weekday of opened/solved counts from GET /insights/overview (Opus F2, #448). */
+/** One calendar day of opened/solved counts from GET /insights/overview (Opus F2, #448). */
 export interface OverviewTicketsDaily {
   date: string;
   opened: number;

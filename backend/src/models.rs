@@ -160,6 +160,11 @@ pub struct DashboardMetrics {
     pub open_tickets: i64,
     pub high_priority_count: i64,
     pub in_stock_count: i64,
+    /// Devices in service: assets ASSIGNED to a user. IN_STOCK (unassigned,
+    /// on the shelf), MAINTENANCE (in repair) and RETIRED are excluded —
+    /// the one shared definition the Dashboard card renders, so it can
+    /// never count shelf stock as in service.
+    pub devices_in_service: i64,
     /// Assets whose warranty expires within 90 days or has already expired
     /// (excludes RETIRED — same filter as the Warranty view).
     pub warranty_alerts_count: i64,
@@ -185,6 +190,7 @@ pub struct DashboardMetricsScalars {
     pub open_tickets: i64,
     pub high_priority_count: i64,
     pub in_stock_count: i64,
+    pub devices_in_service: i64,
     pub warranty_alerts_count: i64,
     pub onboarding_overdue: i64,
     pub open_requests: i64,

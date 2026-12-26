@@ -15,7 +15,7 @@ import Select from '@/components/Select';
 import { FieldError, errProps } from '@/components/FieldError';
 import { isStaffUser } from '@/lib/roleLabel';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Find, OpusEmptyState, OpusToast, useOpusToast } from '@/opus/ui';
+import { Badge, Choice, Find, OpusCheckbox, OpusEmptyState, OpusToast, useOpusToast } from '@/opus/ui';
 import { money } from '@/opus/money';
 
 /**
@@ -660,9 +660,7 @@ function AppFormModal(props: {
             />
           </label>
           <label className="op-apps-ai">
-            <input
-              type="checkbox"
-              className="op-asset-check"
+            <OpusCheckbox
               checked={usesAi}
               disabled={pending}
               onChange={(e) => setUsesAi(e.target.checked)}
