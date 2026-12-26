@@ -85,6 +85,21 @@ describe('OpusLabels', () => {
     expect(screen.getByRole('button', { name: 'Print labels (1)' })).toBeTruthy();
   });
 
+  it('select-all checkbox is indeterminate when only part of the page is selected (audit #13)', async () => {
+    const a3 = makeAsset(3, { name: 'Third Asset' });
+    h.listAssets.mockResolvedValue({ items: [A1, a3], total: 2 });
+    renderLabels();
+    await screen.findByText('AST-0001');
+    const head = screen.getByLabelText('Select all assets on this page') as HTMLInputElement;
+    expect(head.indeterminate).toBe(false);
+    fireEvent.click(screen.getByLabelText('Select AST-0001'));
+    expect(head.indeterminate).toBe(true);
+    expect(head.checked).toBe(false);
+    fireEvent.click(screen.getByLabelText('Select AST-0003'));
+    expect(head.indeterminate).toBe(false);
+    expect(head.checked).toBe(true);
+  });
+
   it('single-row print button opens the printer modal for that asset', async () => {
     renderLabels();
     fireEvent.click(await screen.findByRole('button', { name: 'Print label for AST-0001' }));

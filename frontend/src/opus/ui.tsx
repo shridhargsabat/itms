@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEventHandler, type MouseEventHandler, type ReactNode } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { clearSession, getRoles, logout } from '@/api/client';
@@ -181,6 +181,36 @@ export function Find({
         onChange={(e) => onChange(e.target.value)}
       />
     </label>
+  );
+}
+
+/**
+ * Shared custom 20px checkbox (audit #13): a real input (native semantics,
+ * keyboard, form behaviour) with `appearance: none` — plum checked in light,
+ * peach in dark via --op-accent/--op-on-accent, focus ring on --op-focus.
+ * Never use accent-color/native checkboxes in the opus family.
+ */
+export function OpusCheckbox(props: {
+  checked?: boolean;
+  indeterminate?: boolean;
+  disabled?: boolean;
+  name?: string;
+  id?: string;
+  'aria-label'?: string;
+  className?: string;
+  onChange?: ChangeEventHandler<HTMLInputElement>;
+  onClick?: MouseEventHandler<HTMLInputElement>;
+}) {
+  const { indeterminate, className, ...rest } = props;
+  return (
+    <input
+      type="checkbox"
+      ref={(el) => {
+        if (el) el.indeterminate = !!indeterminate;
+      }}
+      className={['op-checkbox', className].filter(Boolean).join(' ')}
+      {...rest}
+    />
   );
 }
 
