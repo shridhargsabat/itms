@@ -6,7 +6,7 @@ import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { formatDate } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
-import { Badge } from '@/opus/ui';
+import { Badge, OpusEmptyState } from '@/opus/ui';
 
 /**
  * Opus Audit Log (F9a, #455) — behaviour ported from the fixed
@@ -251,9 +251,12 @@ export default function OpusAuditLog() {
         )
       ) : rows.length === 0 ? (
         <div className="op-asset-panel">
-          <ScrollText className="h-8 w-8" aria-hidden="true" />
-          <p className="op-asset-panel-title">{hasFilters ? `No matches among the ${FILTER_WINDOW} most recent events.` : 'No audit entries yet'}</p>
-          {!hasFilters && <p>Events will appear here as users make changes across the workspace.</p>}
+          <OpusEmptyState
+            compact
+            icon={ScrollText}
+            title={hasFilters ? `No matches among the ${FILTER_WINDOW} most recent events` : 'No audit entries yet'}
+            description={hasFilters ? undefined : 'Events will appear here as users make changes across the workspace.'}
+          />
         </div>
       ) : (
         <>

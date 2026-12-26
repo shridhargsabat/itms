@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getPortalAssets } from '@/api/client';
 import type { Asset } from '@/api/types';
-import { Badge } from './ui';
+import { ShieldCheck } from 'lucide-react';
+import { Badge, OpusEmptyState } from './ui';
 import {
   AskItDialog,
   type AskPreset,
@@ -14,7 +15,6 @@ import {
   daysUntil,
   fmtDate,
 } from './OpusPortalShared';
-import { Empty } from './ui';
 
 function coverLine(a: Asset): string {
   const cover = coverOf(a.warranty_expiry);
@@ -36,7 +36,7 @@ export default function OpusPortalCover() {
         <PortalError error={assets.error} fallback="Could not load your devices." onRetry={() => void assets.refetch()} />
       ) : (
         <>
-          {!assets.data?.length && <Empty>No devices yet.</Empty>}
+          {!assets.data?.length && <OpusEmptyState icon={ShieldCheck} title="No devices yet" description="Cover details for your devices will appear here once IT assigns one." />}
           <ul className="op-p-covers">
             {assets.data?.map((a) => {
               const cover = coverOf(a.warranty_expiry);

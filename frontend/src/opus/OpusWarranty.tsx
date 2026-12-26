@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, ShieldCheck } from 'lucide-react';
 import {
   extendAssetWarranty,
   getCachedUser,
@@ -10,7 +10,7 @@ import {
 } from '@/api/client';
 import type { Asset, WarrantyAlert } from '@/api/types';
 import { OpusAssetDrawer } from '@/opus/OpusAssets';
-import { Badge, Empty, Find, OpusToast, useOpusToast } from '@/opus/ui';
+import { Badge, Find, OpusEmptyState, OpusToast, useOpusToast } from '@/opus/ui';
 import { formatDateOnly } from '@/lib/utils';
 import { useClientPagination } from '@/lib/usePagination';
 
@@ -343,9 +343,9 @@ export default function OpusWarranty() {
 
             {groups.length === 0 ? (
               hasBucketError ? null : hasAlerts ? (
-                <Empty onClear={() => setSearch('')}>No matching warranty alerts. Clear the search to see everything.</Empty>
+                <OpusEmptyState icon={ShieldCheck} title="No matching warranty alerts" description="Clear the search to see everything." onClear={() => setSearch('')} />
               ) : (
-                <Empty>Everything has ≥ 90 days of warranty (or none recorded).</Empty>
+                <OpusEmptyState icon={ShieldCheck} title="Everything has ≥ 90 days of warranty (or none recorded)" />
               )
             ) : (
               groups.map((g) => (

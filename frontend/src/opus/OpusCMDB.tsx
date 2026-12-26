@@ -7,7 +7,7 @@ import { FieldError, errProps } from '@/components/FieldError';
 import Select from '@/components/Select';
 import { formatEnum } from '@/lib/formatEnum';
 import { OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Find, OpusToast, useOpusToast } from '@/opus/ui';
+import { Badge, Choice, Find, OpusEmptyState, OpusToast, useOpusToast } from '@/opus/ui';
 
 /**
  * Opus CMDB (F9a, #455) — behaviour ported from the fixed calm/CalmCMDB.tsx
@@ -215,11 +215,7 @@ export default function OpusCMDB() {
               <LoadError title="Couldn't load configuration items" error={topology.error} onRetry={() => void topology.refetch()} />
             </div>
           ) : sorted.length === 0 ? (
-            <div className="op-cmdb-empty">
-              <Network className="h-8 w-8" aria-hidden="true" />
-              <p className="op-cmdb-panel-title">No configuration items</p>
-              <p>No configuration items found in the topology yet.</p>
-            </div>
+            <OpusEmptyState icon={Network} title="No configuration items" description="No configuration items found in the topology yet." />
           ) : (
             <div className="op-cmdb-stack">
               <div className="op-tkt-tablewrap op-cmdb-tblwrap">
@@ -252,7 +248,7 @@ export default function OpusCMDB() {
                       </tr>
                     ))}
                     {pageRows.length === 0 && (
-                      <tr><td colSpan={4} className="op-quiet op-cmdb-emptycell">{query.trim() ? `No configuration items match "${query.trim()}".` : 'No configuration items found.'}</td></tr>
+                      <tr><td colSpan={4}><OpusEmptyState compact icon={Network} title={query.trim() ? `No configuration items match "${query.trim()}"` : 'No configuration items found'} /></td></tr>
                     )}
                   </tbody>
                 </table>
@@ -288,11 +284,7 @@ export default function OpusCMDB() {
               {root && <p className="op-quiet op-cmdb-rootcat">{formatEnum(root.category)}</p>}
               <div className="op-cmdb-impactlist">
                 {impact.data.impacted.length === 0 ? (
-                  <div className="op-cmdb-empty">
-                    <GitBranch className="h-7 w-7" aria-hidden="true" />
-                    <p className="op-cmdb-panel-title">No downstream impact</p>
-                    <p>No downstream impact found for this asset.</p>
-                  </div>
+                  <OpusEmptyState compact icon={GitBranch} title="No downstream impact" description="No downstream impact found for this asset." />
                 ) : (
                   impact.data.impacted.map((a, i) => (
                     <div key={`${a.asset_id}-${i}`} className="op-cmdb-impactrow" style={{ marginLeft: Math.min(a.depth * 18, 144) }}>
@@ -336,11 +328,7 @@ export default function OpusCMDB() {
               {topology.isError ? (
                 <LoadError title="Couldn't load relationships" error={topology.error} onRetry={() => void topology.refetch()} />
               ) : allEdges.length === 0 ? (
-                <div className="op-cmdb-empty">
-                  <GitBranch className="h-7 w-7" aria-hidden="true" />
-                  <p className="op-cmdb-panel-title">No relationships</p>
-                  <p>No relationships defined between configuration items yet.</p>
-                </div>
+                <OpusEmptyState compact icon={GitBranch} title="No relationships" description="No relationships defined between configuration items yet." />
               ) : visibleEdges.length === 0 ? (
                 <p className="op-quiet op-cmdb-nomatch">{`No relationships match "${query.trim()}".`}</p>
               ) : (

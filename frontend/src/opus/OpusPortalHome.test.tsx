@@ -142,7 +142,7 @@ describe('OpusPortalHome', () => {
       summary({ devices: [asset({ warranty_expiry: null })], recent_tickets: [], open_requests: 0 }),
     );
     renderHome();
-    expect(await screen.findByText('Nothing open. Anything you ask for will show its progress here.')).toBeTruthy();
+    expect(await screen.findByText('Nothing open')).toBeTruthy();
     expect(screen.getByText('No cover date recorded')).toBeTruthy();
   });
 });

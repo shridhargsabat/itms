@@ -210,7 +210,7 @@ describe('OpusApps', () => {
     renderApps();
     expect(await screen.findByText('Slack')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Needs decision' }));
-    expect(await screen.findByText('No apps need a decision right now.')).toBeTruthy();
+    expect(await screen.findByText('No apps need a decision right now')).toBeTruthy();
     expect(screen.queryByText('Slack')).toBeNull();
     expect(screen.queryByText('TorrentClient')).toBeNull();
   });
@@ -223,7 +223,7 @@ describe('OpusApps', () => {
     expect(screen.getByText('Notion')).toBeTruthy();
     expect(screen.getByText('ChatGPT')).toBeTruthy();
     expect(screen.queryByText('TorrentClient')).toBeNull();
-    expect(screen.queryByText('No apps need a decision right now.')).toBeNull();
+    expect(screen.queryByText('No apps need a decision right now')).toBeNull();
   });
 
   it('search rides the server params in every section queryKey', async () => {

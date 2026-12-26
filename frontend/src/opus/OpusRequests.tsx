@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import {
-  CheckCircle2, Clock, Plus, ShieldCheck, ThumbsDown, ThumbsUp, XCircle,
+  CheckCircle2, ClipboardList, Clock, Plus, ShieldCheck, ThumbsDown, ThumbsUp, XCircle,
 } from 'lucide-react';
 import { formatDetailValue } from '@/lib/formatValue';
 import { useServerPagination } from '@/lib/usePagination';
@@ -20,7 +20,7 @@ import { SUBJECT_MAX_LENGTH, formatDateOnly } from '@/lib/utils';
 import { useOpenRequest } from '@/lib/useOpenRequest';
 import { isStaffUser } from '@/lib/roleLabel';
 import { OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Empty, Who } from '@/opus/ui';
+import { Badge, Choice, OpusEmptyState, Who } from '@/opus/ui';
 
 /**
  * Opus Requests (F7, #453) — behaviour parity with glass/calm Requests:
@@ -210,14 +210,16 @@ export default function OpusRequests() {
         </div>
       ) : list.length === 0 ? (
         <>
-          <Empty>
-            {tab === 'pending'
-              ? 'No pending approvals. No requests are waiting for approval. New submissions will appear here.'
-              : 'No requests here yet. Raise your first structured request to get started.'}
-          </Empty>
-          <button type="button" className="op-btn primary" onClick={() => setCreating(true)}>
-            <Plus className="h-5 w-5" aria-hidden="true" /> New Request
-          </button>
+          <OpusEmptyState
+            icon={tab === 'pending' ? ShieldCheck : ClipboardList}
+            title={tab === 'pending' ? 'No pending approvals' : 'No requests here yet'}
+            description={tab === 'pending' ? 'No requests are waiting for approval. New submissions will appear here.' : 'Raise your first structured request to get started.'}
+            action={
+              <button type="button" className="op-btn primary" onClick={() => setCreating(true)}>
+                <Plus className="h-5 w-5" aria-hidden="true" /> New Request
+              </button>
+            }
+          />
         </>
       ) : (
         <div className="op-req-list">

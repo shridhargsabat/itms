@@ -1,13 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, LayoutDashboard } from 'lucide-react';
 import { getDashboardMetrics, getInsightsOverview } from '@/api/client';
 import type { InsightsOverviewResponse } from '@/api/types';
 import { formatEnum } from '@/lib/formatEnum';
 import { Bars, Columns, Donut, Lines } from '@/opus/charts';
 import { money, compact } from '@/opus/money';
-import { Choice, Empty } from '@/opus/ui';
+import { Choice, OpusEmptyState } from '@/opus/ui';
 
 /**
  * Opus Dashboard at `/analytics` (F2, #448): the prototype Dashboard layout
@@ -179,9 +179,7 @@ export default function OpusDashboard() {
       </header>
 
       {isEmpty ? (
-        <Empty>
-          No dashboard data yet — tickets, devices and software costs will appear here once there is activity.
-        </Empty>
+        <OpusEmptyState icon={LayoutDashboard} title="No dashboard data yet" description="Tickets, devices and software costs will appear here once there is activity." />
       ) : (
         <>
           <div className="op-figures">

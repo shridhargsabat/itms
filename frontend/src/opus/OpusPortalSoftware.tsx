@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, getPortalLicenses, releasePortalSeat } from '@/api/client';
 import type { PortalSeat } from '@/api/types';
+import { KeyRound } from 'lucide-react';
 import { OpusModal } from './OpusDialog';
+import { OpusEmptyState } from './ui';
 import {
   AskItDialog,
   type AskPreset,
@@ -63,7 +65,7 @@ export default function OpusPortalSoftware() {
                 </button>
               </li>
             ))}
-            {!mine.length && <li className="op-p-quiet">No software yet.</li>}
+            {!mine.length && <li><OpusEmptyState compact icon={KeyRound} title="No software yet" /></li>}
           </ul>
 
           {catalogue.length > 0 && (

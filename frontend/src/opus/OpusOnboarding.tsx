@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { Link2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarCheck, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
 import {
   addOnboardingTask,
   createOnboardingEvent,
@@ -27,7 +27,7 @@ import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Empty, Find, Meter, OpusCheckbox, OpusToast, useOpusToast } from '@/opus/ui';
+import { Badge, Choice, Find, Meter, OpusCheckbox, OpusEmptyState, OpusToast, useOpusToast } from '@/opus/ui';
 import { formatDateOnly } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
 
@@ -304,14 +304,13 @@ export default function OpusOnboarding() {
 
       {!events.isLoading && !events.isError && list.length === 0 && (
         <>
-          <Empty onClear={search || statusFilter !== 'all' ? () => { setSearch(''); setSearchInput(''); setStatusFilter('all'); setPage(1); } : undefined}>
-            {search || statusFilter !== 'all'
-              ? 'No events match those filters.'
-              : tab === 'OFFBOARDING'
-                ? 'No leaver events yet. Create a leaver event to track asset recovery, access revocation, and data wipe.'
-                : 'No joiner events yet. Create a joiner event to start tracking assets and access for a new hire.'}
-          </Empty>
-          {isAdmin && !search && statusFilter === 'all' && newButton}
+          <OpusEmptyState
+            icon={CalendarCheck}
+            title={search || statusFilter !== 'all' ? 'No events match those filters' : tab === 'OFFBOARDING' ? 'No leaver events yet' : 'No joiner events yet'}
+            description={search || statusFilter !== 'all' ? undefined : tab === 'OFFBOARDING' ? 'Create a leaver event to track asset recovery, access revocation, and data wipe.' : 'Create a joiner event to start tracking assets and access for a new hire.'}
+            onClear={search || statusFilter !== 'all' ? () => { setSearch(''); setSearchInput(''); setStatusFilter('all'); setPage(1); } : undefined}
+            action={isAdmin && !search && statusFilter === 'all' ? newButton : undefined}
+          />
         </>
       )}
 

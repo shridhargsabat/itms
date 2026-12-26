@@ -18,6 +18,7 @@ import {
   CircleDot,
   Clock,
   Flame,
+  Inbox,
   LogOut,
   Minus,
   Package,
@@ -248,6 +249,51 @@ export function Find({
   );
 }
 
+export interface OpusEmptyStateProps {
+  /** Icon shown in the tinted circle (decorative). Defaults to Inbox. */
+  icon?: LucideIcon;
+  title?: ReactNode;
+  /** The one supporting line. `children` is accepted as a deprecated alias. */
+  description?: ReactNode;
+  children?: ReactNode;
+  /** Primary next step, rendered centred under the line. */
+  action?: ReactNode;
+  /** Renders a "Clear filters" button next to `action`. */
+  onClear?: () => void;
+  /** Smaller padding/icon for panels, table cells and inline sections. */
+  compact?: boolean;
+}
+
+/**
+ * The one opus empty state (audit #14): icon in a tinted circle, a title,
+ * one supporting line, and an optional centred action. Replaces the five
+ * divergent layouts (centred sentence, sentence+button, left card,
+ * icon+title ad-hoc blocks). Copy stays page-owned — pass the page's
+ * existing sentences as `title`/`description`.
+ */
+export function OpusEmptyState({ icon: Icon = Inbox, title, description, children, action, onClear, compact = false }: OpusEmptyStateProps) {
+  const line = description ?? children;
+  return (
+    <div className={`op-empty${compact ? ' compact' : ''}`}>
+      <span className="op-empty-icon" aria-hidden="true">
+        <Icon aria-hidden="true" className={compact ? 'h-5 w-5' : 'h-6 w-6'} />
+      </span>
+      {title && <p className="op-empty-title">{title}</p>}
+      {line && <p className="op-empty-line">{line}</p>}
+      {(action || onClear) && (
+        <div className="op-empty-action">
+          {action}
+          {onClear && (
+            <button type="button" className="op-btn" onClick={onClear}>
+              Clear filters
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * Shared custom 20px checkbox (audit #13): a real input (native semantics,
  * keyboard, form behaviour) with `appearance: none` — plum checked in light,
@@ -278,17 +324,10 @@ export function OpusCheckbox(props: {
   );
 }
 
-export function Empty({ children, onClear }: { children: ReactNode; onClear?: () => void }) {
-  return (
-    <div className="op-empty">
-      <p>{children}</p>
-      {onClear && (
-        <button type="button" className="op-btn" onClick={onClear}>
-          Clear filters
-        </button>
-      )}
-    </div>
-  );
+/** @deprecated Use OpusEmptyState with title/description/action. Kept as a
+ *  thin alias so unmigrated callers keep the shared layout. */
+export function Empty(props: OpusEmptyStateProps) {
+  return <OpusEmptyState {...props} />;
 }
 
 export interface OpusToastState {

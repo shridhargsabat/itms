@@ -96,6 +96,6 @@ describe('OpusPortalTeam', () => {
     h.getPortalTeam.mockResolvedValue({ department: '  ', colleagues: [], it_contacts: [] });
     renderTeam();
     expect(await screen.findByRole('heading', { name: 'My team' })).toBeTruthy();
-    expect(await screen.findByText('No one else in your department yet.')).toBeTruthy();
+    expect(await screen.findByText('No one else in your department yet')).toBeTruthy();
   });
 });
