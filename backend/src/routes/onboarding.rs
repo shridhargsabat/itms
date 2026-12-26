@@ -59,10 +59,27 @@ pub struct EventQuery {
     pub offset: Option<i64>,
 }
 
-const EVENT_SELECT: &str = "SELECT id, event_type, person_name, person_email, start_date, notes, \
-    status, created_by, created_at, updated_at, \
-    0::bigint AS total_tasks, 0::bigint AS done_tasks, 0::bigint AS overdue_tasks \
-    FROM onboarding_events";
+/// QA D2: real task counts for one event, with the same semantics as
+/// `list_events` (total = all tasks, done = DONE, overdue = PENDING past
+/// due). INSERT/UPDATE `RETURNING` cannot aggregate over the tasks table,
+/// so detail/update/create assign these after their row write instead of
+/// the old hardcoded `0::bigint` placeholders.
+/// Parameterised (`$1`) — the id is bound, never interpolated.
+async fn task_counts<'e, E>(exec: E, event_id: Uuid) -> Result<(i64, i64, i64), AppError>
+where
+    E: sqlx::Executor<'e, Database = Postgres>,
+{
+    Ok(sqlx::query_as(
+        "SELECT COUNT(*)::bigint, \
+                COUNT(*) FILTER (WHERE status = 'DONE')::bigint, \
+                COUNT(*) FILTER (WHERE status = 'PENDING' AND due_date IS NOT NULL \
+                    AND due_date < CURRENT_DATE)::bigint \
+         FROM onboarding_tasks WHERE event_id = $1",
+    )
+    .bind(event_id)
+    .fetch_one(exec)
+    .await?)
+}
 
 // ── list / get ──────────────────────────────────────────────────────────────
 
@@ -158,7 +175,7 @@ async fn get_event(
     Path(id): Path<Uuid>,
 ) -> Result<Json<serde_json::Value>, AppError> {
     let pool = &state.pool;
-    let event = sqlx::query_as::<_, OnboardingEvent>(
+    let mut event = sqlx::query_as::<_, OnboardingEvent>(
         "SELECT id, event_type, person_name, person_email, start_date, notes, status, \
                 created_by, created_at, updated_at, \
                 0::bigint AS total_tasks, 0::bigint AS done_tasks, 0::bigint AS overdue_tasks \
@@ -168,6 +185,13 @@ async fn get_event(
     .fetch_optional(pool)
     .await?
     .ok_or_else(|| AppError::not_found("onboarding event not found"))?;
+
+    // QA D2: the SELECT above still carries 0 placeholders (OnboardingEvent
+    // decodes them); replace with the real counts before responding.
+    let (total, done, overdue) = task_counts(pool, id).await?;
+    event.total_tasks = total;
+    event.done_tasks = done;
+    event.overdue_tasks = overdue;
 
     let tasks = sqlx::query_as::<_, OnboardingTask>(
         "SELECT t.id, t.event_id, t.title, t.category, t.due_date, t.status, t.asset_id, t.license_id, \
@@ -304,6 +328,10 @@ async fn create_event(
         .await?;
     }
 
+    // QA D2: real counts inside the tx (tasks just inserted are visible);
+    // a past-due PENDING task created now already counts as overdue.
+    let (total, done, overdue) = task_counts(&mut *tx, event.id).await?;
+
     write(
         &mut *tx,
         Some(actor_id),
@@ -316,7 +344,9 @@ async fn create_event(
     tx.commit().await?;
 
     let mut ev = event;
-    ev.total_tasks = tasks.len() as i64;
+    ev.total_tasks = total;
+    ev.done_tasks = done;
+    ev.overdue_tasks = overdue;
     Ok((StatusCode::CREATED, Json(ev)))
 }
 
@@ -344,7 +374,7 @@ async fn update_event(
     }
 
     // Explicit null clears (double_option pattern from P0-4).
-    let event = sqlx::query_as::<_, OnboardingEvent>(
+    let mut event = sqlx::query_as::<_, OnboardingEvent>(
         "UPDATE onboarding_events SET \
             person_name = COALESCE($2, person_name), \
             person_email = COALESCE($3, person_email), \
@@ -367,6 +397,13 @@ async fn update_event(
     .bind(body.status)
     .fetch_one(pool)
     .await?;
+
+    // QA D2: RETURNING cannot aggregate over tasks — replace the 0
+    // placeholders with the real counts (same semantics as list_events).
+    let (total, done, overdue) = task_counts(pool, id).await?;
+    event.total_tasks = total;
+    event.done_tasks = done;
+    event.overdue_tasks = overdue;
 
     write(
         pool,
@@ -1936,6 +1973,174 @@ mod b4_write_through_tests {
         let _ = sqlx::query("DELETE FROM users WHERE email LIKE $1")
             .bind(format!("%{marker}%"))
             .execute(pool)
+            .await;
+    }
+}
+
+// ── QA D2: detail/update/create return real task counts ────────────────────
+// Regression: get_event/update_event hardcoded 0::bigint placeholders, so the
+// drawer header always read "0 of 0 done". list_events already computed the
+// real counts; detail/update must match its semantics exactly:
+// total = COUNT(*), done = FILTER status='DONE',
+// overdue = FILTER status='PENDING' AND due_date < CURRENT_DATE.
+#[cfg(test)]
+mod qa_d2_counts_tests {
+    use super::*;
+
+    async fn test_pool() -> Option<sqlx::PgPool> {
+        let url = std::env::var("TEST_DATABASE_URL")
+            .unwrap_or_else(|_| "postgres://itms:***@localhost:5432/itms_test".to_string());
+        match sqlx::postgres::PgPoolOptions::new()
+            .max_connections(5)
+            .connect(&url)
+            .await
+        {
+            Ok(pool) => {
+                sqlx::migrate!("./migrations")
+                    .run(&pool)
+                    .await
+                    .expect("test DB migrations must apply");
+                Some(pool)
+            }
+            Err(e) => {
+                eprintln!("qa_d2: skipping — no test DB ({e})");
+                None
+            }
+        }
+    }
+
+    fn state(pool: &sqlx::PgPool) -> AppState {
+        AppState {
+            pool: pool.clone(),
+            login_attempts: Default::default(),
+            opencode_api_key: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn detail_and_update_return_real_task_counts() {
+        let Some(pool) = test_pool().await else {
+            return;
+        };
+        let marker = Uuid::new_v4().simple().to_string();
+        let st = state(&pool);
+        let admin: Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) \
+             VALUES ('D2 Tester', $1, 'ADMIN', 'IT', 'test-hash', TRUE) RETURNING id",
+        )
+        .bind(format!("d2-admin-{marker}@example.com"))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        let email = format!("d2-{marker}@example.com");
+        let event: Uuid = sqlx::query_scalar(
+            "INSERT INTO onboarding_events (event_type, person_name, person_email, created_by) \
+             VALUES ('ONBOARDING', $1, $2, $3) RETURNING id",
+        )
+        .bind(format!("d2 person {marker}"))
+        .bind(&email)
+        .bind(admin)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        // done (past due), overdue (past due), pending-future, pending-no-due.
+        for (title, due_sql, status) in [
+            ("d2 done task", "CURRENT_DATE - INTERVAL '1 day'", "DONE"),
+            (
+                "d2 overdue task",
+                "CURRENT_DATE - INTERVAL '1 day'",
+                "PENDING",
+            ),
+            (
+                "d2 future task",
+                "CURRENT_DATE + INTERVAL '30 days'",
+                "PENDING",
+            ),
+            ("d2 nodue task", "NULL", "PENDING"),
+        ] {
+            sqlx::query(&format!(
+                "INSERT INTO onboarding_tasks (event_id, title, category, due_date, status) \
+                 VALUES ($1, $2, 'ACCESS', {due_sql}, $3)"
+            ))
+            .bind(event)
+            .bind(format!("{title} {marker}"))
+            .bind(status)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        let Json(detail) = get_event(State(st.clone()), Path(event)).await.unwrap();
+        assert_eq!(detail["event"]["total_tasks"], 4, "detail: {detail}");
+        assert_eq!(detail["event"]["done_tasks"], 1, "detail: {detail}");
+        assert_eq!(detail["event"]["overdue_tasks"], 1, "detail: {detail}");
+        assert_eq!(detail["tasks"].as_array().unwrap().len(), 4);
+
+        let Json(updated) = update_event(
+            State(st.clone()),
+            Extension(admin),
+            Path(event),
+            Json(UpdateOnboardingRequest {
+                person_name: Some(format!("d2 renamed {marker}")),
+                person_email: None,
+                start_date: None,
+                notes: None,
+                status: None,
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(updated.total_tasks, 4);
+        assert_eq!(updated.done_tasks, 1);
+        assert_eq!(updated.overdue_tasks, 1);
+
+        // Unknown id still 404s.
+        let err = get_event(State(st.clone()), Path(Uuid::new_v4()))
+            .await
+            .unwrap_err();
+        assert_eq!(err.status, StatusCode::NOT_FOUND);
+
+        // create_event is consistent: a past-due PENDING task created now
+        // already counts as overdue (done stays 0 on create).
+        let yesterday = chrono::Utc::now().date_naive() - chrono::Duration::days(1);
+        let (code, Json(created)) = create_event(
+            State(st.clone()),
+            Extension(admin),
+            Json(CreateOnboardingRequest {
+                event_type: "ONBOARDING".to_string(),
+                person_name: format!("d2 created {marker}"),
+                person_email: format!("d2-created-{marker}@example.com"),
+                start_date: None,
+                notes: None,
+                tasks: Some(vec![CreateTaskInput {
+                    title: "d2 created overdue".to_string(),
+                    category: "ACCESS".to_string(),
+                    due_date: Some(yesterday),
+                    asset_id: None,
+                    license_id: None,
+                    note: None,
+                }]),
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(code, StatusCode::CREATED);
+        assert_eq!(created.total_tasks, 1);
+        assert_eq!(created.done_tasks, 0);
+        assert_eq!(created.overdue_tasks, 1);
+
+        let _ = sqlx::query("DELETE FROM audit_logs WHERE target_id = $1 OR target_id IN (SELECT e.id FROM onboarding_events e WHERE e.person_email LIKE $2)")
+            .bind(event)
+            .bind(format!("%{marker}%"))
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM onboarding_events WHERE person_email LIKE $1")
+            .bind(format!("%{marker}%"))
+            .execute(&pool)
+            .await;
+        let _ = sqlx::query("DELETE FROM users WHERE email LIKE $1")
+            .bind(format!("%{marker}%"))
+            .execute(&pool)
             .await;
     }
 }
