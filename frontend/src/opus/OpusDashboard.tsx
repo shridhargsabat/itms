@@ -217,7 +217,7 @@ export default function OpusDashboard() {
                 parts={[
                   { name: 'Covered', value: data.warranty_cover.covered, color: 'var(--op-s1)' },
                   { name: 'Ends within 90 days', value: data.warranty_cover.ending_soon, color: 'var(--op-s2)' },
-                  { name: 'Out of cover', value: data.warranty_cover.expired, color: 'var(--op-s3)' },
+                  { name: 'Out of cover', value: data.warranty_cover.expired, color: 'var(--op-bad)' },
                 ]}
               />
             </ChartCard>

@@ -5,7 +5,7 @@ import { Check, Copy, Download, Printer, Repeat } from 'lucide-react';
 import { ApiError, getRepeatIncidents, getReport } from '@/api/client';
 import type { RepeatIncident, ReportCell, ReportColumn, ReportGroup } from '@/api/types';
 import Select from '@/components/Select';
-import { Choice, Empty, Find } from '@/opus/ui';
+import { Badge, Choice, Empty, Find } from '@/opus/ui';
 import { money } from '@/opus/money';
 import { formatDateOnly } from '@/lib/utils';
 
@@ -353,7 +353,7 @@ export default function OpusReports() {
                             <span>{r.title}</span>
                           </div>
                           <div className="op-rep-meta">
-                            <span className="op-rep-pill">{r.ticketType}</span>
+                            <Badge v={r.ticketType} tone="neutral" />
                             {r.assetTag && <span className="op-rep-tag">{r.assetTag}</span>}
                             <span>last: {formatDateOnly(r.lastAt)}</span>
                           </div>
@@ -365,9 +365,7 @@ export default function OpusReports() {
                       </div>
                       <div className="op-rep-chips">
                         {r.ticketNumbers.map((n) => (
-                          <span key={n} className="op-rep-chip">
-                            {n}
-                          </span>
+                          <Badge key={n} tone="neutral">{n}</Badge>
                         ))}
                       </div>
                     </div>

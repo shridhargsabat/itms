@@ -6,6 +6,7 @@ import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { formatDate } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
+import { Badge } from '@/opus/ui';
 
 /**
  * Opus Audit Log (F9a, #455) — behaviour ported from the fixed
@@ -290,12 +291,9 @@ export default function OpusAuditLog() {
                         <td><span className="op-tkt-num">{formatDate(e.created_at)}</span></td>
                         <td>{e.actor_name ?? <span className="op-quiet">system</span>}</td>
                         <td>
-                          <span
-                            title={e.action}
-                            className={`op-audit-pill op-audit-mono${DESTRUCTIVE_ACTION.test(e.action) ? ' bad' : ' neutral'}`}
-                          >
+                          <Badge tone={DESTRUCTIVE_ACTION.test(e.action) ? 'danger' : 'neutral'} title={e.action}>
                             {e.action}
-                          </span>
+                          </Badge>
                         </td>
                         <td><span className="op-tkt-cell">{e.target_type}</span></td>
                         <td><TargetIdCell id={e.target_id} /></td>

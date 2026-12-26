@@ -36,7 +36,7 @@ import type { Priority, Ticket, TicketAttachment, TicketStatus, UpdateTicketInpu
 import { FieldError, errProps } from '@/components/FieldError';
 import NewTicketForm from '@/components/NewTicketForm';
 import Select from '@/components/Select';
-import SlaChip, { SlaBar } from '@/components/SlaChip';
+import { SlaBar, formatSla } from '@/components/SlaChip';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
 import { Badge, Choice, Empty, Find, Who } from '@/opus/ui';
 import { formatDate } from '@/lib/utils';
@@ -181,6 +181,44 @@ function slaBadge(t: Ticket): string | null {
   if (ms < 0) return 'Overdue';
   if (ms < 24 * 3_600_000) return 'Due today';
   return 'On track';
+}
+
+/**
+ * Opus SLA countdown on the ONE shared Badge (audit #9): same live states
+ * and copy as the glass SlaChip — overdue / due ≤10m = danger, ≤50% of the
+ * policy window left = warning, otherwise success; resolved/closed and
+ * no-due render neutral — but sentence case and the semantic pill tones
+ * instead of the grey mono pill. Recomputes every 30s like SlaChip.
+ */
+function SlaBadge({
+  dueAt,
+  policyHours,
+  status,
+}: {
+  dueAt: string | null;
+  policyHours?: number;
+  status?: TicketStatus | string;
+}) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  if (status === 'RESOLVED' || status === 'CLOSED') {
+    return <Badge tone="neutral" title={`Ticket ${String(status).replace('_', ' ')} — SLA no longer applies`}>SLA closed</Badge>;
+  }
+  if (!dueAt) return <Badge tone="neutral">No SLA</Badge>;
+  const left = new Date(dueAt).getTime() - Date.now();
+  const title = `SLA due ${new Date(dueAt).toLocaleString()}`;
+  if (left < 0) return <Badge v="Overdue" title={title}>Overdue {formatSla(left)}</Badge>;
+  if (left <= 10 * 60_000) return <Badge tone="danger" title={title}>SLA {formatSla(left)} · due soon</Badge>;
+  const total = (policyHours ?? 24) * 3_600_000;
+  const frac = total > 0 ? left / total : 1;
+  return (
+    <Badge tone={frac <= 0.5 ? 'warning' : 'success'} title={title}>
+      SLA {formatSla(left)}
+    </Badge>
+  );
 }
 
 function errText(e: unknown, fallback: string): string {
@@ -790,7 +828,7 @@ export default function OpusTickets() {
                         <span className="op-tkt-card-tags">
                           <Badge v={t.status} />
                           <Badge v={PRIO_BADGE[t.priority] ?? t.priority} />
-                          <SlaChip dueAt={t.sla_due_at} policyHours={slaHours(t.priority)} status={t.status} />
+                          <SlaBadge dueAt={t.sla_due_at} policyHours={slaHours(t.priority)} status={t.status} />
                         </span>
                       </button>
                     </li>
@@ -832,7 +870,7 @@ export default function OpusTickets() {
                       </td>
                       <td><Badge v={PRIO_BADGE[t.priority] ?? t.priority} /></td>
                       <td><Badge v={t.status} /></td>
-                      <td><SlaChip dueAt={t.sla_due_at} policyHours={slaHours(t.priority)} status={t.status} /></td>
+                      <td><SlaBadge dueAt={t.sla_due_at} policyHours={slaHours(t.priority)} status={t.status} /></td>
                       <td><span className="op-tkt-cell">{t.ticket_type.replace('_', ' ')}</span></td>
                       <td><Who name={t.requester_name} /></td>
                       <td>{t.assignee_name ? <Who name={t.assignee_name} /> : <span className="op-quiet">—</span>}</td>
@@ -1168,7 +1206,7 @@ function OpusTicketDrawer({
       <div className="op-tkt-slabox">
         <div className="op-tkt-sla-row">
           <span className="op-tkt-eyebrow">SLA · {slaHours(selected.priority)}h policy</span>
-          <SlaChip dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} />
+          <SlaBadge dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} />
         </div>
         <SlaBar dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} />
         <p className="op-quiet">
