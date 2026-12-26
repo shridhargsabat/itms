@@ -182,6 +182,10 @@ export function useSheetDrag(
   useEffect(() => {
     if (!active) {
       dragRef.current = null;
+      // A drag-dismiss sets suppressClickRef for the click trailing
+      // that very drag; it must not survive the close, or it swallows
+      // the first Close tap after the sheet is reopened.
+      suppressClickRef.current = false;
       setDragY(0);
       setDragging(false);
     }
@@ -189,6 +193,10 @@ export function useSheetDrag(
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (dragRef.current) return;
+    // A fresh press starts a new gesture: any suppression left over
+    // from a previous drag is stale and must not eat this gesture's
+    // trailing click (endDrag re-arms it if this drag travels >8px).
+    suppressClickRef.current = false;
     try {
       e.currentTarget.setPointerCapture?.(e.pointerId);
     } catch {

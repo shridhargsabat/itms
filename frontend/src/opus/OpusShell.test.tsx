@@ -326,6 +326,31 @@ describe('OpusShell phone bottom tab bar (#485)', () => {
     expect(document.activeElement).toBe(more);
   });
 
+  // Gate round-2 regression (PR #505): a drag-dismiss sets
+  // suppressClickRef; if that stale flag survives the close, the FIRST
+  // Close tap after reopening is swallowed and the sheet stays open.
+  it('after drag-dismiss, reopening then tapping Close once closes the sheet', async () => {
+    mockPhoneWidth();
+    setUser('ADMIN');
+    renderShell();
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    const more = within(nav).getByRole('button', { name: /more/i });
+    fireEvent.click(more);
+    const sheet = await screen.findByRole('dialog', { name: 'All pages' });
+    Object.defineProperty(sheet, 'offsetHeight', { value: 400, configurable: true });
+    const zone = sheet.querySelector('.op-sheet-dragzone') as HTMLElement;
+    fireEvent.pointerDown(zone, { pointerId: 1, clientY: 100 });
+    fireEvent.pointerMove(zone, { pointerId: 1, clientY: 300 });
+    fireEvent.pointerUp(zone, { pointerId: 1, clientY: 300 });
+    expect(screen.queryByRole('dialog', { name: 'All pages' })).toBeNull();
+    // Reopen and tap Close as the very first interaction: it must close
+    // on that first tap, not be eaten by the drag's click suppression.
+    fireEvent.click(more);
+    const reopened = await screen.findByRole('dialog', { name: 'All pages' });
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Close all pages' }));
+    expect(screen.queryByRole('dialog', { name: 'All pages' })).toBeNull();
+  });
+
   it('a short drag snaps back, and its trailing click cannot fire the Close button', async () => {
     mockPhoneWidth();
     setUser('ADMIN');
