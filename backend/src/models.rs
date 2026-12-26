@@ -47,6 +47,8 @@ pub struct Asset {
     pub purchase_date: Option<NaiveDate>,
     pub warranty_expiry: Option<NaiveDate>,
     pub unit_cost: Option<f64>,
+    /// A8/A9 (migration 0038): ISO code for unit_cost, default INR.
+    pub currency: String,
     pub expected_eol: Option<NaiveDate>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -220,6 +222,9 @@ pub struct CreateAssetRequest {
     pub purchase_date: Option<NaiveDate>,
     pub warranty_expiry: Option<NaiveDate>,
     pub unit_cost: Option<f64>,
+    /// A8/A9 (migration 0038): ISO code for unit_cost; absent/empty → INR.
+    #[serde(default)]
+    pub currency: Option<String>,
     pub expected_eol: Option<NaiveDate>,
     /// #39: vendor master link (validated against vendors table).
     /// GL-CT-04 (#346): "" from a cleared select = None, like ticket payloads.
@@ -256,6 +261,8 @@ pub struct UpdateAssetRequest {
     pub warranty_expiry: Option<Option<NaiveDate>>,
     #[serde(default, deserialize_with = "double_option")]
     pub unit_cost: Option<Option<f64>>,
+    /// A8/A9: absent/empty = unchanged (never clearable to empty).
+    pub currency: Option<String>,
     #[serde(default, deserialize_with = "double_option")]
     pub expected_eol: Option<Option<NaiveDate>>,
     /// #39: None = unchanged, Some(None) = clear the vendor link.
@@ -277,6 +284,18 @@ where
     T: serde::Deserialize<'de>,
 {
     Ok(Some(Option::<T>::deserialize(d)?))
+}
+
+/// A8/A9 (migration 0038): normalize an ISO currency code — trim +
+/// uppercase, valid iff exactly 3 ASCII letters (`^[A-Z]{3}$`, mirroring
+/// the DB CHECK). Empty/invalid → None; callers decide default vs 422.
+pub(crate) fn normalize_currency_code(raw: &str) -> Option<String> {
+    let v = raw.trim().to_uppercase();
+    if v.len() == 3 && v.bytes().all(|b| b.is_ascii_alphabetic()) {
+        Some(v)
+    } else {
+        None
+    }
 }
 
 /// Empty-string-tolerant UUID: missing/absent/"" → None, otherwise parse.
