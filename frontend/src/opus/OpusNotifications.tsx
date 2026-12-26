@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { BellRing, CheckCheck } from 'lucide-react';
+import {
+  Bell, BellRing, CheckCheck, CheckCircle2, Inbox, KeyRound, Mail, MessageSquare,
+  Paperclip, RefreshCw, Ticket, TriangleAlert, XCircle,
+  type LucideIcon,
+} from 'lucide-react';
 import { getNotifications, getUnreadCount, markAllNotificationsRead, markNotificationRead } from '@/api/client';
 import { formatDate } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
@@ -9,14 +13,25 @@ import PaginationFooter from '@/components/PaginationFooter';
 import { Choice } from '@/opus/ui';
 import type { Notification as NotificationItem } from '@/api/types';
 
-const KIND_ICON: Record<string, string> = {
-  TICKET_ASSIGNED: '🎫',
-  TICKET_STATUS: '🔄',
-  TICKET_COMMENT: '💬',
-  REQUEST_ASSIGNED: '📨',
-  REQUEST_APPROVED: '✅',
-  REQUEST_REJECTED: '⛔',
-};
+type NotifTone = 'info' | 'good' | 'bad' | 'warn' | 'mute';
+
+/** Audit #12: outline icons in tinted circles replace the colour emoji.
+ *  Ordered prefix/substring checks cover every kind the backend emits
+ *  (notify() callers in tickets/requests/comments/sla/password/intake);
+ *  unknown kinds fall back to the bell. */
+function kindIcon(kind: string): { Icon: LucideIcon; tone: NotifTone } {
+  if (kind.includes('REJECT')) return { Icon: XCircle, tone: 'bad' };
+  if (kind.includes('APPROV')) return { Icon: CheckCircle2, tone: 'good' };
+  if (kind.startsWith('SLA_')) return { Icon: TriangleAlert, tone: 'warn' };
+  if (kind.includes('PASSWORD')) return { Icon: KeyRound, tone: 'info' };
+  if (kind.includes('COMMENT')) return { Icon: MessageSquare, tone: 'info' };
+  if (kind.includes('ATTACH')) return { Icon: Paperclip, tone: 'info' };
+  if (kind.includes('EMAIL')) return { Icon: Mail, tone: 'info' };
+  if (kind.includes('STATUS')) return { Icon: RefreshCw, tone: 'info' };
+  if (kind.startsWith('REQUEST_')) return { Icon: Inbox, tone: 'info' };
+  if (kind.startsWith('TICKET_')) return { Icon: Ticket, tone: 'info' };
+  return { Icon: Bell, tone: 'mute' };
+}
 
 /** Opus Notifications (F10, #456) — port of the fixed Console/Neu view:
  *  server-side All/Unread-only filter (`unread` in the queryKey + page
@@ -112,7 +127,9 @@ export default function OpusNotifications() {
       )}
 
       <div className="op-notif-list">
-        {items.map((n) => (
+        {items.map((n) => {
+          const { Icon, tone } = kindIcon(n.kind);
+          return (
           <div
             key={n.id}
             role="button"
@@ -125,7 +142,7 @@ export default function OpusNotifications() {
               if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(n); }
             }}
           >
-            <span className="op-notif-icon" aria-hidden="true">{KIND_ICON[n.kind] ?? '🔔'}</span>
+            <span className={`op-notif-icon is-${tone}`} aria-hidden="true"><Icon /></span>
             <span className="op-notif-main">
               <span className="op-notif-title">{n.title}</span>
               <span className="op-notif-body">{n.body}</span>
@@ -133,10 +150,15 @@ export default function OpusNotifications() {
             </span>
             {!n.read_at && <span className="op-notif-dot" role="img" aria-label="Unread" />}
           </div>
-        ))}
+          );
+        })}
       </div>
 
-      {!isLoading && (data?.total ?? 0) > 0 && (
+      {/* Audit #11 follow-through: a single page needs no paginator at all
+          (the shared footer rendered all-disabled First/Prev/Go/Next/Last
+          for six items). Multi-page keeps the shared footer; unifying all
+          lists behind one control (incl. "Load more") is P2 #23. */}
+      {!isLoading && (data?.total ?? 0) > pageSize && (
         <PaginationFooter
           variant="static"
           page={page}
