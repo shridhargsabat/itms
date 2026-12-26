@@ -169,19 +169,12 @@ fn col(name: &str, col_type: &str) -> ReportColumn {
     ReportColumn { name: name.to_string(), col_type: col_type.to_string() }
 }
 
-/// Prototype money() without the symbol handled by the FE: "$1,200".
+/// Backend money string for report summaries: INR by default (`₹` +
+/// en-IN grouping, 0 decimals when whole — see `crate::money`). Report
+/// columns carry no currency of their own, so INR is the documented
+/// default; amounts are never rendered as USD.
 fn money_str(n: f64) -> String {
-    let v = n.round() as i64;
-    let sign = if v < 0 { "-" } else { "" };
-    let digits = v.unsigned_abs().to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    format!("${sign}{out}")
+    crate::money::format_money(n, None)
 }
 
 fn plural(n: i64, one: &str, many: &str) -> String {
@@ -886,6 +879,27 @@ mod tests {
 
     // ── Opus B3 (#444) report suite tests ──────────────────────────────────
 
+    #[test]
+    fn money_str_is_inr_en_in_never_usd() {
+        // INR default: ₹ + en-IN grouping, 0 decimals when whole.
+        assert_eq!(money_str(1200.0), "₹1,200");
+        assert_eq!(money_str(1234567.0), "₹12,34,567");
+        assert_eq!(money_str(100000.0), "₹1,00,000");
+        assert_eq!(money_str(0.0), "₹0");
+        // Fractional: ≤2 decimals.
+        assert_eq!(money_str(1200.5), "₹1,200.5");
+        assert_eq!(money_str(1200.55), "₹1,200.55");
+        // Explicit currencies via the shared formatter money_str delegates to.
+        assert_eq!(
+            crate::money::format_money(1234567.0, Some("USD")),
+            "$1,234,567"
+        );
+        assert_eq!(
+            crate::money::format_money(1234567.0, Some("EUR")),
+            "EUR 12,34,567"
+        );
+    }
+
     fn b3_lazy_state() -> AppState {
         let pool = sqlx::postgres::PgPoolOptions::new()
             .max_connections(1)
@@ -926,16 +940,7 @@ mod tests {
     }
 
     fn b3_money(n: f64) -> String {
-        let v = n.round() as i64;
-        let digits = v.unsigned_abs().to_string();
-        let mut out = String::new();
-        for (i, c) in digits.chars().enumerate() {
-            if i > 0 && (digits.len() - i).is_multiple_of(3) {
-                out.push(',');
-            }
-            out.push(c);
-        }
-        format!("${out}")
+        money_str(n)
     }
 
     async fn b3_call(state: &AppState, id: &str, days: Option<&str>) -> ReportResponse {
