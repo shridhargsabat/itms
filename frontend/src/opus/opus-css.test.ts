@@ -817,3 +817,16 @@ describe('opus.css unified semantic badge (audit #9/#10, t_56f7e924)', () => {
     expect(dash).toContain("value: data.warranty_cover.expired, color: 'var(--op-bad)'");
   });
 });
+
+describe('dashboard zero-state charts (audit #15)', () => {
+  it('donut track is neutral in both themes (--op-track light + dark)', () => {
+    expect(css).toContain('.op-donut-track { stroke: var(--op-track); }');
+    // Neutral track defined for light (#f0e1eb) and dark (#44304a).
+    expect(css).toContain('--op-track: #f0e1eb;');
+    expect(css).toContain('--op-track: #44304a;');
+  });
+
+  it('columns empty state is a compact ~96px message, not a tall empty plot', () => {
+    expect(css).toMatch(/\.op-chart-empty \{[^}]*min-height: 96px/);
+  });
+});

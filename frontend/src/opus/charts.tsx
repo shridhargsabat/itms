@@ -167,13 +167,20 @@ export function Columns({
   picked,
   onPick,
   label,
+  emptyMessage = 'No data yet.',
 }: {
   items: Column[];
   format?: (n: number) => string;
   picked?: number | null;
   onPick?: (i: number) => void;
   label: string;
+  emptyMessage?: string;
 }) {
+  // No positive values: a tall empty plot reads as a broken chart
+  // (audit #15 — the 12-month plan was ~190px of blank above the axis).
+  if (items.length === 0 || items.every((c) => !(c.value > 0))) {
+    return <p className="op-chart-empty">{emptyMessage}</p>;
+  }
   const max = Math.max(1, ...items.map((c) => c.value));
   return (
     <div className="op-columns" role="group" aria-label={label}>
@@ -241,11 +248,28 @@ export function Bars({ rows }: { rows: Bar[] }) {
 
 /** One whole split into a few named parts, with the first part's share in the middle. */
 export function Donut({ parts, word }: { parts: { name: string; value: number; color: string }[]; word: string }) {
-  const total = Math.max(1, parts.reduce((n, p) => n + p.value, 0));
+  const rawTotal = parts.reduce((n, p) => n + p.value, 0);
+  const total = Math.max(1, rawTotal);
+  const isEmpty = rawTotal <= 0;
   const len = 2 * Math.PI * 54;
   return (
     <div className="op-donut">
-      <svg viewBox="0 0 140 140" role="img" aria-label={parts.map((p) => `${p.name}: ${p.value}`).join(', ')}>
+      <svg
+        viewBox="0 0 140 140"
+        role="img"
+        aria-label={`${isEmpty ? 'No data yet. ' : ''}${parts.map((p) => `${p.name}: ${p.value}`).join(', ')}`}
+      >
+        {/* Neutral track always drawn so the zero state keeps its ring
+            instead of leaving the centre label floating (audit #15). */}
+        <circle
+          className="op-donut-track"
+          cx="70"
+          cy="70"
+          r="54"
+          fill="none"
+          strokeWidth="18"
+          transform="rotate(-90 70 70)"
+        />
         {parts.map((p, i) => {
           const before = parts.slice(0, i).reduce((n, x) => n + x.value, 0);
           const part = (p.value / total) * len;
@@ -271,10 +295,10 @@ export function Donut({ parts, word }: { parts: { name: string; value: number; c
           );
         })}
         <text x="70" y="72" textAnchor="middle">
-          {Math.round(((parts[0]?.value ?? 0) / total) * 100)}%
+          {isEmpty ? '—' : `${Math.round(((parts[0]?.value ?? 0) / total) * 100)}%`}
         </text>
         <text x="70" y="90" textAnchor="middle" className="sub">
-          {word}
+          {isEmpty ? 'no data' : word}
         </text>
       </svg>
       <ul>

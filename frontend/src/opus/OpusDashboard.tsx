@@ -277,6 +277,7 @@ export default function OpusDashboard() {
               <Columns
                 label="Costs by month"
                 format={compact}
+                emptyMessage="Nothing to plan for in the next 12 months yet."
                 items={data.commitments.map((c) => ({
                   label: fmtMonth(c.month),
                   value: c.total,
