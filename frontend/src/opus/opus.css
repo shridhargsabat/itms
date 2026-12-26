@@ -851,6 +851,8 @@
 [data-family="opus"] .op-ppl-task-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--op-soft); font-size: 12px; min-width: 0; }
 [data-family="opus"] .op-ppl-overdue { color: var(--op-bad); font-weight: 650; }
 [data-family="opus"] .op-ppl-addrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
+[data-family="opus"] .op-ppl-linkfield { display: grid; gap: 4px; flex: 1 1 160px; min-width: 0; }
+[data-family="opus"] .op-ppl-linkfield > span { font-size: 12px; font-weight: 600; color: var(--op-soft); }
 [data-family="opus"] .op-ppl-taskrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
 [data-family="opus"] .op-ppl-checklist-editor { display: grid; gap: 8px; min-width: 0; }
 [data-family="opus"] .op-ppl-parthead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
