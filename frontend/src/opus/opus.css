@@ -268,6 +268,43 @@
 [data-family="opus"] .op-main { padding: 24px max(4vw, 16px, env(safe-area-inset-left), env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)); max-width: 1360px; margin-inline: auto; width: 100%; box-sizing: border-box; }
 [data-family="opus"] .op-main.flush { padding: 0; max-width: none; }
 
+/* — Phone bottom tab bar + More sheet (#485, ≤640px only) — */
+/* Mounted only at phone widths (OpusShell matchMedia gate); display is
+   CSS-gated at the same breakpoint so the bar can never show ≥641px. */
+[data-family="opus"] .op-tabbar { display: none; }
+[data-family="opus"] .op-tab {
+  flex: 1 1 0; min-width: 0; min-height: var(--op-ctl);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 6px 2px; border: 0; border-radius: var(--op-radius); background: transparent;
+  color: var(--op-soft); text-decoration: none; font: inherit; font-size: 12px; cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+[data-family="opus"] .op-tab span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+[data-family="opus"] .op-tab:hover { color: var(--op-ink); }
+[data-family="opus"] .op-tab.on { color: var(--op-accent); background: var(--op-tint); font-weight: 600; }
+[data-family="opus"] .op-sheet-scrim { position: fixed; inset: 0; z-index: 75; background: rgb(0 0 0 / 0.45); }
+[data-family="opus"] .op-sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 76;
+  max-height: 80dvh; overflow-y: auto; box-sizing: border-box;
+  background: var(--op-surface); color: var(--op-ink);
+  border-top: 1px solid var(--op-line-strong); border-radius: 20px 20px 0 0;
+  padding: 8px max(12px, env(safe-area-inset-left), env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom, 0px));
+  box-shadow: 0 -16px 48px rgb(0 0 0 / 0.22);
+}
+[data-family="opus"] .op-sheet-handle { display: block; width: 40px; height: 4px; border-radius: 2px; background: var(--op-line-strong); margin: 0 auto 8px; }
+[data-family="opus"] .op-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+[data-family="opus"] .op-sheet-title { font-size: 18px; font-weight: 600; margin: 0; }
+[data-family="opus"] .op-sheet-group {
+  margin: 16px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em;
+  text-transform: uppercase; color: var(--op-soft);
+}
+[data-family="opus"] .op-sheet-row {
+  display: flex; align-items: center; gap: 12px; min-height: var(--op-ctl);
+  padding: 0 10px; border-radius: 10px; color: var(--op-ink); text-decoration: none; font-size: 15px;
+}
+[data-family="opus"] .op-sheet-row:hover { background: var(--op-hover); }
+
+
 /* — Primitives (ported from prototype shared/ui.tsx) — */
 [data-family="opus"] .op-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -408,6 +445,36 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
   padding: 16px; margin: 16px max(4vw, 16px); border: 1px solid var(--op-bad);
   border-radius: var(--op-radius); color: var(--op-bad); background: var(--op-surface);
+}
+
+/* Phone tab-bar media block lives here — AFTER the base .op-main /
+   .op-toast-area rules so the ≤640 overrides win the cascade. */
+@media (max-width: 640px) {
+  /* Anchor/scrollIntoView rests clear the fixed bar too. */
+  [data-family="opus"] { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  /* Top strip replaced by the bottom tab bar on phones. */
+  [data-family="opus"] .op-nav { display: none; }
+  [data-family="opus"] .op-tabbar {
+    display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    box-sizing: border-box; background: var(--op-surface);
+    border-top: 1px solid var(--op-line);
+    padding: 6px max(8px, env(safe-area-inset-left), env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+  /* Safe-area paint (#468): fill the home-indicator strip with the bar
+     background so page content never bleeds through below it. */
+  [data-family="opus"] .op-tabbar::before {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0;
+    height: env(safe-area-inset-bottom, 0px); background: var(--op-surface); z-index: -1;
+  }
+  /* Clearance: last rows/buttons scroll fully above the fixed bar. */
+  [data-family="opus"] .op-main { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  [data-family="opus"] .op-main.flush { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  /* Undo toast rises above the bar on phones (UpdateToast shared bottom
+     offset 4.5rem also clears the ~64px bar). */
+  [data-family="opus"] .op-toast-area { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-family="opus"] .op-tab { transition: none; }
 }
 
 @media (max-width: 860px) {
@@ -948,6 +1015,9 @@
 }
 @media print {
   [data-family="opus"] .op-topbar { display: none !important; }
+  [data-family="opus"] .op-tabbar { display: none !important; }
+  [data-family="opus"] .op-sheet { display: none !important; }
+  [data-family="opus"] .op-sheet-scrim { display: none !important; }
   [data-family="opus"] .op-reports-nav { display: none !important; }
   [data-family="opus"] .op-reports-pick { display: none !important; }
   [data-family="opus"] .op-reports-tools { display: none !important; }
