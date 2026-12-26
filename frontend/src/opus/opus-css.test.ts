@@ -109,6 +109,20 @@ describe('opus.css family scoping', () => {
     expect(css).toMatch(/\[data-family="opus"\] \.op-mst-tblscroll\s*{[^}]*overflow-x:\s*auto/s);
     expect(css).toMatch(/\[data-family="opus"\] \.op-mst-tag\s*{[^}]*white-space:\s*nowrap/s);
   });
+
+  it('settings (F9c) redirect row + secret eye keep 44px targets and min-width 0 (no mobile overflow)', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-set-redirectinput\s*{[^}]*flex:\s*1/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-set-input\s*{[^}]*min-width:\s*0/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-set-eye\s*{[^}]*width:\s*44px/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-set-panel\s*{[^}]*box-sizing:\s*border-box/s);
+    // Shared ThemeManager modal must stay visible: its panel carries
+    // .liquid-glass-panel (display:none under opus) — the later equal-
+    // specificity .modal-panel display:flex re-show is load-bearing.
+    expect(css).toMatch(/\[data-family="opus"\] \.modal-panel\s*{[^}]*display:\s*flex/s);
+    const hideIdx = css.indexOf('[data-family="opus"] .liquid-glass-panel');
+    const showIdx = css.lastIndexOf('[data-family="opus"] .modal-panel');
+    expect(showIdx).toBeGreaterThan(hideIdx);
+  });
 });
 
 /** Body of a single-class rule (`[data-family="opus"] .op-x { … }`). */
@@ -179,6 +193,47 @@ describe('opus.css phone top-bar nav polish (QA sweep P3)', () => {
     expect(css).toContain(
       'mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent)',
     );
+  });
+});
+
+describe('opus.css phone bottom tab bar (#485)', () => {
+  it('tab bar is fixed bottom with safe-area padding + ::before paint at ≤640px only', () => {
+    expect(ruleBody('op-tabbar')).toContain('display: none');
+    const media640 = css.slice(css.indexOf('@media (max-width: 640px)'));
+    expect(media640).toMatch(/\.op-tabbar\s*{[^}]*position:\s*fixed[^}]*bottom:\s*0[^}]*z-index:\s*50/s);
+    expect(media640).toContain('calc(6px + env(safe-area-inset-bottom, 0px))');
+    expect(media640).toContain('env(safe-area-inset-left)');
+    expect(media640).toContain('.op-tabbar::before');
+    expect(media640).toMatch(/\.op-tabbar::before\s*{[^}]*height:\s*env\(safe-area-inset-bottom/s);
+    // Top strip hidden at the same breakpoint (only one Primary visible).
+    expect(media640).toMatch(/\.op-nav\s*{[^}]*display:\s*none/s);
+  });
+
+  it('tabs are ≥44px with nowrap labels and accent active state; sheet rows ≥44px', () => {
+    const tab = ruleBody('op-tab');
+    expect(tab).toContain('min-height: var(--op-ctl)');
+    expect(tab).toContain('font-size: 12px');
+    expect(css).toMatch(/\.op-tab span\s*{[^}]*white-space:\s*nowrap/s);
+    expect(css).toMatch(/\.op-tab\.on\s*{[^}]*color:\s*var\(--op-accent\)[^}]*font-weight:\s*600/s);
+    expect(ruleBody('op-sheet-row')).toContain('min-height: var(--op-ctl)');
+    expect(ruleBody('op-sheet')).toContain('max-height: 80dvh');
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)');
+    expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*{\s*\[data-family="opus"\] \.op-tab\s*{\s*transition:\s*none/s);
+  });
+
+  it('clearance: main bottom padding + toast offset clear the bar; bar stays below menus/drawers', () => {
+    const media640 = css.slice(css.indexOf('@media (max-width: 640px)'));
+    expect(media640).toContain('calc(84px + env(safe-area-inset-bottom, 0px))');
+    expect(media640).toMatch(/\.op-toast-area\s*{[^}]*bottom:\s*calc\(84px/s);
+    const barZ = Number(css.match(/\.op-tabbar\s*{[^}]*position:\s*fixed[^}]*z-index:\s*(\d+)/s)?.[1] ?? NaN);
+    expect(barZ).toBeLessThan(80);
+    expect(css).toMatch(/\.op-sheet-scrim\s*{[^}]*z-index:\s*75/s);
+  });
+
+  it('print hides the tab bar and sheet', () => {
+    const printBlock = css.match(/@media print\s*{([\s\S]*?)\n}/)?.[1] ?? '';
+    expect(printBlock).toContain('[data-family="opus"] .op-tabbar');
+    expect(printBlock).toContain('[data-family="opus"] .op-sheet');
   });
 });
 
