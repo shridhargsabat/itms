@@ -175,7 +175,16 @@
 [data-family="opus"] .liquid-glass-btn-primary:hover { background: var(--op-accent-strong); }
 [data-family="opus"] .modal-panel { background: var(--op-surface); border-color: var(--op-line); box-shadow: 0 24px 64px rgb(0 0 0 / 0.3); backdrop-filter: none; }
 
-[data-family="opus"] body { background: var(--op-bg); }
+/* Body/overscroll bg. The glass guard-chain body gradients in index.css
+   (:root:not(...)…, (0,10,1) light / (0,7,1) dark) also match in opus mode —
+   html carries data-family but no theme-* class — so a plain
+   [data-family="opus"] body rule loses and the canvas stays glass-gradient.
+   Replicate the guard chains verbatim + [data-family="opus"] (same trick as
+   the --t-* token blocks above) so var(--op-bg) actually paints; the
+   :has(.op-portal) --op-bg override in the portal section below flips this
+   to the portal field while a portal is mounted. */
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light)[data-family="opus"] body { background: var(--op-bg); }
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark)[data-family="opus"] body { background: var(--op-bg); }
 [data-family="opus"] .op-root {
   background: var(--op-bg);
   color: var(--op-ink);
@@ -1405,82 +1414,251 @@
 [data-family="opus"] .op-center p { max-width: 384px; font-size: 15px; line-height: 1.55; color: var(--op-soft); margin: 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-center-cta { text-decoration: none; margin-top: 8px; }
 
-/* ── Opus portal (F12, #458): employee self-service pages ────────────────── */
-[data-family="opus"] .op-p-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; min-width: 0; }
-[data-family="opus"] .op-p-head h1 { font-family: "Outfit Variable", sans-serif; font-size: 26px; font-weight: 700; margin: 0; color: var(--op-ink); overflow-wrap: anywhere; }
-[data-family="opus"] .op-p-head p { margin: 6px 0 0; color: var(--op-soft); font-size: 15px; overflow-wrap: anywhere; }
-[data-family="opus"] .op-p-quiet { color: var(--op-soft); font-size: 14px; margin: 8px 0; overflow-wrap: anywhere; }
-[data-family="opus"] .op-p-subtitle { font-size: 18px; font-weight: 600; margin: 28px 0 12px; color: var(--op-ink); }
+/* ── Opus portal (F12, #458): employee self-service pages ──────────────────
+   Portal fidelity pass (t_ff6dc5af): the portal is its own visual world in
+   the prototype (`:root[data-side='portal']`, styles/portal.css) — mint
+   field, forest ink, Outfit, 17px body, 23/28 radii. The `.op-portal`
+   scope below redefines the `--op-*` (and shared `--t-*`) tokens ONLY
+   inside the portal shell, light + dark following portal.css's
+   light-dark() pairs; workspace opus pages keep the peach palette.
+   Dialogs portalled to <body> (OpusModal/OpusDrawer) carry the `op-portal`
+   class from their portal callers, so they resolve these tokens too.
+   The phone tab bar / More sheet keep their existing mechanics — only
+   their colours follow the portal tokens. */
+[data-family="opus"] .op-portal {
+  --op-bg: #ffffff;
+  --op-surface: #ffffff;
+  --op-ink: #0d3a2b;
+  --op-body-ink: #0d3a2b;
+  --op-soft: #4b6b5e;
+  --op-line: #dcebe3;
+  --op-line-strong: #8fb3a3;
+  --op-hover: #eef8f2;
+  --op-tint: #e6f6ed;
+  --op-accent: #0f5a41;
+  --op-accent-strong: #0f5a41;
+  --op-on-accent: #ffffff;
+  --op-info: #0f5a41;
+  --op-focus: #0f5a41;
+  --op-field: #b9f2d3;
+  --op-data: #0f5a41;
+  --op-idle: #8fb3a3;
+  --op-track: #dcebe3;
+  --op-good: #0a6b1c;
+  --op-warn: #8a4b00;
+  --op-bad: #b3201f;
+  --op-radius: 23px;
+  --op-radius-lg: 28px;
+  --op-ctl: 46px;
+  --op-p-pad: max(5vw, 16px);
+  --op-p-tracker-idle: #a9cbbb;
+  --op-d1: #0d3a2b;
+  --op-d2: #7fae99;
+  --op-d3: #58c892;
+  --op-d4: #7fdfb0;
+  --t-base: #ffffff;
+  --t-surface: #ffffff;
+  --t-elevated: #e6f6ed;
+  --t-elevated2: #eef8f2;
+  --t-input: #ffffff;
+  --t-edge: #dcebe3;
+  --t-edge2: #8fb3a3;
+  --t-primary: #0d3a2b;
+  --t-secondary: #33513f;
+  --t-muted: #4b6b5e;
+  --t-accent: #0f5a41;
+  --t-accent-strong: #0f5a41;
+  --t-on-accent: #ffffff;
+  --t-glass-hi: #ffffff;
+  --t-glass-edge: #dcebe3;
+  --t-glass-shadow: rgb(13 58 43 / 0.12);
+  --t-font-display: "Outfit Variable", system-ui, sans-serif;
+  --t-font-body: "Outfit Variable", system-ui, sans-serif;
+  font-family: "Outfit Variable", system-ui, sans-serif;
+  font-size: 17px;
+}
+.dark[data-family="opus"] .op-portal {
+  --op-bg: #0c1f18;
+  --op-surface: #143026;
+  --op-ink: #e6f7ee;
+  --op-body-ink: #e6f7ee;
+  --op-soft: #a3c5b5;
+  --op-line: #25473a;
+  --op-line-strong: #4d7a68;
+  --op-hover: #1c3d31;
+  --op-tint: #1c3d31;
+  --op-accent: #a5f0c9;
+  --op-accent-strong: #a5f0c9;
+  --op-on-accent: #0c2a1f;
+  --op-info: #a5f0c9;
+  --op-focus: #a5f0c9;
+  --op-field: #14503b;
+  --op-data: #a5f0c9;
+  --op-idle: #4d7a68;
+  --op-track: #25473a;
+  --op-good: #5fcb6f;
+  --op-warn: #f2b04a;
+  --op-bad: #ff8b84;
+  --op-p-tracker-idle: #3b6153;
+  --op-d1: #06130e;
+  --op-d2: #6d9986;
+  --op-d3: #3f9d73;
+  --op-d4: #56b88a;
+  --t-base: #0c1f18;
+  --t-surface: #143026;
+  --t-elevated: #1c3d31;
+  --t-elevated2: #1c3d31;
+  --t-input: #143026;
+  --t-edge: #25473a;
+  --t-edge2: #4d7a68;
+  --t-primary: #e6f7ee;
+  --t-secondary: #c8e6d5;
+  --t-muted: #a3c5b5;
+  --t-accent: #a5f0c9;
+  --t-accent-strong: #a5f0c9;
+  --t-on-accent: #0c2a1f;
+  --t-glass-hi: #1c3d31;
+  --t-glass-edge: #25473a;
+  --t-glass-shadow: rgb(0 0 0 / 0.35);
+}
+/* Body overscroll takes the portal bg while a portal is mounted.
+   Custom properties defined on the .op-portal descendant never inherit
+   upward to body, so re-declare --op-bg on the [data-family="opus"]
+   ancestor (html) itself while :has(.op-portal) matches — the guard-chain
+   body rules near the top of this file then resolve the portal value.
+   No portal mounted → the workspace peach/aubergine --op-bg from the top
+   token blocks still applies. */
+[data-family="opus"]:has(.op-portal) { --op-bg: #ffffff; }
+.dark[data-family="opus"]:has(.op-portal) { --op-bg: #0c1f18; }
+[data-family="opus"]:has(.op-portal) body { background: var(--op-bg); }
+
+/* — Portal bar (.p-bar): plain pill nav row, no brand, account chip right.
+   The notifications bell stays as a quiet icon button (deliberate
+   retention vs the prototype, which has no bell). — */
+[data-family="opus"] .op-portal .op-p-bar {
+  justify-content: space-between; gap: 20px;
+  padding: calc(12px + env(safe-area-inset-top)) var(--op-p-pad) 12px;
+  border-bottom: 0;
+}
+[data-family="opus"] .op-portal .op-p-bar .op-nav { margin-inline-start: -14px; gap: 2px; }
+[data-family="opus"] .op-portal .op-p-bar .op-navlink {
+  padding: 9px 14px; border-radius: 22px; color: var(--op-ink); min-height: var(--op-ctl);
+}
+[data-family="opus"] .op-portal .op-p-bar .op-navlink:hover { background: var(--op-hover); color: var(--op-ink); }
+[data-family="opus"] .op-portal .op-p-bar .op-navlink.on { background: var(--op-ink); color: var(--op-bg); font-weight: 550; }
+[data-family="opus"] .op-portal .op-p-bar .op-account .op-face { background: var(--op-ink); color: var(--op-bg); }
+
+/* — Portal pages: Home is full-bleed; the rest keep the 1240 column. — */
+[data-family="opus"] .op-portal .op-p-main { padding: 28px var(--op-p-pad) 96px; max-width: 1240px; }
+[data-family="opus"] .op-portal .op-p-main.flush { padding: 0; max-width: none; }
+@media (max-width: 640px) {
+  [data-family="opus"] .op-portal .op-p-main { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+}
+[data-family="opus"] .op-p-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 28px; min-width: 0; }
+[data-family="opus"] .op-p-head h1 { font-family: "Outfit Variable", sans-serif; font-size: clamp(32px, 4.2vw, 48px); font-weight: 550; letter-spacing: -0.02em; line-height: 1.05; margin: 0; color: var(--op-ink); overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-head p { margin: 6px 0 0; color: var(--op-soft); overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-quiet { color: var(--op-soft); margin: 8px 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-subtitle { font-size: 21px; font-weight: 550; margin: 44px 0 14px; color: var(--op-ink); }
 [data-family="opus"] .op-p-error { display: grid; gap: 10px; justify-items: start; margin: 12px 0; min-width: 0; }
 [data-family="opus"] .op-p-error p { margin: 0; }
-[data-family="opus"] .op-p-hello h1 { font-family: "Outfit Variable", sans-serif; font-size: 30px; font-weight: 700; margin: 0 0 16px; color: var(--op-ink); overflow-wrap: anywhere; }
-[data-family="opus"] .op-p-ask { display: flex; align-items: center; gap: 10px; background: var(--op-field); border-radius: 24px; padding: 10px 16px; min-width: 0; box-sizing: border-box; }
-[data-family="opus"] .op-p-ask input { flex: 1 1 auto; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 16px; color: var(--op-ink); min-height: 44px; }
-[data-family="opus"] .op-p-ask input:focus-visible { outline: 2px solid var(--op-focus); outline-offset: 2px; }
-[data-family="opus"] .op-p-topics { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; min-width: 0; }
-[data-family="opus"] .op-p-topics button { border: 1px solid var(--op-line-strong); background: var(--op-surface); color: var(--op-ink); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; min-height: 36px; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
-[data-family="opus"] .op-p-topics button[aria-pressed="true"] { background: var(--op-accent); color: var(--op-on-accent); border-color: var(--op-accent); }
+[data-family="opus"] .op-portal .op-p-main .op-find { max-width: 520px; margin-bottom: 24px; }
+
+/* — Home hero: full-bleed mint field band (.hello) — */
+[data-family="opus"] .op-p-hello { background: var(--op-field); padding: clamp(36px, 6vw, 84px) var(--op-p-pad) clamp(28px, 4vw, 56px); min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-p-hello h1 { font-family: "Outfit Variable", sans-serif; font-size: clamp(36px, 6vw, 72px); font-weight: 550; line-height: 1.02; letter-spacing: -0.02em; margin: 0 0 24px; color: var(--op-ink); overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-ask { display: flex; align-items: center; gap: 14px; max-width: 760px; padding: 0 24px; border-radius: 34px; background: var(--op-surface); min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-p-ask:focus-within { outline: 3px solid var(--op-focus); outline-offset: 2px; }
+[data-family="opus"] .op-p-ask svg { width: 24px; height: 24px; flex: none; }
+[data-family="opus"] .op-p-ask input { flex: 1 1 auto; min-width: 0; height: 66px; border: 0; outline: 0; background: transparent; font: inherit; font-size: 19px; color: var(--op-ink); box-sizing: border-box; }
+[data-family="opus"] .op-p-ask input::placeholder { color: var(--op-soft); opacity: 1; }
+[data-family="opus"] .op-p-topics { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; min-width: 0; }
+[data-family="opus"] .op-p-topics button { border: 1.5px solid var(--op-ink); background: transparent; color: var(--op-ink); border-radius: 22px; padding: 10px 18px; font: inherit; cursor: pointer; min-height: 44px; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+[data-family="opus"] .op-p-topics button:hover, [data-family="opus"] .op-p-topics button[aria-pressed="true"] { background: var(--op-ink); color: var(--op-bg); }
 [data-family="opus"] .op-p-topics button:focus-visible { outline: 2px solid var(--op-focus); outline-offset: 2px; }
-[data-family="opus"] .op-p-answer { background: var(--op-surface); border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); padding: 20px; margin-top: 16px; min-width: 0; box-sizing: border-box; }
-[data-family="opus"] .op-p-answer h2 { margin: 0 0 10px; font-size: 19px; color: var(--op-ink); overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-answer { max-width: 760px; margin-top: 18px; padding: 24px; border-radius: 28px; background: var(--op-surface); min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-p-answer h2 { margin: 0 0 10px; font-size: 21px; font-weight: 550; color: var(--op-ink); overflow-wrap: anywhere; }
 [data-family="opus"] .op-p-answer p { margin: 8px 0; line-height: 1.55; color: var(--op-body-ink); overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-answer ol { list-style: decimal; padding-inline-start: 1.3em; margin: 10px 0 18px; display: grid; gap: 6px; }
 [data-family="opus"] .op-p-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
-[data-family="opus"] .op-p-mine { margin-top: 28px; min-width: 0; }
-[data-family="opus"] .op-p-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 24px 0 12px; min-width: 0; }
-[data-family="opus"] .op-p-sec-head h2 { margin: 0; font-size: 19px; color: var(--op-ink); }
+
+/* — Home "mine": two columns, notice spans both — */
+[data-family="opus"] .op-p-mine { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 40px 64px; padding: 48px var(--op-p-pad) 96px; min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-p-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 46px; margin: 0 0 14px; min-width: 0; }
+[data-family="opus"] .op-p-sec-head h2 { margin: 0; font-size: 21px; font-weight: 550; color: var(--op-ink); }
 [data-family="opus"] .op-p-sec-head a { color: var(--op-accent); font-weight: 600; }
-[data-family="opus"] .op-p-notice { background: var(--op-tint); border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); padding: 14px 16px; margin: 0 0 20px; overflow-wrap: anywhere; min-width: 0; box-sizing: border-box; }
-[data-family="opus"] .op-p-notice h2 { margin: 0 0 8px; font-size: 17px; color: var(--op-ink); }
-[data-family="opus"] .op-p-notice ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+[data-family="opus"] .op-p-notice { grid-column: 1 / -1; background: var(--op-tint); border-radius: 24px; padding: 18px 24px; margin: 0; overflow-wrap: anywhere; min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-p-notice h2 { margin: 0 0 8px; font-size: 21px; font-weight: 550; color: var(--op-ink); }
+[data-family="opus"] .op-p-notice ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 [data-family="opus"] .op-p-notice li { overflow-wrap: anywhere; }
 [data-family="opus"] .op-p-notice a { color: var(--op-accent); font-weight: 600; }
-[data-family="opus"] .op-p-requests { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; min-width: 0; }
-[data-family="opus"] .op-p-requests > li > button { width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; text-align: left; background: var(--op-surface); border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); padding: 16px 18px; font: inherit; color: var(--op-ink); cursor: pointer; min-height: 44px; min-width: 0; }
-[data-family="opus"] .op-p-requests > li > button:hover { background: var(--op-hover); }
+
+/* — Request cards + tracker bar — */
+[data-family="opus"] .op-p-requests { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; min-width: 0; }
+[data-family="opus"] .op-p-requests > li > button { width: 100%; box-sizing: border-box; display: grid; gap: 14px; text-align: left; background: var(--op-tint); border: 0; border-radius: 24px; padding: 20px 24px; font: inherit; color: var(--op-ink); cursor: pointer; min-height: 44px; min-width: 0; }
+[data-family="opus"] .op-p-requests > li > button:hover { background: var(--op-field); }
 [data-family="opus"] .op-p-requests > li > button:focus-visible { outline: 2px solid var(--op-focus); outline-offset: 2px; }
-[data-family="opus"] .op-p-requests b { display: block; overflow-wrap: anywhere; }
-[data-family="opus"] .op-p-requests small { color: var(--op-soft); }
-[data-family="opus"] .op-p-tracker { list-style: none; display: flex; gap: 0; margin: 0; padding: 0; flex-wrap: wrap; }
-[data-family="opus"] .op-p-tracker li { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--op-soft); padding: 4px 10px; border: 1px solid var(--op-line); border-radius: 999px; margin-left: -1px; background: var(--op-surface); }
-[data-family="opus"] .op-p-tracker li.done { color: var(--op-on-accent); background: var(--op-accent); border-color: var(--op-accent); }
-[data-family="opus"] .op-p-shelf { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr)); gap: 14px; margin: 0; padding: 0; min-width: 0; }
-[data-family="opus"] .op-p-shelf li { background: var(--op-surface); border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); padding: 16px; display: grid; gap: 4px; min-width: 0; box-sizing: border-box; }
-[data-family="opus"] .op-p-shelf b { overflow-wrap: anywhere; }
-[data-family="opus"] .op-p-shelf small { color: var(--op-soft); overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-requests b { display: block; font-weight: 550; overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-requests small { display: block; color: var(--op-soft); overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-requests button:hover small { color: var(--op-ink); }
+[data-family="opus"] .op-p-tracker { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; padding: 0; font-size: 15px; color: var(--op-soft); min-width: 0; }
+[data-family="opus"] .op-p-tracker li { border-top: 6px solid var(--op-p-tracker-idle); border-radius: 3px; padding-top: 6px; overflow-wrap: anywhere; min-width: 0; }
+[data-family="opus"] .op-p-tracker li.done { border-color: var(--op-accent); color: var(--op-ink); }
+
+/* — Device drawings + shelves (home shelf bare, My devices big tint cards) — */
+[data-family="opus"] .op-p-shelf { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 24px; margin: 0; padding: 0; min-width: 0; }
+[data-family="opus"] .op-p-shelf li { display: grid; gap: 2px; min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-p-shelf b { display: block; font-weight: 550; overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-shelf small { display: block; color: var(--op-soft); overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-shelf .op-p-drawing { width: 100%; max-width: none; max-height: 150px; margin-bottom: 8px; }
 [data-family="opus"] .op-p-drawing { width: 100%; max-width: 180px; height: auto; }
-[data-family="opus"] .op-p-drawing .d1 { fill: var(--op-tint); stroke: var(--op-line-strong); }
-[data-family="opus"] .op-p-drawing .d2 { fill: var(--op-line-strong); }
-[data-family="opus"] .op-p-drawing .d3 { fill: var(--op-surface); stroke: var(--op-line-strong); }
-[data-family="opus"] .op-p-drawing .d4 { fill: var(--op-hover); }
-[data-family="opus"] .op-p-devices { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; min-width: 0; }
-[data-family="opus"] .op-p-devices > li { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; background: var(--op-surface); border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); padding: 18px; min-width: 0; box-sizing: border-box; }
-[data-family="opus"] .op-p-devices h2 { margin: 0 0 8px; font-size: 18px; overflow-wrap: anywhere; }
-[data-family="opus"] .op-p-devices p { margin: 0 0 14px; line-height: 1.6; color: var(--op-soft); overflow-wrap: anywhere; }
-[data-family="opus"] .op-p-covers { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; min-width: 0; }
-[data-family="opus"] .op-p-covers > li { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; background: var(--op-surface); border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); padding: 18px; min-width: 0; box-sizing: border-box; }
-[data-family="opus"] .op-p-covers h2 { margin: 0 0 6px; font-size: 18px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-drawing .d1 { fill: var(--op-d1); }
+[data-family="opus"] .op-p-drawing .d2 { fill: var(--op-d2); }
+[data-family="opus"] .op-p-drawing .d3 { fill: var(--op-d3); }
+[data-family="opus"] .op-p-drawing .d4 { fill: var(--op-d4); }
+[data-family="opus"] .op-p-devices { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 24px; min-width: 0; }
+[data-family="opus"] .op-p-devices > li { display: grid; gap: 20px; background: var(--op-tint); border-radius: 28px; padding: 28px; min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-p-devices .op-p-drawing { max-width: none; max-height: 210px; margin-bottom: 0; }
+[data-family="opus"] .op-p-devices h2 { margin: 0; font-size: 21px; font-weight: 550; overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-devices p { margin: 8px 0 16px; line-height: 1.55; color: var(--op-soft); overflow-wrap: anywhere; }
+
+/* — Row lists: hairline rows on no card background — */
+[data-family="opus"] .op-p-covers { list-style: none; margin: 0; padding: 0; min-width: 0; }
+[data-family="opus"] .op-p-covers > li { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto; gap: 12px 24px; align-items: center; padding: 18px 0; border-top: 1px solid var(--op-line); min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-p-covers h2 { margin: 0 0 6px; font-size: 21px; font-weight: 550; overflow-wrap: anywhere; }
 [data-family="opus"] .op-p-covers p { margin: 0; line-height: 1.55; color: var(--op-soft); overflow-wrap: anywhere; }
-[data-family="opus"] .op-p-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; min-width: 0; }
-[data-family="opus"] .op-p-rows > li { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; background: var(--op-surface); border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); padding: 14px 18px; min-width: 0; box-sizing: border-box; }
-[data-family="opus"] .op-p-rows h2 { margin: 0 0 4px; font-size: 16px; overflow-wrap: anywhere; }
-[data-family="opus"] .op-p-rows p { margin: 0; color: var(--op-soft); font-size: 14px; overflow-wrap: anywhere; }
-[data-family="opus"] .op-p-mate { display: flex; align-items: center; gap: 12px; min-width: 0; }
-[data-family="opus"] .op-p-chip { font-size: 12px; font-weight: 600; background: var(--op-tint); color: var(--op-ink); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
-[data-family="opus"] .op-p-verdicts { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 10px; min-width: 0; }
-[data-family="opus"] .op-p-verdicts > li { display: flex; gap: 16px; align-items: flex-start; background: var(--op-surface); border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); padding: 14px 18px; min-width: 0; box-sizing: border-box; }
-[data-family="opus"] .op-p-verdicts strong { min-width: 52px; font-size: 15px; padding-top: 2px; }
+[data-family="opus"] .op-p-rows { list-style: none; margin: 0; padding: 0; min-width: 0; }
+[data-family="opus"] .op-p-rows > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; align-items: center; padding: 18px 0; border-top: 1px solid var(--op-line); min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-p-rows h2 { margin: 0 0 4px; font-size: 21px; font-weight: 550; overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-rows p { margin: 0; color: var(--op-soft); overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-mate { display: flex; align-items: center; gap: 14px; min-width: 0; }
+[data-family="opus"] .op-p-mate .op-face { width: 44px; height: 44px; font-size: 15px; }
+[data-family="opus"] .op-p-chip { font-size: 13px; font-weight: 600; background: var(--op-tint); color: var(--op-ink); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+[data-family="opus"] .op-p-verdicts { list-style: none; margin: 0; padding: 0; min-width: 0; }
+[data-family="opus"] .op-p-verdicts > li { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 20px; align-items: baseline; padding: 16px 0; border-top: 1px solid var(--op-line); min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-p-verdicts strong { font-size: 28px; font-weight: 550; line-height: 1.1; color: var(--op-warn); overflow-wrap: anywhere; }
 [data-family="opus"] .op-p-verdicts strong.yes { color: var(--op-good); }
 [data-family="opus"] .op-p-verdicts strong.no { color: var(--op-bad); }
-[data-family="opus"] .op-p-verdicts h2 { margin: 0 0 4px; font-size: 16px; overflow-wrap: anywhere; }
-[data-family="opus"] .op-p-verdicts p { margin: 0; color: var(--op-soft); font-size: 14px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-verdicts h2 { margin: 0 0 4px; font-size: 21px; font-weight: 550; overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-verdicts p { margin: 0; color: var(--op-soft); overflow-wrap: anywhere; }
 [data-family="opus"] .op-p-formrow { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-width: 0; }
-@media (max-width: 480px) { [data-family="opus"] .op-p-formrow { grid-template-columns: 1fr; } }
+@media (max-width: 480px) { [data-family="opus"] .op-p-formrow { grid-template-columns: 1fr; } [data-family="opus"] .op-p-tracker { font-size: 13px; } }
+@media (max-width: 860px) {
+  [data-family="opus"] .op-p-mine { grid-template-columns: minmax(0, 1fr); padding-top: 32px; }
+  [data-family="opus"] .op-p-covers > li, [data-family="opus"] .op-p-rows > li { grid-template-columns: minmax(0, 1fr); }
+  [data-family="opus"] .op-p-rows .op-btn, [data-family="opus"] .op-p-covers .op-btn { justify-self: start; }
+  [data-family="opus"] .op-p-verdicts > li { grid-template-columns: 90px minmax(0, 1fr); gap: 12px; }
+  [data-family="opus"] .op-p-verdicts strong { font-size: 21px; }
+  [data-family="opus"] .op-p-ask input { font-size: 17px; }
+}
+
+/* — Conversation sheet + portal dialogs (inside the .op-portal scope) — */
+[data-family="opus"] .op-portal .op-field textarea { border-radius: 16px; }
 [data-family="opus"] .op-p-sheet { display: grid; gap: 12px; min-width: 0; }
-[data-family="opus"] .op-p-sheet h2 { margin: 0; font-size: 21px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-sheet h2 { margin: 0; font-size: 21px; font-weight: 550; overflow-wrap: anywhere; }
 [data-family="opus"] .op-p-eyebrow { margin: 0; color: var(--op-soft); font-size: 13px; font-weight: 600; }
-[data-family="opus"] .op-p-thread { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; min-width: 0; }
-[data-family="opus"] .op-p-thread li { display: grid; gap: 4px; min-width: 0; }
-[data-family="opus"] .op-p-thread time { color: var(--op-soft); font-size: 12px; }
+[data-family="opus"] .op-p-thread { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; min-width: 0; }
+[data-family="opus"] .op-p-thread li { display: grid; gap: 6px; padding: 16px; border-radius: 18px; background: var(--op-tint); min-width: 0; }
+[data-family="opus"] .op-p-thread time { color: var(--op-soft); font-size: 13px; }
 [data-family="opus"] .op-p-thread p { margin: 0; line-height: 1.55; overflow-wrap: anywhere; }
 [data-family="opus"] .op-p-reply { display: grid; gap: 10px; margin-top: 8px; min-width: 0; }
 [data-family="opus"] .op-p-tabbar .op-tab span { font-size: 10px; line-height: 1.2; }

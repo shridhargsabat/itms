@@ -283,9 +283,11 @@ describe('opus.css a11y polish (QA baseline D1+D2)', () => {
     expect(contrastRatio(soft, '#fff6f1')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(soft, '#ffffff')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(soft, '#f8e9ee')).toBeGreaterThanOrEqual(4.5);
-    // Dark soft token is untouched (fix darkens light only).
+    // Workspace light+dark, then portal light+dark (t_ff6dc5af scope).
     const softs = [...css.matchAll(/--op-soft:\s*(#[0-9a-f]+)/gi)].map((m) => m[1].toLowerCase());
-    expect(softs).toEqual(['#6d4f66', '#c3a6bb']);
+    expect(softs).toEqual(['#6d4f66', '#c3a6bb', '#4b6b5e', '#a3c5b5']);
+    // Portal soft clears AA on the mint field band too (4.69:1 measured).
+    expect(contrastRatio('#4b6b5e', '#b9f2d3')).toBeGreaterThanOrEqual(4.5);
   });
 
   it('brand link carries a 44px hit area while the logo box stays 36px (D2)', () => {
@@ -380,6 +382,47 @@ describe('opus.css portal block (F12, #458)', () => {
     expect(css).toMatch(/\[data-family="opus"\] \.op-p-thread p\s*{[^}]*overflow-wrap:\s*anywhere/s);
     expect(css).toMatch(/\[data-family="opus"\] \.op-p-verdicts p\s*{[^}]*overflow-wrap:\s*anywhere/s);
   });
+
+  it('portal scope redefines the mint/forest tokens in light and dark, workspace untouched', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-portal\s*{[^}]*--op-field:\s*#b9f2d3/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-portal\s*{[^}]*--op-ink:\s*#0d3a2b/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-portal\s*{[^}]*--op-radius:\s*23px/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-portal\s*{[^}]*--op-radius-lg:\s*28px/s);
+    expect(css).toMatch(/\.dark\[data-family="opus"\] \.op-portal\s*{[^}]*--op-field:\s*#14503b/s);
+    expect(css).toMatch(/\.dark\[data-family="opus"\] \.op-portal\s*{[^}]*--op-bg:\s*#0c1f18/s);
+    expect(css).toMatch(/\.dark\[data-family="opus"\] \.op-portal\s*{[^}]*--op-accent:\s*#a5f0c9/s);
+  });
+
+  it('body overscroll resolves portal --op-bg via the html :has override, workspace untouched', () => {
+    // --op-bg must be re-declared on the [data-family="opus"] ancestor while
+    // :has(.op-portal) matches: the .op-portal descendant's own --op-bg never
+    // inherits upward to body, so a body-only rule is a no-op (round-2 #504).
+    expect(css).toMatch(/\[data-family="opus"\]:has\(\.op-portal\)\s*{\s*--op-bg:\s*#ffffff;\s*}/s);
+    expect(css).toMatch(/\.dark\[data-family="opus"\]:has\(\.op-portal\)\s*{\s*--op-bg:\s*#0c1f18;\s*}/s);
+    expect(css).toMatch(/\[data-family="opus"\]:has\(\.op-portal\) body\s*{\s*background:\s*var\(--op-bg\);\s*}/s);
+    // The body paint rules replicate index.css's glass guard chains (+
+    // [data-family="opus"]) so they outrank the glass body gradients, which
+    // also match in opus mode (html has no theme-* class there).
+    expect(css).toMatch(/:root:not\(\.dark\):not\(\.theme-paper\)[^}]*\[data-family="opus"\] body\s*{\s*background:\s*var\(--op-bg\);\s*}/s);
+    expect(css).toMatch(/\.dark:not\(\.theme-console\)[^}]*\[data-family="opus"\] body\s*{\s*background:\s*var\(--op-bg\);\s*}/s);
+    // Workspace token blocks keep peach/aubergine when no portal is mounted.
+    expect(css).toMatch(/^\[data-family="opus"\] \{\s*--op-bg:\s*#fff6f1;/m);
+    expect(css).toMatch(/\.dark\[data-family="opus"\] \{\s*--op-bg:\s*#1c1120;/m);
+  });
+
+  it('portal bar pills: hover tint, active ink pill; field-band hero and 2-col mine', () => {
+    expect(css).toMatch(/\.op-p-bar \.op-navlink:hover\s*{[^}]*var\(--op-hover\)/s);
+    expect(css).toMatch(/\.op-p-bar \.op-navlink\.on\s*{[^}]*background:\s*var\(--op-ink\)/s);
+    expect(css).toMatch(/\.op-p-bar \.op-navlink\.on\s*{[^}]*color:\s*var\(--op-bg\)/s);
+    expect(css).toMatch(/\.op-p-hello\s*{[^}]*background:\s*var\(--op-field\)/s);
+    expect(css).toMatch(/\.op-p-ask\s*{[^}]*max-width:\s*760px/s);
+    expect(css).toMatch(/\.op-p-ask input\s*{[^}]*height:\s*66px/s);
+    expect(css).toMatch(/\.op-p-mine\s*{[^}]*grid-template-columns:\s*minmax\(0,\s*1\.2fr\) minmax\(0,\s*1fr\)/s);
+    expect(css).toMatch(/\.op-p-tracker\s*{[^}]*grid-template-columns:\s*repeat\(3,\s*minmax\(0,\s*1fr\)\)/s);
+    expect(css).toMatch(/\.op-p-covers > li\s*{[^}]*grid-template-columns:\s*140px/s);
+    expect(css).toMatch(/\.op-p-rows > li\s*{[^}]*border-top:\s*1px solid var\(--op-line\)/s);
+    expect(css).toMatch(/\.op-p-verdicts strong\s*{[^}]*font-size:\s*28px/s);
+  });
 });
 
 /** First two token blocks only: `[data-family="opus"] {…}` (light) and
@@ -439,9 +482,8 @@ describe('opus.css F13 completeness audits (#459)', () => {
     //  - light --op-bg #fff6f1 vs prototype #ffffff (warm paper field)
     //  - light --op-soft #6d4f66 vs prototype #75566f (D1 AA fix: 4.44→≈5:1
     //    on the peach --op-field hero band; pinned by the D1 test above)
-    // Portal (F12) deliberately reuses the workspace palette inside
-    // [data-family="opus"] — the prototype portal.css mint palette is NOT
-    // adopted; pin its absence so adopting it later is a conscious change.
+    // Portal scoping is audited in the portal-block describe below: the
+    // mint palette lives only inside the .op-portal token blocks.
     const { light, dark } = opusTokenBlocks();
     const workspace: Record<string, [string, string]> = {
       '--op-surface': ['#ffffff', '#26182b'],
@@ -476,10 +518,12 @@ describe('opus.css F13 completeness audits (#459)', () => {
     expect(light['--op-radius']).toBe('12px');
     expect(light['--op-radius-lg']).toBe('20px');
     expect(light['--op-ctl']).toBe('44px');
-    // Portal mint palette absent (workspace-named --op-* only).
-    expect(css.toLowerCase()).not.toContain('#0d3a2b');
-    expect(css.toLowerCase()).not.toContain('#b9f2d3');
-    expect(css.toLowerCase()).not.toContain('#143026');
+    // Portal (F12) now adopts the prototype portal.css mint palette INSIDE
+    // the .op-portal scope only (t_ff6dc5af conscious reversal of the F12
+    // pin); the workspace blocks above keep the peach palette verbatim.
+    expect(css).toMatch(/\[data-family="opus"\] \.op-portal\s*{[^}]*--op-ink:\s*#0d3a2b/s);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-portal\s*{[^}]*--op-field:\s*#b9f2d3/s);
+    expect(css).toMatch(/\.dark\[data-family="opus"\] \.op-portal\s*{[^}]*--op-surface:\s*#143026/s);
   });
 
   it('contrast AA ≥4.5:1 on every text pair in both schemes (badges/feedback incl.)', () => {

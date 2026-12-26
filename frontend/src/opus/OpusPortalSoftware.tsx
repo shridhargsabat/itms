@@ -107,7 +107,7 @@ export default function OpusPortalSoftware() {
       )}
 
       {releasing && (
-        <OpusModal label={`Give back ${releasing.name}?`} onClose={() => setReleasing(null)} pending={releaseM.isPending}>
+        <OpusModal label={`Give back ${releasing.name}?`} onClose={() => setReleasing(null)} pending={releaseM.isPending} className="op-portal">
           <p>
             IT will take this seat back and it can go to someone who needs it. You will lose access to {releasing.name}.
           </p>

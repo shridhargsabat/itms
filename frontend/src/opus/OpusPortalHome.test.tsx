@@ -126,6 +126,8 @@ describe('OpusPortalHome', () => {
     fireEvent.change(screen.getByLabelText('Describe the problem'), { target: { value: 'frobnicate broken' } });
     expect(await screen.findByText('No article covers that yet', undefined, { timeout: 3000 })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Ask IT' }));
+    // Dialog opened from the portal carries the portal scope class.
+    expect(screen.getByRole('dialog').className).toContain('op-portal');
     // Dialog subject input carries the preset (the search box shares the value).
     expect(await screen.findAllByDisplayValue('frobnicate broken')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Send to IT' }));

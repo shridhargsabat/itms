@@ -177,16 +177,9 @@ export default function OpusPortalShell() {
   }, [location.pathname, phone, updateNavFades]);
 
   return (
-    <div className="op-root">
+    <div className="op-root op-portal">
       <UpdateToast />
-      <header className="op-topbar">
-        <NavLink to="/portal" className="op-brand" aria-label="ITMS portal home">
-          <span className="op-logo" aria-hidden="true">
-            IT
-          </span>
-          <span className="op-brand-name">ITMS</span>
-        </NavLink>
-
+      <header className="op-topbar op-p-bar">
         {!phone && (
           <nav
             className={`op-nav${navFades.left ? ' op-nav-fade-left' : ''}${navFades.right ? ' op-nav-fade-right' : ''}`}
@@ -213,7 +206,7 @@ export default function OpusPortalShell() {
         </div>
       </header>
 
-      <main className="op-main">
+      <main className={location.pathname === '/portal' ? 'op-main op-p-main flush' : 'op-main op-p-main'}>
         <div key={location.pathname}>
           <Outlet />
         </div>

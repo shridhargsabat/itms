@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { Check } from 'lucide-react';
 import {
   createPortalTicket,
   createTicketComment,
@@ -123,7 +122,6 @@ export function PortalTracker({ status }: { status: TicketStatus | string }) {
     <ol className="op-p-tracker" aria-label={`Progress: ${TRACKER_STEPS[at]}`}>
       {TRACKER_STEPS.map((s, i) => (
         <li key={s} className={i <= at ? 'done' : ''}>
-          {i < at ? <Check aria-hidden="true" className="h-3.5 w-3.5" /> : null}
           {s}
         </li>
       ))}
@@ -237,7 +235,7 @@ export function AskItDialog({ preset, onClose }: { preset: AskPreset; onClose: (
   };
 
   return (
-    <OpusModal label="Ask IT" onClose={onClose} pending={pending}>
+    <OpusModal label="Ask IT" onClose={onClose} pending={pending} className="op-portal">
       <form onSubmit={submit} noValidate>
         <label className="op-field">
           <span>Summary</span>
@@ -354,7 +352,7 @@ export function ConversationSheet({ ticket, onClose }: { ticket: Ticket; onClose
   };
 
   return (
-    <OpusDrawer label="Request" onClose={onClose} pending={pending}>
+    <OpusDrawer label="Request" onClose={onClose} pending={pending} className="op-portal">
       <div className="op-p-sheet">
         <p className="op-p-eyebrow">{ticket.ticket_number}</p>
         <h2>{ticket.title}</h2>
