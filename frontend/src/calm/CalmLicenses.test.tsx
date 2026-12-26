@@ -66,10 +66,21 @@ describe('CalmLicenses', () => {
     const { container } = renderLicenses();
     expect(await screen.findByText('Microsoft 365')).toBeTruthy();
     expect(screen.getByText('4/10 · 40%')).toBeTruthy();
-    expect(screen.getByText('INR 1,200')).toBeTruthy();
+    expect(screen.getByText('₹1,200')).toBeTruthy();
+    expect(screen.queryByText('INR 1,200')).toBeNull();
+    expect(screen.getByText('₹7,200')).toBeTruthy();
     expect(screen.getByText('Utilization')).toBeTruthy();
     expect(screen.getByText('Wasted spend / yr')).toBeTruthy();
     container.querySelectorAll('thead th').forEach((th) => expect(th.getAttribute('scope')).toBe('col'));
+  });
+
+  it('groups wasted spend by currency — never sums USD seats as INR', async () => {
+    const licUsd: License = { ...LIC, id: 'lic2', name: 'Figma', currency: 'USD', cost_per_seat: 100, cost_total: 1000, renewal_cost: null };
+    h.getLicenses.mockResolvedValue({ items: [LIC, licUsd], total: 2 });
+    renderLicenses();
+    expect(await screen.findByText('Microsoft 365')).toBeTruthy();
+    // INR: 6 unused × ₹1,200 = ₹7,200 · USD: 6 unused × $100 = $600.
+    expect(await screen.findByText('₹7,200 · $600')).toBeTruthy();
   });
 
   it('non-admin sees a read-only register (no register/edit/delete)', async () => {

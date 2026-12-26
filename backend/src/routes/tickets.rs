@@ -12,9 +12,11 @@ use crate::models::{CreateTicketRequest, Ticket, UpdateTicketRequest, UpdateTick
 
 use super::{notifications::notify, AppError, UuidPath};
 
-/// Shared joined SELECT for enriched ticket rows.
-const TICKET_SELECT: &str = "SELECT t.id, t.ticket_number, t.title, t.description, \
+/// Shared joined SELECT for enriched ticket rows. `t.license_id` (B5 #446)
+/// rides along so every ticket JSON exposes the seat-request link.
+pub(crate) const TICKET_SELECT: &str = "SELECT t.id, t.ticket_number, t.title, t.description, \
      t.ticket_type, t.priority, t.status, t.source, t.requester_id, t.assignee_id, t.asset_id, \
+     t.license_id, \
      t.created_at, t.updated_at, t.sla_due_at, t.sla_escalated_at, \
      r.name AS requester_name, a2.name AS assignee_name, a.asset_tag, a.name AS asset_name \
      FROM tickets t \
@@ -79,6 +81,7 @@ pub fn router() -> Router<AppState> {
         .route("/", get(list_tickets).post(create_ticket))
         .route("/{id}", get(get_ticket).patch(update_ticket))
         .route("/{id}/status", patch(update_ticket_status))
+        .route("/{id}/grant-seat", axum::routing::post(grant_ticket_seat))
         .route("/export", get(export_tickets))
 }
 
@@ -665,7 +668,9 @@ fn require_staff(role: &str) -> Result<(), AppError> {
 }
 
 /// POST /api/v1/tickets → 201 with auto-generated INC-XXXX tag + audit row.
-async fn create_ticket(
+/// `pub(crate)` so the portal (`routes/portal.rs`, B5 #446) reuses the exact
+/// creation path (number retry, SLA, audit, notifications).
+pub(crate) async fn create_ticket(
     State(state): State<AppState>,
     Extension(actor_id): Extension<Uuid>,
     Extension(role): Extension<String>,
@@ -708,6 +713,17 @@ async fn create_ticket(
             return Err(AppError::new(StatusCode::UNPROCESSABLE_ENTITY, "asset not found"));
         }
     }
+    // B5 (#446): optional seat-request license must exist (422, like asset).
+    if let Some(lid) = body.license_id {
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM licenses WHERE id = $1)")
+                .bind(lid)
+                .fetch_one(&state.pool)
+                .await?;
+        if !exists {
+            return Err(AppError::new(StatusCode::UNPROCESSABLE_ENTITY, "license not found"));
+        }
+    }
 
     // Normalized copy: the insert helper binds these verbatim.
     let normalized = CreateTicketRequest {
@@ -718,6 +734,7 @@ async fn create_ticket(
         requester_id: Some(requester_id),
         assignee_id,
         asset_id: body.asset_id,
+        license_id: body.license_id,
     };
 
     // Atomic: ticket row + audit row + SLA due-or-nothing.
@@ -741,6 +758,7 @@ async fn create_ticket(
             "requester_id": inserted.requester_id,
             "assignee_id": inserted.assignee_id,
             "asset_id": inserted.asset_id,
+            "license_id": inserted.license_id,
         }
     }))
     .execute(&mut *tx)
@@ -787,23 +805,18 @@ async fn create_ticket(
     Ok((StatusCode::CREATED, Json(ticket)))
 }
 
-/// PATCH /api/v1/tickets/{id}/status — whitelisted transitions only.
-/// TBE-09: fully atomic (status + SLA + audit in one tx); TBE-25: the current
-/// row is locked FOR UPDATE so concurrent PATCHes serialize instead of both
-/// passing the whitelist from the same old status.
-async fn update_ticket_status(
-    State(state): State<AppState>,
-    Extension(actor_id): Extension<Uuid>,
-    Extension(role): Extension<String>,
-    UuidPath(ticket_id): UuidPath<Uuid>,
-    Json(body): Json<UpdateTicketStatusRequest>,
-) -> Result<Json<Ticket>, AppError> {
-    require_staff(&role)?;
-    // TBE-24: garbage status values get their own error, distinct from an
-    // illegal jump between two valid statuses.
-    let new_status = validate_status_value(&body.status)?;
-
-    let mut tx = state.pool.begin().await?;
+/// Shared status-transition core (B5 #446): lock the row, enforce
+/// `allowed_transitions`, update + SLA + `TICKET_STATUS` audit in one tx,
+/// then return the enriched ticket and the previous status. Callers own
+/// their authorization (staff gate / portal self-scope) and notifications.
+/// The audit row doubles as the timeline entry (comments.rs unions audit).
+pub(crate) async fn apply_ticket_status_transition(
+    pool: &PgPool,
+    actor_id: Uuid,
+    ticket_id: Uuid,
+    new_status: &str,
+) -> Result<(Ticket, String), AppError> {
+    let mut tx = pool.begin().await?;
     let current: Option<(String, String, chrono::DateTime<chrono::Utc>)> =
         sqlx::query_as("SELECT status, priority, created_at FROM tickets WHERE id = $1 FOR UPDATE")
             .bind(ticket_id)
@@ -820,7 +833,7 @@ async fn update_ticket_status(
             format!("ticket is already {old_status}"),
         ));
     }
-    if !allowed_transitions(&old_status).contains(&new_status.as_str()) {
+    if !allowed_transitions(&old_status).contains(&new_status) {
         return Err(AppError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             format!("illegal status transition: {old_status} -> {new_status}"),
@@ -832,7 +845,7 @@ async fn update_ticket_status(
 
     sqlx::query("UPDATE tickets SET status = $2, updated_at = NOW() WHERE id = $1")
         .bind(ticket_id)
-        .bind(&new_status)
+        .bind(new_status)
         .execute(&mut *tx)
         .await
         .map_err(map_fk_violation)?;
@@ -841,8 +854,8 @@ async fn update_ticket_status(
     // TBE-03: reopens restart the clock from NOW (not created_at) and clear a
     // stale escalation flag so a re-breach can notify again.
     let reopened = matches!(old_status.as_str(), "CLOSED" | "RESOLVED")
-        && matches!(new_status.as_str(), "OPEN" | "IN_PROGRESS");
-    super::sla::set_sla_due(&mut *tx, ticket_id, &old_priority, &new_status, old_created_at, reopened).await?;
+        && matches!(new_status, "OPEN" | "IN_PROGRESS");
+    super::sla::set_sla_due(&mut tx, ticket_id, &old_priority, new_status, old_created_at, reopened).await?;
 
     sqlx::query(
         "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
@@ -858,8 +871,29 @@ async fn update_ticket_status(
     let updated: Ticket =
         sqlx::query_as::<_, Ticket>(&format!("{TICKET_SELECT} WHERE t.id = $1"))
             .bind(ticket_id)
-            .fetch_one(&state.pool)
+            .fetch_one(pool)
             .await?;
+    Ok((updated, old_status))
+}
+
+/// PATCH /api/v1/tickets/{id}/status — whitelisted transitions only.
+/// TBE-09: fully atomic (status + SLA + audit in one tx); TBE-25: the current
+/// row is locked FOR UPDATE so concurrent PATCHes serialize instead of both
+/// passing the whitelist from the same old status.
+async fn update_ticket_status(
+    State(state): State<AppState>,
+    Extension(actor_id): Extension<Uuid>,
+    Extension(role): Extension<String>,
+    UuidPath(ticket_id): UuidPath<Uuid>,
+    Json(body): Json<UpdateTicketStatusRequest>,
+) -> Result<Json<Ticket>, AppError> {
+    require_staff(&role)?;
+    // TBE-24: garbage status values get their own error, distinct from an
+    // illegal jump between two valid statuses.
+    let new_status = validate_status_value(&body.status)?;
+
+    let (updated, old_status) =
+        apply_ticket_status_transition(&state.pool, actor_id, ticket_id, &new_status).await?;
 
     // P1-2: status change → notify requester + assignee
     let requester = updated.requester_id;
@@ -896,6 +930,133 @@ async fn update_ticket_status(
             )
             .await;
         }
+    }
+
+    Ok(Json(updated))
+}
+
+/// POST /api/v1/tickets/{id}/grant-seat — staff side of the portal seat loop
+/// (B5 #446). Requires `tickets.license_id`; allocates a seat for the
+/// requester via the shared `licenses::allocate_seat_in_tx` (same rules as
+/// `POST /licenses/{id}/assign`), comments the grant, walks the ticket to
+/// RESOLVED through legal `allowed_transitions` hops (OPEN→IN_PROGRESS→
+/// RESOLVED; IN_PROGRESS→RESOLVED), and audits `TICKET_SEAT_GRANTED` — all
+/// in one tx. Idempotent: a requester who already holds the seat gets no
+/// duplicate allocation (and a repeat call on a RESOLVED ticket changes
+/// nothing). 422 when the ticket has no license_id or is CLOSED.
+pub(crate) async fn grant_ticket_seat(
+    State(state): State<AppState>,
+    Extension(actor_id): Extension<Uuid>,
+    Extension(role): Extension<String>,
+    UuidPath(ticket_id): UuidPath<Uuid>,
+) -> Result<Json<Ticket>, AppError> {
+    require_staff(&role)?;
+
+    let mut tx = state.pool.begin().await?;
+    type GrantRow = (String, Uuid, Option<Uuid>, String, chrono::DateTime<chrono::Utc>);
+    let current: Option<GrantRow> = sqlx::query_as(
+            "SELECT status, requester_id, license_id, priority, created_at \
+             FROM tickets WHERE id = $1 FOR UPDATE",
+        )
+        .bind(ticket_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+    let Some((old_status, requester_id, license_id, old_priority, old_created_at)) = current else {
+        return Err(AppError::not_found("ticket not found"));
+    };
+    let Some(license_id) = license_id else {
+        return Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "ticket has no license_id — link a license before granting a seat",
+        ));
+    };
+    if old_status == "CLOSED" {
+        return Err(AppError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "ticket is closed — reopen it before granting a seat",
+        ));
+    }
+
+    // Same seat rules as licenses::assign_seat (locked license row, active
+    // license + user, capacity, duplicate check) — shared helper, no fork.
+    let (allocation_id, already_held) =
+        match super::licenses::allocate_seat_in_tx(&mut tx, license_id, requester_id, actor_id).await? {
+            super::licenses::AllocateSeatOutcome::Allocated(alloc) => (alloc.id, false),
+            super::licenses::AllocateSeatOutcome::AlreadyHeld(id) => (id, true),
+        };
+    let license_name: String = sqlx::query_scalar("SELECT name FROM licenses WHERE id = $1")
+        .bind(license_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+    // Comment + resolve, unless a repeat call finds the seat already held
+    // and the ticket already RESOLVED (the idempotent no-op case).
+    let comment_body = format!("You now have a {license_name} seat. Sign in with your work account.");
+    let mut commented = false;
+    if !(already_held && old_status == "RESOLVED") {
+        sqlx::query("INSERT INTO ticket_comments (ticket_id, author_id, body) VALUES ($1, $2, $3)")
+            .bind(ticket_id)
+            .bind(actor_id)
+            .bind(&comment_body)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_fk_violation)?;
+        commented = true;
+    }
+
+    // Walk to RESOLVED via legal hops only (whitelist untouched).
+    let hops: &[&str] = match old_status.as_str() {
+        "OPEN" => &["IN_PROGRESS", "RESOLVED"],
+        "IN_PROGRESS" => &["RESOLVED"],
+        _ => &[],
+    };
+    for hop in hops {
+        sqlx::query("UPDATE tickets SET status = $2, updated_at = NOW() WHERE id = $1")
+            .bind(ticket_id)
+            .bind(hop)
+            .execute(&mut *tx)
+            .await
+            .map_err(map_fk_violation)?;
+        super::sla::set_sla_due(&mut tx, ticket_id, &old_priority, hop, old_created_at, false).await?;
+    }
+    let final_status = hops.last().copied().unwrap_or(old_status.as_str());
+
+    sqlx::query(
+        "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) \
+         VALUES ($1, 'TICKET_SEAT_GRANTED', 'ticket', $2, $3)",
+    )
+    .bind(actor_id)
+    .bind(ticket_id)
+    .bind(json!({
+        "from": old_status,
+        "to": final_status,
+        "license_id": license_id,
+        "license_name": license_name,
+        "allocation_id": allocation_id,
+        "already_held": already_held,
+        "requester_id": requester_id,
+    }))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    let updated: Ticket =
+        sqlx::query_as::<_, Ticket>(&format!("{TICKET_SELECT} WHERE t.id = $1"))
+            .bind(ticket_id)
+            .fetch_one(&state.pool)
+            .await?;
+
+    if commented && requester_id != actor_id {
+        notify(
+            &state.pool,
+            requester_id,
+            "TICKET_SEAT_GRANTED",
+            &format!("{} → RESOLVED", updated.ticket_number),
+            &comment_body,
+            "ticket",
+            ticket_id,
+        )
+        .await;
     }
 
     Ok(Json(updated))
@@ -1142,7 +1303,7 @@ async fn update_ticket(
 /// deliberate product behavior (two-step resolution: work must pass through
 /// IN_PROGRESS, and closure of resolved work is an explicit second step), not
 /// an omission — keep this whitelist as-is.
-fn allowed_transitions(from: &str) -> &'static [&'static str] {
+pub(crate) fn allowed_transitions(from: &str) -> &'static [&'static str] {
     match from {
         "OPEN" => &["IN_PROGRESS", "CLOSED"],
         "IN_PROGRESS" => &["RESOLVED", "OPEN"],
@@ -1194,11 +1355,11 @@ async fn insert_ticket_with_number_retry(
 
         let row: Option<Ticket> = sqlx::query_as::<_, Ticket>(
             "INSERT INTO tickets (ticket_number, title, description, ticket_type, priority, status, \
-                source, requester_id, assignee_id, asset_id) \
-             VALUES ($1, $2, $3, $4, $5, 'OPEN', $6, $7, $8, $9) \
+                source, requester_id, assignee_id, asset_id, license_id) \
+             VALUES ($1, $2, $3, $4, $5, 'OPEN', $6, $7, $8, $9, $10) \
              ON CONFLICT (ticket_number) DO NOTHING \
              RETURNING id, ticket_number, title, description, ticket_type, priority, status, source, \
-                requester_id, assignee_id, asset_id, created_at, updated_at, \
+                requester_id, assignee_id, asset_id, license_id, created_at, updated_at, \
                 NULL::timestamptz AS sla_due_at, NULL::timestamptz AS sla_escalated_at, \
                 NULL::text AS requester_name, NULL::text AS assignee_name, \
                 NULL::text AS asset_tag, NULL::text AS asset_name",
@@ -1212,6 +1373,7 @@ async fn insert_ticket_with_number_retry(
         .bind(requester_id)
         .bind(body.assignee_id)
         .bind(body.asset_id)
+        .bind(body.license_id)
         .fetch_optional(&mut *conn)
         .await
         .map_err(map_fk_violation)?;
@@ -1733,6 +1895,7 @@ mod r2_p2_regression_tests {
             requester_id: None,
             assignee_id: None,
             asset_id: None,
+            license_id: None,
         };
         for over in [MAX_DESCRIPTION_CHARS + 1, MAX_DESCRIPTION_CHARS + 100] {
             let err = create_ticket(

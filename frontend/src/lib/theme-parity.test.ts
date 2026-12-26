@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { THEME_REGISTRY, type ThemeMode } from './theme-registry';
+import { DEFAULT_THEME, THEME_REGISTRY, type ThemeMode } from './theme-registry';
 
 describe('fouc parity', () => {
   // NOTE: resolved via fileURLToPath (not `new URL(..., import.meta.url)`)
@@ -19,8 +19,8 @@ describe('fouc parity', () => {
     resolve(dirname(fileURLToPath(import.meta.url)), '../../public/theme-init.js'),
     'utf8',
   );
-  it('defaults to calm-light and maps every slug to its classes', () => {
-    expect(initJs).toContain(`|| 'calm-light'`);
+  it('defaults to opus-light and maps every slug to its classes', () => {
+    expect(initJs).toContain(`|| 'opus-light'`);
     (Object.keys(THEME_REGISTRY) as ThemeMode[]).forEach((m) => {
       if (m === 'light' || m === 'system') return; // default branch covers these
       expect(initJs).toContain(`'${m}'`);
@@ -38,11 +38,11 @@ describe('fouc parity', () => {
     expect(initJs).toContain(`d.classList.add('dark', 'theme-terminal')`);
     expect(initJs).toContain(`d.classList.add('dark', 'theme-clarity-dark')`);
   });
-  it('falls unknown stored values through to the calm-light branch', () => {
-    // Missing values default via `|| 'calm-light'`, but an invalid string
+  it('falls unknown stored values through to the opus-light branch', () => {
+    // Missing values default via `|| 'opus-light'`, but an invalid string
     // (e.g. 'banana') must not land in the unthemed else branch either —
     // it resolves exactly like getThemeMode()'s DEFAULT_THEME fallback.
-    expect(initJs).toContain(`=== -1) m = 'calm-light'`);
+    expect(initJs).toContain(`=== -1) m = 'opus-light'`);
   });
   it('sets data-family per theme before first paint (design-family axis)', () => {
     // Mirrors THEME_REGISTRY.family: glass everywhere except the two design
@@ -55,17 +55,24 @@ describe('fouc parity', () => {
     expect(initJs).toContain(`fam = 'console'`);
     expect(initJs).toContain(`m === 'neu-light'`);
     expect(initJs).toContain(`fam = 'neu'`);
+    expect(initJs).toContain(`m === 'opus-light'`);
+    expect(initJs).toContain(`m === 'opus-dark'`);
+    expect(initJs).toContain(`fam = 'opus'`);
+    expect(initJs).toContain(`d.classList.add('dark')`);
   });
   it('sets meta theme-color per theme before first paint', () => {
     // PWA chrome must match the theme from the first paint, not stay
     // static #ffffff until React mounts.
     expect(initJs).toContain(`meta[name="theme-color"]`);
     expect(initJs).toContain(`setAttribute('content'`);
-    ['#f6f5f1', '#09090b', '#0d0716', '#0a0f0d', '#141311', '#020617', '#f6f7f9', '#0b0d10', '#f7f7f5', '#0b0f14', '#e2e5e8'].forEach((c) =>
+    ['#f6f5f1', '#09090b', '#0d0716', '#0a0f0d', '#141311', '#020617', '#f6f7f9', '#0b0d10', '#f7f7f5', '#0b0f14', '#e2e5e8', '#ffcdbd', '#1c1120'].forEach((c) =>
       expect(initJs).toContain(c));
     // The meta tag must precede the script — the script queries it during parse.
     expect(html).toContain('<script src="/theme-init.js"></script>');
     expect(html.indexOf('<meta name="theme-color"')).toBeLessThan(html.indexOf('theme-init.js'));
+    // Pre-JS chrome matches the default theme (opus-light #ffcdbd).
+    expect(DEFAULT_THEME).toBe('opus-light');
+    expect(html).toContain(`<meta name="theme-color" content="${THEME_REGISTRY[DEFAULT_THEME].themeColor}" />`);
   });
   it('has zero inline scripts (CSP script-src self holds)', () => {
     // Every <script> in index.html must load an external src: any inline

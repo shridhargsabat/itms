@@ -1,0 +1,139 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
+import { ApiError, getPortalLicenses, releasePortalSeat } from '@/api/client';
+import type { PortalSeat } from '@/api/types';
+import { OpusModal } from './OpusDialog';
+import {
+  AskItDialog,
+  type AskPreset,
+  PortalError,
+  PortalHead,
+  PortalLoading,
+  errText,
+  fmtShort,
+  relative,
+} from './OpusPortalShared';
+import { moneyLabel } from './money';
+
+function mineLine(seat: PortalSeat): string {
+  const used = seat.last_used_at ? `Last used ${relative(seat.last_used_at)}.` : `Given to you ${fmtShort(seat.assigned_at)}.`;
+  const cost = seat.cost_per_seat != null ? ` Costs ${moneyLabel(seat.cost_per_seat, seat.currency)} a year.` : '';
+  return `${used}${cost}`;
+}
+
+export default function OpusPortalSoftware() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [ask, setAsk] = useState<AskPreset | null>(null);
+  const [releasing, setReleasing] = useState<PortalSeat | null>(null);
+
+  const licenses = useQuery({ queryKey: ['portal-licenses'], queryFn: getPortalLicenses });
+  const mine = licenses.data?.mine ?? [];
+  const mineIds = new Set(mine.map((s) => s.license_id));
+  const catalogue = (licenses.data?.catalogue ?? []).filter((l) => !mineIds.has(l.id));
+
+  const releaseM = useMutation({
+    mutationFn: (licenseId: string) => releasePortalSeat(licenseId),
+    onSuccess: () => {
+      setReleasing(null);
+      void queryClient.invalidateQueries({ queryKey: ['portal-licenses'] });
+      void queryClient.invalidateQueries({ queryKey: ['portal-summary'] });
+    },
+  });
+
+  return (
+    <div>
+      <PortalHead title="My software">Give back what you do not use and it goes to someone who needs it.</PortalHead>
+      {licenses.isPending ? (
+        <PortalLoading label="Loading your software…" />
+      ) : licenses.isError ? (
+        <PortalError error={licenses.error} fallback="Could not load your software." onRetry={() => void licenses.refetch()} />
+      ) : (
+        <>
+          <ul className="op-p-rows">
+            {mine.map((s) => (
+              <li key={s.license_id}>
+                <div>
+                  <h2>{s.name}</h2>
+                  <p>{mineLine(s)}</p>
+                </div>
+                <button type="button" className="op-btn" aria-label={`Give back ${s.name}`} onClick={() => setReleasing(s)}>
+                  I don’t need this
+                </button>
+              </li>
+            ))}
+            {!mine.length && <li className="op-p-quiet">No software yet.</li>}
+          </ul>
+
+          {catalogue.length > 0 && (
+            <>
+              <h2 className="op-p-subtitle">You can ask for</h2>
+              <ul className="op-p-rows">
+                {catalogue.map((l) => (
+                  <li key={l.id}>
+                    <div>
+                      <h2>{l.name}</h2>
+                      <p>
+                        {l.license_type},{' '}
+                        {l.free_seats > 0 ? `${l.free_seats} seat${l.free_seats === 1 ? '' : 's'} free now` : 'no free seats, so it needs approval'}
+                      </p>
+                    </div>
+                    {l.pending_request_ticket_id ? (
+                      <button
+                        type="button"
+                        className="op-btn"
+                        aria-label={`Asked for ${l.name}, see progress`}
+                        onClick={() => navigate(`/portal/tickets?open=${l.pending_request_ticket_id}`)}
+                      >
+                        Asked, see progress
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="op-btn"
+                        aria-label={`Ask for access to ${l.name}`}
+                        onClick={() => setAsk({ licenseId: l.id, ticketType: 'ACCESS', subject: `Access to ${l.name}` })}
+                      >
+                        Ask for access
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+
+      {releasing && (
+        <OpusModal label={`Give back ${releasing.name}?`} onClose={() => setReleasing(null)} pending={releaseM.isPending}>
+          <p>
+            IT will take this seat back and it can go to someone who needs it. You will lose access to {releasing.name}.
+          </p>
+          {releaseM.isError && (
+            <p role="alert" className="op-dialog-error">
+              {releaseM.error instanceof ApiError && releaseM.error.status === 404
+                ? 'You no longer have this seat.'
+                : errText(releaseM.error, 'Could not give that back. Try again.')}
+            </p>
+          )}
+          <div className="op-p-actions">
+            <button type="button" className="op-btn" disabled={releaseM.isPending} onClick={() => setReleasing(null)}>
+              Keep it
+            </button>
+            <button
+              type="button"
+              className="op-btn primary"
+              disabled={releaseM.isPending}
+              onClick={() => releaseM.mutate(releasing.license_id)}
+            >
+              Give back
+            </button>
+          </div>
+        </OpusModal>
+      )}
+      {ask && <AskItDialog preset={ask} onClose={() => setAsk(null)} />}
+    </div>
+  );
+}

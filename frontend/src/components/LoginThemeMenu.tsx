@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   FileText,
+  Flower2,
   Gauge,
   Leaf,
   Layers,
   Moon,
+  MoonStar,
   Palette,
   Shell,
   Sparkles,
@@ -35,6 +37,8 @@ const MODE_ICONS: Record<ThemeMode, typeof Sun> = {
   'calm-light': Leaf,
   'ops-console': Gauge,
   'neu-light': Layers,
+  'opus-light': Flower2,
+  'opus-dark': MoonStar,
 };
 
 const GROUPS: Array<{ heading: 'Design' | 'New' | 'Classic'; modes: RegistryMeta[] }> = [

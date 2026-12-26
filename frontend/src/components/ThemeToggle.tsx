@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   Check,
   FileText,
+  Flower2,
   Gauge,
   Leaf,
   Layers,
   Moon,
+  MoonStar,
   Palette,
   Shell,
   Sparkles,
@@ -43,6 +45,8 @@ const MODE_ICONS: Record<ThemeMode, typeof Sun> = {
   'calm-light': Leaf,
   'ops-console': Gauge,
   'neu-light': Layers,
+  'opus-light': Flower2,
+  'opus-dark': MoonStar,
 };
 
 const GROUPS: Array<{ heading: 'Design' | 'New' | 'Classic'; modes: RegistryMeta[] }> = [
@@ -53,7 +57,7 @@ const GROUPS: Array<{ heading: 'Design' | 'New' | 'Classic'; modes: RegistryMeta
 
 /**
  * Header/footer theme control (#169, #179, #185).
- * Accessible 15-option dropdown listing every THEME_REGISTRY mode grouped
+ * Accessible 17-option dropdown listing every THEME_REGISTRY mode grouped
  * Design/New/Classic. Selecting applies immediately (local fast path + server push
  * via setThemeMode — these are logged-in surfaces).
  * showLabel renders the current mode name (wide sidebar footer); icon-only
