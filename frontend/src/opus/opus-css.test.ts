@@ -205,6 +205,21 @@ describe('opus.css phone top-bar nav polish (QA sweep P3)', () => {
     expect(body).toContain('scroll-snap-align: start');
   });
 
+  // Audit #5 jitter: the active pill must not change font weight (bolding
+  // widened the link ~2px and shifted its neighbours), and the desktop
+  // More <button> must take size/weight from .op-navlink like its sibling
+  // links — not the inherited 16px an inline `font: inherit` imposed.
+  // The button reset lives in CSS so the .on tint is not defeated inline.
+  it('navlink weight is constant across states and the More button shares the link metrics (audit #5)', () => {
+    expect(ruleBody('op-navlink')).toContain('font-weight: 600');
+    expect(ruleBody('op-navlink.on')).not.toContain('font-weight');
+    expect(css).not.toMatch(/\.op-p-bar \.op-navlink\.on\s*{[^}]*font-weight/s);
+    expect(css).toMatch(/button\.op-navlink\s*{[^}]*border:\s*0[^}]*background:\s*transparent[^}]*cursor:\s*pointer[^}]*font-family:\s*inherit/s);
+    const rowOn = css.match(/\.op-menu-row\.on\s*{([^}]*)}/)?.[1] ?? '';
+    expect(rowOn).toContain('background: var(--op-hover)');
+    expect(rowOn).toContain('font-weight: 600');
+  });
+
   it('edge fades exist for right-only, left-only, and both overflowing edges', () => {
     expect(css).toContain('.op-nav.op-nav-fade-right');
     expect(css).toContain('.op-nav.op-nav-fade-left');
