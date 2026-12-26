@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Check, Plus, Search } from 'lucide-react';
 import { getCachedUser, getPortalSummary, listKbArticles, suggestArticles } from '@/api/client';
 import type { KbArticle } from '@/api/types';
@@ -136,7 +136,7 @@ export default function OpusPortalHome() {
                     ? `Your last day is ${onboarding.start_date ? fmtDate(onboarding.start_date) : ''}.`.replace(' .', '.').replace('  ', ' ')
                     : `Welcome. You start on ${onboarding.start_date ? fmtDate(onboarding.start_date) : ''}.`.replace(' .', '.').replace('  ', ' ')}
                 </b>{' '}
-                <a href="/portal/team">See what happens with your devices</a>
+                <Link to="/portal/team">See what happens with your devices</Link>
               </p>
             )}
             <section>
@@ -170,7 +170,7 @@ export default function OpusPortalHome() {
             <section>
               <header className="op-p-sec-head">
                 <h2>Your devices</h2>
-                <a href="/portal/assets">See all</a>
+                <Link to="/portal/assets">See all</Link>
               </header>
               {(summary.data?.devices ?? []).length ? (
                 <ul className="op-p-shelf">

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // NOTE: resolved via fileURLToPath (not `new URL(..., import.meta.url)`)
@@ -364,5 +364,152 @@ describe('opus.css portal block (F12, #458)', () => {
     expect(css).toMatch(/\[data-family="opus"\] \.op-p-rows p\s*{[^}]*overflow-wrap:\s*anywhere/s);
     expect(css).toMatch(/\[data-family="opus"\] \.op-p-thread p\s*{[^}]*overflow-wrap:\s*anywhere/s);
     expect(css).toMatch(/\[data-family="opus"\] \.op-p-verdicts p\s*{[^}]*overflow-wrap:\s*anywhere/s);
+  });
+});
+
+/** First two token blocks only: `[data-family="opus"] {…}` (light) and
+ *  `.dark[data-family="opus"] {…}` (dark) — the --op-* palette lives there. */
+function opusTokenBlocks(): { light: Record<string, string>; dark: Record<string, string> } {
+  const pick = (from: number): Record<string, string> => {
+    const body = css.slice(css.indexOf('{', from) + 1, css.indexOf('}', from));
+    const out: Record<string, string> = {};
+    for (const m of body.matchAll(/(--op-[a-z0-9-]+):\s*(#[0-9a-f]{3,8}|[^;]+);/gi)) out[m[1]] = m[2].trim().toLowerCase();
+    return out;
+  };
+  return {
+    light: pick(css.indexOf('[data-family="opus"] {')),
+    dark: pick(css.indexOf('.dark[data-family="opus"] {')),
+  };
+}
+
+describe('opus.css F13 completeness audits (#459)', () => {
+  it('every fixed/sticky opus surface carries a safe-area inset (scrims exempt: no content to protect)', () => {
+    const noComments = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    const offenders: string[] = [];
+    for (const m of noComments.matchAll(/([^{};]+)\{([^{}]*)\}/g)) {
+      const selector = m[1].trim();
+      const body = m[2];
+      if (!/position:\s*(fixed|sticky)/.test(body)) continue;
+      if (!selector.includes('[data-family="opus"]')) continue;
+      if (/scrim/.test(selector)) continue;
+      if (!body.includes('env(safe-area-inset-')) offenders.push(selector);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('no native select / date input / window.confirm anywhere under src/opus (non-test sources)', () => {
+    const dir = dirname(fileURLToPath(import.meta.url));
+    const walk = (d: string): string[] =>
+      readdirSync(d, { withFileTypes: true }).flatMap((e) =>
+        e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)],
+      );
+    const banned = [
+      /<select[\s>]/,
+      /type\s*=\s*["']date["']/,
+      /window\.confirm\s*\(/,
+      /\.confirm\s*\(/,
+    ];
+    const hits: string[] = [];
+    for (const file of walk(dir)) {
+      if (!/\.(ts|tsx)$/.test(file) || /\.test\.(ts|tsx)$/.test(file)) continue;
+      const src = readFileSync(file, 'utf8');
+      for (const re of banned) if (re.test(src)) hits.push(`${file} :: ${re}`);
+    }
+    expect(hits).toEqual([]);
+  });
+
+  it('token audit vs prototype workspace palette: parity except two documented deviations', () => {
+    // Prototype: styles/workspace.css (light-dark pairs) + base.css
+    // (good/warn/bad). Deviations (intentional, shipped F1/D1):
+    //  - light --op-bg #fff6f1 vs prototype #ffffff (warm paper field)
+    //  - light --op-soft #6d4f66 vs prototype #75566f (D1 AA fix: 4.44→≈5:1
+    //    on the peach --op-field hero band; pinned by the D1 test above)
+    // Portal (F12) deliberately reuses the workspace palette inside
+    // [data-family="opus"] — the prototype portal.css mint palette is NOT
+    // adopted; pin its absence so adopting it later is a conscious change.
+    const { light, dark } = opusTokenBlocks();
+    const workspace: Record<string, [string, string]> = {
+      '--op-surface': ['#ffffff', '#26182b'],
+      '--op-ink': ['#33162f', '#f8eaf0'],
+      '--op-line': ['#eee2ea', '#3b2841'],
+      '--op-line-strong': ['#cbb3c5', '#6a4d70'],
+      '--op-hover': ['#fbf3f7', '#322138'],
+      '--op-tint': ['#f8e9ee', '#3a2640'],
+      '--op-accent': ['#5b1f52', '#ffc2b0'],
+      '--op-on-accent': ['#ffffff', '#33162f'],
+      '--op-info': ['#5b1f52', '#f0b8e2'],
+      '--op-focus': ['#5b1f52', '#ffc2b0'],
+      '--op-field': ['#ffcdbd', '#4a2440'],
+      '--op-data': ['#7a2f6e', '#e796d3'],
+      '--op-idle': ['#e2a5d4', '#7d4a75'],
+      '--op-track': ['#f0e1eb', '#44304a'],
+      '--op-s1': ['#7a2f6e', '#a75bd0'],
+      '--op-s2': ['#e8703a', '#e0702f'],
+      '--op-s3': ['#1f8fb0', '#12a58f'],
+      '--op-good': ['#0a6b1c', '#5fcb6f'],
+      '--op-warn': ['#8a4b00', '#f2b04a'],
+      '--op-bad': ['#b3201f', '#ff8b84'],
+    };
+    for (const [token, [l, d]] of Object.entries(workspace)) {
+      expect(light[token], `${token} light`).toBe(l);
+      expect(dark[token], `${token} dark`).toBe(d);
+    }
+    expect(light['--op-bg']).toBe('#fff6f1');
+    expect(dark['--op-bg']).toBe('#1c1120');
+    expect(light['--op-soft']).toBe('#6d4f66');
+    expect(dark['--op-soft']).toBe('#c3a6bb');
+    expect(light['--op-radius']).toBe('12px');
+    expect(light['--op-radius-lg']).toBe('20px');
+    expect(light['--op-ctl']).toBe('44px');
+    // Portal mint palette absent (workspace-named --op-* only).
+    expect(css.toLowerCase()).not.toContain('#0d3a2b');
+    expect(css.toLowerCase()).not.toContain('#b9f2d3');
+    expect(css.toLowerCase()).not.toContain('#143026');
+  });
+
+  it('contrast AA ≥4.5:1 on every text pair in both schemes (badges/feedback incl.)', () => {
+    const { light, dark } = opusTokenBlocks();
+    const textPairs: Array<[string, string]> = [
+      ['--op-ink', '--op-bg'], ['--op-ink', '--op-surface'], ['--op-ink', '--op-tint'],
+      ['--op-ink', '--op-field'], ['--op-ink', '--op-hover'],
+      ['--op-soft', '--op-bg'], ['--op-soft', '--op-surface'], ['--op-soft', '--op-tint'],
+      ['--op-soft', '--op-field'], ['--op-soft', '--op-hover'],
+      ['--op-on-accent', '--op-accent'], ['--op-on-accent', '--op-accent-strong'],
+      ['--op-accent', '--op-surface'], ['--op-accent', '--op-bg'], ['--op-accent', '--op-tint'],
+      ['--op-accent-strong', '--op-surface'],
+      ['--op-info', '--op-surface'], ['--op-info', '--op-tint'],
+      ['--op-good', '--op-surface'], ['--op-good', '--op-tint'],
+      ['--op-warn', '--op-surface'], ['--op-warn', '--op-tint'],
+      ['--op-bad', '--op-surface'], ['--op-bad', '--op-tint'],
+      ['--op-data', '--op-surface'],
+    ];
+    for (const [scheme, tokens] of [['light', light], ['dark', dark]] as const) {
+      for (const [fg, bg] of textPairs) {
+        expect(contrastRatio(tokens[fg], tokens[bg]), `${scheme} ${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('chart series colours are graphical-only (background/stroke) and clear 3:1 on surface', () => {
+    const { light, dark } = opusTokenBlocks();
+    for (const [scheme, tokens] of [['light', light], ['dark', dark]] as const) {
+      for (const fg of ['--op-s1', '--op-s2', '--op-s3']) {
+        expect(contrastRatio(tokens[fg], tokens['--op-surface']), `${scheme} ${fg} on --op-surface`).toBeGreaterThanOrEqual(3);
+      }
+    }
+    // Series tokens never set text colour (CSS `color:`) in opus.css.
+    expect(css).not.toMatch(/color:\s*var\(--op-s[123]\)/);
+    expect(css).not.toMatch(/color:\s*var\(--op-data\)/);
+  });
+
+  it('44px targets: every named interactive primitive carries the control height', () => {
+    for (const cls of ['op-btn', 'op-navlink', 'op-tab', 'op-sheet-row', 'op-menu-row', 'op-find', 'op-choice button']) {
+      const body = cls.includes(' ')
+        ? css.match(new RegExp(`\\.${cls.split(' ')[0]} ${cls.split(' ')[1]}\\s*{([^}]*)`))?.[1] ?? ''
+        : ruleBody(cls);
+      expect(body, `.${cls}`).toContain('min-height: var(--op-ctl)');
+    }
+    expect(ruleBody('op-iconbtn')).toContain('width: var(--op-ctl)');
+    expect(ruleBody('op-iconbtn')).toContain('height: var(--op-ctl)');
   });
 });
