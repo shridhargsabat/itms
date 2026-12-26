@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { ClipboardList, Plus } from 'lucide-react';
 import { getCachedUser, getTicket, listTickets } from '@/api/client';
 import { OpusDrawer } from './OpusDialog';
 import {
@@ -13,7 +13,7 @@ import {
   PortalLoading,
   PortalTracker,
 } from './OpusPortalShared';
-import { Empty } from './ui';
+import { OpusEmptyState } from './ui';
 
 const resolvedLast = (a: { status: string }, b: { status: string }) =>
   Number(a.status === 'RESOLVED' || a.status === 'CLOSED') - Number(b.status === 'RESOLVED' || b.status === 'CLOSED');
@@ -82,7 +82,7 @@ export default function OpusPortalRequests() {
           ))}
         </ul>
       ) : (
-        <Empty>You have not asked for anything yet.</Empty>
+        <OpusEmptyState icon={ClipboardList} title="You have not asked for anything yet" description="Anything you ask IT for will show its progress here." />
       )}
 
       {openId && !openTicket && deepLink.isPending && (

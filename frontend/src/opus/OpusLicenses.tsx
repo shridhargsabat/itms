@@ -19,7 +19,7 @@ import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Empty, Find, Meter, OpusCheckbox, OpusToast, Who, useOpusToast } from '@/opus/ui';
+import { Badge, Find, Meter, OpusCheckbox, OpusEmptyState, OpusToast, Who, useOpusToast } from '@/opus/ui';
 import { money } from '@/opus/money';
 import { formatDateOnly } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
@@ -421,17 +421,12 @@ export default function OpusLicenses() {
           Loading licenses…
         </p>
       ) : rows.length === 0 ? (
-        <div>
-          <Empty onClear={debouncedSearch ? () => setSearchInput('') : undefined}>
-            {debouncedSearch
-              ? `No licenses match “${debouncedSearch}”.`
-              : tab === 'expired'
-                ? 'No expired licenses. Every license is current — nothing has lapsed.'
-                : tab === 'expiring'
-                  ? 'Nothing expiring soon. Nothing expires in the next 90 days. Renewals will surface here automatically.'
-                  : 'No licenses registered yet. Register your first license to start tracking seats, cost, and renewals.'}
-          </Empty>
-        </div>
+        <OpusEmptyState
+          icon={KeyRound}
+          title={debouncedSearch ? `No licenses match “${debouncedSearch}”` : tab === 'expired' ? 'No expired licenses' : tab === 'expiring' ? 'Nothing expiring soon' : 'No licenses registered yet'}
+          description={debouncedSearch ? undefined : tab === 'expired' ? 'Every license is current — nothing has lapsed.' : tab === 'expiring' ? 'Nothing expires in the next 90 days. Renewals will surface here automatically.' : 'Register your first license to start tracking seats, cost, and renewals.'}
+          onClear={debouncedSearch ? () => setSearchInput('') : undefined}
+        />
       ) : (
         <>
           <ul className="op-lic-rows">

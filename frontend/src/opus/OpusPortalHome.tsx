@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, Plus, Search } from 'lucide-react';
+import { Check, ClipboardList, Laptop, Plus, Search } from 'lucide-react';
 import { getCachedUser, getPortalSummary, listKbArticles, suggestArticles } from '@/api/client';
 import type { KbArticle } from '@/api/types';
 import {
@@ -16,6 +16,7 @@ import {
   fmtShort,
   useDebounced,
 } from './OpusPortalShared';
+import { OpusEmptyState } from './ui';
 
 function HelpCard({ article, onAsk }: { article: KbArticle; onAsk: () => void }) {
   const [fixed, setFixed] = useState(false);
@@ -164,7 +165,7 @@ export default function OpusPortalHome() {
                   ))}
                 </ul>
               ) : (
-                <p className="op-p-quiet">Nothing open. Anything you ask for will show its progress here.</p>
+                <OpusEmptyState compact icon={ClipboardList} title="Nothing open" description="Anything you ask for will show its progress here." />
               )}
             </section>
             <section>
@@ -192,7 +193,7 @@ export default function OpusPortalHome() {
                   })}
                 </ul>
               ) : (
-                <p className="op-p-quiet">No devices yet.</p>
+                <OpusEmptyState compact icon={Laptop} title="No devices yet" />
               )}
             </section>
           </>

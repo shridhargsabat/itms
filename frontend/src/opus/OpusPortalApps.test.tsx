@@ -70,6 +70,6 @@ describe('OpusPortalApps', () => {
   it('empty catalogue on empty q shows honest empty copy', async () => {
     h.getPortalApps.mockResolvedValue([]);
     renderApps();
-    expect(await screen.findByText('Nothing to check yet.')).toBeTruthy();
+    expect(await screen.findByText('Nothing to check yet')).toBeTruthy();
   });
 });

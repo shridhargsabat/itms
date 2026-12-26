@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { Check } from 'lucide-react';
+import { Check, Users } from 'lucide-react';
 import { getPortalSummary, getPortalTeam } from '@/api/client';
 import type { PortalNextMove } from '@/api/types';
 import { PortalError, PortalHead, PortalLoading, daysUntil, fmtDate, fmtShort } from './OpusPortalShared';
-import { Empty, Who } from './ui';
+import { OpusEmptyState, Who } from './ui';
 
 function moveChip(move: PortalNextMove): string {
   const datePart = move.date ? ` ${fmtShort(move.date)}` : '';
@@ -79,7 +79,7 @@ export default function OpusPortalTeam() {
               ))}
             </ul>
           ) : (
-            <Empty>No one else in your department yet.</Empty>
+            <OpusEmptyState icon={Users} title="No one else in your department yet" description="People in your department will appear here." />
           )}
 
           {(team.data?.it_contacts.length ?? 0) > 0 && (

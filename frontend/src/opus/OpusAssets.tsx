@@ -48,7 +48,7 @@ import AddAssetForm from '@/components/AddAssetForm';
 import DatePicker from '@/components/DatePicker';
 import Select from '@/components/Select';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Empty, Find, OpusCheckbox, OpusToast, useOpusToast, Who } from '@/opus/ui';
+import { Badge, Find, OpusCheckbox, OpusEmptyState, OpusToast, useOpusToast, Who } from '@/opus/ui';
 import { money } from '@/opus/money';
 import { allowedAssetStatuses, bulkAllowedAssetStatuses } from '@/lib/assetStatus';
 import { formatDateOnly, pretty } from '@/lib/utils';
@@ -1154,20 +1154,23 @@ export default function OpusAssets() {
         <p className="op-empty" role="status">Loading assets…</p>
       ) : filteredTotal === 0 ? (
         windowRows.length === 0 && !hasActiveFilters ? (
-          <Empty>
-            No assets in the registry yet.
-            {isAdmin && (
-              <span className="op-asset-empty-action">
+          <OpusEmptyState
+            icon={Package}
+            title="No assets in the registry yet"
+            action={
+              isAdmin ? (
                 <button type="button" className="op-btn primary" onClick={() => setAddOpen(true)}>
                   <Plus aria-hidden="true" /> Add asset
                 </button>
-              </span>
-            )}
-          </Empty>
+              ) : undefined
+            }
+          />
         ) : (
-          <Empty onClear={clearFilters}>
-            {hasActiveFilters || q ? `No person or device matches “${searchInput}”.` : 'No assets found.'}
-          </Empty>
+          <OpusEmptyState
+            icon={Package}
+            title={hasActiveFilters || q ? `No person or device matches “${searchInput}”` : 'No assets found'}
+            onClear={clearFilters}
+          />
         )
       ) : (
         <>

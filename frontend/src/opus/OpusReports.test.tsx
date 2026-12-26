@@ -188,7 +188,7 @@ describe('OpusReports suite', () => {
     expect(screen.getByText(/1 row of 2\. As of Dec 26, 2026/)).toBeTruthy();
 
     fireEvent.change(find, { target: { value: 'no-such-row' } });
-    expect(await screen.findByText('No rows match your filter.')).toBeTruthy();
+    expect(await screen.findByText('No rows match your filter')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(await screen.findByText('ThinkPad X1')).toBeTruthy();
   });
@@ -198,7 +198,7 @@ describe('OpusReports suite', () => {
     await screen.findByText('12 solved, 83% on time.');
     fireEvent.click(screen.getByRole('button', { name: 'Replacement plan' }));
     expect(await screen.findByText('No device is due for replacement.')).toBeTruthy();
-    expect(screen.getByText('Nothing to report.')).toBeTruthy();
+    expect(screen.getByText('Nothing to report')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('button', { name: /Copy for a spreadsheet/ })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Download CSV/ })).toBeDisabled();

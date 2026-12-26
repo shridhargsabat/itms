@@ -5,6 +5,7 @@ import { CheckCircle2, CircleAlert, Flag, ScanLine, Video, XCircle } from 'lucid
 import { listAssets, scanAudit } from '@/api/client';
 import type { Asset, QrScanResult } from '@/api/types';
 import { parsePayload } from '@/lib/qr';
+import { OpusEmptyState } from '@/opus/ui';
 
 /**
  * Opus Scan Audit (F10, #456) — port of the fixed CalmScan (incl. its two
@@ -346,11 +347,7 @@ export default function OpusScan() {
             </div>
 
             {expected === 0 ? (
-              <div className="op-scan-empty">
-                <ScanLine className="h-8 w-8" aria-hidden="true" />
-                <p className="op-scan-emptytitle">No targets picked</p>
-                <p className="op-scan-emptysub">Select assets on the QR Labels page and hit Start audit run to reconcile a run here.</p>
-              </div>
+              <OpusEmptyState compact icon={ScanLine} title="No targets picked" description="Select assets on the QR Labels page and hit Start audit run to reconcile a run here." />
             ) : ended ? (
               <div className="op-scan-stats">
                 <div className="op-scan-stat">

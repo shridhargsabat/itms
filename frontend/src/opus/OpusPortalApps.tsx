@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getPortalApps } from '@/api/client';
 import type { AppCheckResult } from '@/api/types';
-import { Find } from './ui';
+import { LayoutGrid } from 'lucide-react';
+import { Find, OpusEmptyState } from './ui';
 import { AskItDialog, type AskPreset, PortalError, PortalHead, PortalLoading, useDebounced } from './OpusPortalShared';
 
 const VERDICT_LABEL: Record<AppCheckResult['verdict'], string> = {
@@ -47,7 +48,7 @@ export default function OpusPortalApps() {
               </div>
             </div>
           ) : !trimmed && rows.length === 0 ? (
-            <p className="op-p-quiet">Nothing to check yet.</p>
+            <OpusEmptyState compact icon={LayoutGrid} title="Nothing to check yet" />
           ) : null}
           <ul className="op-p-verdicts">
             {rows.map((a, i) => (

@@ -10,7 +10,7 @@ import { getNotifications, getUnreadCount, markAllNotificationsRead, markNotific
 import { formatDate } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
 import PaginationFooter from '@/components/PaginationFooter';
-import { Choice } from '@/opus/ui';
+import { Choice, OpusEmptyState } from '@/opus/ui';
 import type { Notification as NotificationItem } from '@/api/types';
 
 type NotifTone = 'info' | 'good' | 'bad' | 'warn' | 'mute';
@@ -120,9 +120,12 @@ export default function OpusNotifications() {
       )}
       {!isLoading && !isError && items.length === 0 && (
         <div className="op-notif-panel">
-          <BellRing className="h-8 w-8" aria-hidden="true" />
-          <p className="op-notif-panel-title">{unreadOnly ? 'No unread notifications' : 'No notifications yet'}</p>
-          <p className="op-notif-panel-sub">{unreadOnly ? 'All caught up here — turn off Unread only to see everything.' : 'Ticket assignments, status changes, and comments will appear here.'}</p>
+          <OpusEmptyState
+            compact
+            icon={BellRing}
+            title={unreadOnly ? 'No unread notifications' : 'No notifications yet'}
+            description={unreadOnly ? 'All caught up here — turn off Unread only to see everything.' : 'Ticket assignments, status changes, and comments will appear here.'}
+          />
         </div>
       )}
 

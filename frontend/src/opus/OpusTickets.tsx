@@ -9,6 +9,7 @@ import {
   Paperclip,
   Plus,
   SlidersHorizontal,
+  Ticket as TicketIcon,
   Trash2,
   X,
 } from 'lucide-react';
@@ -38,7 +39,7 @@ import NewTicketForm from '@/components/NewTicketForm';
 import Select from '@/components/Select';
 import { SlaBar, formatSla } from '@/components/SlaChip';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Empty, Find, Who } from '@/opus/ui';
+import { Badge, Choice, Find, OpusEmptyState, Who } from '@/opus/ui';
 import { formatDate } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
 
@@ -790,16 +791,17 @@ export default function OpusTickets() {
             <button type="button" className="op-btn" onClick={() => void refetch()}>Retry</button>
           </div>
         ) : !isLoading && rows.length === 0 && (data?.total ?? 0) === 0 ? (
-          <Empty onClear={activeFilterCount > 0 ? clearFilters : undefined}>
-            {search
-              ? `No tickets match “${search}”. Try a different search or clear the filters.`
-              : 'No tickets match the current filters. Adjust the filters or create a new ticket.'}
-            <span style={{ display: 'block' }}>
+          <OpusEmptyState
+            icon={TicketIcon}
+            title={search ? `No tickets match “${search}”` : 'No tickets match the current filters'}
+            description={search ? 'Try a different search or clear the filters.' : 'Adjust the filters or create a new ticket.'}
+            onClear={activeFilterCount > 0 ? clearFilters : undefined}
+            action={
               <button type="button" className="op-btn primary" onClick={() => setNewOpen(true)}>
                 <Plus className="h-4 w-4" aria-hidden="true" /> New ticket
               </button>
-            </span>
-          </Empty>
+            }
+          />
         ) : view === 'list' ? (
           <>
             {isFetching && !isLoading && (
@@ -879,7 +881,7 @@ export default function OpusTickets() {
                     </tr>
                   ))}
                   {rows.length === 0 && !isLoading && (
-                    <tr><td colSpan={9} className="op-quiet op-tkt-emptycell">No tickets match the current filters.</td></tr>
+                    <tr><td colSpan={9}><OpusEmptyState compact icon={TicketIcon} title="No tickets match the current filters" /></td></tr>
                   )}
                 </tbody>
               </table>
