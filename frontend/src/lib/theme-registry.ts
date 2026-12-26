@@ -60,10 +60,10 @@ export interface ThemeMeta {
   glass: boolean;
 }
 
-/** Default for new/absent/unknown values: the Calm family. `'light'`
+/** Default for new/absent/unknown values: the Opus family. `'light'`
  *  (Liquid Glass Light) remains a selectable theme; stored prefs are
  *  never remapped — only values with no stored preference land here. */
-export const DEFAULT_THEME: ThemeMode = 'calm-light';
+export const DEFAULT_THEME: ThemeMode = 'opus-light';
 
 export const THEME_REGISTRY: Record<ThemeMode, ThemeMeta> = {
   light: {
