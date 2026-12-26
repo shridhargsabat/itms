@@ -1,3 +1,5 @@
+pub mod apps;
+pub mod insights;
 pub mod assets;
 pub mod invoice;
 pub mod comments;
@@ -17,6 +19,7 @@ pub mod masters;
 pub mod notifications;
 pub mod sla;
 pub mod onboarding;
+pub mod portal;
 pub mod licenses;
 pub mod requests;
 pub mod roles;
@@ -78,6 +81,9 @@ pub fn api_router(state: AppState) -> Router<AppState> {
         .nest("/templates", templates::router())
         .nest("/requests", requests::router())
         .nest("/licenses", licenses::router())
+        .nest("/portal", portal::router())
+        .nest("/apps", apps::router())
+        .nest("/insights", insights::router())
         // Phase 2 (#39 vendors/claims, #49 reports) — flat routes, same auth layer
         .route("/vendors", get(vendors::list_vendors).post(vendors::create_vendor))
         .route("/vendors/{id}", put(vendors::update_vendor).delete(vendors::delete_vendor))
@@ -89,6 +95,8 @@ pub fn api_router(state: AppState) -> Router<AppState> {
         .route("/claims", get(vendors::list_claims).post(vendors::create_claim))
         .route("/claims/{id}", delete(vendors::delete_claim))
         .route("/reports/repeat-incidents", get(reports::repeat_incidents))
+        // Opus B3 (#444): report suite, staff-tier (suite_router route_layer)
+        .nest("/reports", reports::suite_router())
         // #53 Google SSO admin config (admin in-handler)
         .route("/admin/oauth", get(oauth::admin_get).put(oauth::admin_put))
         // CSRF: cookie-auth mutations need a same-authority Origin/Referer.

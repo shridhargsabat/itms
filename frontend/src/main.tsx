@@ -5,19 +5,23 @@ import '@fontsource/jetbrains-mono/500.css';
 import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource/space-grotesk/500.css';
 import '@fontsource/space-grotesk/700.css';
-import { StrictMode, Suspense } from 'react';
+import '@fontsource-variable/instrument-sans';
+import '@fontsource-variable/outfit';
+import { StrictMode, Suspense, lazy } from 'react';
 import { createRoot } from 'react-dom/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { LoaderCircle } from 'lucide-react';
 import './index.css';
 import '@/calm/calm.css';
 import '@/console/console.css';
 import '@/neu/neu.css';
+import '@/opus/opus.css';
 import Layout from '@/components/Layout';
 import CalmShell from '@/calm/CalmShell';
 import ConsoleShell from '@/console/ConsoleShell';
 import NeuShell from '@/neu/NeuShell';
+import OpusShell from '@/opus/OpusShell';
 import OfflineBanner from '@/components/OfflineBanner';
 import RouteErrorBoundary from '@/components/RouteErrorBoundary';
 import { RequireAuth } from '@/components/RequireAuth';
@@ -28,7 +32,10 @@ import { initGlobalErrorReporting } from '@/lib/errorBeacon';
 // glass renders today's lazy imports; calm/console fall back to them until
 // their own view for a route lands.
 import { FamilyView, useThemeFamily } from '@/views/familyRegistry';
-import { shouldRetryQuery } from '@/api/client';
+import OpusAppsGate from '@/opus/OpusAppsGate';
+import { OpusPortalGate, shouldRedirectToPortal } from '@/opus/OpusPortalShell';
+import { getCachedUser, getRoles, shouldRetryQuery } from '@/api/client';
+import { isStaffUser } from '@/lib/roleLabel';
 import { captureInstallPrompt, initSwUpdateHandling } from '@/lib/pwa';
 import { reloadOnceForStaleBundle } from '@/lib/chunkRecovery';
 
@@ -56,14 +63,40 @@ const queryClient = new QueryClient({
 });
 
 /** Authed shell: calm gets CalmShell, console gets ConsoleShell, neu gets
- *  NeuShell, glass keeps Layout. */
+ *  NeuShell, opus gets OpusShell, glass keeps Layout. F12 (#458): a non-staff
+ *  opus user landing on a workspace route is redirected to /portal (guard
+ *  lives here only — never useLogin/RequireAuth). */
 function AppShell() {
   const family = useThemeFamily();
+  const location = useLocation();
+  const user = getCachedUser();
+  const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
+  if (
+    shouldRedirectToPortal({
+      family,
+      pathname: location.pathname,
+      signedIn: Boolean(user),
+      rolesFetched: roles.isFetched,
+      staff: isStaffUser(user, roles.data),
+    })
+  ) {
+    return <Navigate to="/portal" replace />;
+  }
   if (family === 'calm') return <CalmShell />;
   if (family === 'console') return <ConsoleShell />;
   if (family === 'neu') return <NeuShell />;
+  if (family === 'opus') return <OpusShell />;
   return <Layout />;
 }
+
+// F12 (#458): opus-only portal views, lazy like the workspace views.
+const OpusPortalHome = lazy(() => import('@/opus/OpusPortalHome'));
+const OpusPortalRequests = lazy(() => import('@/opus/OpusPortalRequests'));
+const OpusPortalDevices = lazy(() => import('@/opus/OpusPortalDevices'));
+const OpusPortalCover = lazy(() => import('@/opus/OpusPortalCover'));
+const OpusPortalSoftware = lazy(() => import('@/opus/OpusPortalSoftware'));
+const OpusPortalTeam = lazy(() => import('@/opus/OpusPortalTeam'));
+const OpusPortalApps = lazy(() => import('@/opus/OpusPortalApps'));
 
 /** Shown while a lazy route chunk downloads (first visit to a view). */
 function RouteFallback() {
@@ -90,6 +123,23 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="/reset-password" element={<FamilyView name="PASSWORD_FLOW" />} />
                 {/* #53: SSO landing — must be OUTSIDE RequireAuth (token arrives in the URL) */}
                 <Route path="/oauth/callback" element={<FamilyView name="OAUTH_CALLBACK" />} />
+              {/* F12 (#458): opus-only portal group, sibling of the workspace
+                  group; OpusPortalGate redirects every other family to /. */}
+              <Route
+                element={
+                  <RequireAuth>
+                    <OpusPortalGate />
+                  </RequireAuth>
+                }
+              >
+                <Route path="/portal" element={<OpusPortalHome />} />
+                <Route path="/portal/tickets" element={<OpusPortalRequests />} />
+                <Route path="/portal/assets" element={<OpusPortalDevices />} />
+                <Route path="/portal/warranty" element={<OpusPortalCover />} />
+                <Route path="/portal/licenses" element={<OpusPortalSoftware />} />
+                <Route path="/portal/team" element={<OpusPortalTeam />} />
+                <Route path="/portal/apps" element={<OpusPortalApps />} />
+              </Route>
               <Route
                 element={
                   <RequireAuth>
@@ -98,9 +148,12 @@ createRoot(document.getElementById('root')!).render(
                 }
               >
                 <Route path="/" element={<FamilyView name="DASHBOARD" />} />
+                <Route path="/analytics" element={<FamilyView name="ANALYTICS" />} />
                 <Route path="/assets" element={<FamilyView name="ASSETS" />} />
                 <Route path="/warranty" element={<FamilyView name="WARRANTY" />} />
                 <Route path="/onboarding" element={<FamilyView name="ONBOARDING" />} />
+                {/* F6 (#452): net-new opus-only route, no RouteKey/glass fallback */}
+                <Route path="/apps" element={<OpusAppsGate />} />
                 <Route path="/notifications" element={<FamilyView name="NOTIFICATIONS" />} />
                 <Route path="/requests" element={<FamilyView name="REQUESTS" />} />
                 <Route path="/licenses" element={<FamilyView name="LICENSES" />} />

@@ -123,6 +123,22 @@ describe('InvoiceAssetUpload per-draft create guard (#339)', () => {
   });
 });
 
+describe('InvoiceAssetUpload unit cost rendering', () => {
+  it('renders unit cost via the shared money helper (₹, en-IN grouping — not browser locale)', async () => {
+    vi.mocked(api.parseInvoicePdf).mockResolvedValue({
+      drafts: [
+        { name: 'Dell XPS 15', serialNumber: 'SN-XPS', category: 'LAPTOP', confidence: {}, unitCost: 1234567 },
+      ],
+      source: 'digital',
+      rawPreview: '',
+      documentId: 'doc-1',
+    });
+    const { container } = renderUpload();
+    pickPdf(container);
+    expect(await screen.findByText('₹12,34,567')).toBeInTheDocument();
+  });
+});
+
 describe('InvoiceAssetUpload staged-document removal (#424 follow-through)', () => {
   async function stageOneDraft(container: HTMLElement) {
     vi.mocked(api.parseInvoicePdf).mockResolvedValue({

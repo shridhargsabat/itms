@@ -380,3 +380,9 @@
 [data-family="neu"] .dash-row { background: var(--neu-surface); box-shadow: var(--neu-shadow-raised); }
 [data-family="neu"] .dash-pill { background: var(--neu-surface); box-shadow: var(--neu-shadow-pressed); }
 [data-family="neu"] .dash-toggle-on { background: var(--neu-accent); color: #ffffff; }
+/* Ticket kanban board (shared TicketKanbanBoard, neu look) */
+[data-family="neu"] .neu-kanban { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; max-width: 100%; }
+[data-family="neu"] .neu-kanban-col { flex: 0 0 260px; min-width: 0; box-sizing: border-box; background: var(--neu-surface); border-radius: var(--neu-radius-panel); box-shadow: var(--neu-shadow-raised); padding: 10px; }
+[data-family="neu"] .neu-kanban-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; color: var(--neu-body); }
+[data-family="neu"] .neu-kanban-stack { display: grid; gap: 10px; max-height: calc(100dvh - 19rem); overflow-y: auto; padding-right: 2px; }
+[data-family="neu"] .neu-tbl-sorticon { width: 12px; height: 12px; vertical-align: -2px; }

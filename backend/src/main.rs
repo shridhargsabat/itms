@@ -2,6 +2,7 @@ mod audit;
 mod auth;
 mod db;
 mod models;
+mod money;
 mod pagination;
 mod roles;
 mod routes;

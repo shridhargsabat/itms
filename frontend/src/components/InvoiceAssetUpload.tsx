@@ -21,6 +21,7 @@ import { Button } from '@/components/Button';
 import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { inputCls, labelCls } from '@/lib/utils';
+import { money } from '@/lib/money';
 /** Editable per-line-item state carved out of an InvoiceDraft. */
 interface DraftForm {
   name: string;
@@ -501,10 +502,7 @@ export default function InvoiceAssetUpload({ onDone, onSwitchManual }: Props) {
                     <label className={labelCls}>Unit Cost</label>
                     <p className="rounded-lg glass-dense border-dashed px-3 py-2 text-sm text-secondary">
                       <span className="font-medium text-primary">
-                        {draft.unitCost.toLocaleString(undefined, {
-                          style: 'currency',
-                          currency: 'INR',
-                        })}
+                        {money(draft.unitCost)}
                       </span>{' '}
                       <span className="text-xs text-muted">
                         (read from invoice — informational)

@@ -176,6 +176,84 @@ export interface VelocityResponse {
   points: VelocityPoint[];
 }
 
+/** One staff "needs you" item from GET /insights/today (Opus F1, #447). */
+export interface TodayItem {
+  key: string;
+  topic: string;
+  title: string;
+  why: string;
+  action: string;
+  link: string;
+  savings?: number;
+  savings_currency?: string;
+  savings_basis?: string;
+}
+
+/** One dated upcoming event from GET /insights/today. */
+export interface UpcomingItem {
+  date: string;
+  kind: string;
+  text: string;
+  link: string;
+}
+
+export interface TodayResponse {
+  items: TodayItem[];
+  upcoming: UpcomingItem[];
+  savings_basis: string;
+}
+
+/** One weekday of opened/solved counts from GET /insights/overview (Opus F2, #448). */
+export interface OverviewTicketsDaily {
+  date: string;
+  opened: number;
+  solved: number;
+}
+
+/** Warranty buckets over non-RETIRED assets with an expiry date (nulls excluded). */
+export interface OverviewWarrantyCover {
+  covered: number;
+  ending_soon: number;
+  expired: number;
+}
+
+/** One GROUP BY bucket of tickets opened in the window (key = ticket_type code). */
+export interface OverviewTicketTypeBucket {
+  key: string;
+  count: number;
+}
+
+/** Open (not RESOLVED/CLOSED) assigned tickets for one agent. */
+export interface OverviewOpenByAgent {
+  agent_id: string;
+  name: string;
+  count: number;
+}
+
+/** Yearly assigned-seat cost for one user department. */
+export interface OverviewSoftwareByDepartment {
+  department: string;
+  yearly_cost: number;
+}
+
+/** One month of upcoming commitments (devices due for replacement + license renewals). */
+export interface OverviewCommitment {
+  month: string;
+  devices: number;
+  software: number;
+  total: number;
+}
+
+export interface InsightsOverviewResponse {
+  tickets_daily: OverviewTicketsDaily[];
+  warranty_cover: OverviewWarrantyCover;
+  tickets_by_type: OverviewTicketTypeBucket[];
+  open_by_agent: OverviewOpenByAgent[];
+  software_by_department: OverviewSoftwareByDepartment[];
+  commitments: OverviewCommitment[];
+  generated_at: string;
+}
+
 export interface Asset {
   id: string;
   asset_tag: string;
@@ -251,6 +329,8 @@ export interface Ticket {
   asset_id: string | null;
   asset_tag: string | null;
   asset_name: string | null;
+  /** B5 (#446): license linked to an access request. */
+  license_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -273,6 +353,21 @@ export interface TopologyEdge {
 export interface Topology {
   nodes: TopologyNode[];
   edges: TopologyEdge[];
+}
+
+/** Row returned by POST /cmdb/relationships (201). */
+export interface CiRelationship {
+  id: string;
+  parent_asset_id: string;
+  child_asset_id: string;
+  relationship_type: string;
+  created_at: string;
+}
+
+export interface CreateCiRelationshipInput {
+  parent_asset_id: string;
+  child_asset_id: string;
+  relationship_type: string;
 }
 
 export interface ImpactedAsset {
@@ -399,10 +494,24 @@ export interface OnboardingTask {
   status: OnboardingTaskStatus;
   asset_id: string | null;
   asset_tag: string | null;
+  /** B4 (#445): linked license whose seat is allocated/revoked on DONE. No license name in the API — id only. Optional so pre-B4 fixtures stay valid. */
+  license_id?: string | null;
   note: string | null;
   completed_by: string | null;
   completed_at: string | null;
   created_at: string;
+}
+
+/** B4 write-through outcome of a PENDING→DONE flip (`PATCH /onboarding/tasks/{id}`):
+ *  ASSET_ASSIGNED/ASSET_RELEASED/SEAT_* applied, or SKIPPED with an honest reason. */
+export interface OnboardingTaskEffect {
+  type: string;
+  detail: string;
+}
+
+export interface UpdateOnboardingTaskResult {
+  task: OnboardingTask;
+  effects: OnboardingTaskEffect[];
 }
 
 export interface OnboardingDetail {
@@ -415,6 +524,7 @@ export interface CreateTaskInput {
   category?: OnboardingTaskCategory;
   due_date?: string | null;
   asset_id?: string | null;
+  license_id?: string | null;
   note?: string | null;
 }
 
@@ -432,6 +542,7 @@ export interface UpdateTaskInput {
   category?: OnboardingTaskCategory;
   due_date?: string | null;
   asset_id?: string | null;
+  license_id?: string | null;
   note?: string | null;
   status?: OnboardingTaskStatus;
 }
@@ -517,6 +628,9 @@ export interface LicenseAllocation {
   license_id: string;
   user_id: string;
   assigned_at: string;
+  /** DB column exists (insights aging) but the licenses API does not send
+   * it yet; when present it is the aging basis instead of assigned_at. */
+  last_used_at?: string | null;
   revoked_at: string | null;
   user_name?: string | null;
   user_email?: string | null;
@@ -540,6 +654,161 @@ export interface CreateLicenseInput {
   expiry_date?: string | null;
   renewal_cost?: number | null;
   notes?: string | null;
+}
+
+// ── Discovered-apps register (Opus B1, #442) ────────────────────────────────
+
+export type AppRisk = 'HIGH' | 'MEDIUM' | 'LOW';
+export type AppStatus = 'NEW' | 'IN_REVIEW' | 'APPROVED' | 'BLOCKED';
+
+export interface DiscoveredApp {
+  id: string;
+  name: string;
+  purpose: string;
+  uses_ai: boolean;
+  users_count: number;
+  /** NUMERIC cast to double precision server-side — a plain number here. */
+  monthly_cost: number;
+  source: string;
+  risk: AppRisk;
+  risk_note: string;
+  status: AppStatus;
+  owner_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateAppInput {
+  name: string;
+  purpose?: string;
+  uses_ai?: boolean;
+  users_count?: number;
+  monthly_cost?: number;
+  source?: string;
+  risk?: AppRisk;
+  risk_note?: string;
+  status?: AppStatus;
+  owner_id?: string | null;
+}
+
+/** PATCH /apps/{id}: absent fields keep stored values; owner_id null/"" clears. */
+export interface UpdateAppInput {
+  name?: string;
+  purpose?: string;
+  uses_ai?: boolean;
+  users_count?: number;
+  monthly_cost?: number;
+  source?: string;
+  risk?: AppRisk;
+  risk_note?: string;
+  status?: AppStatus;
+  owner_id?: string | null;
+}
+
+/** GET /apps/check?q= verdict for the portal "Can I use this app?" (F12 reuse). */
+export interface AppCheckResult {
+  name: string;
+  what: string;
+  verdict: 'YES' | 'NO' | 'NOT_YET';
+  reason: string;
+}
+
+// ── Employee self-service portal (B5, #446; Opus F12, #458) ─────────────────
+
+export interface PortalSeat {
+  license_id: string;
+  name: string;
+  vendor: string | null;
+  license_type: string;
+  cost_per_seat: number | null;
+  currency: string;
+  assigned_at: string;
+  last_used_at: string | null;
+}
+
+export interface PortalCatalogueLicense {
+  id: string;
+  name: string;
+  vendor: string | null;
+  license_type: string;
+  seats_total: number;
+  seats_used: number;
+  free_seats: number;
+  cost_per_seat: number | null;
+  currency: string;
+  pending_request_ticket_id: string | null;
+}
+
+export interface PortalLicenses {
+  mine: PortalSeat[];
+  catalogue: PortalCatalogueLicense[];
+}
+
+/** Latest-10 ticket row on GET /portal/summary (no assignee/created_at —
+ *  the conversation sheet loads the full Ticket for detail). */
+export interface PortalRecentTicket {
+  id: string;
+  ticket_number: string;
+  title: string;
+  status: TicketStatus;
+  priority: Priority;
+  updated_at: string;
+}
+
+export interface PortalOnboarding {
+  event_type: string;
+  start_date: string | null;
+  tasks: OnboardingTask[];
+}
+
+export interface PortalSummary {
+  user: { id: string; name: string; email: string; department: string };
+  devices: Asset[];
+  seats: PortalSeat[];
+  open_requests: number;
+  recent_tickets: PortalRecentTicket[];
+  onboarding: PortalOnboarding | null;
+}
+
+export interface PortalCreateTicketInput {
+  title: string;
+  description?: string;
+  priority?: Priority;
+  ticket_type?: TicketType;
+  asset_id?: string;
+  license_id?: string;
+}
+
+export interface PortalNextMove {
+  kind: 'ONBOARDING' | 'OFFBOARDING';
+  date: string | null;
+}
+
+export interface PortalTeamPerson {
+  id: string;
+  name: string;
+  email: string;
+  department: string;
+  role_code: string;
+  role: string;
+  site: string | null;
+  next_move: PortalNextMove | null;
+}
+
+export interface PortalItContact {
+  id: string;
+  name: string;
+  email: string;
+  role_code: string;
+  role: string;
+  site: string | null;
+  next_move: PortalNextMove | null;
+}
+
+export interface PortalTeam {
+  department: string;
+  colleagues: PortalTeamPerson[];
+  it_contacts: PortalItContact[];
 }
 
 // ── Ticket comments + attachments (P1-1, issue #42) ─────────────────────────
@@ -735,6 +1004,34 @@ export interface RepeatIncident {
   assetTag: string | null;
   assetId: string | null;
   ticketNumbers: string[];
+}
+
+// ── B3 report suite (#444): GET /reports/{id} ───────────────────────────────
+// Wire shape mirrors backend ReportResponse (reports.rs) — note `generated_for`
+// is snake_case on the wire (no rename_all) and `ReportColumn.type` is the
+// serde-renamed `type` field, not `col_type`.
+
+export type ReportColumnType = 'text' | 'number' | 'money' | 'date' | 'percent';
+
+export interface ReportColumn {
+  name: string;
+  type: ReportColumnType;
+}
+
+export type ReportCell = string | number | null;
+
+export type ReportGroup = 'Tickets' | 'Devices' | 'Software' | 'People';
+
+export interface ReportPayload {
+  id: string;
+  title: string;
+  about: string;
+  group: ReportGroup;
+  dated: boolean;
+  columns: ReportColumn[];
+  rows: ReportCell[][];
+  summary: string;
+  generated_for: string;
 }
 
 // ── Phase 2 (#65): QR scan audit ────────────────────────────────────────────

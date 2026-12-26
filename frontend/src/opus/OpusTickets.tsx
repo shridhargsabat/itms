@@ -1,0 +1,1664 @@
+import { useEffect, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  ArrowRight,
+  BookOpen,
+  Download,
+  MessageSquare,
+  Paperclip,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  convertTicketToArticle,
+  createTicketComment,
+  deleteTicketAttachment,
+  deleteTicketComment,
+  downloadTicketAttachment,
+  exportTicketsCsv,
+  getCachedUser,
+  getSlaPolicy,
+  getTicket,
+  getTicketTimeline,
+  listAssets,
+  listCanned,
+  listTickets,
+  listUsers,
+  patchTicketStatus,
+  updateTicket,
+  uploadTicketAttachment,
+} from '@/api/client';
+import { ALLOWED_TICKET_TRANSITIONS, PRIORITIES, TICKET_STATUSES, TICKET_TYPES } from '@/api/types';
+import type { Priority, Ticket, TicketAttachment, TicketStatus, UpdateTicketInput } from '@/api/types';
+import { FieldError, errProps } from '@/components/FieldError';
+import NewTicketForm from '@/components/NewTicketForm';
+import Select from '@/components/Select';
+import SlaChip, { SlaBar } from '@/components/SlaChip';
+import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
+import { Badge, Choice, Empty, Find, Who } from '@/opus/ui';
+import { formatDate } from '@/lib/utils';
+import { useServerPagination } from '@/lib/usePagination';
+
+/**
+ * Opus Tickets (F3, #449) — Board + dense List + ticket drawer, ported from
+ * the prototype Workspace/TicketList/Detail and driven by the glass
+ * views/Tickets.tsx parity contract: same server params (status, priority,
+ * type, overdue, search, sort, order, limit, offset), explicit Board limit,
+ * deep-link ?open= fetch-by-id, timeline/comments/attachments/canned,
+ * status whitelist transitions, priority/assignee/asset PATCH, details
+ * edit, CSV export, convert-to-KB, and the same role gates (EMPLOYEE is
+ * read-only for editing; server gates stay authoritative).
+ */
+
+// Fallback when GET /sla/policy is unreachable — mirrors the server policy.
+const SLA_HOURS: Record<string, number> = { URGENT: 4, HIGH: 8, MEDIUM: 24, LOW: 72 };
+const KANBAN_LIMIT = 200;
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const ATTACHMENT_ACCEPT = '.pdf,.json,.zip,.doc,.docx,.xlsx,.png,.jpg,.jpeg,.gif,.webp,.txt,.csv,.md';
+const TIMELINE_LIMIT = 100;
+const RECENT_SEARCHES_KEY = 'itms-ticket-recent-searches';
+const MAX_RECENT_SEARCHES = 5;
+
+// Glass UX-12: kanban sort — value encodes `sort:order`.
+const BOARD_SORT_OPTIONS = [
+  { value: '', label: 'Default order' },
+  { value: 'sla_due_at:asc', label: 'SLA due ↑' },
+  { value: 'sla_due_at:desc', label: 'SLA due ↓' },
+  { value: 'ticket_number:asc', label: 'Ticket # ↑' },
+  { value: 'ticket_number:desc', label: 'Ticket # ↓' },
+  { value: 'priority:asc', label: 'Priority ↑' },
+  { value: 'priority:desc', label: 'Priority ↓' },
+  { value: 'status:asc', label: 'Status ↑' },
+  { value: 'status:desc', label: 'Status ↓' },
+  { value: 'ticket_type:asc', label: 'Type ↑' },
+  { value: 'ticket_type:desc', label: 'Type ↓' },
+];
+
+const LANE_SAY: Record<TicketStatus, string> = {
+  OPEN: 'Waiting for someone to pick up',
+  IN_PROGRESS: 'Being worked on',
+  RESOLVED: 'Most recently finished',
+  CLOSED: 'Closed tickets',
+};
+
+// Prototype List "Show" filter, mapped to SERVER params only (never a
+// client-filtered page): All / Open / In progress / Overdue / Resolved /
+// Closed. Counts come from limit=1 server queries with the same
+// search/priority/type filters, so the footer never lies.
+type ShowKey = 'all' | 'open' | 'progress' | 'overdue' | 'resolved' | 'closed';
+const SHOWS: Array<{ key: ShowKey; label: string; status?: string; overdue?: boolean }> = [
+  { key: 'all', label: 'All' },
+  { key: 'open', label: 'Open', status: 'OPEN' },
+  { key: 'progress', label: 'In progress', status: 'IN_PROGRESS' },
+  { key: 'overdue', label: 'Overdue', overdue: true },
+  { key: 'resolved', label: 'Resolved', status: 'RESOLVED' },
+  { key: 'closed', label: 'Closed', status: 'CLOSED' },
+];
+
+function loadRecentSearches(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_SEARCHES_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Compact relative stamp (glass UX-21), absolute date stays in title. */
+export function formatRelative(value: string | null): string {
+  if (!value) return '—';
+  const t = new Date(value).getTime();
+  if (Number.isNaN(t)) return value;
+  const diff = Date.now() - t;
+  if (diff < 0) return 'just now';
+  const m = Math.floor(diff / 60_000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ago`;
+  const d = Math.floor(h / 24);
+  if (d < 30) return `${d}d ago`;
+  return formatDate(value);
+}
+
+function fmtBytes(n: number) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+const CHANGE_LABEL: Record<string, string> = {
+  TICKET_CREATE: 'opened the ticket',
+  TICKET_STATUS: 'changed status',
+  TICKET_PRIORITY: 'changed priority',
+  TICKET_ASSIGN: 'updated assignee',
+  TICKET_COMMENT: 'commented',
+  TICKET_ATTACH: 'attached a file',
+  TICKET_COMMENT_DELETE: 'deleted a comment',
+  TICKET_ATTACH_DELETE: 'removed a file',
+  TICKET_EMAIL_INTAKE: 'created ticket via email',
+  TICKET_EMAIL_REPLY: 'replied via email',
+  TICKET_EDIT: 'edited the ticket',
+  TICKET_ASSET: 'updated the linked asset',
+  TICKET_CONVERT: 'converted to KB article',
+  SLA_ESCALATE: 'escalated SLA breach',
+};
+
+function editDiffs(details: Record<string, unknown>): string[] {
+  const out: string[] = [];
+  const fields = [
+    ['title', 'title'],
+    ['ticket_type', 'type'],
+    ['description', 'description'],
+  ] as const;
+  for (const [key, label] of fields) {
+    const pair = details[key] as { from?: unknown; to?: unknown } | undefined;
+    if (pair && typeof pair === 'object' && ('from' in pair || 'to' in pair)) {
+      const from = pair.from == null || pair.from === '' ? '—' : String(pair.from);
+      const to = pair.to == null || pair.to === '' ? '—' : String(pair.to);
+      out.push(`${label}: ${from} → ${to}`);
+    }
+  }
+  return out;
+}
+
+const PRIO_BADGE: Record<string, string> = {
+  URGENT: 'Urgent',
+  HIGH: 'High',
+  MEDIUM: 'Medium',
+  LOW: 'Low',
+};
+
+/** Prototype SLA badge value: Overdue / Due today / On track (null = none). */
+function slaBadge(t: Ticket): string | null {
+  if (!t.sla_due_at || t.status === 'RESOLVED' || t.status === 'CLOSED') return null;
+  const ms = new Date(t.sla_due_at).getTime() - Date.now();
+  if (ms < 0) return 'Overdue';
+  if (ms < 24 * 3_600_000) return 'Due today';
+  return 'On track';
+}
+
+function errText(e: unknown, fallback: string): string {
+  return e instanceof Error ? e.message : fallback;
+}
+
+/** Inline picker fetch failure + Retry (glass GL-TKT-FE-03 pattern). */
+function PickerLoadError({ label, error, onRetry }: { label: string; error: unknown; onRetry: () => void }) {
+  return (
+    <div role="alert" className="op-tkt-picker-error">
+      <span>Couldn&apos;t load {label}. {errText(error, 'Something went wrong.')}</span>
+      <button type="button" className="op-btn" onClick={onRetry}>Retry</button>
+    </div>
+  );
+}
+
+const SORTABLE: Array<{ key: string; label: string; sortKey: string }> = [
+  { key: 'ticket_number', label: 'Ticket', sortKey: 'ticket_number' },
+  { key: 'priority', label: 'Priority', sortKey: 'priority' },
+  { key: 'status', label: 'Status', sortKey: 'status' },
+  { key: 'sla', label: 'Due / SLA', sortKey: 'sla_due_at' },
+  { key: 'ticket_type', label: 'Type', sortKey: 'ticket_type' },
+  { key: 'updated_at', label: 'Updated', sortKey: 'updated_at' },
+];
+
+export default function OpusTickets() {
+  const [params, setParams] = useSearchParams();
+  // ?view=kanban|table is the glass deep-link vocabulary; Opus calls them
+  // Board/List. Writing stays in glass vocabulary so links are portable.
+  const [view, setView] = useState<'list' | 'board'>(() => (params.get('view') === 'kanban' ? 'board' : 'list'));
+  const viewParam = params.get('view');
+  useEffect(() => {
+    const v = viewParam === 'kanban' ? 'board' : 'list';
+    setView((cur) => (cur === v ? cur : v));
+  }, [viewParam]);
+  const setViewPersist = (v: 'list' | 'board') => {
+    setView(v);
+    const next = new URLSearchParams(params);
+    if (v === 'board') next.set('view', 'kanban');
+    else next.delete('view');
+    setParams(next, { replace: true });
+  };
+
+  const openParam = params.get('open');
+  const [selectedId, setSelectedId] = useState<string | null>(() => params.get('open'));
+  const selectedIdRef = useRef(selectedId);
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
+  const [newOpen, setNewOpen] = useState(false);
+  const [newTicketPending, setNewTicketPending] = useState(false);
+  const { page, pageSize, setPage, setPageSize, reset, offset } = useServerPagination(20);
+  useEffect(() => {
+    const initial = Number.parseInt(params.get('page') ?? '', 10);
+    if (Number.isInteger(initial) && initial >= 1 && initial !== page) setPage(initial);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const user = getCachedUser();
+  const isStaff = user?.role !== 'EMPLOYEE';
+
+  const status = params.get('status') ?? '';
+  const priority = params.get('priority') ?? '';
+  const type = params.get('type') ?? '';
+  const search = params.get('search') ?? '';
+  const sort = params.get('sort') ?? null;
+  const order = (params.get('order') as 'asc' | 'desc' | null) ?? null;
+  const overdueOnly = params.get('overdue') === 'true';
+  const activeFilterCount = [status, priority, type, search].filter(Boolean).length + (overdueOnly ? 1 : 0);
+
+  const [searchInput, setSearchInput] = useState(search);
+  useEffect(() => {
+    setSearchInput(search);
+  }, [search]);
+  const [recentSearches, setRecentSearches] = useState<string[]>(loadRecentSearches);
+  const commitSearch = (term: string) => {
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (term) {
+          next.set('search', term);
+          const t = term.trim();
+          if (t) {
+            setRecentSearches((prevRecent) => {
+              const nextRecent = [t, ...prevRecent.filter((r) => r !== t)].slice(0, MAX_RECENT_SEARCHES);
+              try {
+                localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(nextRecent));
+              } catch {
+                // storage unavailable — recents just won't persist.
+              }
+              return nextRecent;
+            });
+          }
+        } else {
+          next.delete('search');
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  };
+  useEffect(() => {
+    if (searchInput === search) return;
+    const t = setTimeout(() => commitSearch(searchInput), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput, search]);
+
+  const selectTicket = (id: string | null) => {
+    selectedIdRef.current = id;
+    setSelectedId(id);
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (id) next.set('open', id);
+        else next.delete('open');
+        return next;
+      },
+      { replace: true },
+    );
+  };
+  useEffect(() => {
+    setSelectedId(openParam);
+  }, [openParam]);
+
+  const filters = {
+    status: status || undefined,
+    priority: priority || undefined,
+    type: type || undefined,
+    search: search || undefined,
+    overdue: overdueOnly ? true : undefined,
+    sort: sort ?? undefined,
+    order: order ?? undefined,
+  };
+  const { data, isLoading, isFetching, isError, error, refetch } = useQuery({
+    queryKey: ['tickets', filters, view === 'list' ? { page, pageSize } : 'all'],
+    queryFn: () =>
+      view === 'list'
+        ? listTickets({ ...filters, limit: pageSize, offset })
+        : listTickets({ ...filters, limit: KANBAN_LIMIT }),
+  });
+  const rows = data?.items ?? [];
+  const rowMatch = rows.find((t) => t.id === selectedId) ?? null;
+  const singleTicket = useQuery({
+    queryKey: ['ticket', selectedId],
+    queryFn: () => getTicket(selectedId!),
+    enabled: Boolean(selectedId && !rowMatch),
+    retry: false,
+  });
+  const selected = rowMatch ?? singleTicket.data ?? null;
+  const badOpen = Boolean(selectedId && !rowMatch && singleTicket.isError);
+  const deepLinkPending = Boolean(selectedId && !rowMatch && singleTicket.isPending);
+
+  const slaPolicy = useQuery({ queryKey: ['sla-policy'], queryFn: getSlaPolicy, staleTime: Infinity, retry: false });
+  const slaHours = (p: string) => slaPolicy.data?.[p]?.hours ?? SLA_HOURS[p] ?? 24;
+
+  // Show-filter counts (List only): one limit=1 server query per option,
+  // respecting search/priority/type but overriding status/overdue.
+  const showCountsQueries = SHOWS.map((s) => {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    return useQuery({
+      queryKey: ['tickets-show-count', s.key, { priority, type, search }],
+      queryFn: () =>
+        listTickets({
+          status: s.status,
+          overdue: s.overdue,
+          priority: priority || undefined,
+          type: type || undefined,
+          search: search || undefined,
+          limit: 1,
+        }),
+      enabled: view === 'list',
+    });
+  });
+  const showCounts: Partial<Record<ShowKey, number>> = {};
+  SHOWS.forEach((s, i) => {
+    const total = showCountsQueries[i]?.data?.total;
+    if (typeof total === 'number') showCounts[s.key] = total;
+  });
+  const currentShow: ShowKey = overdueOnly
+    ? 'overdue'
+    : status === 'OPEN'
+      ? 'open'
+      : status === 'IN_PROGRESS'
+        ? 'progress'
+        : status === 'RESOLVED'
+          ? 'resolved'
+          : status === 'CLOSED'
+            ? 'closed'
+            : 'all';
+  const onShowChange = (key: ShowKey) => {
+    const show = SHOWS.find((s) => s.key === key);
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (show?.status) next.set('status', show.status);
+        else next.delete('status');
+        if (show?.overdue) next.set('overdue', 'true');
+        else next.delete('overdue');
+        return next;
+      },
+      { replace: true },
+    );
+  };
+
+  // Filter/view changes reset to page 1 (glass FE-11 incl. overdue).
+  const firstFilterPass = useRef(true);
+  useEffect(() => {
+    if (firstFilterPass.current) {
+      firstFilterPass.current = false;
+      return;
+    }
+    reset();
+    setParams(
+      (prev) => {
+        if (!prev.has('page')) return prev;
+        const next = new URLSearchParams(prev);
+        next.delete('page');
+        return next;
+      },
+      { replace: true },
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, priority, type, search, view, sort, order, overdueOnly]);
+
+  const onSortChange = (s: { key: string; dir: 'asc' | 'desc' } | null) => {
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (s) {
+          next.set('sort', s.key);
+          next.set('order', s.dir);
+        } else {
+          next.delete('sort');
+          next.delete('order');
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  };
+  const toggleSort = (sortKey: string) => {
+    if (sort === sortKey) onSortChange(order === 'desc' ? { key: sortKey, dir: 'asc' } : { key: sortKey, dir: 'desc' });
+    else onSortChange({ key: sortKey, dir: 'asc' });
+  };
+
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const handleExport = async () => {
+    setExporting(true);
+    setExportError(null);
+    try {
+      await exportTicketsCsv({
+        status: status || undefined,
+        priority: priority || undefined,
+        type: type || undefined,
+        overdue: filters.overdue,
+        search: filters.search,
+        sort: sort ?? undefined,
+        order: order ?? undefined,
+      });
+    } catch (e) {
+      setExportError(errText(e, 'Export failed.'));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  // NewTicketForm success: fresh list + open the new ticket. Glass wipes
+  // every param; Opus keeps filters/view (only ?page= drops) — stated
+  // deviation in the PR.
+  const handleNewTicket = (id: string) => {
+    reset();
+    setNewOpen(false);
+    selectedIdRef.current = id;
+    setSelectedId(id);
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('open', id);
+        next.delete('page');
+        return next;
+      },
+      { replace: true },
+    );
+  };
+
+  const updateParam = (key: string, value: string) => {
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value) next.set(key, value);
+        else next.delete(key);
+        return next;
+      },
+      { replace: true },
+    );
+  };
+  const clearFilters = () => {
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        for (const k of ['status', 'priority', 'type', 'search', 'overdue']) next.delete(k);
+        return next;
+      },
+      { replace: true },
+    );
+    setSearchInput('');
+  };
+  const handlePageChange = (p: number) => {
+    setPage(p);
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (p <= 1) next.delete('page');
+        else next.set('page', String(p));
+        return next;
+      },
+      { replace: true },
+    );
+  };
+  const handlePageSizeChange = (s: number) => {
+    setPageSize(s);
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('page');
+        return next;
+      },
+      { replace: true },
+    );
+  };
+
+  const kanbanSortValue = sort ? `${sort}:${order ?? 'asc'}` : '';
+  const onBoardSortChange = (v: string) => {
+    if (!v) {
+      onSortChange(null);
+      return;
+    }
+    const [key, dir] = v.split(':');
+    onSortChange({ key, dir: dir === 'desc' ? 'desc' : 'asc' });
+  };
+
+  const matchCount = data?.total ?? rows.length;
+  const boardTruncated = view === 'board' && (data?.total ?? 0) > rows.length;
+  const totalPages = Math.max(1, Math.ceil(matchCount / pageSize));
+  const showFrom = matchCount === 0 ? 0 : (page - 1) * pageSize + 1;
+  const showTo = Math.min(matchCount, page * pageSize);
+
+  const openTicket = (t: Ticket) => selectTicket(t.id);
+  // Prototype Board on small screens: a lane picker + the single shown lane
+  // (Workspace.tsx lane-pick), instead of a horizontally clipped lane row.
+  const [mobileLane, setMobileLane] = useState<TicketStatus>('OPEN');
+  const onRowKeyDown = (e: React.KeyboardEvent, t: Ticket) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    // Inner controls (none currently, future-proof) must not bubble-activate.
+    if (e.target !== e.currentTarget) return;
+    e.preventDefault();
+    openTicket(t);
+  };
+
+  return (
+    <div className="op-tkt">
+      <header className="op-page-head">
+        <div>
+          <h1>Tickets</h1>
+          <p>
+            {isLoading
+              ? 'Loading tickets…'
+              : boardTruncated
+                ? sort
+                  ? `Showing ${rows.length} of ${data?.total} tickets`
+                  : `Showing newest ${rows.length} of ${data?.total} tickets`
+                : `${matchCount} ticket${matchCount === 1 ? '' : 's'} matching filters`}
+          </p>
+        </div>
+        <div className="op-head-tools">
+          {isStaff && (
+            <button type="button" className="op-btn" onClick={() => void handleExport()} disabled={exporting}>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              {exporting ? 'Exporting…' : 'Export'}
+            </button>
+          )}
+          <button type="button" className="op-btn primary" onClick={() => setNewOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New ticket
+          </button>
+        </div>
+      </header>
+
+      <div className="op-tkt-toolbar" role="group" aria-label="Ticket filters">
+        <form
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            commitSearch(searchInput);
+          }}
+          style={{ minWidth: 0 }}
+        >
+          <Find label="Search tickets" value={searchInput} onChange={setSearchInput} />
+        </form>
+        <Choice
+          label="View"
+          options={['Board', 'List']}
+          value={view === 'board' ? 'Board' : 'List'}
+          onChange={(v) => setViewPersist(v === 'Board' ? 'board' : 'list')}
+        />
+        <Select
+          ariaLabel="Filter tickets by status"
+          value={status}
+          onChange={(v) => updateParam('status', v)}
+          options={[{ value: '', label: 'All Statuses' }, ...TICKET_STATUSES.map((s) => ({ value: s, label: s.replace('_', ' ') }))]}
+        />
+        <Select
+          ariaLabel="Filter tickets by priority"
+          value={priority}
+          onChange={(v) => updateParam('priority', v)}
+          options={[{ value: '', label: 'All Priorities' }, ...PRIORITIES.map((p) => ({ value: p, label: p }))]}
+        />
+        <Select
+          ariaLabel="Filter tickets by type"
+          value={type}
+          onChange={(v) => updateParam('type', v)}
+          options={[{ value: '', label: 'All Types' }, ...TICKET_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }))]}
+        />
+        <button
+          type="button"
+          className="op-btn"
+          aria-pressed={overdueOnly}
+          aria-label="Show overdue only"
+          onClick={() => updateParam('overdue', overdueOnly ? '' : 'true')}
+        >
+          Overdue
+        </button>
+      </div>
+
+      {recentSearches.length > 0 && (
+        <div className="op-tkt-recent">
+          <span className="op-quiet">Recent:</span>
+          {recentSearches.map((r) => (
+            <button key={r} type="button" className="op-tkt-chip" onClick={() => setSearchInput(r)} title={`Search for ${r}`}>
+              {r}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="op-text-btn"
+            onClick={() => {
+              setRecentSearches([]);
+              try {
+                localStorage.removeItem(RECENT_SEARCHES_KEY);
+              } catch {
+                // already cleared in state
+              }
+            }}
+          >
+            Clear
+          </button>
+        </div>
+      )}
+
+      <div className="op-tkt-subtoolbar">
+        {view === 'list' && (
+          <Choice
+            label="Show"
+            options={SHOWS.map((s) => s.key)}
+            value={currentShow}
+            onChange={(v) => onShowChange(v as ShowKey)}
+            counts={showCounts}
+            optionLabels={Object.fromEntries(SHOWS.map((s) => [s.key, s.label]))}
+          />
+        )}
+        {view === 'board' && (
+          <Select ariaLabel="Sort board tickets" value={kanbanSortValue} onChange={onBoardSortChange} options={BOARD_SORT_OPTIONS} />
+        )}
+        {activeFilterCount > 0 && (
+          <span className="op-tkt-filters-active" role="status">
+            {activeFilterCount} filter{activeFilterCount === 1 ? '' : 's'} active
+            <button type="button" className="op-btn" onClick={clearFilters}>Clear all</button>
+          </span>
+        )}
+      </div>
+
+      {(overdueOnly || exportError) && (
+        <div className="op-tkt-notices">
+          {overdueOnly && (
+            <span className="op-tkt-overdue-chip">
+              Overdue only
+              <button type="button" aria-label="Clear overdue filter" onClick={() => updateParam('overdue', '')}>
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </span>
+          )}
+          {exportError && <FieldError id="tickets-export-error" error={`Export failed: ${exportError}`} />}
+        </div>
+      )}
+
+      {badOpen && (
+        <div role="alert" className="op-tkt-alert">
+          <p>
+            <strong>Ticket not found.</strong> It may have been deleted, or the link is wrong.
+          </p>
+          <button type="button" className="op-btn" onClick={() => selectTicket(null)}>Dismiss</button>
+        </div>
+      )}
+
+      <div className="op-tkt-body">
+        {isError ? (
+          <div role="alert" className="op-tkt-state">
+            <p><strong>Couldn&apos;t load tickets</strong></p>
+            <p className="op-quiet">{errText(error, 'Something went wrong while fetching the ticket list.')}</p>
+            <button type="button" className="op-btn" onClick={() => void refetch()}>Retry</button>
+          </div>
+        ) : !isLoading && rows.length === 0 && (data?.total ?? 0) === 0 ? (
+          <Empty onClear={activeFilterCount > 0 ? clearFilters : undefined}>
+            {search
+              ? `No tickets match “${search}”. Try a different search or clear the filters.`
+              : 'No tickets match the current filters. Adjust the filters or create a new ticket.'}
+            <span style={{ display: 'block' }}>
+              <button type="button" className="op-btn primary" onClick={() => setNewOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden="true" /> New ticket
+              </button>
+            </span>
+          </Empty>
+        ) : view === 'list' ? (
+          <>
+            {isFetching && !isLoading && (
+              <p role="status" className="op-tkt-updating">Updating…</p>
+            )}
+            <div className="op-tkt-tablewrap">
+              <table className="op-tkt-table">
+                <caption>Tickets</caption>
+                <thead>
+                  <tr>
+                    {SORTABLE.slice(0, 1).map((c) => (
+                      <SortTh key={c.key} col={c} sort={sort} order={order} onToggle={toggleSort} />
+                    ))}
+                    <SortTh col={SORTABLE[1]} sort={sort} order={order} onToggle={toggleSort} />
+                    <SortTh col={SORTABLE[2]} sort={sort} order={order} onToggle={toggleSort} />
+                    <SortTh col={SORTABLE[3]} sort={sort} order={order} onToggle={toggleSort} />
+                    <SortTh col={SORTABLE[4]} sort={sort} order={order} onToggle={toggleSort} />
+                    <th scope="col">Requester</th>
+                    <th scope="col">Assignee</th>
+                    <th scope="col">Asset</th>
+                    <SortTh col={SORTABLE[5]} sort={sort} order={order} onToggle={toggleSort} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((t) => (
+                    <tr
+                      key={t.id}
+                      tabIndex={0}
+                      className={selectedId === t.id ? 'op-tkt-row on' : 'op-tkt-row'}
+                      title={t.title}
+                      onClick={() => openTicket(t)}
+                      onKeyDown={(e) => onRowKeyDown(e, t)}
+                    >
+                      <td>
+                        <span className="op-tkt-num">{t.ticket_number}</span>
+                        <span className="op-tkt-titlecell" title={t.title}>{t.title}</span>
+                        {t.source === 'EMAIL' && <span className="op-tkt-email">Email</span>}
+                      </td>
+                      <td><Badge v={PRIO_BADGE[t.priority] ?? t.priority} /></td>
+                      <td><Badge v={t.status} /></td>
+                      <td><SlaChip dueAt={t.sla_due_at} policyHours={slaHours(t.priority)} status={t.status} /></td>
+                      <td><span className="op-tkt-cell">{t.ticket_type.replace('_', ' ')}</span></td>
+                      <td><Who name={t.requester_name} /></td>
+                      <td>{t.assignee_name ? <Who name={t.assignee_name} /> : <span className="op-quiet">—</span>}</td>
+                      <td>{t.asset_tag ? <span className="op-tkt-num">{t.asset_tag}</span> : <span className="op-quiet">—</span>}</td>
+                      <td><span className="op-tkt-cell" title={formatDate(t.updated_at)}>{formatRelative(t.updated_at)}</span></td>
+                    </tr>
+                  ))}
+                  {rows.length === 0 && !isLoading && (
+                    <tr><td colSpan={9} className="op-quiet op-tkt-emptycell">No tickets match the current filters.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="op-tkt-pager">
+              <span role="status">
+                Showing {showFrom}–{showTo} of {matchCount} tickets
+              </span>
+              <span className="op-tkt-pager-tools">
+                <Select
+                  ariaLabel="Rows per page"
+                  value={String(pageSize)}
+                  onChange={(v) => handlePageSizeChange(Number(v))}
+                  options={[10, 20, 50, 100].map((n) => ({ value: String(n), label: `${n} per page` }))}
+                />
+                <button type="button" className="op-btn" disabled={page <= 1} onClick={() => handlePageChange(page - 1)}>Prev</button>
+                <span>Page {page} of {totalPages}</span>
+                <button type="button" className="op-btn" disabled={page >= totalPages} onClick={() => handlePageChange(page + 1)}>Next</button>
+              </span>
+            </div>
+          </>
+        ) : (
+          <>
+            {isLoading ? (
+              <div className="op-tkt-lanes" aria-busy="true" aria-label="Loading tickets">
+                {TICKET_STATUSES.map((st) => (
+                  <section key={st} className="op-tkt-lane" data-testid="kanban-skeleton">
+                    <h2>{st.replace('_', ' ')}</h2>
+                    {[0, 1, 2].map((i) => <div key={i} className="op-tkt-skel" />)}
+                  </section>
+                ))}
+              </div>
+            ) : (
+              <>
+              <div className="op-tkt-lanepick">
+                <Choice
+                  label="Status"
+                  options={TICKET_STATUSES}
+                  value={mobileLane}
+                  onChange={(v) => setMobileLane(v as TicketStatus)}
+                  optionLabels={Object.fromEntries(TICKET_STATUSES.map((s) => [s, s.replace('_', ' ')]))}
+                />
+              </div>
+              <div className="op-tkt-lanes" aria-label="Kanban board">
+                {TICKET_STATUSES.map((st) => {
+                  const items = rows.filter((t) => t.status === st);
+                  const headingId = `op-lane-${st}`;
+                  return (
+                    <section key={st} className={`op-tkt-lane${st === mobileLane ? ' shown' : ''}`} aria-labelledby={headingId}>
+                      <h2 id={headingId}>
+                        {st.replace('_', ' ')}
+                        <small title={boardTruncated ? `${items.length} of newest ${rows.length} loaded` : `${items.length} tickets`}>
+                          {boardTruncated ? `${items.length} of newest ${rows.length}` : items.length}
+                        </small>
+                      </h2>
+                      <p className="op-tkt-lane-say">{LANE_SAY[st]}</p>
+                      <ul>
+                        {items.map((t) => {
+                          const sla = slaBadge(t);
+                          return (
+                            <li key={t.id}>
+                              <button type="button" className="op-tkt-card" onClick={() => openTicket(t)} aria-label={`${t.ticket_number}: ${t.title}`}>
+                                <b>{t.title}</b>
+                                <Who name={t.requester_name} />
+                                <span className="op-tkt-card-tags">
+                                  <span className="op-tkt-num">{t.ticket_number}</span>
+                                  {st !== 'RESOLVED' && st !== 'CLOSED' && sla && <Badge v={sla} />}
+                                  {st !== 'RESOLVED' && st !== 'CLOSED' && (t.priority === 'URGENT' || t.priority === 'HIGH') && (
+                                    <Badge v={PRIO_BADGE[t.priority] ?? t.priority} />
+                                  )}
+                                  {(st === 'RESOLVED' || st === 'CLOSED') && <small>{formatDate(t.updated_at)}</small>}
+                                  {t.assignee_name && <small>{t.assignee_name}</small>}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                        {items.length === 0 && <li className="op-quiet">Nothing here.</li>}
+                      </ul>
+                    </section>
+                  );
+                })}
+              </div>
+              </>
+            )}
+            {!isLoading && boardTruncated && (
+              <p className="op-quiet op-tkt-trunc">
+                Board is capped at the newest {rows.length} of {data?.total} — refine the filters or{' '}
+                <button type="button" className="op-text-btn" onClick={() => setViewPersist('list')}>open in list view</button>{' '}
+                for the full list.
+              </p>
+            )}
+          </>
+        )}
+      </div>
+
+      {deepLinkPending && (
+        <OpusDrawer label="Loading ticket" onClose={() => selectTicket(null)} pending={false}>
+          <div role="status" aria-label="Loading ticket" aria-busy="true" data-testid="ticket-drawer-skeleton" className="op-tkt-skel-block">
+            <div className="op-tkt-skel" />
+            <div className="op-tkt-skel" />
+            <div className="op-tkt-skel" />
+          </div>
+        </OpusDrawer>
+      )}
+
+      {selected && (
+        <OpusTicketDrawer
+          key={selected.id}
+          ticket={selected}
+          isStaff={isStaff}
+          slaHours={slaHours}
+          onClose={() => selectTicket(null)}
+          onStatusAdvanced={(id) => {
+            if (selectedIdRef.current === id) selectTicket(id);
+          }}
+        />
+      )}
+
+      {newOpen && (
+        <OpusModal label="New Ticket" onClose={() => setNewOpen(false)} pending={newTicketPending}>
+          <NewTicketForm onDone={() => setNewOpen(false)} onNewTicket={handleNewTicket} onPendingChange={setNewTicketPending} />
+        </OpusModal>
+      )}
+    </div>
+  );
+}
+
+function SortTh({
+  col,
+  sort,
+  order,
+  onToggle,
+}: {
+  col: { key: string; label: string; sortKey: string };
+  sort: string | null;
+  order: 'asc' | 'desc' | null;
+  onToggle: (sortKey: string) => void;
+}) {
+  const active = sort === col.sortKey;
+  return (
+    <th scope="col" aria-sort={active ? (order === 'desc' ? 'descending' : 'ascending') : undefined}>
+      <button type="button" className="op-tkt-sortbtn" onClick={() => onToggle(col.sortKey)} aria-label={`Sort by ${col.label}`}>
+        {col.label}
+        {active && <span aria-hidden="true">{order === 'desc' ? ' ↓' : ' ↑'}</span>}
+      </button>
+    </th>
+  );
+}
+
+// ── Ticket drawer (detail dialog) ────────────────────────────────────────────
+
+function OpusTicketDrawer({
+  ticket,
+  isStaff,
+  slaHours,
+  onClose,
+  onStatusAdvanced,
+}: {
+  ticket: Ticket;
+  isStaff: boolean;
+  slaHours: (p: string) => number;
+  onClose: () => void;
+  onStatusAdvanced: (id: string) => void;
+}) {
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const selected = ticket;
+  const isClosed = selected.status === 'CLOSED';
+  const nextStatuses = ALLOWED_TICKET_TRANSITIONS[selected.status] ?? [];
+
+  const users = useQuery({ queryKey: ['users', 'picker'], queryFn: () => listUsers({ limit: 200 }), enabled: isStaff });
+  const assets = useQuery({ queryKey: ['assets', 'picker'], queryFn: () => listAssets({ limit: 200 }), enabled: isStaff });
+
+  const [threadPending, setThreadPending] = useState(false);
+
+  const advance = useMutation({
+    mutationFn: ({ id, st }: { id: string; st: TicketStatus }) => patchTicketStatus(id, st),
+    onSuccess: (t, variables) => {
+      qc.invalidateQueries({ queryKey: ['tickets'] });
+      qc.invalidateQueries({ queryKey: ['ticket', t.id] });
+      qc.invalidateQueries({ queryKey: ['ticket-timeline', t.id] });
+      qc.invalidateQueries({ queryKey: ['metrics'] });
+      qc.invalidateQueries({ queryKey: ['service-queue'] });
+      onStatusAdvanced(variables.id);
+    },
+  });
+
+  const editTicket = useMutation({
+    mutationFn: (input: UpdateTicketInput) => updateTicket(selected.id, input),
+    onMutate: async (input) => {
+      const ticketId = selected.id;
+      await qc.cancelQueries({ queryKey: ['tickets'] });
+      await qc.cancelQueries({ queryKey: ['ticket', ticketId] });
+      const prevLists = qc.getQueriesData<{ items: Ticket[]; total: number }>({ queryKey: ['tickets'] });
+      const prevSingle = qc.getQueryData<Ticket>(['ticket', ticketId]);
+      const optimisticAssignee =
+        input.assignee_id === undefined
+          ? undefined
+          : {
+              assignee_id: input.assignee_id,
+              assignee_name:
+                input.assignee_id === null
+                  ? null
+                  : (users.data?.items.find((u) => u.id === input.assignee_id)?.name ?? selected.assignee_name),
+            };
+      const optimisticAsset =
+        input.asset_id === undefined
+          ? undefined
+          : {
+              asset_id: input.asset_id,
+              asset_tag:
+                input.asset_id === null
+                  ? null
+                  : (assets.data?.items.find((a) => a.id === input.asset_id)?.asset_tag ?? selected.asset_tag),
+              asset_name:
+                input.asset_id === null
+                  ? null
+                  : (assets.data?.items.find((a) => a.id === input.asset_id)?.name ?? selected.asset_name),
+            };
+      const apply = (t: Ticket): Ticket =>
+        t.id !== ticketId
+          ? t
+          : {
+              ...t,
+              ...(input.priority !== undefined ? { priority: input.priority } : {}),
+              ...(optimisticAssignee ?? {}),
+              ...(optimisticAsset ?? {}),
+            };
+      qc.setQueriesData<{ items: Ticket[]; total: number }>({ queryKey: ['tickets'] }, (old) =>
+        old ? { ...old, items: old.items.map(apply) } : old,
+      );
+      qc.setQueryData<Ticket>(['ticket', ticketId], (old) => (old ? apply(old) : old));
+      return { ticketId, prevLists, prevSingle };
+    },
+    onError: (_err, _input, context) => {
+      context?.prevLists.forEach(([key, data]) => qc.setQueryData(key, data));
+      if (context && context.prevSingle !== undefined) {
+        qc.setQueryData(['ticket', context.ticketId], context.prevSingle);
+      }
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['tickets'] });
+      qc.invalidateQueries({ queryKey: ['ticket', selected.id] });
+      qc.invalidateQueries({ queryKey: ['ticket-timeline', selected.id] });
+      qc.invalidateQueries({ queryKey: ['metrics'] });
+      qc.invalidateQueries({ queryKey: ['service-queue'] });
+    },
+  });
+
+  const [editingDetails, setEditingDetails] = useState(false);
+  const [detailsDraft, setDetailsDraft] = useState({ title: '', description: '', ticket_type: '' });
+  const [titleError, setTitleError] = useState<string | null>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+
+  const saveDetails = useMutation({
+    mutationFn: (input: { title: string; description: string; ticket_type: string }) =>
+      updateTicket(selected.id, input),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tickets'] });
+      qc.invalidateQueries({ queryKey: ['ticket', selected.id] });
+      qc.invalidateQueries({ queryKey: ['ticket-timeline', selected.id] });
+      qc.invalidateQueries({ queryKey: ['metrics'] });
+      qc.invalidateQueries({ queryKey: ['service-queue'] });
+      setEditingDetails(false);
+    },
+  });
+
+  const [convertConfirming, setConvertConfirming] = useState(false);
+  const convert = useMutation({
+    mutationFn: () => convertTicketToArticle(selected.id, {}),
+    onSuccess: (a) => {
+      qc.invalidateQueries({ queryKey: ['tickets'] });
+      qc.invalidateQueries({ queryKey: ['kb-articles'] });
+      setConvertConfirming(false);
+      navigate(`/kb?open=${a.id}`);
+    },
+  });
+
+  const anyPending =
+    advance.isPending || editTicket.isPending || saveDetails.isPending || convert.isPending || threadPending;
+
+  const drawerError = advance.isError
+    ? errText(advance.error, 'Status update failed.')
+    : editTicket.isError
+      ? errText(editTicket.error, 'Ticket update failed.')
+      : null;
+
+  const staffUsers = (users.data?.items ?? []).filter((u) => (u.role === 'ADMIN' || u.role === 'AGENT') && u.active);
+  const assetPickerOptions = [
+    { value: '', label: 'None (optional)' },
+    ...(selected.asset_id && !(assets.data?.items ?? []).some((a) => a.id === selected.asset_id)
+      ? [{ value: selected.asset_id, label: `${selected.asset_tag} · ${selected.asset_name}` }]
+      : []),
+    ...(assets.data?.items ?? []).map((a) => ({ value: a.id, label: `${a.asset_tag} · ${a.name}` })),
+  ];
+
+  const openDetailsEditor = () => {
+    setDetailsDraft({
+      title: selected.title,
+      description: selected.description ?? '',
+      ticket_type: selected.ticket_type,
+    });
+    setTitleError(null);
+    setEditingDetails(true);
+  };
+
+  const sla = slaBadge(selected);
+
+  return (
+    <OpusDrawer label={`Ticket ${selected.ticket_number}`} onClose={onClose} pending={anyPending} error={drawerError}>
+      <div>
+        <p className="op-tkt-rec-title">{selected.title}</p>
+        <div className="op-tkt-tags">
+          <Badge v={PRIO_BADGE[selected.priority] ?? selected.priority} />
+          <Badge v={selected.status} />
+          {sla && <Badge v={sla} />}
+          <span className="op-tkt-eyebrow">{selected.ticket_type.replace('_', ' ')}</span>
+          {selected.source === 'EMAIL' && <span className="op-tkt-email">via Email</span>}
+        </div>
+      </div>
+
+      <div className="op-tkt-slabox">
+        <div className="op-tkt-sla-row">
+          <span className="op-tkt-eyebrow">SLA · {slaHours(selected.priority)}h policy</span>
+          <SlaChip dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} />
+        </div>
+        <SlaBar dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} />
+        <p className="op-quiet">
+          {(selected.status === 'RESOLVED' || selected.status === 'CLOSED') && selected.sla_due_at
+            ? 'SLA closed — no longer applies'
+            : selected.sla_due_at
+              ? `Due ${new Date(selected.sla_due_at).toLocaleString()}${selected.sla_escalated_at ? ' · escalated' : ''}`
+              : 'No active SLA'}
+        </p>
+      </div>
+
+      <p className="op-tkt-desc">{selected.description || 'No description provided.'}</p>
+
+      {isStaff && !isClosed && !editingDetails && (
+        <button type="button" className="op-btn" onClick={openDetailsEditor}>Edit title, type &amp; description</button>
+      )}
+      {isStaff && !isClosed && editingDetails && (
+        <form
+          className="op-tkt-editor"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (saveDetails.isPending) return;
+            if (!detailsDraft.title.trim()) {
+              setTitleError('Title is required.');
+              titleRef.current?.focus();
+              return;
+            }
+            setTitleError(null);
+            saveDetails.mutate({
+              title: detailsDraft.title.trim(),
+              description: detailsDraft.description,
+              ticket_type: detailsDraft.ticket_type,
+            });
+          }}
+        >
+          <label className="op-field">
+            <span>Title</span>
+            <input
+              ref={titleRef}
+              name="title"
+              id={`op-ticket-edit-title-${selected.id}`}
+              value={detailsDraft.title}
+              maxLength={255}
+              disabled={saveDetails.isPending}
+              onChange={(e) => {
+                setDetailsDraft((d) => ({ ...d, title: e.target.value }));
+                if (titleError) setTitleError(null);
+              }}
+              {...errProps(`op-ticket-edit-title-${selected.id}`, titleError)}
+            />
+            <FieldError id={`op-ticket-edit-title-${selected.id}-error`} error={titleError} />
+          </label>
+          <label className="op-field">
+            <span>Type</span>
+            <Select
+              ariaLabel="Ticket type"
+              disabled={saveDetails.isPending}
+              value={detailsDraft.ticket_type}
+              onChange={(v) => setDetailsDraft((d) => ({ ...d, ticket_type: v }))}
+              options={TICKET_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }))}
+            />
+          </label>
+          <label className="op-field">
+            <span>Description</span>
+            <textarea
+              name="description"
+              id={`op-ticket-edit-description-${selected.id}`}
+              rows={3}
+              maxLength={4000}
+              value={detailsDraft.description}
+              disabled={saveDetails.isPending}
+              onChange={(e) => setDetailsDraft((d) => ({ ...d, description: e.target.value }))}
+            />
+          </label>
+          <p className="op-quiet op-tkt-count">{detailsDraft.description.length}/4000</p>
+          {saveDetails.isError && (
+            <FieldError id="op-ticket-details-error" error={errText(saveDetails.error, 'Failed to save changes.')} />
+          )}
+          <div className="op-tkt-actions">
+            <button type="button" className="op-btn" disabled={saveDetails.isPending} onClick={() => setEditingDetails(false)}>
+              Cancel
+            </button>
+            <button type="submit" className="op-btn primary" disabled={saveDetails.isPending}>
+              {saveDetails.isPending ? 'Saving…' : 'Save changes'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      <dl className="facts">
+        <div><dt>Requester</dt><dd><Who name={selected.requester_name} /></dd></div>
+        <div><dt>Assignee</dt><dd>{selected.assignee_name ? <Who name={selected.assignee_name} /> : 'Unassigned'}</dd></div>
+        <div><dt>Asset</dt><dd>{selected.asset_tag ? `${selected.asset_tag} · ${selected.asset_name}` : '—'}</dd></div>
+        <div><dt>Type</dt><dd>{selected.ticket_type.replace('_', ' ')}</dd></div>
+        <div><dt>Created</dt><dd>{formatDate(selected.created_at)}</dd></div>
+        <div><dt>Updated</dt><dd>{formatDate(selected.updated_at)}</dd></div>
+      </dl>
+
+      <TicketThread
+        key={selected.id}
+        ticketId={selected.id}
+        isAdmin={getCachedUser()?.role === 'ADMIN'}
+        readOnly={isClosed}
+        onPendingChange={setThreadPending}
+      />
+      {isClosed && <p className="op-quiet">Ticket is closed. Reopen it to edit or comment.</p>}
+
+      {isStaff ? (
+        <>
+          <div className="op-tkt-fields">
+            <label className="op-field">
+              <span>Priority</span>
+              <Select
+                ariaLabel="Ticket priority"
+                disabled={editTicket.isPending || isClosed}
+                value={selected.priority}
+                onChange={(v) => {
+                  if (v === selected.priority) return;
+                  editTicket.mutate({ priority: v as Priority });
+                }}
+                options={PRIORITIES.map((p) => ({ value: p, label: p }))}
+              />
+            </label>
+            <label className="op-field">
+              <span>Assignee</span>
+              <Select
+                searchable
+                ariaLabel="Ticket assignee"
+                disabled={editTicket.isPending || isClosed}
+                value={selected.assignee_id ?? ''}
+                onChange={(v) => {
+                  if (v === (selected.assignee_id ?? '')) return;
+                  editTicket.mutate({ assignee_id: v || null });
+                }}
+                options={[
+                  { value: '', label: 'Unassigned' },
+                  ...(selected.assignee_id && !staffUsers.some((u) => u.id === selected.assignee_id)
+                    ? [{ value: selected.assignee_id, label: selected.assignee_name ?? 'Current assignee' }]
+                    : []),
+                  ...staffUsers.map((u) => ({ value: u.id, label: `${u.name} (${u.department})` })),
+                ]}
+              />
+              {users.isError && <PickerLoadError label="users" error={users.error} onRetry={() => void users.refetch()} />}
+              {users.data && users.data.total > users.data.items.length && (
+                <span className="op-quiet">Showing first 200 of {users.data.total} users</span>
+              )}
+            </label>
+            <label className="op-field">
+              <span>Linked asset</span>
+              <Select
+                ariaLabel="Ticket linked asset"
+                disabled={editTicket.isPending || isClosed}
+                value={selected.asset_id ?? ''}
+                onChange={(v) => {
+                  if (v === (selected.asset_id ?? '')) return;
+                  editTicket.mutate({ asset_id: v || null });
+                }}
+                options={assetPickerOptions}
+              />
+              {assets.isError && <PickerLoadError label="assets" error={assets.error} onRetry={() => void assets.refetch()} />}
+              {assets.data && assets.data.total > assets.data.items.length && (
+                <span className="op-quiet">Showing first {assets.data.items.length} of {assets.data.total} assets</span>
+              )}
+            </label>
+          </div>
+          <div className="op-tkt-transitions">
+            {nextStatuses.length > 0 ? (
+              <div className="op-tkt-actions-col">
+                <button
+                  type="button"
+                  className="op-btn primary"
+                  disabled={advance.isPending}
+                  onClick={() => advance.mutate({ id: selected.id, st: nextStatuses[0] })}
+                >
+                  {advance.isPending ? 'Saving…' : `Advance to ${nextStatuses[0].replace('_', ' ')}`}
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </button>
+                {nextStatuses.slice(1).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    className="op-btn"
+                    disabled={advance.isPending}
+                    onClick={() => advance.mutate({ id: selected.id, st })}
+                  >
+                    {st === 'OPEN' ? 'Reopen to OPEN' : st === 'CLOSED' ? 'Close' : `Move to ${st.replace('_', ' ')}`}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="op-quiet">No further status transition.</p>
+            )}
+          </div>
+        </>
+      ) : (
+        <dl className="facts">
+          <div><dt>Priority</dt><dd><Badge v={PRIO_BADGE[selected.priority] ?? selected.priority} /></dd></div>
+          <div><dt>Assignee</dt><dd>{selected.assignee_name ?? 'Unassigned'}</dd></div>
+        </dl>
+      )}
+
+      {isStaff && (selected.status === 'RESOLVED' || selected.status === 'CLOSED') && (
+        <div className="op-tkt-convert">
+          {!convertConfirming ? (
+            <button
+              type="button"
+              className="op-btn"
+              disabled={convert.isPending}
+              onClick={() => setConvertConfirming(true)}
+              title="Capture this resolution as a knowledge-base article"
+            >
+              <BookOpen className="h-4 w-4" aria-hidden="true" /> Convert to KB article
+            </button>
+          ) : (
+            <div role="group" aria-label="Convert to KB article" className="op-tkt-convert-box">
+              <p>
+                Capture <span className="op-tkt-num">{selected.ticket_number}</span> as a knowledge-base article?
+                You&apos;ll be taken to the new article.
+              </p>
+              {convert.isError && (
+                <FieldError id="op-ticket-convert-error" error={errText(convert.error, 'Conversion failed.')} />
+              )}
+              <div className="op-tkt-actions">
+                <button
+                  type="button"
+                  className="op-btn"
+                  disabled={convert.isPending}
+                  onClick={() => {
+                    convert.reset();
+                    setConvertConfirming(false);
+                  }}
+                >
+                  Cancel
+                </button>
+                <button type="button" className="op-btn primary" disabled={convert.isPending} onClick={() => convert.mutate()}>
+                  {convert.isPending ? 'Converting…' : 'Convert'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </OpusDrawer>
+  );
+}
+
+// ── Conversation thread: comments + changes + attachments ────────────────────
+
+function TicketThread({
+  ticketId,
+  isAdmin,
+  readOnly = false,
+  onPendingChange,
+}: {
+  ticketId: string;
+  isAdmin: boolean;
+  readOnly?: boolean;
+  onPendingChange?: (pending: boolean) => void;
+}) {
+  const qc = useQueryClient();
+  const me = getCachedUser();
+  const [draft, setDraft] = useState('');
+  // ONE confirm set at a time across comments + attachments (task §5).
+  const [confirmDel, setConfirmDel] = useState<{ kind: 'comment' | 'attachment'; id: string } | null>(null);
+  const [deleteErr, setDeleteErr] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [uploadErr, setUploadErr] = useState('');
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [cannedValue, setCannedValue] = useState('');
+
+  const tl = useQuery({
+    queryKey: ['ticket-timeline', ticketId],
+    queryFn: () => getTicketTimeline(ticketId, { limit: TIMELINE_LIMIT }),
+  });
+
+  const invalidateThread = () => qc.invalidateQueries({ queryKey: ['ticket-timeline', ticketId] });
+  const post = useMutation({
+    mutationFn: (body: string) => createTicketComment(ticketId, { body }),
+    onSuccess: () => {
+      setDraft('');
+      invalidateThread();
+    },
+  });
+  const delComment = useMutation({
+    mutationFn: (id: string) => deleteTicketComment(ticketId, id),
+    onSuccess: () => {
+      setConfirmDel(null);
+      setDeleteErr(null);
+      invalidateThread();
+    },
+    onError: (e) => {
+      setConfirmDel(null);
+      setDeleteErr(errText(e, 'Failed to delete comment.'));
+    },
+  });
+  const upload = useMutation({
+    mutationFn: (f: File) => uploadTicketAttachment(ticketId, f),
+    onSuccess: () => {
+      setUploadErr('');
+      invalidateThread();
+    },
+    onError: (e) => setUploadErr(errText(e, 'upload failed')),
+  });
+  const delAtt = useMutation({
+    mutationFn: (id: string) => deleteTicketAttachment(ticketId, id),
+    onSuccess: () => {
+      setConfirmDel(null);
+      setDeleteErr(null);
+      invalidateThread();
+    },
+    onError: (e) => {
+      setConfirmDel(null);
+      setDeleteErr(errText(e, 'Failed to delete attachment.'));
+    },
+  });
+
+  const anyPending = post.isPending || upload.isPending || delComment.isPending || delAtt.isPending || downloadingId !== null;
+  useEffect(() => {
+    onPendingChange?.(anyPending);
+  }, [anyPending, onPendingChange]);
+
+  const canned = useQuery({
+    queryKey: ['kb-canned'],
+    queryFn: () => listCanned(),
+    enabled: me?.role !== 'EMPLOYEE',
+  });
+
+  const comments = tl.data?.comments ?? [];
+  const changes = tl.data?.changes ?? [];
+  const attachments = tl.data?.attachments ?? [];
+
+  const timelineTruncated =
+    comments.length >= TIMELINE_LIMIT || changes.length >= TIMELINE_LIMIT || attachments.length >= TIMELINE_LIMIT;
+  const truncatedSections = [
+    ...(comments.length >= TIMELINE_LIMIT ? ['comments'] : []),
+    ...(changes.length >= TIMELINE_LIMIT ? ['ticket updates'] : []),
+    ...(attachments.length >= TIMELINE_LIMIT ? ['attachments'] : []),
+  ];
+
+  const entries = [
+    ...comments.map((c) => ({ kind: 'comment' as const, at: c.created_at, key: `c-${c.id}`, comment: c })),
+    ...changes.map((c, idx) => ({ kind: 'change' as const, at: c.at, key: `h-${c.id ?? idx}-${c.at}-${c.action}`, change: c })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+
+  const downloadAttachment = async (a: TicketAttachment) => {
+    setDownloadingId(a.id);
+    try {
+      const blob = await downloadTicketAttachment(a.id);
+      const url = URL.createObjectURL(blob);
+      const el = document.createElement('a');
+      el.href = url;
+      el.download = a.file_name;
+      document.body.appendChild(el);
+      el.click();
+      el.remove();
+      URL.revokeObjectURL(url);
+    } catch (e: unknown) {
+      setUploadErr(errText(e, 'download failed'));
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
+  const deleteConfirm = (kind: 'comment' | 'attachment', id: string, pending: boolean) => (
+    <span className="op-tkt-delconfirm">
+      <button type="button" className="op-btn" disabled={pending} onClick={() => setConfirmDel(null)}>Cancel</button>
+      <button
+        type="button"
+        className="op-btn primary op-tkt-danger"
+        disabled={pending}
+        onClick={() => (kind === 'comment' ? delComment.mutate(id) : delAtt.mutate(id))}
+      >
+        Delete
+      </button>
+    </span>
+  );
+
+  return (
+    <section className="op-tkt-thread" aria-label="Activity and comments">
+      <h3 className="op-tkt-thread-head">
+        <MessageSquare className="h-4 w-4" aria-hidden="true" /> Activity &amp; comments
+        <span className="op-quiet">
+          {comments.length >= TIMELINE_LIMIT ? `${comments.length}+ comments` : `${comments.length} comment${comments.length === 1 ? '' : 's'}`}
+        </span>
+      </h3>
+
+      {deleteErr && <FieldError id="op-ticket-delete-error" error={deleteErr} />}
+
+      {tl.isLoading ? (
+        <div data-testid="thread-skeleton" aria-busy="true" aria-label="Loading activity" className="op-tkt-skel-block">
+          {[0, 1, 2].map((i) => <div key={i} className="op-tkt-skel" />)}
+        </div>
+      ) : tl.isError ? (
+        <div role="alert" className="op-tkt-state">
+          <p><strong>Couldn&apos;t load activity</strong></p>
+          <p className="op-quiet">{errText(tl.error, 'Something went wrong while fetching the ticket activity.')}</p>
+          <button type="button" className="op-btn" onClick={() => void tl.refetch()}>Retry</button>
+        </div>
+      ) : (
+        <>
+          {attachments.length === 0 ? (
+            <p className="op-quiet">No attachments yet.</p>
+          ) : (
+            <ul className="op-tkt-attachments">
+              {attachments.map((a) => (
+                <li key={a.id}>
+                  <Paperclip className="h-4 w-4" aria-hidden="true" />
+                  <span className="op-tkt-att-main">
+                    <button
+                      type="button"
+                      className="op-text-btn"
+                      disabled={downloadingId === a.id}
+                      onClick={() => void downloadAttachment(a)}
+                      title={downloadingId === a.id ? `Downloading ${a.file_name}…` : `Download ${a.file_name}`}
+                    >
+                      {a.file_name}
+                    </button>
+                    <span className="op-quiet">by {a.uploader_name ?? 'Unknown'} · {formatDate(a.created_at)}</span>
+                  </span>
+                  <span className="op-quiet">{fmtBytes(a.size_bytes)}</span>
+                  {(isAdmin || me?.id === a.uploader_id) && !readOnly &&
+                    (confirmDel?.kind === 'attachment' && confirmDel.id === a.id ? (
+                      deleteConfirm('attachment', a.id, delAtt.isPending)
+                    ) : (
+                      <button
+                        type="button"
+                        className="op-iconbtn"
+                        onClick={() => setConfirmDel({ kind: 'attachment', id: a.id })}
+                        aria-label={`Delete attachment ${a.file_name}`}
+                        title="Delete attachment"
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    ))}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <ol className="thread">
+            {entries.length === 0 && (
+              <li className="op-tkt-thread-empty">
+                <p><strong>No activity yet.</strong></p>
+                <p className="op-quiet">Comments and ticket updates will appear here.</p>
+              </li>
+            )}
+            {entries.map((e) => {
+              if (e.kind === 'comment') {
+                const c = e.comment;
+                return (
+                  <li key={e.key}>
+                    <div className="op-tkt-comment-head">
+                      <Who name={c.author_name ?? 'Unknown'} />
+                      <time dateTime={c.created_at}>{formatDate(c.created_at)}</time>
+                      {(isAdmin || me?.id === c.author_id) && !readOnly &&
+                        (confirmDel?.kind === 'comment' && confirmDel.id === c.id ? (
+                          deleteConfirm('comment', c.id, delComment.isPending)
+                        ) : (
+                          <button
+                            type="button"
+                            className="op-iconbtn"
+                            onClick={() => setConfirmDel({ kind: 'comment', id: c.id })}
+                            aria-label="Delete comment"
+                            title="Delete comment"
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        ))}
+                    </div>
+                    <p className="op-tkt-comment-body">{c.body}</p>
+                  </li>
+                );
+              }
+              const h = e.change;
+              const edit = h.action === 'TICKET_EDIT' ? editDiffs(h.details ?? {}) : [];
+              return (
+                <li key={e.key} className="op-tkt-change">
+                  <span>
+                    <strong>{h.actor || 'System'}</strong>{' '}
+                    {CHANGE_LABEL[h.action] ?? h.action.replace('TICKET_', '').toLowerCase()}
+                    {(h.action === 'TICKET_STATUS' || h.action === 'TICKET_PRIORITY') && Boolean(h.details?.from && h.details?.to) && (
+                      <span> ({String(h.details.from).replace('_', ' ')} → {String(h.details.to).replace('_', ' ')})</span>
+                    )}
+                    {h.action === 'TICKET_ASSET' && h.details && ('from' in h.details || 'to' in h.details) && (
+                      <span> ({h.details.from == null ? 'none' : String(h.details.from)} → {h.details.to == null ? 'none' : String(h.details.to)})</span>
+                    )}
+                    {h.action === 'TICKET_EDIT' && edit.length > 0 && <span> ({edit.join('; ')})</span>}
+                  </span>
+                  <time dateTime={h.at}>{formatDate(h.at)}</time>
+                </li>
+              );
+            })}
+          </ol>
+          {timelineTruncated && (
+            <p className="op-quiet">{`Showing the latest ${TIMELINE_LIMIT} ${truncatedSections.join(', ')} — earlier items are hidden.`}</p>
+          )}
+        </>
+      )}
+
+      <form
+        className="op-tkt-composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (draft.trim() && !readOnly && !post.isPending) post.mutate(draft.trim());
+        }}
+      >
+        {me?.role !== 'EMPLOYEE' && (canned.data?.length ?? 0) > 0 && (
+          <label className="op-field">
+            <span>Canned response</span>
+            <Select
+              ariaLabel="Canned response"
+              disabled={readOnly || post.isPending}
+              value={cannedValue}
+              onChange={(v) => {
+                const c = canned.data?.find((x) => x.id === v);
+                setCannedValue(v);
+                if (c) setDraft((d) => (d ? `${d}\n\n${c.body}` : c.body));
+              }}
+              options={(canned.data ?? []).map((c) => ({ value: c.id, label: c.title }))}
+              placeholder="Choose a canned response…"
+            />
+          </label>
+        )}
+        <label className="op-field">
+          <span>Add a comment</span>
+          <textarea
+            name="comment"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Add a comment…"
+            aria-label="Add a comment"
+            rows={2}
+            maxLength={4000}
+            disabled={post.isPending || readOnly}
+          />
+        </label>
+        <p className="op-quiet op-tkt-count">{draft.length}/4000</p>
+        {post.isError && (
+          <FieldError id="op-ticket-comment-error" error={errText(post.error, 'Failed to post comment.')} />
+        )}
+        {uploadErr && <FieldError id="op-ticket-upload-error" error={uploadErr} />}
+        <div className="op-tkt-composer-row">
+          <button
+            type="button"
+            className="op-btn"
+            disabled={upload.isPending || readOnly}
+            onClick={() => fileRef.current?.click()}
+            title="Attach file (max 10 MB)"
+          >
+            <Paperclip className="h-4 w-4" aria-hidden="true" />
+            {upload.isPending ? 'Uploading…' : 'Attach file'}
+          </button>
+          <input
+            name="attachment"
+            ref={fileRef}
+            type="file"
+            className="op-tkt-fileinput"
+            accept={ATTACHMENT_ACCEPT}
+            aria-label="Attach file"
+            onChange={(e) => {
+              if (readOnly) return;
+              const f = e.target.files?.[0];
+              if (f) {
+                if (f.size > MAX_ATTACHMENT_BYTES) {
+                  setUploadErr('File exceeds the 10 MB limit.');
+                } else {
+                  setUploadErr('');
+                  upload.mutate(f);
+                }
+              }
+              e.target.value = '';
+            }}
+          />
+          <button type="submit" className="op-btn primary" disabled={!draft.trim() || post.isPending || readOnly}>
+            {post.isPending ? 'Posting…' : 'Post comment'}
+          </button>
+        </div>
+        <p className="op-quiet">Max 10 MB · PDF, images, Office docs, text &amp; archives</p>
+      </form>
+    </section>
+  );
+}

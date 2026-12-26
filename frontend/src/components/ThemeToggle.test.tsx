@@ -4,7 +4,7 @@ import ThemeToggle from './ThemeToggle';
 vi.mock('@/api/client', () => ({ setThemePref: () => Promise.resolve() }));
 afterEach(cleanup);
 describe('theme dropdown', () => {
-  it('lists all 15 themes grouped, applies on click', () => {
+  it('lists all 17 themes grouped, applies on click', () => {
     render(<ThemeToggle />);
     fireEvent.click(screen.getByRole('button', { name: /theme/i }));
     expect(screen.getByText('Design')).toBeInTheDocument();

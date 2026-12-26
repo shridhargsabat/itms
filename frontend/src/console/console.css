@@ -263,3 +263,8 @@ html[data-family="console"] {
 [data-family="console"] .dash-row { background: var(--con-panel-2); border: 1px solid var(--con-line-soft); }
 [data-family="console"] .dash-pill { background: var(--con-panel-2); border: 1px solid var(--con-line); }
 [data-family="console"] .dash-toggle-on { background: var(--con-accent); color: var(--con-on-accent); }
+/* Ticket kanban board (shared TicketKanbanBoard, console look) */
+[data-family="console"] .con-kanban { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; max-width: 100%; }
+[data-family="console"] .con-kanban-col { flex: 0 0 260px; min-width: 0; box-sizing: border-box; background: var(--con-panel-2); border: 1px solid var(--con-line); border-radius: var(--con-radius-panel); padding: 10px; }
+[data-family="console"] .con-kanban-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; color: var(--con-body); }
+[data-family="console"] .con-kanban-stack { display: grid; gap: 10px; max-height: calc(100dvh - 19rem); overflow-y: auto; padding-right: 2px; }

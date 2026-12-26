@@ -1,0 +1,187 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { OpusPortalGate, PORTAL_ROUTES, shouldRedirectToPortal } from './OpusPortalShell';
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+window.HTMLElement.prototype.scrollIntoView = vi.fn();
+
+const h = vi.hoisted(() => ({ getRoles: vi.fn(), family: vi.fn() }));
+vi.mock('@/api/client', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/api/client')>();
+  return { ...mod, getRoles: (...a: unknown[]) => h.getRoles(...a) };
+});
+vi.mock('@/views/familyRegistry', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/views/familyRegistry')>();
+  return { ...mod, useThemeFamily: () => h.family() };
+});
+vi.mock('@/components/NotificationsBell', () => ({
+  default: () => (
+    <button type="button" aria-label="Notifications">
+      bell
+    </button>
+  ),
+}));
+vi.mock('@/components/ThemeToggle', () => ({
+  default: () => (
+    <button type="button" aria-label="Toggle theme">
+      theme
+    </button>
+  ),
+}));
+vi.mock('@/components/UpdateToast', () => ({ default: () => null }));
+
+const ROLES = [
+  { code: 'ADMIN', name: 'Administrator', description: '', tier: 'admin', is_system: true, active: true, user_count: 1 },
+  { code: 'AGENT', name: 'IT Support Engineer', description: '', tier: 'staff', is_system: true, active: true, user_count: 1 },
+  { code: 'EMPLOYEE', name: 'Employee', description: '', tier: 'requester', is_system: true, active: true, user_count: 1 },
+];
+
+function setUser(role: string) {
+  localStorage.setItem('itms_user', JSON.stringify({ id: 'u1', email: 'a@x.com', name: 'Ada Admin', role, department: 'IT' }));
+}
+
+function renderPortal(path = '/portal') {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<OpusPortalGate />}>
+            <Route path="/portal" element={<div>portal home</div>} />
+            <Route path="/portal/tickets" element={<div>portal tickets</div>} />
+            <Route path="/portal/assets" element={<div>portal assets</div>} />
+            <Route path="/portal/warranty" element={<div>portal cover</div>} />
+            <Route path="/portal/licenses" element={<div>portal licenses</div>} />
+            <Route path="/portal/team" element={<div>portal team</div>} />
+            <Route path="/portal/apps" element={<div>portal apps</div>} />
+          </Route>
+          <Route path="/" element={<div>workspace home</div>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(() => {
+  h.getRoles.mockResolvedValue(ROLES);
+  h.family.mockReturnValue('opus');
+});
+
+describe('PORTAL_ROUTES', () => {
+  it('pins the 7 portal keys/paths/labels in prototype order', () => {
+    expect(PORTAL_ROUTES.map((r) => [r.key, r.path, r.label])).toEqual([
+      ['PORTAL_HOME', '/portal', 'Home'],
+      ['PORTAL_TICKETS', '/portal/tickets', 'My requests'],
+      ['PORTAL_ASSETS', '/portal/assets', 'My devices'],
+      ['PORTAL_WARRANTY', '/portal/warranty', 'Repairs and cover'],
+      ['PORTAL_LICENSES', '/portal/licenses', 'My software'],
+      ['PORTAL_TEAM', '/portal/team', 'My team'],
+      ['PORTAL_APPS', '/portal/apps', 'Can I use it?'],
+    ]);
+  });
+});
+
+describe('OpusPortalGate', () => {
+  it('renders the portal shell for opus', async () => {
+    setUser('EMPLOYEE');
+    renderPortal();
+    expect(await screen.findByText('portal home')).toBeTruthy();
+  });
+
+  it('redirects a non-opus family to /', async () => {
+    h.family.mockReturnValue('calm');
+    setUser('EMPLOYEE');
+    renderPortal('/portal/tickets');
+    expect(await screen.findByText('workspace home')).toBeTruthy();
+    expect(screen.queryByText('portal tickets')).toBeNull();
+  });
+});
+
+describe('shouldRedirectToPortal (AppShell requester guard)', () => {
+  const base = { family: 'opus', pathname: '/', signedIn: true, rolesFetched: true, staff: false };
+  it('redirects non-staff opus workspace paths to portal', () => {
+    expect(shouldRedirectToPortal(base)).toBe(true);
+    expect(shouldRedirectToPortal({ ...base, pathname: '/tickets' })).toBe(true);
+    expect(shouldRedirectToPortal({ ...base, pathname: '/settings' })).toBe(true);
+  });
+  it('never redirects staff, other families, signed-out, or roles-pending', () => {
+    expect(shouldRedirectToPortal({ ...base, staff: true })).toBe(false);
+    expect(shouldRedirectToPortal({ ...base, family: 'glass' })).toBe(false);
+    expect(shouldRedirectToPortal({ ...base, signedIn: false })).toBe(false);
+    expect(shouldRedirectToPortal({ ...base, rolesFetched: false })).toBe(false);
+  });
+  it('exempts portal/account/notifications/offline (no loop)', () => {
+    for (const p of ['/portal', '/portal/tickets', '/account', '/notifications', '/offline']) {
+      expect(shouldRedirectToPortal({ ...base, pathname: p })).toBe(false);
+    }
+    expect(shouldRedirectToPortal({ ...base, pathname: '/portalish' })).toBe(true);
+  });
+});
+
+describe('OpusPortalShell', () => {
+  it('shows all 7 nav links with aria-current on the active route', async () => {
+    setUser('EMPLOYEE');
+    renderPortal('/portal/assets');
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    for (const label of ['Home', 'My requests', 'My devices', 'Repairs and cover', 'My software', 'My team', 'Can I use it?']) {
+      expect(within(nav).getByRole('link', { name: label })).toBeTruthy();
+    }
+    expect(within(nav).getByRole('link', { name: 'My devices' }).getAttribute('aria-current')).toBe('page');
+    expect(within(nav).getByRole('link', { name: 'Home' }).getAttribute('aria-current')).toBeNull();
+    expect(await screen.findByText('portal assets')).toBeTruthy();
+  });
+
+  it('account menu: staff gets Go to my workspace; employees do not', async () => {
+    setUser('AGENT');
+    renderPortal();
+    fireEvent.click(await screen.findByRole('button', { name: /account: Ada Admin/i }));
+    const link = await screen.findByRole('menuitem', { name: /go to my workspace/i });
+    expect(link.getAttribute('href')).toBe('/');
+    expect(screen.getByRole('menuitem', { name: /account settings/i })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: /sign out/i })).toBeTruthy();
+    cleanup();
+    setUser('EMPLOYEE');
+    renderPortal();
+    fireEvent.click(await screen.findByRole('button', { name: /account: Ada Admin/i }));
+    expect(await screen.findByRole('menuitem', { name: /account settings/i })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: /go to my workspace/i })).toBeNull();
+  });
+
+  it('phone width: fixed bottom tab bar + More sheet, no top strip', async () => {
+    const orig = window.matchMedia;
+    window.matchMedia = ((q: string) => ({
+      matches: q.includes('640'),
+      media: q,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      setUser('EMPLOYEE');
+      renderPortal();
+      const nav = await screen.findByRole('navigation', { name: 'Primary' });
+      expect(nav.className).toContain('op-tabbar');
+      expect(screen.getAllByRole('navigation', { name: 'Primary' })).toHaveLength(1);
+      for (const label of ['Home', 'My requests', 'My devices', 'My software']) {
+        expect(within(nav).getByRole('link', { name: label })).toBeTruthy();
+      }
+      fireEvent.click(within(nav).getByRole('button', { name: /more/i }));
+      const sheet = await screen.findByRole('dialog', { name: 'All pages' });
+      expect(within(sheet).getByRole('link', { name: /Repairs and cover/ })).toBeTruthy();
+      expect(within(sheet).getByRole('link', { name: /My team/ })).toBeTruthy();
+      expect(within(sheet).getByRole('link', { name: /Can I use it/ })).toBeTruthy();
+    } finally {
+      window.matchMedia = orig;
+    }
+  });
+});
