@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -132,6 +132,133 @@ export function navEdgeFades(
   };
 }
 
+/**
+ * Drag-down dismiss thresholds for the phone More sheet: a release past
+ * 30% of the sheet height dismisses, as does a fast downward flick
+ * (≥0.5px/ms) after at least 24px of travel — the travel floor keeps a
+ * jittery tap-release from reading as a flick. Pure so the boundary
+ * logic is unit-testable without pointer events.
+ */
+export function shouldDismissSheet(deltaY: number, sheetHeight: number, velocityY = 0): boolean {
+  if (!Number.isFinite(deltaY) || deltaY <= 0) return false;
+  const height = Number.isFinite(sheetHeight) && sheetHeight > 0 ? sheetHeight : 0;
+  if (height > 0 && deltaY > height * 0.3) return true;
+  const velocity = Number.isFinite(velocityY) ? velocityY : 0;
+  return deltaY >= 24 && velocity >= 0.5;
+}
+
+interface SheetDragState {
+  pointerId: number;
+  startY: number;
+  lastY: number;
+  lastT: number;
+  velocity: number;
+}
+
+/**
+ * Drag-to-dismiss for the More sheet, bound to the handle + header row
+ * only (the tile grid keeps its own scrolling). Pointer capture keeps
+ * move/up flowing to the drag zone; the sheet follows translateY live
+ * with no transition while dragging, then either dismisses via
+ * `onDismiss` (the shell's closeMore) or animates back to 0. A drag past
+ * 8px suppresses the click that pointer capture would otherwise deliver
+ * on release, so a drag starting on the header can never fire the X
+ * button (or navigate) by accident.
+ */
+export function useSheetDrag(
+  sheetRef: RefObject<HTMLDivElement | null>,
+  active: boolean,
+  onDismiss: () => void,
+) {
+  const [dragY, setDragY] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef<SheetDragState | null>(null);
+  const suppressClickRef = useRef(false);
+  // `onDismiss` identity changes with the shell's closeMore memo only;
+  // routing through a ref keeps the pointer handlers stable.
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
+
+  useEffect(() => {
+    if (!active) {
+      dragRef.current = null;
+      // A drag-dismiss sets suppressClickRef for the click trailing
+      // that very drag; it must not survive the close, or it swallows
+      // the first Close tap after the sheet is reopened.
+      suppressClickRef.current = false;
+      setDragY(0);
+      setDragging(false);
+    }
+  }, [active]);
+
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (dragRef.current) return;
+    // A fresh press starts a new gesture: any suppression left over
+    // from a previous drag is stale and must not eat this gesture's
+    // trailing click (endDrag re-arms it if this drag travels >8px).
+    suppressClickRef.current = false;
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Capture is an enhancement; jsdom and stressed browsers may refuse.
+    }
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      lastY: e.clientY,
+      lastT: e.timeStamp,
+      velocity: 0,
+    };
+    setDragging(true);
+  };
+
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    const dt = e.timeStamp - drag.lastT;
+    // Sub-4ms segments carry no trustworthy velocity (coalesced/stamped
+    // events); real pointermove streams run 8–16ms apart.
+    if (dt >= 4) drag.velocity = (e.clientY - drag.lastY) / dt;
+    drag.lastY = e.clientY;
+    drag.lastT = e.timeStamp;
+    setDragY(Math.max(0, e.clientY - drag.startY));
+  };
+
+  const endDrag = (e: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) => {
+    const drag = dragRef.current;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    dragRef.current = null;
+    const deltaY = Math.max(0, e.clientY - drag.startY);
+    // A finger held still before release is not a flick: the last
+    // segment's velocity only counts inside a fresh 100ms window.
+    const velocity = e.timeStamp - drag.lastT <= 100 ? drag.velocity : 0;
+    const sheet = sheetRef.current;
+    const height = sheet ? sheet.getBoundingClientRect().height || sheet.offsetHeight : 0;
+    if (deltaY > 8) suppressClickRef.current = true;
+    setDragging(false);
+    setDragY(0);
+    if (!cancelled && shouldDismissSheet(deltaY, height, velocity)) {
+      dismissRef.current();
+    }
+  };
+
+  const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => endDrag(e, false);
+  const onPointerCancel = (e: ReactPointerEvent<HTMLDivElement>) => endDrag(e, true);
+
+  const onClickCapture = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!suppressClickRef.current) return;
+    suppressClickRef.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  return {
+    dragY,
+    dragging,
+    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onClickCapture },
+  };
+}
+
 export default function OpusShell() {
   const location = useLocation();
   const navRef = useRef<HTMLElement>(null);
@@ -179,6 +306,8 @@ export default function OpusShell() {
     setMoreOpen(false);
     moreBtnRef.current?.focus();
   }, []);
+
+  const sheetDrag = useSheetDrag(sheetRef, moreOpen, closeMore);
 
   useEffect(() => {
     if (!phone) setMoreOpen(false);
@@ -364,55 +493,76 @@ export default function OpusShell() {
                 aria-modal="true"
                 aria-label="All pages"
                 tabIndex={-1}
-                className="op-sheet"
+                className={`op-sheet${sheetDrag.dragging ? ' op-sheet-dragging' : ''}`}
+                style={
+                  sheetDrag.dragY > 0
+                    ? { transform: `translateY(${sheetDrag.dragY}px)` }
+                    : undefined
+                }
               >
-                <span className="op-sheet-handle" aria-hidden="true" />
-                <div className="op-sheet-head">
-                  <h2 className="op-sheet-title">All pages</h2>
-                  <button
-                    type="button"
-                    className="op-iconbtn"
-                    onClick={closeMore}
-                    aria-label="Close all pages"
-                  >
-                    <X className="h-5 w-5" aria-hidden="true" />
-                  </button>
+                <div className="op-sheet-dragzone" {...sheetDrag.handlers}>
+                  <span className="op-sheet-handle" aria-hidden="true" />
+                  <div className="op-sheet-head">
+                    <h2 className="op-sheet-title">All pages</h2>
+                    <button
+                      type="button"
+                      className="op-iconbtn"
+                      onClick={closeMore}
+                      aria-label="Close all pages"
+                    >
+                      <X className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
                 {sheetPrimaries.length > 0 && (
                   <>
                     <h3 className="op-sheet-group">Pages</h3>
-                    {sheetPrimaries.map((p) => {
-                      const Icon = visibleByPath.get(p.to)?.icon ?? PRIMARY_FALLBACK_ICONS[p.to] ?? House;
-                      return (
-                        <NavLink
-                          key={p.to}
-                          to={p.to}
-                          end={p.end}
-                          className="op-sheet-row"
-                          onClick={() => setMoreOpen(false)}
-                        >
-                          <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                          <span>{p.label}</span>
-                        </NavLink>
-                      );
-                    })}
+                    <div className="op-sheet-grid">
+                      {sheetPrimaries.map((p) => {
+                        const Icon = visibleByPath.get(p.to)?.icon ?? PRIMARY_FALLBACK_ICONS[p.to] ?? House;
+                        const current = pathMatches(p.to, p.end);
+                        return (
+                          <NavLink
+                            key={p.to}
+                            to={p.to}
+                            end={p.end}
+                            aria-current={current ? 'page' : undefined}
+                            className={current ? 'op-sheet-tile on' : 'op-sheet-tile'}
+                            onClick={() => setMoreOpen(false)}
+                          >
+                            <span className="op-sheet-tile-icon" aria-hidden="true">
+                              <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                            </span>
+                            <span className="op-sheet-tile-label">{p.label}</span>
+                          </NavLink>
+                        );
+                      })}
+                    </div>
                   </>
                 )}
                 {sheetRestGroups.map((g) => (
                   <div key={g.id}>
                     <h3 className="op-sheet-group">{g.label}</h3>
-                    {g.children.map((c) => (
-                      <NavLink
-                        key={c.to}
-                        to={c.to}
-                        end={c.end}
-                        className="op-sheet-row"
-                        onClick={() => setMoreOpen(false)}
-                      >
-                        <c.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                        <span>{c.label}</span>
-                      </NavLink>
-                    ))}
+                    <div className="op-sheet-grid">
+                      {g.children.map((c) => {
+                        const current = pathMatches(c.to, c.end);
+                        return (
+                          <NavLink
+                            key={c.to}
+                            to={c.to}
+                            end={c.end}
+                            aria-current={current ? 'page' : undefined}
+                            className={current ? 'op-sheet-tile on' : 'op-sheet-tile'}
+                            onClick={() => setMoreOpen(false)}
+                          >
+                            <span className="op-sheet-tile-icon" aria-hidden="true">
+                              <c.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                            </span>
+                            <span className="op-sheet-tile-label">{c.label}</span>
+                          </NavLink>
+                        );
+                      })}
+                    </div>
                   </div>
                 ))}
               </div>

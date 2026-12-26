@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -197,6 +197,82 @@ describe('OpusPortalShell', () => {
       expect(within(sheet).getByRole('link', { name: /Repairs and cover/ })).toBeTruthy();
       expect(within(sheet).getByRole('link', { name: /My team/ })).toBeTruthy();
       expect(within(sheet).getByRole('link', { name: /Can I use it/ })).toBeTruthy();
+      expect(within(sheet).getByRole('link', { name: /Repairs and cover/ }).className).toContain('op-sheet-tile');
+      expect(sheet.querySelectorAll('.op-sheet-grid')).toHaveLength(1);
+      expect(sheet.querySelectorAll('.op-sheet-row')).toHaveLength(0);
+    } finally {
+      window.matchMedia = orig;
+    }
+  });
+
+  function mockPhoneWidth() {
+    const orig = window.matchMedia;
+    window.matchMedia = ((q: string) => ({
+      matches: q.includes('640'),
+      media: q,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+    return orig;
+  }
+
+  it('phone width: sheet tiles tint the active route with aria-current', async () => {
+    const orig = mockPhoneWidth();
+    try {
+      setUser('EMPLOYEE');
+      renderPortal('/portal/warranty');
+      const nav = await screen.findByRole('navigation', { name: 'Primary' });
+      fireEvent.click(within(nav).getByRole('button', { name: /more/i }));
+      const sheet = await screen.findByRole('dialog', { name: 'All pages' });
+      const repairs = within(sheet).getByRole('link', { name: /Repairs and cover/ });
+      expect(repairs.className).toContain('op-sheet-tile');
+      expect(repairs.className).toContain('on');
+      expect(repairs.getAttribute('aria-current')).toBe('page');
+      const team = within(sheet).getByRole('link', { name: /My team/ });
+      expect(team.className).not.toContain('on');
+      expect(team.getAttribute('aria-current')).toBeNull();
+    } finally {
+      window.matchMedia = orig;
+    }
+  });
+
+  it('phone width: dragging the sheet header past 30% dismisses it and refocuses More', async () => {
+    const orig = mockPhoneWidth();
+    try {
+      setUser('EMPLOYEE');
+      renderPortal();
+      const nav = await screen.findByRole('navigation', { name: 'Primary' });
+      const more = within(nav).getByRole('button', { name: /more/i });
+      fireEvent.click(more);
+      const sheet = await screen.findByRole('dialog', { name: 'All pages' });
+      Object.defineProperty(sheet, 'offsetHeight', { value: 400, configurable: true });
+      const zone = sheet.querySelector('.op-sheet-dragzone') as HTMLElement;
+      // Explicit-timestamp events so the 60px move reads as a slow drag
+      // (0.3px/ms, no flick) regardless of machine speed.
+      const pointer = (type: string, clientY: number, timeStamp: number) => {
+        const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientY });
+        Object.defineProperty(ev, 'pointerId', { value: 1 });
+        Object.defineProperty(ev, 'timeStamp', { value: timeStamp });
+        act(() => {
+          zone.dispatchEvent(ev);
+        });
+      };
+      pointer('pointerdown', 100, 1000);
+      pointer('pointermove', 160, 1200);
+      expect(sheet.style.transform).toContain('translateY(60px)');
+      pointer('pointerup', 160, 1400);
+      // 60px of 400px is below 30%: snaps back and stays open.
+      expect(screen.getByRole('dialog', { name: 'All pages' })).toBeTruthy();
+      expect(sheet.style.transform).toBe('');
+      fireEvent.pointerDown(zone, { pointerId: 1, clientY: 100 });
+      fireEvent.pointerMove(zone, { pointerId: 1, clientY: 300 });
+      fireEvent.pointerUp(zone, { pointerId: 1, clientY: 300 });
+      expect(screen.queryByRole('dialog', { name: 'All pages' })).toBeNull();
+      expect(document.activeElement).toBe(more);
     } finally {
       window.matchMedia = orig;
     }

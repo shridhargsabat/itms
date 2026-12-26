@@ -230,14 +230,35 @@ describe('opus.css phone bottom tab bar (#485)', () => {
     expect(media640).toMatch(/\.op-nav\s*{[^}]*display:\s*none/s);
   });
 
-  it('tabs are ≥44px with nowrap labels and accent active state; sheet rows ≥44px', () => {
+  it('tabs are ≥44px with nowrap labels and accent active state; sheet tiles are a 2-column ≥56px grid with a drag zone', () => {
     const tab = ruleBody('op-tab');
     expect(tab).toContain('min-height: var(--op-ctl)');
     expect(tab).toContain('font-size: 12px');
     expect(css).toMatch(/\.op-tab span\s*{[^}]*white-space:\s*nowrap/s);
     expect(css).toMatch(/\.op-tab\.on\s*{[^}]*color:\s*var\(--op-accent\)[^}]*font-weight:\s*600/s);
-    expect(ruleBody('op-sheet-row')).toContain('min-height: var(--op-ctl)');
+    // Sheet: 2-column tile grid (was single-column rows). Tiles clear the
+    // 44px touch floor at 56px and carry the accent-tint active state that
+    // matches .op-tab.on; the sheet itself keeps the 80dvh scroll fallback.
+    const grid = ruleBody('op-sheet-grid');
+    expect(grid).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
+    expect(grid).toContain('gap: 8px');
+    const tile = ruleBody('op-sheet-tile');
+    expect(tile).toContain('min-height: 56px');
+    expect(tile).toContain('border: 1px solid var(--op-line)');
+    expect(tile).toContain('border-radius: 14px');
+    expect(tile).toContain('background: var(--op-surface)');
+    expect(css).toMatch(/\.op-sheet-tile:active\s*{[^}]*background:\s*var\(--op-hover\)/s);
+    expect(css).toMatch(
+      /\.op-sheet-tile\.on\s*{[^}]*background:\s*var\(--op-tint\)[^}]*border-color:\s*var\(--op-accent\)[^}]*color:\s*var\(--op-accent\)/s,
+    );
     expect(ruleBody('op-sheet')).toContain('max-height: 80dvh');
+    expect(ruleBody('op-sheet')).toContain('overflow-y: auto');
+    expect(ruleBody('op-sheet')).toContain('calc(10px + env(safe-area-inset-bottom, 0px))');
+    // Drag-to-dismiss is scoped to the handle + header zone only, and the
+    // sheet's snap-back transition is dropped while a drag is live.
+    expect(ruleBody('op-sheet-dragzone')).toContain('touch-action: none');
+    expect(ruleBody('op-sheet-dragging')).toContain('transition: none');
+    expect(ruleBody('op-sheet-group')).toContain('margin: 8px 0 4px');
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
     expect(css).toMatch(/prefers-reduced-motion: reduce\)\s*{\s*\[data-family="opus"\] \.op-tab\s*{\s*transition:\s*none/s);
   });
@@ -562,7 +583,7 @@ describe('opus.css F13 completeness audits (#459)', () => {
   });
 
   it('44px targets: every named interactive primitive carries the control height', () => {
-    for (const cls of ['op-btn', 'op-navlink', 'op-tab', 'op-sheet-row', 'op-menu-row', 'op-find', 'op-choice button']) {
+    for (const cls of ['op-btn', 'op-navlink', 'op-tab', 'op-menu-row', 'op-find', 'op-choice button']) {
       const body = cls.includes(' ')
         ? css.match(new RegExp(`\\.${cls.split(' ')[0]} ${cls.split(' ')[1]}\\s*{([^}]*)`))?.[1] ?? ''
         : ruleBody(cls);

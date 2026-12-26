@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import OpusShell, { OPUS_PORTAL_AVAILABLE, navEdgeFades } from './OpusShell';
+import OpusShell, { OPUS_PORTAL_AVAILABLE, navEdgeFades, shouldDismissSheet } from './OpusShell';
 
 afterEach(() => {
   cleanup();
@@ -287,6 +287,105 @@ describe('OpusShell phone bottom tab bar (#485)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'All pages' })).toBeNull());
   });
 
+  it('sheet routes render as 2-column grid tiles, with the active route tinted', async () => {
+    mockPhoneWidth();
+    setUser('ADMIN');
+    renderShell('/analytics');
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    fireEvent.click(within(nav).getByRole('button', { name: /more/i }));
+    const sheet = await screen.findByRole('dialog', { name: 'All pages' });
+    expect(sheet.querySelectorAll('.op-sheet-grid').length).toBeGreaterThan(0);
+    expect(sheet.querySelectorAll('.op-sheet-row')).toHaveLength(0);
+    const dashboard = within(sheet).getByRole('link', { name: /Dashboard/ });
+    expect(dashboard.className).toContain('op-sheet-tile');
+    expect(dashboard.className).toContain('on');
+    expect(dashboard.getAttribute('aria-current')).toBe('page');
+    const warranty = within(sheet).getByRole('link', { name: /Warranty/ });
+    expect(warranty.className).toContain('op-sheet-tile');
+    expect(warranty.className).not.toContain('on');
+    expect(warranty.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('dragging the sheet header past 30% dismisses it and refocuses More', async () => {
+    mockPhoneWidth();
+    setUser('ADMIN');
+    renderShell();
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    const more = within(nav).getByRole('button', { name: /more/i });
+    fireEvent.click(more);
+    const sheet = await screen.findByRole('dialog', { name: 'All pages' });
+    // jsdom reports no layout height; stub the sheet at 400px so the
+    // 30% threshold (120px) is what release is judged against.
+    Object.defineProperty(sheet, 'offsetHeight', { value: 400, configurable: true });
+    const zone = sheet.querySelector('.op-sheet-dragzone') as HTMLElement;
+    fireEvent.pointerDown(zone, { pointerId: 1, clientY: 100 });
+    fireEvent.pointerMove(zone, { pointerId: 1, clientY: 300 });
+    expect(sheet.style.transform).toContain('translateY(200px)');
+    fireEvent.pointerUp(zone, { pointerId: 1, clientY: 300 });
+    expect(screen.queryByRole('dialog', { name: 'All pages' })).toBeNull();
+    expect(document.activeElement).toBe(more);
+  });
+
+  // Gate round-2 regression (PR #505): a drag-dismiss sets
+  // suppressClickRef; if that stale flag survives the close, the FIRST
+  // Close tap after reopening is swallowed and the sheet stays open.
+  it('after drag-dismiss, reopening then tapping Close once closes the sheet', async () => {
+    mockPhoneWidth();
+    setUser('ADMIN');
+    renderShell();
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    const more = within(nav).getByRole('button', { name: /more/i });
+    fireEvent.click(more);
+    const sheet = await screen.findByRole('dialog', { name: 'All pages' });
+    Object.defineProperty(sheet, 'offsetHeight', { value: 400, configurable: true });
+    const zone = sheet.querySelector('.op-sheet-dragzone') as HTMLElement;
+    fireEvent.pointerDown(zone, { pointerId: 1, clientY: 100 });
+    fireEvent.pointerMove(zone, { pointerId: 1, clientY: 300 });
+    fireEvent.pointerUp(zone, { pointerId: 1, clientY: 300 });
+    expect(screen.queryByRole('dialog', { name: 'All pages' })).toBeNull();
+    // Reopen and tap Close as the very first interaction: it must close
+    // on that first tap, not be eaten by the drag's click suppression.
+    fireEvent.click(more);
+    const reopened = await screen.findByRole('dialog', { name: 'All pages' });
+    fireEvent.click(within(reopened).getByRole('button', { name: 'Close all pages' }));
+    expect(screen.queryByRole('dialog', { name: 'All pages' })).toBeNull();
+  });
+
+  it('a short drag snaps back, and its trailing click cannot fire the Close button', async () => {
+    mockPhoneWidth();
+    setUser('ADMIN');
+    renderShell();
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    fireEvent.click(within(nav).getByRole('button', { name: /more/i }));
+    const sheet = await screen.findByRole('dialog', { name: 'All pages' });
+    Object.defineProperty(sheet, 'offsetHeight', { value: 400, configurable: true });
+    const zone = sheet.querySelector('.op-sheet-dragzone') as HTMLElement;
+    // Dispatch pointer events with explicit timestamps so the 40px move
+    // reads as a slow drag (0.25px/ms), not a flick — jsdom stamps
+    // fireEvent events from its own clock, which varies by machine speed.
+    const pointer = (type: string, clientY: number, timeStamp: number) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientY });
+      Object.defineProperty(ev, 'pointerId', { value: 1 });
+      Object.defineProperty(ev, 'timeStamp', { value: timeStamp });
+      act(() => {
+        zone.dispatchEvent(ev);
+      });
+    };
+    pointer('pointerdown', 100, 1000);
+    pointer('pointermove', 140, 1160);
+    pointer('pointerup', 140, 1320);
+    // 40px of 400px is below the 30% threshold: sheet stays, transform reset.
+    expect(screen.getByRole('dialog', { name: 'All pages' })).toBeTruthy();
+    expect(sheet.style.transform).toBe('');
+    // The click trailing that drag is suppressed (it must not close via
+    // the X button); the next, genuine click still closes.
+    const close = within(sheet).getByRole('button', { name: 'Close all pages' });
+    fireEvent.click(close);
+    expect(screen.getByRole('dialog', { name: 'All pages' })).toBeTruthy();
+    fireEvent.click(close);
+    expect(screen.queryByRole('dialog', { name: 'All pages' })).toBeNull();
+  });
+
   it('marks Tickets aria-current="page" on /tickets/123 (sub-route)', async () => {
     mockPhoneWidth();
     setUser('ADMIN');
@@ -409,5 +508,31 @@ describe('navEdgeFades', () => {
     expect(navEdgeFades(399, 200, 600)).toEqual({ left: true, right: false });
     expect(navEdgeFades(Number.NaN, 200, 600)).toEqual({ left: false, right: false });
     expect(navEdgeFades(0, Number.NaN, 600)).toEqual({ left: false, right: false });
+  });
+});
+
+describe('shouldDismissSheet', () => {
+  it('dismisses only past 30% of the sheet height, not at it', () => {
+    expect(shouldDismissSheet(121, 400)).toBe(true);
+    expect(shouldDismissSheet(120, 400)).toBe(false);
+    expect(shouldDismissSheet(119, 400)).toBe(false);
+    expect(shouldDismissSheet(40, 400)).toBe(false);
+  });
+
+  it('dismisses on a fast downward flick after 24px of travel', () => {
+    expect(shouldDismissSheet(40, 400, 0.5)).toBe(true);
+    expect(shouldDismissSheet(40, 400, 0.49)).toBe(false);
+    // Below the 24px travel floor a fast flick is just a jittery tap.
+    expect(shouldDismissSheet(23, 400, 2)).toBe(false);
+    expect(shouldDismissSheet(24, 400, 0.5)).toBe(true);
+  });
+
+  it('never dismisses on upward, zero, or non-finite drags', () => {
+    expect(shouldDismissSheet(-50, 400, 2)).toBe(false);
+    expect(shouldDismissSheet(0, 400, 2)).toBe(false);
+    expect(shouldDismissSheet(Number.NaN, 400, 2)).toBe(false);
+    expect(shouldDismissSheet(200, Number.NaN)).toBe(false);
+    expect(shouldDismissSheet(200, 0)).toBe(false);
+    expect(shouldDismissSheet(200, 400, Number.NaN)).toBe(true);
   });
 });
