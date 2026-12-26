@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { FAMILY_VIEWS, GLASS_VIEWS, resolveFamilyView, type RouteKey } from './familyRegistry';
+import { PORTAL_ROUTES } from '../opus/OpusPortalShell';
 
 const ROUTES = Object.keys(GLASS_VIEWS) as RouteKey[];
 
@@ -60,37 +64,63 @@ describe('family view registry', () => {
     expect(resolveFamilyView('LOGIN', 'neu')).toBe(GLASS_VIEWS.LOGIN);
   });
 
-  it('opus family registers DASHBOARD + ANALYTICS + TICKETS + ASSETS + WARRANTY + LICENSES + ONBOARDING + REQUESTS + KB + REPORTS + CMDB + AUDIT + MASTERS + SETTINGS + NOTIFICATIONS + ACCOUNT + LABELS + SCAN (F1–F10) + PASSWORD_FLOW + OAUTH_CALLBACK + OFFLINE + NOT_FOUND (F11); LOGIN stays glass-resolved (skin, not registry) and other routes fall back to glass', () => {
-    expect(Object.keys(FAMILY_VIEWS.opus).sort()).toEqual(['ACCOUNT', 'ANALYTICS', 'ASSETS', 'AUDIT', 'CMDB', 'DASHBOARD', 'KB', 'LABELS', 'LICENSES', 'MASTERS', 'NOTIFICATIONS', 'NOT_FOUND', 'OAUTH_CALLBACK', 'OFFLINE', 'ONBOARDING', 'PASSWORD_FLOW', 'REPORTS', 'REQUESTS', 'SCAN', 'SETTINGS', 'TICKETS', 'WARRANTY']);
-    expect(resolveFamilyView('DASHBOARD', 'opus')).not.toBe(GLASS_VIEWS.DASHBOARD);
-    expect(resolveFamilyView('ANALYTICS', 'opus')).not.toBe(GLASS_VIEWS.ANALYTICS);
-    expect(resolveFamilyView('TICKETS', 'opus')).not.toBe(GLASS_VIEWS.TICKETS);
-    expect(resolveFamilyView('ASSETS', 'opus')).not.toBe(GLASS_VIEWS.ASSETS);
-    expect(resolveFamilyView('WARRANTY', 'opus')).not.toBe(GLASS_VIEWS.WARRANTY);
-    expect(resolveFamilyView('LICENSES', 'opus')).not.toBe(GLASS_VIEWS.LICENSES);
-    expect(resolveFamilyView('ONBOARDING', 'opus')).not.toBe(GLASS_VIEWS.ONBOARDING);
-    expect(resolveFamilyView('REQUESTS', 'opus')).not.toBe(GLASS_VIEWS.REQUESTS);
-    expect(resolveFamilyView('KB', 'opus')).not.toBe(GLASS_VIEWS.KB);
-    expect(resolveFamilyView('REPORTS', 'opus')).not.toBe(GLASS_VIEWS.REPORTS);
-    expect(resolveFamilyView('CMDB', 'opus')).not.toBe(GLASS_VIEWS.CMDB);
-    expect(resolveFamilyView('AUDIT', 'opus')).not.toBe(GLASS_VIEWS.AUDIT);
-    expect(resolveFamilyView('MASTERS', 'opus')).not.toBe(GLASS_VIEWS.MASTERS);
-    expect(resolveFamilyView('SETTINGS', 'opus')).not.toBe(GLASS_VIEWS.SETTINGS);
-    expect(resolveFamilyView('NOTIFICATIONS', 'opus')).not.toBe(GLASS_VIEWS.NOTIFICATIONS);
-    expect(resolveFamilyView('ACCOUNT', 'opus')).not.toBe(GLASS_VIEWS.ACCOUNT);
-    expect(resolveFamilyView('LABELS', 'opus')).not.toBe(GLASS_VIEWS.LABELS);
-    expect(resolveFamilyView('SCAN', 'opus')).not.toBe(GLASS_VIEWS.SCAN);
-    expect(resolveFamilyView('PASSWORD_FLOW', 'opus')).not.toBe(GLASS_VIEWS.PASSWORD_FLOW);
-    expect(resolveFamilyView('OAUTH_CALLBACK', 'opus')).not.toBe(GLASS_VIEWS.OAUTH_CALLBACK);
-    expect(resolveFamilyView('OFFLINE', 'opus')).not.toBe(GLASS_VIEWS.OFFLINE);
-    expect(resolveFamilyView('NOT_FOUND', 'opus')).not.toBe(GLASS_VIEWS.NOT_FOUND);
-    // LOGIN is a skin (skinForTheme), never a registry override — same
-    // glass identity as calm/console/neu.
+  it('opus family is complete: registry keys ≡ calm keys ≡ every RouteKey except LOGIN (F13, #459)', () => {
+    // Real set comparison (F13 rewrites the old hardcoded opus list pin):
+    // the expected set is DERIVED from GLASS_VIEWS — adding a RouteKey
+    // without an opus override fails here, and deleting any single opus
+    // override fails the equality below (red-checked by hand, see card).
+    const expected = ROUTES.filter((r) => r !== 'LOGIN');
+    const calmKeys = Object.keys(FAMILY_VIEWS.calm).sort();
+    // Calm is the reference set — sanity-pin it against the derived set so
+    // the comparison can never silently shrink with the registry.
+    expect(calmKeys).toEqual([...expected].sort());
+    expect(Object.keys(FAMILY_VIEWS.opus).sort()).toEqual(calmKeys);
     expect(Object.keys(FAMILY_VIEWS.opus)).not.toContain('LOGIN');
-    expect(resolveFamilyView('LOGIN', 'opus')).toBe(GLASS_VIEWS.LOGIN);
     ROUTES.forEach((r) => {
-      if (r !== 'DASHBOARD' && r !== 'ANALYTICS' && r !== 'TICKETS' && r !== 'ASSETS' && r !== 'WARRANTY' && r !== 'LICENSES' && r !== 'ONBOARDING' && r !== 'REQUESTS' && r !== 'KB' && r !== 'REPORTS' && r !== 'CMDB' && r !== 'AUDIT' && r !== 'MASTERS' && r !== 'SETTINGS' && r !== 'NOTIFICATIONS' && r !== 'ACCOUNT' && r !== 'LABELS' && r !== 'SCAN' && r !== 'PASSWORD_FLOW' && r !== 'OAUTH_CALLBACK' && r !== 'OFFLINE' && r !== 'NOT_FOUND') expect(resolveFamilyView(r, 'opus')).toBe(GLASS_VIEWS[r]);
+      if (r === 'LOGIN') {
+        // LOGIN is a skin (skinForTheme), never a registry override — same
+        // glass identity as calm/console/neu.
+        expect(resolveFamilyView(r, 'opus')).toBe(GLASS_VIEWS[r]);
+      } else {
+        expect(resolveFamilyView(r, 'opus')).not.toBe(GLASS_VIEWS[r]);
+      }
     });
+  });
+
+  it('opus gated keys live outside the registry, gated where they live (F6 /apps + F12 portal)', () => {
+    // F6 (#452): `/apps` is a net-new opus-only route with no RouteKey and
+    // no glass fallback — it must NOT appear in ROUTES or FAMILY_VIEWS.opus.
+    expect(ROUTES as string[]).not.toContain('APPS');
+    expect(Object.keys(FAMILY_VIEWS.opus) as string[]).not.toContain('APPS');
+    // F12 (#458): PORTAL_* routes are likewise outside RouteKey/GLASS_VIEWS/
+    // FAMILY_VIEWS by design; their table is PORTAL_ROUTES in
+    // OpusPortalShell.tsx (opus-only). Pin the full table + its exclusion.
+    expect(PORTAL_ROUTES.map((r) => [r.key, r.path])).toEqual([
+      ['PORTAL_HOME', '/portal'],
+      ['PORTAL_TICKETS', '/portal/tickets'],
+      ['PORTAL_ASSETS', '/portal/assets'],
+      ['PORTAL_WARRANTY', '/portal/warranty'],
+      ['PORTAL_LICENSES', '/portal/licenses'],
+      ['PORTAL_TEAM', '/portal/team'],
+      ['PORTAL_APPS', '/portal/apps'],
+    ]);
+    PORTAL_ROUTES.forEach((r) => {
+      expect(ROUTES as string[]).not.toContain(r.key);
+      expect(Object.keys(FAMILY_VIEWS.opus) as string[]).not.toContain(r.key);
+    });
+    // The gates live in main.tsx (route level), not the registry — assert
+    // them there so removing a gate fails THIS completeness pin:
+    //  - F6: `/apps` mounts OpusAppsGate (non-opus families redirect to /)
+    //  - F12: the /portal group mounts OpusPortalGate, and AppShell applies
+    //    shouldRedirectToPortal to send non-staff opus users to /portal.
+    const mainTsx = readFileSync(
+      resolve(dirname(fileURLToPath(import.meta.url)), '../main.tsx'),
+      'utf8',
+    );
+    expect(mainTsx).toContain('<Route path="/apps" element={<OpusAppsGate />} />');
+    expect(mainTsx).toContain('<OpusPortalGate />');
+    expect(mainTsx).toContain('shouldRedirectToPortal({');
+    expect(mainTsx).toContain("return <Navigate to=\"/portal\" replace />;");
   });
 
   it('unknown families fall back to glass instead of throwing', () => {
