@@ -122,6 +122,12 @@ describe('opus.css family scoping', () => {
     const hideIdx = css.indexOf('[data-family="opus"] .liquid-glass-panel');
     const showIdx = css.lastIndexOf('[data-family="opus"] .modal-panel');
     expect(showIdx).toBeGreaterThan(hideIdx);
+    // SSO switch keyboard focus must be visible on the track (WCAG 2.4.7):
+    // the real input is 1px/clipped, so focus-visible on the input must
+    // outline its adjacent .op-set-switch sibling (mirrors calm.css:183).
+    expect(css).toContain(
+      '[data-family="opus"] .op-set-switchinput:focus-visible + .op-set-switch { outline: 2px solid var(--op-focus); outline-offset: 2px; }',
+    );
   });
 });
 

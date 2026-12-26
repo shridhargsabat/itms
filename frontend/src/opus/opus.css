@@ -1098,6 +1098,7 @@
 [data-family="opus"] .op-set-switchknob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--op-surface); }
 [data-family="opus"] .op-set-switch.on .op-set-switchknob { left: calc(100% - 20px); }
 [data-family="opus"] .op-set-switchinput { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+[data-family="opus"] .op-set-switchinput:focus-visible + .op-set-switch { outline: 2px solid var(--op-focus); outline-offset: 2px; }
 [data-family="opus"] .op-set-banner { margin: 12px 0 0; border-radius: 8px; padding: 8px; font-size: 12px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-set-banner.on { background: var(--op-tint); color: var(--op-accent); }
 [data-family="opus"] .op-set-banner.off { background: var(--op-tint); color: var(--op-soft); }
