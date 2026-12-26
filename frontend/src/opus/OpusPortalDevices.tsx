@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getPortalAssets } from '@/api/client';
 import { AskItDialog, type AskPreset, DeviceDrawing, PortalError, PortalHead, PortalLoading, categoryLabel, relative } from './OpusPortalShared';
-import { Empty } from './ui';
+import { Laptop } from 'lucide-react';
+import { OpusEmptyState } from './ui';
 
 export default function OpusPortalDevices() {
   const [ask, setAsk] = useState<AskPreset | null>(null);
@@ -17,7 +18,7 @@ export default function OpusPortalDevices() {
         <PortalError error={assets.error} fallback="Could not load your devices." onRetry={() => void assets.refetch()} />
       ) : (
         <>
-          {!assets.data?.length && <Empty>No devices yet.</Empty>}
+          {!assets.data?.length && <OpusEmptyState icon={Laptop} title="No devices yet" description="Devices IT has assigned to you will appear here." />}
           <ul className="op-p-devices">
             {assets.data?.map((a) => (
               <li key={a.id}>

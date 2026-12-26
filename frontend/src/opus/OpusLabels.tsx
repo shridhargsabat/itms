@@ -12,7 +12,7 @@ import Select from '@/components/Select';
 import { useClientPagination } from '@/lib/usePagination';
 import { LabelPrinter, type LabelPrinterStage } from '@/components/LabelPrinter';
 import { OpusModal } from '@/opus/OpusDialog';
-import { Badge } from '@/opus/ui';
+import { Badge, OpusEmptyState } from '@/opus/ui';
 
 /**
  * Opus QR Labels (F10, #456) — port of views/Labels.tsx via the fixed
@@ -193,10 +193,15 @@ export default function OpusLabels() {
         </div>
       ) : !assets.isLoading && pageRows.length === 0 ? (
         <div className="op-lab-state">
-          <QrCode className="h-8 w-8" aria-hidden="true" />
-          <p className="op-lab-state-title">No assets match</p>
-          <p className="op-lab-state-sub">Widen the search or category filters to find assets for labels or an audit run.</p>
-          <button type="button" className="op-btn" onClick={() => { setSearch(''); setCategory('ALL'); setStatus('ALL'); }}>Clear filters</button>
+          <OpusEmptyState
+            compact
+            icon={QrCode}
+            title="No assets match"
+            description="Widen the search or category filters to find assets for labels or an audit run."
+            action={
+              <button type="button" className="op-btn" onClick={() => { setSearch(''); setCategory('ALL'); setStatus('ALL'); }}>Clear filters</button>
+            }
+          />
         </div>
       ) : (
         <div className="op-mst-tblwrap">

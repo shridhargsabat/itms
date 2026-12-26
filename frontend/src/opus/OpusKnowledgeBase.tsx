@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Pencil, Plus, Trash2, Zap } from 'lucide-react';
+import { BookOpen, MessagesSquare, Pencil, Plus, Trash2, Zap } from 'lucide-react';
 import {
   createCanned, createKbArticle, deleteCanned, deleteKbArticle, getCachedUser, getKbArticle,
   getRoles, listCanned, listKbArticles, updateKbArticle,
@@ -15,7 +15,7 @@ import Select from '@/components/Select';
 import { FieldError, errProps } from '@/components/FieldError';
 import { isStaffUser } from '@/lib/roleLabel';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Find } from '@/opus/ui';
+import { Badge, Choice, Find, OpusEmptyState } from '@/opus/ui';
 
 /**
  * Opus Knowledge Base (F7, #453) — search-first hero over CalmKnowledgeBase
@@ -303,20 +303,20 @@ export default function OpusKnowledgeBase() {
 
               {!articles.isLoading && !openArticle && (articles.data?.items.length ?? 0) === 0 ? (
                 <div className="op-kb-panel">
-                  <p className="op-asset-panel-title">No articles yet</p>
-                  <p className="op-quiet">
-                    {isStaff
-                      ? 'Capture your first resolved ticket via “Convert to article”.'
-                      : 'No solutions match this search. Try different keywords.'}
-                  </p>
-                  {filtersActive && (
-                    <button type="button" className="op-btn" onClick={clearFilters}>Clear filters</button>
-                  )}
-                  {isStaff && (
-                    <button type="button" className="op-btn primary" onClick={() => setCreating(true)}>
-                      <Plus className="h-5 w-5" aria-hidden="true" /> New article
-                    </button>
-                  )}
+                  <OpusEmptyState
+                    compact
+                    icon={BookOpen}
+                    title="No articles yet"
+                    description={isStaff ? 'Capture your first resolved ticket via “Convert to article”.' : 'No solutions match this search. Try different keywords.'}
+                    onClear={filtersActive ? clearFilters : undefined}
+                    action={
+                      isStaff ? (
+                        <button type="button" className="op-btn primary" onClick={() => setCreating(true)}>
+                          <Plus className="h-5 w-5" aria-hidden="true" /> New article
+                        </button>
+                      ) : undefined
+                    }
+                  />
                 </div>
               ) : (
                 <>
@@ -413,13 +413,19 @@ export default function OpusKnowledgeBase() {
             </div>
           ) : (canned.data?.length ?? 0) === 0 ? (
             <div className="op-kb-panel">
-              <p className="op-asset-panel-title">No canned responses yet</p>
-              <p className="op-quiet">Create reusable replies agents can insert into ticket comments.</p>
-              {isStaff && (
-                <button type="button" className="op-btn primary" onClick={() => setShowCannedForm(true)}>
-                  <Plus className="h-5 w-5" aria-hidden="true" /> New canned response
-                </button>
-              )}
+              <OpusEmptyState
+                compact
+                icon={MessagesSquare}
+                title="No canned responses yet"
+                description="Create reusable replies agents can insert into ticket comments."
+                action={
+                  isStaff ? (
+                    <button type="button" className="op-btn primary" onClick={() => setShowCannedForm(true)}>
+                      <Plus className="h-5 w-5" aria-hidden="true" /> New canned response
+                    </button>
+                  ) : undefined
+                }
+              />
             </div>
           ) : (
             <div className="op-kb-cards">

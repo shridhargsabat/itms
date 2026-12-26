@@ -158,6 +158,6 @@ describe('OpusPortalRequests', () => {
   it('empty state copy', async () => {
     h.listTickets.mockResolvedValue({ items: [], total: 0 });
     renderRequests();
-    expect(await screen.findByText('You have not asked for anything yet.')).toBeTruthy();
+    expect(await screen.findByText('You have not asked for anything yet')).toBeTruthy();
   });
 });

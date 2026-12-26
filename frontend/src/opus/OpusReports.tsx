@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Check, Copy, Download, Printer, Repeat } from 'lucide-react';
+import { Check, Copy, Download, FileSearch, Printer, Repeat } from 'lucide-react';
 import { ApiError, getRepeatIncidents, getReport } from '@/api/client';
 import type { RepeatIncident, ReportCell, ReportColumn, ReportGroup } from '@/api/types';
 import Select from '@/components/Select';
-import { Choice, Empty, Find } from '@/opus/ui';
+import { Choice, Find, OpusEmptyState } from '@/opus/ui';
 import { money } from '@/opus/money';
 import { formatDateOnly } from '@/lib/utils';
 
@@ -340,7 +340,7 @@ export default function OpusReports() {
                 ))}
               </div>
             ) : findings.length === 0 ? (
-              <Empty>No repeat patterns in this window — the service desk is healthy.</Empty>
+              <OpusEmptyState compact icon={Repeat} title="No repeat patterns in this window" description="The service desk is healthy." />
             ) : (
               <>
                 <div className="op-rep-list">
@@ -513,9 +513,9 @@ export default function OpusReports() {
                     </table>
                   </div>
                 ) : q ? (
-                  <Empty onClear={() => setFilter('')}>No rows match your filter.</Empty>
+                  <OpusEmptyState compact icon={FileSearch} title="No rows match your filter" onClear={() => setFilter('')} />
                 ) : (
-                  <Empty>Nothing to report.</Empty>
+                  <OpusEmptyState compact icon={FileSearch} title="Nothing to report" />
                 )}
 
                 {data && (

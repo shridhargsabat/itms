@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, LayoutGrid, Plus, Trash2 } from 'lucide-react';
 import {
   createApp,
   deleteApp,
@@ -15,7 +15,7 @@ import Select from '@/components/Select';
 import { FieldError, errProps } from '@/components/FieldError';
 import { isStaffUser } from '@/lib/roleLabel';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Empty, Find, OpusToast, useOpusToast } from '@/opus/ui';
+import { Badge, Choice, Find, OpusEmptyState, OpusToast, useOpusToast } from '@/opus/ui';
 import { money } from '@/opus/money';
 
 /**
@@ -179,15 +179,16 @@ export default function OpusApps() {
   const hasVisibleRows =
     (showUndecided && undecided.length > 0) || (showDecided && decidedForFilter.length > 0);
   const isEmpty = !loading && !loadError && !hasVisibleRows;
-  const emptyCopy = search
-    ? 'No apps match that search.'
+  const emptyTitle = search
+    ? 'No apps match that search'
     : filter === 'undecided'
-      ? 'No apps need a decision right now.'
+      ? 'No apps need a decision right now'
       : filter === 'APPROVED'
-        ? 'No approved apps yet.'
+        ? 'No approved apps yet'
         : filter === 'BLOCKED'
-          ? 'No blocked apps yet.'
-          : 'No apps in the register yet. Add one people have started using.';
+          ? 'No blocked apps yet'
+          : 'No apps in the register yet';
+  const emptyLine = !search && filter === 'all' ? 'Add one people have started using.' : undefined;
 
   const setStatus = (app: DiscoveredApp, status: AppStatus) => {
     if (statusM.isPending) return;
@@ -310,9 +311,7 @@ export default function OpusApps() {
       )}
 
       {!loading && !loadError && isEmpty && (
-        <Empty onClear={search ? () => { setSearch(''); setSearchInput(''); } : undefined}>
-          {emptyCopy}
-        </Empty>
+        <OpusEmptyState icon={LayoutGrid} title={emptyTitle} description={emptyLine} onClear={search ? () => { setSearch(''); setSearchInput(''); } : undefined} />
       )}
 
       {!loading && !loadError && showUndecided && undecided.length > 0 && (
