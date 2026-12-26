@@ -1,17 +1,17 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, FileText, History, IndianRupee, MapPin, Pencil, Plus, User, Wrench, X } from 'lucide-react';
-import { assignAsset, assetDocumentUrl, createClaim, getAssetLifecycle, getCachedUser, getMasters, listAssetDocuments, listAssetMoves, listClaims, listLocations, listUsers, listVendors, updateAsset } from '@/api/client';
-import type { Asset, AssetDocument, AssetMove, AssetStatus, LifecycleEvent, UpdateAssetInput, UserRecord, VendorClaim } from '@/api/types';
+import { assignAsset, assetDocumentUrl, createClaim, getAssetLifecycle, getCachedUser, getMasters, listAssetDocuments, listAssetMoves, listClaims, listLocations, listVendors, updateAsset } from '@/api/client';
+import type { Asset, AssetDocument, AssetMove, AssetStatus, LifecycleEvent, UpdateAssetInput, VendorClaim } from '@/api/types';
 import { assetCategoryOptions } from '@/api/types';
 import { AssetStatusBadge } from '@/components/TicketBadge';
 import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
+import UserPicker from '@/components/UserPicker';
 import { Button } from '@/components/Button';
 import { cn, formatDateOnly, inputCls, labelCls, pretty } from '@/lib/utils';
 import { allowedAssetStatuses } from '@/lib/assetStatus';
-import { hidePopoverEl, useNativePopover } from '@/lib/popover';
 
 interface AssetSpecModalProps {
   asset: Asset | null;
@@ -46,14 +46,7 @@ function deprecBasis(asset: Asset): string {
 
 export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdated }: AssetSpecModalProps) {
   const qc = useQueryClient();
-  const [assignQuery, setAssignQuery] = useState('');
-  const [assignUserId, setAssignUserId] = useState('');
-  const [assignOpen, setAssignOpen] = useState(false);
-  const [assignActive, setAssignActive] = useState(0);
-  // Assignee picker placement (measured-fixed native popover — see below).
-  const [assignPos, setAssignPos] = useState<{ bottom: number; left: number; width: number } | null>(null);
-  const assignInputRef = useRef<HTMLInputElement>(null);
-  const assignListRef = useRef<HTMLDivElement>(null);
+  const [assignUserId, setAssignUserId] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<UpdateAssetInput>({});
@@ -86,9 +79,7 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
       qc.invalidateQueries({ queryKey: ['assets'] });
       qc.invalidateQueries({ queryKey: ['metrics'] });
       qc.invalidateQueries({ queryKey: ['alerts'] });
-      setAssignQuery('');
-      setAssignUserId('');
-      setAssignOpen(false);
+      setAssignUserId(null);
     },
   });
 
@@ -117,11 +108,6 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
   // GL-CT-05: edit-form category options are masters-driven (fetched only
   // while editing, the only place the select renders).
   const mastersQ = useQuery({ queryKey: ['masters'], queryFn: getMasters, staleTime: 30_000, enabled: editing });
-  const users = useQuery({
-    queryKey: ['users', 'assign-picker'],
-    queryFn: () => listUsers({ limit: 500 }),
-    enabled: !!asset && isAdmin,
-  });
   const moves = useQuery({
     queryKey: ['asset-moves', asset?.id],
     queryFn: () => (asset ? listAssetMoves(asset.id) : Promise.resolve([])),
@@ -205,51 +191,10 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
     };
   }, [drawerOpen]);
 
-  // Assignee picker: native `popover` (`popover="auto"`) — top-layer
-  // promotion, light-dismiss and Escape are browser-owned. It opens UPWARD
-  // (the picker lives in the sheet footer at the viewport bottom), placed
-  // measured-fixed from the input rect: a top-layer popover positions
-  // against the viewport, not its offset parent, so the old absolute
-  // classes can't hold. Blur-to-close and the picker's own Escape guard
-  // (stopPropagation so the modal stays open) are unchanged.
-  useLayoutEffect(() => {
-    if (!assignOpen) return;
-    const r = assignInputRef.current?.getBoundingClientRect();
-    if (!r) return;
-    const width = Math.min(r.width, window.innerWidth - 16);
-    setAssignPos({
-      bottom: window.innerHeight - r.top + 4,
-      left: Math.max(8, Math.min(r.left, window.innerWidth - width - 8)),
-      width,
-    });
-  }, [assignOpen]);
-  useNativePopover(assignListRef, {
-    open: assignOpen,
-    onNativeDismiss: () => setAssignOpen(false),
-    insideRefs: [assignInputRef, assignListRef],
-  });
-
   if (!asset) return null;
 
   const specEntries = Object.entries(asset.specs ?? {});
 
-  // Searchable assignee picker (name + email, filtered as you type).
-  const userList: UserRecord[] = users.data?.items ?? [];
-  const assignFilter = assignQuery.trim().toLowerCase();
-  const assignMatches = assignFilter
-    ? userList.filter(
-        (u) => u.name.toLowerCase().includes(assignFilter) || u.email.toLowerCase().includes(assignFilter),
-      )
-    : userList;
-  const selectAssignUser = (u: UserRecord) => {
-    setAssignUserId(u.id);
-    setAssignQuery(`${u.name} (${u.email})`);
-    closeAssign();
-  };
-  const closeAssign = () => {
-    hidePopoverEl(assignListRef.current);
-    setAssignOpen(false);
-  };
   const events: LifecycleEvent[] = lifecycle.data ?? [];
   const warrantyDays = asset.warranty_expiry
     ? Math.ceil((new Date(asset.warranty_expiry).getTime() - Date.now()) / 86400000)
@@ -762,121 +707,16 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
                 assign.mutate({ id: asset.id, uid: assignUserId });
               }}
             >
-              <div className="relative min-w-[200px] flex-1 basis-full sm:basis-auto">
-                <input
-                  ref={assignInputRef}
-                  id="asset-assign-user"
-                  name="assign-user"
-                  role="combobox"
-                  aria-label="Assign user"
-                  aria-expanded={assignOpen}
-                  aria-controls="asset-assign-listbox"
-                  aria-activedescendant={
-                    assignOpen && assignMatches.length > 0
-                      ? `asset-assign-opt-${assignMatches[Math.min(assignActive, assignMatches.length - 1)].id}`
-                      : undefined
-                  }
-                  autoComplete="off"
-                  className={inputCls}
-                  placeholder="Search users…"
-                  value={assignQuery}
-                  onFocus={() => {
-                    // A selection leaves "Name (email)" in the input, which
-                    // would match nothing — reset the query so reopening the
-                    // picker shows the full directory (pending selection kept).
-                    if (assignUserId) setAssignQuery('');
-                    setAssignOpen(true);
-                    setAssignActive(0);
-                  }}
-                  onChange={(e) => {
-                    setAssignQuery(e.target.value);
-                    setAssignUserId('');
-                    setAssignOpen(true);
-                    setAssignActive(0);
-                  }}
-                  onBlur={() => closeAssign()}
-                  onKeyDown={(e) => {
-                    if (e.key === 'ArrowDown' && assignMatches.length > 0) {
-                      e.preventDefault();
-                      setAssignOpen(true);
-                      setAssignActive((a) => (a + 1) % assignMatches.length);
-                    } else if (e.key === 'ArrowUp' && assignMatches.length > 0) {
-                      e.preventDefault();
-                      setAssignOpen(true);
-                      setAssignActive((a) => (a - 1 + assignMatches.length) % assignMatches.length);
-                    } else if (e.key === 'Enter' && assignOpen && assignMatches.length > 0) {
-                      e.preventDefault();
-                      // IME-safe: the Enter that confirms an IME conversion
-                      // candidate must not select a user (MWG ime-safe-enter-submit).
-                      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                      selectAssignUser(assignMatches[Math.min(assignActive, assignMatches.length - 1)]);
-                    } else if (e.key === 'Escape') {
-                      // Don't let the modal's window-level Escape handler
-                      // close the whole dialog when just dismissing the list.
-                      e.stopPropagation();
-                      closeAssign();
-                    }
-                  }}
-                />
-                {assignOpen && (
-                  // Opens UPWARD: the picker lives in the sheet footer at the
-                  // viewport bottom, so a downward menu would render off-screen.
-                  // Measured-fixed native popover. Unused inset sides reset to
-                  // auto + margin:0 to override the UA popover stylesheet
-                  // (`inset: 0` pins all four sides, `margin: auto` centers;
-                  // an over-constrained box ignores bottom/right).
-                  <div
-                    ref={assignListRef}
-                    id="asset-assign-listbox"
-                    role="listbox"
-                    aria-label="Matching users"
-                    popover="auto"
-                    style={{
-                      position: 'fixed',
-                      margin: 0,
-                      bottom: assignPos?.bottom ?? 0,
-                      left: assignPos?.left ?? 0,
-                      width: assignPos?.width ?? 'auto',
-                      top: 'auto',
-                      right: 'auto',
-                    }}
-                    className="z-50 max-h-56 overflow-auto rounded-lg border border-edge bg-surface p-1 shadow-xl"
-                  >
-                    {users.isLoading ? (
-                      <p className="px-3 py-2 text-sm text-muted">Loading users…</p>
-                    ) : assignMatches.length === 0 ? (
-                      <p className="px-3 py-2 text-sm text-muted">No users match “{assignQuery.trim()}”.</p>
-                    ) : (
-                      assignMatches.map((u, i) => (
-                        <div
-                          key={u.id}
-                          id={`asset-assign-opt-${u.id}`}
-                          role="option"
-                          tabIndex={-1}
-                          aria-selected={u.id === assignUserId}
-                          title={`${u.name} (${u.email})`}
-                          onMouseDown={(e) => {
-                            // Select on mousedown: blur would close the list
-                            // before click fires.
-                            e.preventDefault();
-                            selectAssignUser(u);
-                          }}
-                          onMouseMove={() => setAssignActive(i)}
-                          className={
-                            i === Math.min(assignActive, assignMatches.length - 1)
-                              ? 'flex w-full cursor-pointer items-center justify-between gap-2 overflow-hidden whitespace-nowrap rounded-md bg-elevated2/70 px-3 py-2 text-left text-sm text-primary'
-                              : 'flex w-full cursor-pointer items-center justify-between gap-2 overflow-hidden whitespace-nowrap rounded-md px-3 py-2 text-left text-sm text-secondary hover:bg-elevated2/40 hover:text-primary'
-                          }
-                        >
-                          <span className="min-w-0 truncate">
-                            {u.name} ({u.email})
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                )}
-              </div>
+              <UserPicker
+                className="relative min-w-[200px] flex-1 basis-full sm:basis-auto"
+                idPrefix="asset-assign"
+                name="assign-user"
+                ariaLabel="Assign user"
+                placeholder="Search users…"
+                listPlacement="up"
+                value={assignUserId}
+                onChange={setAssignUserId}
+              />
               <Button
                 type="submit"
                 disabled={assign.isPending || !assignUserId || asset.status === 'RETIRED'}

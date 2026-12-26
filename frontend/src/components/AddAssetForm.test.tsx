@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import AddAssetForm from './AddAssetForm';
 import * as api from '@/api/client';
-import type { Asset, MastersMap } from '@/api/types';
+import type { Asset, MastersMap, UserRecord } from '@/api/types';
 
 afterEach(() => {
   cleanup();
@@ -31,6 +31,7 @@ vi.mock('@/api/client', async (importOriginal) => {
     listLocations: vi.fn(),
     listVendors: vi.fn(),
     getMasters: vi.fn(),
+    listUsers: vi.fn(),
   };
 });
 
@@ -48,7 +49,27 @@ beforeEach(() => {
   vi.mocked(api.listVendors).mockResolvedValue([]);
   vi.mocked(api.getMasters).mockResolvedValue(MASTERS_CATS);
   vi.mocked(api.createAsset).mockResolvedValue({} as Asset);
+  vi.mocked(api.listUsers).mockResolvedValue({ items: [PRIYA, ARJUN], total: 2 });
 });
+
+const PRIYA: UserRecord = {
+  id: 'u-priya',
+  email: 'priya.sharma@example.com',
+  name: 'Priya Sharma',
+  role: 'AGENT',
+  department: 'IT',
+  active: true,
+  created_at: '',
+};
+const ARJUN: UserRecord = {
+  id: 'u-arjun',
+  email: 'arjun.mehta@example.com',
+  name: 'Arjun Mehta',
+  role: 'EMPLOYEE',
+  department: 'HR',
+  active: true,
+  created_at: '',
+};
 
 function renderForm() {
   render(
@@ -204,5 +225,102 @@ describe('AddAssetForm Masters-backed category (FORM-09)', () => {
     expect(document.getElementById('asset-unit-cost')).toBeInTheDocument();
     expect(document.getElementById('asset-expected-eol')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /add specification/i })).toBeInTheDocument();
+  });
+});
+
+describe('AddAssetForm ASSIGNED status requires an assignee', () => {
+  /** The Status trigger carries the current status label as its name. */
+  async function pickStatus(current: RegExp, option: string) {
+    fireEvent.click(screen.getByRole('button', { name: current }));
+    fireEvent.click(await screen.findByRole('option', { name: option }));
+  }
+
+  async function pickPriya() {
+    const combo = await screen.findByRole('combobox', { name: /assigned to/i });
+    fireEvent.change(combo, { target: { value: 'priya' } });
+    fireEvent.mouseDown(await screen.findByRole('option', { name: /priya sharma/i }));
+  }
+
+  it('picker is hidden for IN_STOCK and shown (required) for ASSIGNED', async () => {
+    renderForm();
+    await screen.findByRole('button', { name: /^add asset$/i });
+    expect(screen.queryByRole('combobox', { name: /assigned to/i })).not.toBeInTheDocument();
+
+    await pickStatus(/^in stock$/i, 'ASSIGNED');
+    const combo = await screen.findByRole('combobox', { name: /assigned to/i });
+    expect(combo).toBeInTheDocument();
+    expect(combo).toHaveAttribute('aria-required', 'true');
+    expect(screen.getByText(/assigned to/i)).toBeInTheDocument();
+  });
+
+  it('ASSIGNED submit without a user is blocked with an inline error and focuses the picker', async () => {
+    renderForm();
+    await screen.findByRole('button', { name: /^add asset$/i });
+    setInput('asset-name', 'Dell XPS 15');
+    await pickStatus(/^in stock$/i, 'ASSIGNED');
+
+    fireEvent.click(screen.getByRole('button', { name: /^add asset$/i }));
+    expect(await screen.findByText('Select a user to assign this asset to')).toHaveRole('alert');
+    expect(api.createAsset).not.toHaveBeenCalled();
+    const combo = document.getElementById('asset-assigned-to-user')!;
+    expect(combo).toHaveFocus();
+    expect(combo).toHaveAttribute('aria-invalid', 'true');
+    expect(combo).toHaveAttribute('aria-describedby', 'asset-assigned-to-user-error');
+  });
+
+  it('choosing a user clears the error; submit then sends assigned_to_user_id', async () => {
+    renderForm();
+    await screen.findByRole('button', { name: /^add asset$/i });
+    setInput('asset-name', 'Dell XPS 15');
+    await pickStatus(/^in stock$/i, 'ASSIGNED');
+
+    fireEvent.click(screen.getByRole('button', { name: /^add asset$/i }));
+    expect(await screen.findByText('Select a user to assign this asset to')).toBeInTheDocument();
+
+    await pickPriya();
+    await waitFor(() =>
+      expect(screen.queryByText('Select a user to assign this asset to')).not.toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^add asset$/i }));
+    await waitFor(() => expect(api.createAsset).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.createAsset).mock.calls[0][0]).toEqual(
+      expect.objectContaining({ status: 'ASSIGNED', assigned_to_user_id: 'u-priya' }),
+    );
+  });
+
+  it('switching status away from ASSIGNED clears the selection and payload', async () => {
+    renderForm();
+    await screen.findByRole('button', { name: /^add asset$/i });
+    setInput('asset-name', 'Dell XPS 15');
+    await pickStatus(/^in stock$/i, 'ASSIGNED');
+    await pickPriya();
+
+    await pickStatus(/^assigned$/i, 'IN STOCK');
+    expect(screen.queryByRole('combobox', { name: /assigned to/i })).not.toBeInTheDocument();
+
+    // Back to ASSIGNED: the picker must start empty again.
+    await pickStatus(/^in stock$/i, 'ASSIGNED');
+    const combo = (await screen.findByRole('combobox', { name: /assigned to/i })) as HTMLInputElement;
+    expect(combo.value).toBe('');
+
+    await pickStatus(/^assigned$/i, 'MAINTENANCE');
+    fireEvent.click(screen.getByRole('button', { name: /^add asset$/i }));
+    await waitFor(() => expect(api.createAsset).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.createAsset).mock.calls[0][0]).toEqual(
+      expect.objectContaining({ status: 'MAINTENANCE', assigned_to_user_id: null }),
+    );
+  });
+
+  it('IN_STOCK submit sends no assignee', async () => {
+    renderForm();
+    await screen.findByRole('button', { name: /^add asset$/i });
+    setInput('asset-name', 'Dell XPS 15');
+
+    fireEvent.click(screen.getByRole('button', { name: /^add asset$/i }));
+    await waitFor(() => expect(api.createAsset).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.createAsset).mock.calls[0][0]).toEqual(
+      expect.objectContaining({ status: 'IN_STOCK', assigned_to_user_id: null }),
+    );
   });
 });
