@@ -164,4 +164,42 @@ describe('OpusNotifications', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(vi.mocked(api.getNotifications).mock.calls.length).toBeGreaterThan(1));
   });
+
+  it('audit #12: kind icons are outline SVGs in tinted circles, never emoji', async () => {
+    vi.mocked(api.getNotifications).mockResolvedValue({
+      items: [UNREAD, REQUEST_NOTIF, { ...REQUEST_NOTIF, id: 'n5', kind: 'REQUEST_REJECTED', title: 'Request rejected' }],
+      total: 3,
+    });
+    renderOpus();
+    const iconOf = async (title: string) =>
+      (await screen.findByRole('button', { name: new RegExp(`Open notification: ${title}`) }))
+        .querySelector('.op-notif-icon') as HTMLElement;
+    const ticket = await iconOf('Ticket assigned');
+    expect(ticket.querySelector('svg')).toBeTruthy();
+    expect(ticket.textContent).toBe('');
+    expect(ticket.className).toContain('is-info');
+    expect((await iconOf('Request approved')).className).toContain('is-good');
+    expect((await iconOf('Request rejected')).className).toContain('is-bad');
+  });
+
+  it('audit #11: read rows keep the is-read class but no faded treatment; unread keeps its dot', async () => {
+    renderOpus();
+    const unread = await screen.findByRole('button', { name: /Open notification: Ticket assigned/ });
+    const read = await screen.findByRole('button', { name: /Open notification: Old notification/ });
+    expect(unread.className).toContain('is-unread');
+    expect(unread.querySelector('.op-notif-dot')).toBeTruthy();
+    expect(read.className).toContain('is-read');
+    expect(read.querySelector('.op-notif-dot')).toBeNull();
+  });
+
+  it('audit #11: single-page lists render no paginator; multi-page keeps the shared footer', async () => {
+    renderOpus();
+    await screen.findByText('Ticket assigned to you');
+    expect(screen.queryByRole('button', { name: 'First page' })).toBeNull();
+    expect(screen.queryByLabelText('Go to page')).toBeNull();
+    vi.mocked(api.getNotifications).mockResolvedValue({ items: [UNREAD], total: 25 });
+    renderOpus();
+    expect(await screen.findByRole('button', { name: 'First page' })).toBeTruthy();
+    expect(screen.getByLabelText('Go to page')).toBeTruthy();
+  });
 });

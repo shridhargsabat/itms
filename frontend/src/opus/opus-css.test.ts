@@ -626,6 +626,28 @@ describe('opus.css F13 completeness audits (#459)', () => {
   });
 });
 
+describe('opus.css notifications rows (audit #11/#12)', () => {
+  it('read rows are never faded by opacity; unread titles are bolder instead', () => {
+    expect(css).not.toMatch(/\.op-notif-row\.is-read\s*{[^}]*opacity/s);
+    expect(css).toMatch(/\.op-notif-row\.is-unread \.op-notif-title\s*{[^}]*font-weight:\s*700/s);
+  });
+
+  it('kind icons are 32px tinted circles with 18px outline glyphs', () => {
+    expect(css).toMatch(/\.op-notif-icon\s*{[^}]*width:\s*32px[^}]*height:\s*32px[^}]*border-radius:\s*50%/s);
+    expect(css).toMatch(/\.op-notif-icon svg\s*{[^}]*width:\s*18px[^}]*height:\s*18px/s);
+    for (const tone of ['is-info', 'is-good', 'is-bad', 'is-warn', 'is-mute']) {
+      expect(css, tone).toMatch(new RegExp(`\\.op-notif-icon\\.${tone}\\s*{[^}]*background:\\s*color-mix`));
+    }
+  });
+
+  it('the opus view carries no emoji kind map', () => {
+    const dir = dirname(fileURLToPath(import.meta.url));
+    const src = readFileSync(resolve(dir, 'OpusNotifications.tsx'), 'utf8');
+    expect(src).not.toMatch(/KIND_ICON/);
+    expect(src).not.toMatch(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
+  });
+});
+
 describe('opus.css notification bell glyph (topbar)', () => {
   const dir = dirname(fileURLToPath(import.meta.url));
 
