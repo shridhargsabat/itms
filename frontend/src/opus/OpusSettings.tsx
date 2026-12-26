@@ -250,6 +250,12 @@ export default function OpusSettings() {
             </div>
           </div>
 
+          <p className="op-quiet op-set-footnote">
+            Setup: Google Cloud Console → APIs &amp; Services → Credentials → Create OAuth client ID (Web application) →
+            add the redirect URI above → paste the client ID + secret here → enable SSO. First sign-in test: use a Google
+            account whose email already exists in ITMS (admin creates the account first if needed).
+          </p>
+
           {error && (
             <p role="alert" className="op-set-alert">
               <TriangleAlert aria-hidden="true" /> {error}
@@ -267,12 +273,6 @@ export default function OpusSettings() {
           </div>
         </form>
       </section>
-
-      <p className="op-quiet op-set-footnote">
-        Setup: Google Cloud Console → APIs &amp; Services → Credentials → Create OAuth client ID (Web application) →
-        add the redirect URI above → paste the client ID + secret here → enable SSO. First sign-in test: use a Google
-        account whose email already exists in ITMS (admin creates the account first if needed).
-      </p>
     </div>
   );
 }

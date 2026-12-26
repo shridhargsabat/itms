@@ -64,7 +64,8 @@ describe('OpusScan camera states', () => {
     renderScan();
     expect(await screen.findByText('Camera is off')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Enable Camera' })).toBeTruthy();
-    expect(await screen.findByText(/Camera unavailable — use the manual tag field below/)).toBeTruthy();
+    const err = await screen.findByText(/Camera unavailable — use Manual tag lookup/);
+    expect(err.textContent).not.toContain('below');
     await submitManual('AST-0001');
     expect(await screen.findByText(/Audit logged — AST-0001/)).toBeTruthy();
   });
