@@ -215,4 +215,24 @@ describe('OpusDashboard', () => {
     expect(await screen.findByText(/No dashboard data yet/)).toBeTruthy();
     await waitFor(() => expect(screen.queryByText('Tickets opened and solved')).toBeNull());
   });
+
+  it('partial zero state: warranty ring keeps its track with a no-data centre, 12-month plan collapses to a compact message', async () => {
+    mockOverview.mockResolvedValue({
+      ...OVERVIEW_28,
+      warranty_cover: { covered: 0, ending_soon: 0, expired: 0 },
+      commitments: commitments([]),
+    });
+    const { container } = renderDash();
+    // KPI tiles stay clean and other charts keep their data.
+    expect(await screen.findByText('Open tickets')).toBeTruthy();
+    expect(screen.getByText('₹16,000')).toBeTruthy();
+    // Warranty: neutral track ring + explicit no-data centre, no floating 0%.
+    expect(container.querySelector('.op-donut-track')).toBeTruthy();
+    expect(screen.getByText('no data')).toBeTruthy();
+    expect(screen.queryByText('0%')).toBeNull();
+    // 12-month plan: compact message instead of a tall blank plot.
+    expect(screen.getByText('Nothing to plan for in the next 12 months yet.')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Costs by month' })).toBeNull();
+    expect(screen.getByRole('heading', { name: '₹0 to plan for over 12 months' })).toBeTruthy();
+  });
 });

@@ -677,6 +677,7 @@
 [data-family="opus"] .op-tip span b { margin-inline-start: auto; padding-inline-start: 12px; }
 [data-family="opus"] .op-donut { display: flex; flex-wrap: wrap; align-items: center; gap: 22px; }
 [data-family="opus"] .op-donut svg { width: 160px; height: 160px; flex: none; }
+[data-family="opus"] .op-donut-track { stroke: var(--op-track); }
 [data-family="opus"] .op-donut text { font-size: 27px; font-weight: 600; fill: var(--op-ink); }
 [data-family="opus"] .op-donut .sub { font-size: 12px; font-weight: 500; fill: var(--op-soft); }
 [data-family="opus"] .op-donut ul { flex: 1 1 170px; display: grid; gap: 8px; list-style: none; margin: 0; padding: 0; min-width: 0; }
@@ -715,6 +716,11 @@
 [data-family="opus"] .op-column:nth-child(n+7) .op-tip { left: auto; right: 0; }
 [data-family="opus"] .op-column:hover .op-tip,
 [data-family="opus"] .op-column:focus-visible .op-tip { display: grid; }
+/* Compact zero-state for Columns (audit #15): ~96px message, not a tall plot. */
+[data-family="opus"] .op-chart-empty {
+  min-height: 96px; display: grid; place-items: center; margin: 0;
+  color: var(--op-soft); font-size: 14px; text-align: center;
+}
 
 @media (max-width: 1100px) {
   [data-family="opus"] .op-chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
