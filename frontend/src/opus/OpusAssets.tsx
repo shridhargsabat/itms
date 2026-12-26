@@ -48,7 +48,7 @@ import AddAssetForm from '@/components/AddAssetForm';
 import DatePicker from '@/components/DatePicker';
 import Select from '@/components/Select';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Empty, Find, OpusToast, useOpusToast, Who } from '@/opus/ui';
+import { Badge, Empty, Find, OpusCheckbox, OpusToast, useOpusToast, Who } from '@/opus/ui';
 import { money } from '@/opus/money';
 import { allowedAssetStatuses, bulkAllowedAssetStatuses } from '@/lib/assetStatus';
 import { formatDateOnly, pretty } from '@/lib/utils';
@@ -1039,6 +1039,14 @@ export default function OpusAssets() {
             }
           }}
         >
+          {isAdmin && (
+            <OpusCheckbox
+              aria-label={`Select ${a.name} (${a.asset_tag})`}
+              checked={selectedIds.has(a.id)}
+              onClick={(e) => e.stopPropagation()}
+              onChange={() => toggleSelected(a.id)}
+            />
+          )}
           <CategoryIcon category={a.category} />
           <span className="op-asset-row-main">
             <b>{a.name}</b>
@@ -1048,16 +1056,6 @@ export default function OpusAssets() {
             </small>
           </span>
           {cover && cover !== 'Covered' && a.status !== 'RETIRED' && <Badge v={cover} />}
-          {isAdmin && (
-            <input
-              type="checkbox"
-              className="op-asset-check"
-              aria-label={`Select ${a.name} (${a.asset_tag})`}
-              checked={selectedIds.has(a.id)}
-              onClick={(e) => e.stopPropagation()}
-              onChange={() => toggleSelected(a.id)}
-            />
-          )}
         </div>
       </li>
     );
