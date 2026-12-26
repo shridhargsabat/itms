@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, Plus, Search } from 'lucide-react';
+import { Activity, Pause, Play, Plus, Search } from 'lucide-react';
 import {
   ApiError, getAuditLog, getCachedUser, getDashboardMetrics, listTickets,
 } from '@/api/client';
 import AddAssetButton from '@/components/AddAssetButton';
 import Modal from '@/components/Modal';
 import NewTicketForm from '@/components/NewTicketForm';
+import VelocityChart from '@/components/VelocityChart';
+import ExpiringSoon from '@/components/ExpiringSoon';
+import ServiceQueue from '@/components/ServiceQueue';
 import { formatDate } from '@/lib/utils';
 
 function timeLeft(iso: string | null): { text: string; cls: string } {
@@ -25,10 +28,11 @@ export default function NeuDashboard() {
   const [newOpen, setNewOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [q, setQ] = useState('');
+  const [paused, setPaused] = useState(false);
   const isAdmin = getCachedUser()?.role === 'ADMIN';
 
   const metrics = useQuery({ queryKey: ['metrics'], queryFn: getDashboardMetrics });
-  const audit = useQuery({ queryKey: ['audit'], queryFn: () => getAuditLog({ limit: 8 }), refetchInterval: 30_000 });
+  const audit = useQuery({ queryKey: ['audit'], queryFn: () => getAuditLog({ limit: 8 }), refetchInterval: paused ? false : 30_000 });
   // Server-sorted SLA queue (sla_due_at ASC NULLS LAST on the backend): the
   // earliest-due OPEN tickets first. Never fetch a default first page and
   // client-sort it — that silently drops the tickets that matter most.
@@ -96,7 +100,16 @@ export default function NeuDashboard() {
         ))}
       </section>
 
-      <div className="neu-grid2">
+      {/* Analytics + live queue: same order as Glass (after KPIs, above activity). */}
+      <section className="neu-grid2" data-testid="analytics-row" style={{ marginTop: 22, alignItems: 'stretch' }}>
+        <VelocityChart variant="neu" />
+        <ExpiringSoon variant="neu" />
+      </section>
+      <div style={{ marginTop: 22 }}>
+        <ServiceQueue variant="neu" />
+      </div>
+
+      <div className="neu-grid2" style={{ marginTop: 22 }}>
         <section className="neu-sec" aria-label="Needs attention">
           <h2>Needs attention</h2>
           <p className="sub">{isAdmin ? 'Open tickets by earliest SLA due date.' : 'Open high-priority tickets.'}</p>
@@ -155,7 +168,20 @@ export default function NeuDashboard() {
       </div>
 
       <section className="neu-sec" aria-label="Recent activity" style={{ marginTop: 22 }}>
-        <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Activity className="h-4 w-4" aria-hidden="true" /> Recent activity</h2>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Activity className="h-4 w-4" aria-hidden="true" /> Recent activity</h2>
+          <button
+            type="button"
+            className="neu-btn"
+            style={{ marginLeft: 'auto' }}
+            aria-pressed={paused}
+            aria-label={paused ? 'Resume auto-refresh' : 'Pause auto-refresh'}
+            title={paused ? 'Resume auto-refresh' : 'Pause auto-refresh'}
+            onClick={() => setPaused((p) => !p)}
+          >
+            {paused ? <><Play className="h-3.5 w-3.5" aria-hidden="true" /> paused</> : <><Pause className="h-3.5 w-3.5" aria-hidden="true" /> auto-refresh 30s</>}
+          </button>
+        </div>
         <p className="sub">Latest audit entries.</p>
         {audit.isLoading && <div className="neu-skel" style={{ width: '50%' }} aria-label="Loading" />}
         {audit.isError && (audit.error instanceof ApiError && audit.error.status === 403 ? (

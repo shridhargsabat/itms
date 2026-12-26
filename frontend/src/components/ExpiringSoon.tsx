@@ -5,6 +5,7 @@ import { getLicenses, getWarrantyAlerts } from '@/api/client';
 import EmptyState from '@/components/EmptyState';
 import { licenseDaysLeft, topExpiringAlerts } from '@/lib/chartData';
 import { cn } from '@/lib/utils';
+import type { DashboardWidgetVariant } from '@/components/VelocityChart';
 
 function CountdownPill({ days }: { days: number | null }) {
   return (
@@ -20,7 +21,9 @@ function CountdownPill({ days }: { days: number | null }) {
  * AppleLiquidGlassDashboard reference; the footer button opens the CMDB
  * Impact Lens.
  */
-export default function ExpiringSoon({ className }: { className?: string }) {
+export default function ExpiringSoon({ className, variant = 'glass' }: { className?: string; variant?: DashboardWidgetVariant }) {
+  const panelCls = variant === 'glass' ? 'liquid-glass-panel' : 'dash-panel';
+  const rowCls = variant === 'glass' ? 'glass-card' : 'dash-row';
   const navigate = useNavigate();
   const warranty = useQuery({
     queryKey: ['alerts', 'expiring'],
@@ -39,8 +42,10 @@ export default function ExpiringSoon({ className }: { className?: string }) {
   return (
     <section
       data-testid="expiring-soon"
+      data-variant={variant}
       className={cn(
-        'liquid-glass-panel flex min-w-0 flex-col justify-between space-y-4 rounded-[28px] p-5 sm:p-6',
+        panelCls,
+        'flex min-w-0 flex-col justify-between space-y-4 rounded-[28px] p-5 sm:p-6',
         className,
       )}
     >
@@ -70,7 +75,7 @@ export default function ExpiringSoon({ className }: { className?: string }) {
                 key={w.id}
                 type="button"
                 onClick={() => navigate(`/assets?search=${encodeURIComponent(w.asset_tag)}`)}
-                className="glass-card flex w-full cursor-pointer items-center justify-between gap-2 rounded-[20px] p-3.5 text-left transition-colors hover:bg-elevated/60"
+                className={cn(rowCls, 'flex w-full cursor-pointer items-center justify-between gap-2 rounded-[20px] p-3.5 text-left transition-colors hover:bg-elevated/60')}
               >
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-primary">{w.name}</div>
@@ -86,7 +91,7 @@ export default function ExpiringSoon({ className }: { className?: string }) {
                 key={l.id}
                 type="button"
                 onClick={() => navigate('/licenses?tab=expiring')}
-                className="glass-card flex w-full cursor-pointer items-center justify-between gap-2 rounded-[20px] p-3.5 text-left transition-colors hover:bg-elevated/60"
+                className={cn(rowCls, 'flex w-full cursor-pointer items-center justify-between gap-2 rounded-[20px] p-3.5 text-left transition-colors hover:bg-elevated/60')}
               >
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-primary">{l.name}</div>
@@ -103,7 +108,7 @@ export default function ExpiringSoon({ className }: { className?: string }) {
       <button
         type="button"
         onClick={() => navigate('/cmdb')}
-        className="glass-card w-full rounded-full py-2.5 text-xs font-semibold text-primary transition-colors hover:bg-elevated/60"
+        className={cn(rowCls, 'w-full rounded-full py-2.5 text-xs font-semibold text-primary transition-colors hover:bg-elevated/60')}
       >
         Open CMDB Impact Lens →
       </button>
