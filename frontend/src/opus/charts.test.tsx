@@ -75,7 +75,7 @@ describe('Donut', () => {
         parts={[
           { name: 'Covered', value: 3, color: 'var(--op-s1)' },
           { name: 'Ends within 90 days', value: 1, color: 'var(--op-s2)' },
-          { name: 'Out of cover', value: 1, color: 'var(--op-s3)' },
+          { name: 'Out of cover', value: 1, color: 'var(--op-bad)' },
         ]}
       />,
     );

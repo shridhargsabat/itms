@@ -97,7 +97,10 @@
   --op-field: #4a2440;
   --op-data: #e796d3;
   --op-idle: #7d4a75;
-  --op-s1: #a75bd0;
+  /* Primary chart colour is the single lilac-plum --op-data (audit #25):
+     the line/donut series (--op-s1) must equal the bar/column fill so the
+     same primary never reads violet in one chart and lilac in another. */
+  --op-s1: #e796d3;
   --op-s2: #e0702f;
   --op-s3: #12a58f;
   --op-track: #44304a;
