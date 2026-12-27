@@ -86,6 +86,19 @@ beforeEach(() => {
 });
 
 describe('OpusShell', () => {
+  it('wraps the top-bar row in the shared page container (audit #20)', async () => {
+    setUser('ADMIN');
+    const { container } = renderShell();
+    await screen.findByRole('link', { name: 'Today' });
+    const inner = container.querySelector('.op-topbar-inner');
+    expect(inner).toBeTruthy();
+    // Brand (left edge) and account bar-end (right edge) live INSIDE the
+    // container so they line up with the <main> content edges.
+    expect(inner?.querySelector('.op-brand')).toBeTruthy();
+    expect(inner?.querySelector('.op-bar-end')).toBeTruthy();
+    expect(inner?.closest('header.op-topbar')).toBeTruthy();
+  });
+
   it('renders prototype-order primaries for an admin and keeps every route reachable via More', async () => {
     setUser('ADMIN');
     renderShell();
