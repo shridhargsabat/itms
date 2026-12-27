@@ -910,8 +910,7 @@ function CreateEventModal({ type, onClose, onCreated }: {
               type="button"
               disabled={pending}
               onClick={() => setTasks((ts) => [...ts, { title: '', category: 'OTHER' }])}
-              className="op-btn"
-              style={{ minHeight: 36 }}
+              className="op-btn compact"
             >
               <Plus className="h-4 w-4" aria-hidden="true" /> Add row
             </button>

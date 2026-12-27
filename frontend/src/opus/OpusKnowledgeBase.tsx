@@ -255,7 +255,7 @@ export default function OpusKnowledgeBase() {
                 Couldn&apos;t delete article{delArticle.error instanceof Error ? ` — ${delArticle.error.message}` : ''}.
                 The article is unchanged.
               </p>
-              <button type="button" className="op-btn" style={{ minHeight: 36 }} onClick={() => delArticle.reset()}>Dismiss</button>
+              <button type="button" className="op-btn compact" onClick={() => delArticle.reset()}>Dismiss</button>
             </div>
           )}
 
@@ -389,7 +389,7 @@ export default function OpusKnowledgeBase() {
                 Couldn&apos;t delete canned response{delCanned.error instanceof Error ? ` — ${delCanned.error.message}` : ''}.
                 Nothing was removed.
               </p>
-              <button type="button" className="op-btn" style={{ minHeight: 36 }} onClick={() => delCanned.reset()}>Dismiss</button>
+              <button type="button" className="op-btn compact" onClick={() => delCanned.reset()}>Dismiss</button>
             </div>
           )}
           {isStaff && !showCannedForm && (
@@ -491,7 +491,7 @@ export default function OpusKnowledgeBase() {
                   Couldn&apos;t delete article{delArticle.error instanceof Error ? ` — ${delArticle.error.message}` : ''}.
                   The article is unchanged.
                 </p>
-                <button type="button" className="op-btn" style={{ minHeight: 36 }} onClick={() => delArticle.reset()}>Dismiss</button>
+                <button type="button" className="op-btn compact" onClick={() => delArticle.reset()}>Dismiss</button>
               </div>
             )}
             <div className="op-kb-body op-kb-reader-body">{reading.body}</div>

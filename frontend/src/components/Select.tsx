@@ -347,7 +347,7 @@ export default function Select({
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         aria-label={ariaLabelAttr ?? ariaLabel}
-        className={cn(inputCls, 'flex items-center justify-between gap-2 py-2.5 text-left disabled:cursor-not-allowed disabled:opacity-60', triggerClassName)}
+        className={cn(inputCls, 'select-trigger flex items-center justify-between gap-2 py-2.5 text-left disabled:cursor-not-allowed disabled:opacity-60', triggerClassName)}
       >
         <span className={cn('truncate', selected ? 'text-primary' : 'text-muted')}>
           {selected?.label ?? placeholder}

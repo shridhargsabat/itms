@@ -101,7 +101,7 @@ export default function OpusLogin() {
                 Forgot password?
               </Link>
             </div>
-            <Button type="submit" fullWidth size="lg" loading={loginPending}>
+            <Button type="submit" fullWidth size="lg" loading={loginPending} className="op-auth-submit">
               Sign in
             </Button>
           </form>
@@ -119,7 +119,7 @@ export default function OpusLogin() {
                 or
                 <span className="op-login-dividerline" />
               </div>
-              <GoogleSsoButton />
+              <GoogleSsoButton className="op-login-google" />
             </>
           )}
 
@@ -134,6 +134,7 @@ export default function OpusLogin() {
                 variant="secondary"
                 fullWidth
                 size="lg"
+                className="op-auth-submit"
                 onClick={onDemoClick}
                 loading={demoPending}
               >
