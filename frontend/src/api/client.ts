@@ -74,6 +74,8 @@ import type {
   PortalLicenses,
   PortalSummary,
   PortalTeam,
+  AiTextAssistInput,
+  AiTextAssistResult,
 } from '@/api/types';
 
 const TOKEN_KEY = 'itms_token';
@@ -1184,3 +1186,22 @@ export const exchangeOAuthCode = (code: string) =>
 export const getOAuthAdmin = () => apiFetch<OAuthConfig>('/admin/oauth');
 export const updateOAuthAdmin = (input: OAuthConfigUpdate) =>
   apiFetch<OAuthConfig>('/admin/oauth', { method: 'PUT', body: JSON.stringify(input) });
+
+// ── AI writing assistant ────────────────────────────────────────────────────
+/**
+ * POST /ai/text-assist ({mode,text,field} -> {suggestion,mode,model}).
+ * Mutations normally carry no client deadline (apiFetchRaw exempts non-GETs),
+ * but a writing-assist call must never hang the panel: combine the caller's
+ * AbortSignal with a ~35s deadline so close/retype cancellation and the
+ * timeout both abort the fetch. Callers surface errors with their own plain
+ * copy — ApiError messages from the server are never shown raw by the panel.
+ */
+export const aiTextAssist = (
+  input: AiTextAssistInput,
+  options?: { signal?: AbortSignal | null; timeoutMs?: number },
+): Promise<AiTextAssistResult> =>
+  apiFetch<AiTextAssistResult>('/ai/text-assist', {
+    method: 'POST',
+    body: JSON.stringify(input),
+    signal: combineWithTimeout(options?.signal, options?.timeoutMs ?? 35_000),
+  });

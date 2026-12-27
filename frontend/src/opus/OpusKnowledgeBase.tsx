@@ -12,6 +12,7 @@ import { formatDate } from '@/lib/utils';
 import { formatEnum } from '@/lib/formatEnum';
 import { useServerPagination } from '@/lib/usePagination';
 import Select from '@/components/Select';
+import AiWriteAssist from '@/components/AiWriteAssist';
 import { FieldError, errProps } from '@/components/FieldError';
 import { isStaffUser } from '@/lib/roleLabel';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
@@ -605,6 +606,16 @@ function ArticleForm({ article, onClose }: { article: KbArticle | null; onClose:
           />
           <FieldError id="opus-kb-article-body-error" error={errors.body} />
         </label>
+        <AiWriteAssist
+          value={body}
+          onApply={(suggestion) => {
+            setBody(suggestion);
+            setErrors((e) => ({ ...e, body: undefined }));
+          }}
+          field="kb_body"
+          textareaId="opus-kb-article-body"
+          disabled={pending}
+        />
         {mutation.isError && (
           <p role="alert" className="op-dialog-error">
             {mutation.error instanceof Error ? mutation.error.message : 'Something went wrong while saving the article.'}

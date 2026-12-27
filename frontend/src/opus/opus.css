@@ -1901,3 +1901,21 @@
 [data-family="opus"] .op-p-thread p { margin: 0; line-height: 1.55; overflow-wrap: anywhere; }
 [data-family="opus"] .op-p-reply { display: grid; gap: 10px; margin-top: 8px; min-width: 0; }
 [data-family="opus"] .op-p-tabbar .op-tab span { font-size: 10px; line-height: 1.2; }
+
+/* — AI writing assistant (AiWriteAssist, inline panel) — */
+/* Inline (below the trigger, in-flow) rather than a top-layer popover: the
+   panel can never be clipped by a drawer/modal scroll container and avoids
+   the iOS top-layer focus/keyboard traps #532/#538 fixed for Select.
+   Surfaces are opaque tokens, so no reduced-transparency mirror is needed. */
+[data-family="opus"] .op-ai-panel { background: var(--op-surface); border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); color: var(--op-ink); min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-ai-panel:focus-visible { outline: 2px solid var(--op-focus); outline-offset: 2px; }
+[data-family="opus"] .op-ai-chip { border-color: var(--op-line-strong); color: var(--op-soft); background: var(--op-surface); min-height: var(--op-ctl-compact); }
+[data-family="opus"] .op-ai-chip:hover { background: var(--op-hover); color: var(--op-ink); }
+[data-family="opus"] .op-ai-chip[aria-pressed="true"] { background: var(--op-accent); border-color: var(--op-accent); color: var(--op-on-accent); }
+[data-family="opus"] .op-ai-suggestion { background: var(--op-tint); color: var(--op-ink); overflow-wrap: anywhere; }
+[data-family="opus"] .op-ai-quiet { color: var(--op-soft); }
+[data-family="opus"] .op-ai-skel { background: var(--op-track); }
+[data-family="opus"] .op-ai-close:hover { background: var(--op-hover); }
+@media (prefers-reduced-motion: reduce) {
+  [data-family="opus"] .op-ai-skel { animation: none; }
+}

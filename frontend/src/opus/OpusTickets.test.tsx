@@ -39,6 +39,7 @@ const {
   mockListCanned,
   mockSlaPolicy,
   mockExport,
+  mockAiAssist,
 } = vi.hoisted(() => ({
   mockListTickets: vi.fn(),
   mockGetTicket: vi.fn(),
@@ -51,6 +52,7 @@ const {
   mockListCanned: vi.fn(),
   mockSlaPolicy: vi.fn(),
   mockExport: vi.fn(),
+  mockAiAssist: vi.fn(),
 }));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
@@ -75,6 +77,7 @@ vi.mock('@/api/client', async (importOriginal) => {
     deleteTicketAttachment: vi.fn(),
     uploadTicketAttachment: vi.fn(),
     downloadTicketAttachment: vi.fn(),
+    aiTextAssist: (...a: unknown[]) => mockAiAssist(...a),
   };
 });
 
@@ -420,6 +423,25 @@ describe('OpusTickets deep link + dialog', () => {
     await waitFor(() =>
       expect(vi.mocked(mockCreateComment).mock.calls[0].slice(0, 2)).toEqual(['t1', { body: 'On my way' }]),
     );
+  });
+
+  it('writing assistant on the reply composer requests ticket_reply and applies into the draft', async () => {
+    mockAiAssist.mockResolvedValue({ suggestion: 'On my way, will check now.', mode: 'proofread', model: 'mimo-v2.5' });
+    renderTickets();
+    fireEvent.click((await screen.findByText('Printer on fire')).closest('tr')!);
+    const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
+    const reply = within(dialog).getByLabelText('Add a comment');
+    fireEvent.change(reply, { target: { value: 'on my way will chek now' } });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Improve writing' }));
+    await waitFor(() => expect(mockAiAssist).toHaveBeenCalled());
+    expect(vi.mocked(mockAiAssist).mock.calls[0][0]).toEqual({
+      mode: 'proofread',
+      text: 'on my way will chek now',
+      field: 'ticket_reply',
+    });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Use suggestion' }));
+    await waitFor(() => expect(reply).toHaveValue('On my way, will check now.'));
   });
 });
 

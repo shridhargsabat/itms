@@ -11,6 +11,7 @@ import {
 import type { Priority, Ticket, TicketStatus, TicketType } from '@/api/types';
 import { PRIORITIES, TICKET_TYPES } from '@/api/types';
 import Select from '@/components/Select';
+import AiWriteAssist from '@/components/AiWriteAssist';
 import { OpusDrawer, OpusModal } from './OpusDialog';
 import { Who } from './ui';
 
@@ -258,8 +259,15 @@ export function AskItDialog({ preset, onClose }: { preset: AskPreset; onClose: (
         )}
         <label className="op-field">
           <span>Details (optional)</span>
-          <textarea rows={4} value={details} disabled={pending} onChange={(e) => setDetails(e.target.value)} />
+          <textarea id="ask-it-details" rows={4} value={details} disabled={pending} onChange={(e) => setDetails(e.target.value)} />
         </label>
+        <AiWriteAssist
+          value={details}
+          onApply={setDetails}
+          field="portal_request"
+          textareaId="ask-it-details"
+          disabled={pending}
+        />
         <div className="op-p-formrow">
           <label className="op-field">
             <span>Category</span>

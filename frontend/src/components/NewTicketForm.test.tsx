@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import NewTicketForm from './NewTicketForm';
-import { createTicket, listAssets, listTemplates, listUsers, suggestArticles } from '@/api/client';
+import { aiTextAssist, createTicket, listAssets, listTemplates, listUsers, suggestArticles } from '@/api/client';
 import type { TicketTemplate, UserRecord } from '@/api/types';
 
 // RTL auto-cleanup needs globals (off in this repo), so clean up explicitly.
@@ -18,6 +18,7 @@ vi.mock('@/api/client', async (importOriginal) => {
   return {
     ...mod,
     createTicket: vi.fn(),
+    aiTextAssist: vi.fn(),
     listAssets: vi.fn(),
     listTemplates: vi.fn(),
     listUsers: vi.fn(),
@@ -470,5 +471,34 @@ describe('NewTicketForm picker fetch failures (GL-TKT-FE-03, issue 344)', () => 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     await waitFor(() => expect(screen.queryByText(/Couldn't load templates/)).not.toBeInTheDocument());
     expect(vi.mocked(listTemplates)).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('NewTicketForm AI writing assistant (description)', () => {
+  it('renders the Improve writing trigger on the description and applies a suggestion', async () => {
+    setUser('EMPLOYEE');
+    vi.mocked(aiTextAssist).mockResolvedValue({
+      suggestion: 'The printer on the third floor is broken.',
+      mode: 'proofread',
+      model: 'mimo-v2.5',
+    });
+    renderForm();
+
+    const description = screen.getByLabelText(/Description/);
+    const trigger = await screen.findByRole('button', { name: 'Improve writing' });
+    // Empty description: trigger present but disabled until 10+ chars exist.
+    expect(trigger).toBeDisabled();
+
+    fireEvent.change(description, { target: { value: 'printer third floor brokn agian' } });
+    expect(screen.getByRole('button', { name: 'Improve writing' })).not.toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Improve writing' }));
+
+    expect(vi.mocked(aiTextAssist).mock.calls[0][0]).toEqual({
+      mode: 'proofread',
+      text: 'printer third floor brokn agian',
+      field: 'ticket_description',
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Use suggestion' }));
+    await waitFor(() => expect(description).toHaveValue('The printer on the third floor is broken.'));
   });
 });
