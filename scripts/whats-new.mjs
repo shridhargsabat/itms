@@ -31,7 +31,7 @@ function git(...gitArgs) {
   return execFileSync('git', gitArgs, { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 }
 
-const NOISE = /(dependabot|bump\s|version\s*bump|release\s+v?\d|chore\(release\)|^Merge (remote-tracking|branch|pull request))/i;
+const NOISE = /(dependabot|bump\s|version\s*bump|release\s+v?\d|chore\(release\)|^Merge (remote-tracking|branch|pull request|origin\/)|^Merge .* into \S+$)/i;
 const MERGE_RE = /^Merge pull request #(\d+)\b/;
 
 function buildItems() {
