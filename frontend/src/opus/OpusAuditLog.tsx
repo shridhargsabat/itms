@@ -5,6 +5,7 @@ import { ApiError, getAuditLog } from '@/api/client';
 import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { formatDate } from '@/lib/utils';
+import { formatAuditAction, formatEnumSentence } from '@/lib/formatEnum';
 import { useServerPagination } from '@/lib/usePagination';
 import { Badge, OpusEmptyState } from '@/opus/ui';
 
@@ -199,7 +200,7 @@ export default function OpusAuditLog() {
             value={action}
             onChange={(v) => { setAction(v); reset(); }}
             className="w-auto"
-            options={[{ value: '', label: 'All actions' }, ...actionOptions.map((a) => ({ value: a, label: a }))]}
+            options={[{ value: '', label: 'All actions' }, ...actionOptions.map((a) => ({ value: a, label: formatAuditAction(a) }))]}
           />
         </div>
         <div className="op-audit-fld">
@@ -209,7 +210,7 @@ export default function OpusAuditLog() {
             value={targetType}
             onChange={(v) => { setTargetType(v); reset(); }}
             className="w-auto"
-            options={[{ value: '', label: 'All types' }, ...targetTypeOptions.map((t) => ({ value: t, label: t }))]}
+            options={[{ value: '', label: 'All types' }, ...targetTypeOptions.map((t) => ({ value: t, label: formatEnumSentence(t) }))]}
           />
         </div>
         <label className="op-field op-audit-datefld" htmlFor="audit-from">
@@ -295,10 +296,10 @@ export default function OpusAuditLog() {
                         <td>{e.actor_name ?? <span className="op-quiet">system</span>}</td>
                         <td>
                           <Badge tone={DESTRUCTIVE_ACTION.test(e.action) ? 'danger' : 'neutral'} title={e.action}>
-                            {e.action}
+                            {formatAuditAction(e.action)}
                           </Badge>
                         </td>
-                        <td><span className="op-tkt-cell">{e.target_type}</span></td>
+                        <td><span className="op-tkt-cell" title={e.target_type}>{formatEnumSentence(e.target_type)}</span></td>
                         <td><TargetIdCell id={e.target_id} /></td>
                         <td aria-hidden="true">
                           {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
@@ -307,6 +308,10 @@ export default function OpusAuditLog() {
                       {expanded && (
                         <tr style={{ cursor: 'default' }}>
                           <td colSpan={6} className="op-audit-diffcell">
+                            <p className="op-quiet">
+                              Action <span className="op-audit-mono">{e.action}</span> · Target type{' '}
+                              <span className="op-audit-mono">{e.target_type}</span>
+                            </p>
                             <pre className="op-audit-diff">{JSON.stringify(e.diff, null, 2)}</pre>
                           </td>
                         </tr>

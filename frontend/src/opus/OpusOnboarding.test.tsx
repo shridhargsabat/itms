@@ -130,6 +130,11 @@ describe('OpusOnboarding', () => {
   it('renders event cards with meter, done text, overdue, and relative date line', async () => {
     renderOnboarding();
     expect(await screen.findByText('Priya Sharma')).toBeTruthy();
+    // Audit #17: event type/status badges read as phrases; raw codes only
+    // survive as Badge tooltips (pinned in OpusBadge.test).
+    expect(screen.getByText('Onboarding')).toHaveAttribute('title', 'ONBOARDING');
+    expect(screen.queryByText('ONBOARDING')).toBeNull();
+    expect(screen.queryByText('OPEN')).toBeNull();
     expect(screen.getByText('1 of 3 done')).toBeTruthy();
     expect(screen.getByText('2 overdue')).toBeTruthy();
     expect(document.body.textContent).toMatch(/in \d+ days/);
@@ -142,6 +147,9 @@ describe('OpusOnboarding', () => {
     fireEvent.click(screen.getByRole('button', { name: /Leavers/ }));
     expect(await screen.findByText('Rahul Verma')).toBeTruthy();
     expect(document.body.textContent).toMatch(/\d+ days ago/);
+    expect(screen.getByText('Offboarding')).toHaveAttribute('title', 'OFFBOARDING');
+    expect(screen.queryByText('OFFBOARDING')).toBeNull();
+    expect(screen.queryByText('CLOSED')).toBeNull();
     expect(screen.getByText('Closed early · 1/3 tasks done')).toBeTruthy();
     await waitFor(() =>
       expect(h.getOnboardingEvents).toHaveBeenCalledWith(expect.objectContaining({ type: 'OFFBOARDING' })),

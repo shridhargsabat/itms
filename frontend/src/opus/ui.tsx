@@ -3,6 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { clearSession, getRoles, logout } from '@/api/client';
 import { useMe } from '@/lib/useMe';
+import { formatEnumSentence } from '@/lib/formatEnum';
 import { isStaffUser, roleLabel } from '@/lib/roleLabel';
 import ThemeToggle from '@/components/ThemeToggle';
 import {
@@ -123,11 +124,10 @@ const LOOK: Record<string, { tone: BadgeTone; Icon: LucideIcon; label?: string }
 };
 
 /** Sentence-case a raw ALL-CAPS code ("IN_PROGRESS" → "In progress");
- *  friendly labels (mixed case) pass through untouched. */
+ *  friendly labels (mixed case) pass through untouched. Shared with the
+ *  audit/ticket surfaces via lib/formatEnum (audit #17). */
 function badgeLabel(v: string): string {
-  if (!/^[A-Z0-9]+(?:_[A-Z0-9]+)*$/.test(v)) return v;
-  const words = v.toLowerCase().replace(/_/g, ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
+  return formatEnumSentence(v);
 }
 
 export function Badge({
@@ -145,8 +145,12 @@ export function Badge({
   const resolved: BadgeTone = tone ?? entry?.tone ?? 'neutral';
   const Icon = entry?.Icon;
   const label = children ?? entry?.label ?? (v !== undefined ? badgeLabel(v) : null);
+  // Audit #17: the friendly label is what users read; keep the raw code
+  // reachable as the tooltip when a raw enum was passed in.
+  const rawTitle =
+    v !== undefined && /^[A-Z0-9]+(?:_[A-Z0-9]+)*$/.test(v) && label !== v ? v : undefined;
   return (
-    <span className={`op-badge ${resolved}`} title={title}>
+    <span className={`op-badge ${resolved}`} title={title ?? rawTitle}>
       {Icon && <Icon aria-hidden="true" className="h-[1.15em] w-[1.15em] shrink-0" />}
       {label}
     </span>

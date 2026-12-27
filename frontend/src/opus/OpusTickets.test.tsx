@@ -218,11 +218,25 @@ describe('OpusTickets list view', () => {
     );
   });
 
+  it('audit #17: status/type render as human phrases, raw codes only in tooltips', async () => {
+    renderTickets();
+    await screen.findByText('Printer on fire');
+    // Type column + status badge are sentence-case, never the raw enum.
+    const typeCells = screen.getAllByText('Incident');
+    expect(typeCells.length).toBeGreaterThan(0);
+    for (const el of typeCells) expect(el).toHaveAttribute('title', 'INCIDENT');
+    expect(screen.queryByText('INCIDENT')).toBeNull();
+    expect(screen.queryByText('IN_PROGRESS')).toBeNull();
+    const statusBadge = screen.getAllByText('In progress').find((el) => el.classList.contains('op-badge'));
+    expect(statusBadge).toHaveAttribute('title', 'IN_PROGRESS');
+    expect(screen.getAllByText('Open').length).toBeGreaterThan(0);
+  });
+
   it('sends the status filter to the server (never filters the loaded page)', async () => {
     renderTickets();
     await screen.findByText('Printer on fire');
     fireEvent.click(screen.getByRole('button', { name: 'Filter tickets by status' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'RESOLVED' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Resolved' }));
     await waitFor(() =>
       expect(listCall((p) => p?.status === 'RESOLVED' && p?.limit === 20)).toBeTruthy(),
     );
@@ -258,10 +272,10 @@ describe('OpusTickets board view', () => {
   it('renders lanes for the real statuses with counts and cards', async () => {
     renderTickets('/tickets?view=kanban');
     expect(await screen.findByRole('button', { name: /INC-1001: Printer on fire/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /OPEN/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /IN PROGRESS/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /RESOLVED/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /CLOSED/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Open/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /In progress/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Resolved/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Closed/ })).toBeInTheDocument();
     expect(screen.getAllByText('Rita Requester').length).toBeGreaterThan(0);
     // Board fetches with the explicit cap, never an unbounded dump.
     expect(listCall((p) => p?.limit === 200)).toEqual(expect.objectContaining({ limit: 200 }));
@@ -270,8 +284,8 @@ describe('OpusTickets board view', () => {
   it('marks the picked lane shown for the mobile lane-picker', async () => {
     renderTickets('/tickets?view=kanban');
     await screen.findByRole('button', { name: /INC-1001: Printer on fire/ });
-    fireEvent.click(screen.getByRole('button', { name: 'IN PROGRESS' }));
-    const heading = screen.getByRole('heading', { name: /IN PROGRESS/ });
+    fireEvent.click(screen.getByRole('button', { name: 'In progress' }));
+    const heading = screen.getByRole('heading', { name: /In progress/ });
     expect(heading.closest('section')).toHaveClass('shown');
     expect(screen.getByRole('button', { name: /INC-1002: VPN drops/ })).toBeInTheDocument();
   });
@@ -305,7 +319,7 @@ describe('OpusTickets deep link + dialog', () => {
     renderTickets();
     fireEvent.click(await screen.findByRole('button', { name: /INC-1001: Printer on fire|Printer on fire/ }).catch(() => screen.getByText('Printer on fire').closest('tr')!));
     const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
-    fireEvent.click(within(dialog).getByRole('button', { name: /Advance to IN PROGRESS/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Advance to In progress/ }));
     await waitFor(() => expect(mockPatchStatus).toHaveBeenCalled());
     // TanStack v5 mutationFn receives (variables, context); the client fn
     // itself receives (id, status) — assert the client call shape.
@@ -317,7 +331,7 @@ describe('OpusTickets deep link + dialog', () => {
     renderTickets();
     fireEvent.click((await screen.findByText('Printer on fire')).closest('tr')!);
     const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
-    fireEvent.click(within(dialog).getByRole('button', { name: /Advance to IN PROGRESS/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Advance to In progress/ }));
     const alert = await within(dialog).findByRole('alert');
     expect(alert).toHaveTextContent('illegal status transition');
     expect(dialog.contains(alert)).toBe(true);

@@ -44,9 +44,9 @@ function renderAudit() {
 describe('OpusAuditLog', () => {
   it('renders rows with scope=col headers and the destructive action treatment', async () => {
     renderAudit();
-    expect(await screen.findByText('ASSET_CREATED')).toBeTruthy();
+    expect(await screen.findByText('Asset created')).toBeTruthy();
     expect(screen.getByText('admin')).toBeTruthy();
-    expect(screen.getByText('TICKET_DELETED')).toBeTruthy();
+    expect(screen.getByText('Ticket deleted')).toBeTruthy();
     const headers = screen.getAllByRole('columnheader');
     expect(headers.length).toBeGreaterThanOrEqual(5);
     headers.forEach((h) => expect(h.getAttribute('scope')).toBe('col'));
@@ -60,8 +60,8 @@ describe('OpusAuditLog', () => {
 
   it('row Enter (real keydown on the row) expands the diff; collapse on second Enter', async () => {
     renderAudit();
-    await screen.findByText('ASSET_CREATED');
-    const row = screen.getByText('ASSET_CREATED').closest('tr') as HTMLElement;
+    await screen.findByText('Asset created');
+    const row = screen.getByText('Asset created').closest('tr') as HTMLElement;
     fireEvent.keyDown(row, { key: 'Enter' });
     expect(await screen.findByText(/ASSIGNED/)).toBeTruthy();
     fireEvent.keyDown(row, { key: 'Enter' });
@@ -70,7 +70,7 @@ describe('OpusAuditLog', () => {
 
   it('keydown on the inner copy button does not expand the row (target guard)', async () => {
     renderAudit();
-    await screen.findByText('ASSET_CREATED');
+    await screen.findByText('Asset created');
     const copyBtn = screen.getAllByRole('button', { name: 'Copy target ID' })[0];
     fireEvent.keyDown(copyBtn, { key: 'Enter' });
     expect(screen.queryByText(/"status": "ASSIGNED"/)).toBeNull();
@@ -80,7 +80,7 @@ describe('OpusAuditLog', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     renderAudit();
-    await screen.findByText('ASSET_CREATED');
+    await screen.findByText('Asset created');
     const cell = screen.getAllByTestId('target-id')[0];
     expect(cell.textContent).toBe('a1b2c3d4…');
     expect(cell.getAttribute('title')).toBe('a1b2c3d4-e5f6-7890-abcd-ef1234567890');
@@ -92,19 +92,19 @@ describe('OpusAuditLog', () => {
 
   it('actor search debounces ~300ms then narrows the rows; clear restores', async () => {
     renderAudit();
-    await screen.findByText('ASSET_CREATED');
+    await screen.findByText('Asset created');
     fireEvent.change(screen.getByLabelText('Actor'), { target: { value: 'system' } });
     // Before the debounce lands both rows are still there.
-    expect(screen.getByText('ASSET_CREATED')).toBeTruthy();
-    await waitFor(() => expect(screen.queryByText('ASSET_CREATED')).toBeNull(), { timeout: 3000 });
+    expect(screen.getByText('Asset created')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('Asset created')).toBeNull(), { timeout: 3000 });
     expect(screen.getByText('system scheduled')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
-    expect(await screen.findByText('ASSET_CREATED')).toBeTruthy();
+    expect(await screen.findByText('Asset created')).toBeTruthy();
   });
 
   it('filtered-to-zero shows the filters empty message', async () => {
     renderAudit();
-    await screen.findByText('ASSET_CREATED');
+    await screen.findByText('Asset created');
     fireEvent.change(screen.getByLabelText('Actor'), { target: { value: 'nobody-matches-this' } });
     expect(await screen.findByText('No matches among the 500 most recent events', {}, { timeout: 3000 })).toBeTruthy();
     // #278: the 500-event filter window is surfaced, not implied global.
@@ -127,7 +127,7 @@ describe('OpusAuditLog', () => {
 
   it('sort header sends server sort params', async () => {
     renderAudit();
-    await screen.findByText('ASSET_CREATED');
+    await screen.findByText('Asset created');
     vi.mocked(api.getAuditLog).mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Sort by Time' }));
     await waitFor(() => {
@@ -138,12 +138,12 @@ describe('OpusAuditLog', () => {
 
   it('keeps previous rows on screen while a refetch is in flight (placeholderData)', async () => {
     renderAudit();
-    await screen.findByText('ASSET_CREATED');
+    await screen.findByText('Asset created');
     // Next fetch (triggered by the sort toggle) never resolves during the assert.
     vi.mocked(api.getAuditLog).mockImplementation(() => new Promise(() => {}));
     fireEvent.click(screen.getByRole('button', { name: 'Sort by Time' }));
     await waitFor(() => expect(vi.mocked(api.getAuditLog).mock.calls.some((c) => c[0]?.sort === 'created_at')).toBe(true));
-    expect(screen.getByText('ASSET_CREATED')).toBeTruthy();
+    expect(screen.getByText('Asset created')).toBeTruthy();
     expect(screen.queryByText('Loading audit entries…')).toBeNull();
   });
 
@@ -161,14 +161,32 @@ describe('OpusAuditLog', () => {
       ),
     );
     renderAudit();
-    await screen.findByText('ASSET_CREATED');
+    await screen.findByText('Asset created');
     fireEvent.click(screen.getByLabelText('Action'));
-    expect(await screen.findByRole('option', { name: 'VENDOR_DELETED' })).toBeTruthy();
+    expect(await screen.findByRole('option', { name: 'Vendor deleted' })).toBeTruthy();
+  });
+
+  it('audit #17: human phrases in rows, raw codes only in tooltip/detail', async () => {
+    renderAudit();
+    expect(await screen.findByText('Asset created')).toBeTruthy();
+    // Raw enum / snake_case never render as visible row text.
+    expect(screen.queryByText('ASSET_CREATED')).toBeNull();
+    expect(screen.queryByText('TICKET_DELETED')).toBeNull();
+    expect(screen.queryByText('asset')).toBeNull();
+    // Raw values stay reachable: badge tooltip + target-type tooltip.
+    expect(screen.getByText('Asset created')).toHaveAttribute('title', 'ASSET_CREATED');
+    expect(screen.getByText('Asset')).toHaveAttribute('title', 'asset');
+    expect(screen.getByText('Ticket')).toHaveAttribute('title', 'ticket');
+    // Expanded detail view keeps the raw action + target type.
+    const row = screen.getByText('Asset created').closest('tr') as HTMLElement;
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(await screen.findByText('ASSET_CREATED')).toBeTruthy();
+    expect(screen.getByText('asset')).toBeTruthy();
   });
 
   it('date filters render as DatePickers with audit-from / audit-to ids', async () => {
     const { container } = renderAudit();
-    await screen.findByText('ASSET_CREATED');
+    await screen.findByText('Asset created');
     expect(container.querySelector('#audit-from')).toBeTruthy();
     expect(container.querySelector('#audit-to')).toBeTruthy();
     expect(container.querySelector('#audit-actor')).toBeTruthy();
