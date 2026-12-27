@@ -488,6 +488,21 @@ describe('opus.css portal block (F12, #458)', () => {
     expect(css).toMatch(/\.op-p-rows > li\s*{[^}]*border-top:\s*1px solid var\(--op-line\)/s);
     expect(css).toMatch(/\.op-p-verdicts strong\s*{[^}]*font-size:\s*28px/s);
   });
+
+  it('one portal container: bar, home sections and inner pages share the --op-p-pad gutter with no centred cap (audit #21)', () => {
+    // The jump: home/bar sat at x=72 (5vw of 1440) while inner pages added
+    // the base .op-main auto-margin around a 1240px cap on top of the same
+    // padding — 100px at 1440, worse on wider screens. One container means
+    // every portal surface keys its inline padding to the single --op-p-pad
+    // token and inner pages carry no max-width/auto-margin centering.
+    expect(css).toMatch(/--op-p-pad:\s*max\(5vw,\s*16px\)/s);
+    expect(css).toMatch(/\.op-p-bar\s*{[^}]*var\(--op-p-pad\)/s);
+    expect(css).toMatch(/\.op-p-hello\s*{[^}]*padding:[^;}]*var\(--op-p-pad\)/s);
+    expect(css).toMatch(/\.op-p-mine\s*{[^}]*padding:[^;}]*var\(--op-p-pad\)/s);
+    expect(css).toMatch(/\.op-portal \.op-p-main\s*{[^}]*padding:\s*28px var\(--op-p-pad\) 96px;[^}]*max-width:\s*none;[^}]*margin-inline:\s*0/s);
+    expect(css).not.toMatch(/\.op-p-main[^{]*{[^}]*max-width:\s*1240px/s);
+    expect(css).toMatch(/\.op-p-main\.flush\s*{[^}]*max-width:\s*none/s);
+  });
 });
 
 /** First two token blocks only: `[data-family="opus"] {…}` (light) and

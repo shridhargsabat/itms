@@ -1710,9 +1710,14 @@
 [data-family="opus"] .op-portal .op-p-bar .op-navlink.on { background: var(--op-ink); color: var(--op-bg); }
 [data-family="opus"] .op-portal .op-p-bar .op-account .op-face { background: var(--op-ink); color: var(--op-bg); }
 
-/* — Portal pages: Home is full-bleed; the rest keep the 1240 column. — */
-[data-family="opus"] .op-portal .op-p-main { padding: 28px var(--op-p-pad) 96px; max-width: 1240px; }
-[data-family="opus"] .op-portal .op-p-main.flush { padding: 0; max-width: none; }
+/* — Portal pages: ONE container (audit #21). The bar, the home sections
+   (.op-p-hello / .op-p-mine) and every inner page all inset by the single
+   --op-p-pad gutter, so content starts at the same x everywhere (72px at
+   1440). Inner pages must NOT re-add the base .op-main centred column
+   (max-width + margin-inline:auto) on top of that padding — that was the
+   100px jump on the first click. — */
+[data-family="opus"] .op-portal .op-p-main { padding: 28px var(--op-p-pad) 96px; max-width: none; margin-inline: 0; }
+[data-family="opus"] .op-portal .op-p-main.flush { padding: 0; max-width: none; margin-inline: 0; }
 @media (max-width: 640px) {
   [data-family="opus"] .op-portal .op-p-main { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 }
