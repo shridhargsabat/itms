@@ -996,10 +996,10 @@
 
 /* F5 (#451): Licenses — savings hero, seat meters, reclaim dialog. */
 [data-family="opus"] .op-lic { min-width: 0; }
-[data-family="opus"] .op-lic-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; margin-bottom: 20px; min-width: 0; }
-[data-family="opus"] .op-lic-hero { flex: 1 1 320px; min-width: 0; background: var(--op-field); color: var(--op-ink); border-radius: 24px; padding: clamp(20px, 4vw, 40px); }
-[data-family="opus"] .op-lic-hero h1 { font-family: "Outfit Variable", sans-serif; font-size: clamp(30px, 4.6vw, 54px); font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; margin: 6px 0 10px; overflow-wrap: anywhere; }
-[data-family="opus"] .op-lic-hero h1 small { font-size: 0.45em; font-weight: 500; color: var(--op-soft); }
+[data-family="opus"] .op-lic-savingsband { margin: 0 0 20px; background: var(--op-field); color: var(--op-soft); border-radius: 18px; padding: 14px 20px; font-size: 14px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-lic-hero { margin-bottom: 20px; background: var(--op-field); color: var(--op-ink); border-radius: 24px; padding: clamp(20px, 4vw, 40px); }
+[data-family="opus"] .op-lic-hero-fig { font-family: "Outfit Variable", sans-serif; font-size: clamp(30px, 4.6vw, 54px); font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; margin: 6px 0 10px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-lic-hero-fig small { font-size: 0.45em; font-weight: 500; color: var(--op-soft); }
 [data-family="opus"] .op-lic-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; min-width: 0; }
 [data-family="opus"] .op-lic-toolbar .op-find { flex: 1 1 220px; min-width: 0; }
 [data-family="opus"] .op-lic-rows { list-style: none; margin: 0; padding: 0; }
@@ -1155,7 +1155,6 @@
 
 /* F8 (#454): Reports — grouped nav + article, typed table, print. */
 [data-family="opus"] .op-reports { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 56px; align-items: start; min-width: 0; }
-[data-family="opus"] .op-reports-nav h1 { font-family: "Outfit Variable", sans-serif; font-size: 30px; letter-spacing: -0.01em; margin: 0 0 20px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-reports-nav h2 { font-size: 14px; color: var(--op-soft); margin: 16px 0 4px; }
 [data-family="opus"] .op-reports-nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 [data-family="opus"] .op-reports-nav button { width: 100%; min-height: var(--op-ctl); padding: 10px 14px; border: 0; border-radius: var(--op-radius); background: none; color: var(--op-ink); font: inherit; text-align: start; cursor: pointer; overflow-wrap: anywhere; }
@@ -1165,7 +1164,7 @@
 [data-family="opus"] .op-reports-pick { display: none; }
 [data-family="opus"] .op-reports-pick > span { font-size: 14px; font-weight: 600; color: var(--op-soft); }
 [data-family="opus"] .op-reports-article { min-width: 0; max-width: 100%; }
-[data-family="opus"] .op-reports-article > header h2 { font-family: "Outfit Variable", sans-serif; font-size: 30px; letter-spacing: -0.01em; margin: 0 0 6px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-reports-article > header h2 { font-family: "Outfit Variable", sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 6px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-reports-article > header p { color: var(--op-soft); margin: 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-reports-finding { background: var(--op-field); border-radius: 18px; padding: 20px 24px; font-size: 20px; line-height: 1.35; font-weight: 550; margin: 20px 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-reports-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; min-width: 0; }
@@ -1179,8 +1178,9 @@
 [data-family="opus"] .op-reports th { color: var(--op-soft); font-weight: 600; font-size: 14px; vertical-align: bottom; border-color: var(--op-line-strong); }
 [data-family="opus"] .op-reports td { font-variant-numeric: tabular-nums; }
 [data-family="opus"] .op-reports td:first-child { font-weight: 600; white-space: nowrap; }
-/* First column keeps a start inset inside the tinted header band (audit). */
-[data-family="opus"] .op-reports th:first-child, [data-family="opus"] .op-reports td:first-child { padding-inline-start: 12px; }
+/* Audit #16: first column inset matches the 18px inter-column padding so
+   header/row text never touches the tinted header's edge. */
+[data-family="opus"] .op-reports th:first-child, [data-family="opus"] .op-reports td:first-child { padding-inline-start: 18px; }
 [data-family="opus"] .op-reports .op-reports-num { text-align: end; }
 [data-family="opus"] .op-reports-foot { color: var(--op-soft); font-size: 14px; margin-top: 14px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-reports-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; margin-bottom: 16px; border: 1px solid var(--op-bad); border-radius: var(--op-radius); background: var(--op-surface); color: var(--op-bad); min-width: 0; }
@@ -1210,7 +1210,7 @@
 @media (max-width: 860px) {
   [data-family="opus"] .op-reports { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   [data-family="opus"] .op-reports-nav > div { display: none; }
-  [data-family="opus"] .op-reports-nav h1 { margin: 0; }
+  [data-family="opus"] .op-reports-nav { display: none; }
   [data-family="opus"] .op-reports-pick { display: grid; gap: 6px; min-width: 0; }
 }
 @media (max-width: 640px) {
@@ -1716,9 +1716,14 @@
 [data-family="opus"] .op-portal .op-p-bar .op-navlink.on { background: var(--op-ink); color: var(--op-bg); }
 [data-family="opus"] .op-portal .op-p-bar .op-account .op-face { background: var(--op-ink); color: var(--op-bg); }
 
-/* — Portal pages: Home is full-bleed; the rest keep the 1240 column. — */
-[data-family="opus"] .op-portal .op-p-main { padding: 28px var(--op-p-pad) 96px; max-width: 1240px; }
-[data-family="opus"] .op-portal .op-p-main.flush { padding: 0; max-width: none; }
+/* — Portal pages: ONE container (audit #21). The bar, the home sections
+   (.op-p-hello / .op-p-mine) and every inner page all inset by the single
+   --op-p-pad gutter, so content starts at the same x everywhere (72px at
+   1440). Inner pages must NOT re-add the base .op-main centred column
+   (max-width + margin-inline:auto) on top of that padding — that was the
+   100px jump on the first click. — */
+[data-family="opus"] .op-portal .op-p-main { padding: 28px var(--op-p-pad) 96px; max-width: none; margin-inline: 0; }
+[data-family="opus"] .op-portal .op-p-main.flush { padding: 0; max-width: none; margin-inline: 0; }
 @media (max-width: 640px) {
   [data-family="opus"] .op-portal .op-p-main { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 }

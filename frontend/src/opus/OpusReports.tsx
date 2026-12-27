@@ -226,9 +226,17 @@ export default function OpusReports() {
     findings.length === 0 || repeat.isLoading || repeat.isError;
 
   return (
-    <div className="op-reports">
+    <>
+      {/* Audit #16: shared ~44px page-head (the sidebar/report titles were
+          ~30px regular, lighter than every other page). */}
+      <header className="op-page-head">
+        <div>
+          <h1>Reports</h1>
+          <p>Answers from your tickets, devices, software and people.</p>
+        </div>
+      </header>
+      <div className="op-reports">
       <nav className="op-reports-nav" aria-label="Reports">
-        <h1>Reports</h1>
         {GROUPS.map((g) => (
           <div key={g} className="op-reports-group">
             <h2>{g}</h2>
@@ -527,6 +535,7 @@ export default function OpusReports() {
           </>
         )}
       </article>
-    </div>
+      </div>
+    </>
   );
 }

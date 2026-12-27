@@ -41,6 +41,7 @@ import { SlaBar, formatSla } from '@/components/SlaChip';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
 import { Badge, Choice, Find, OpusEmptyState, Who } from '@/opus/ui';
 import { formatDate } from '@/lib/utils';
+import { formatEnumSentence } from '@/lib/formatEnum';
 import { useServerPagination } from '@/lib/usePagination';
 
 /**
@@ -160,8 +161,10 @@ function editDiffs(details: Record<string, unknown>): string[] {
   for (const [key, label] of fields) {
     const pair = details[key] as { from?: unknown; to?: unknown } | undefined;
     if (pair && typeof pair === 'object' && ('from' in pair || 'to' in pair)) {
-      const from = pair.from == null || pair.from === '' ? '—' : String(pair.from);
-      const to = pair.to == null || pair.to === '' ? '—' : String(pair.to);
+      const fromRaw = pair.from == null || pair.from === '' ? '—' : String(pair.from);
+      const toRaw = pair.to == null || pair.to === '' ? '—' : String(pair.to);
+      const from = key === 'ticket_type' && fromRaw !== '—' ? formatEnumSentence(fromRaw) : fromRaw;
+      const to = key === 'ticket_type' && toRaw !== '—' ? formatEnumSentence(toRaw) : toRaw;
       out.push(`${label}: ${from} → ${to}`);
     }
   }
@@ -206,7 +209,7 @@ function SlaBadge({
     return () => clearInterval(t);
   }, []);
   if (status === 'RESOLVED' || status === 'CLOSED') {
-    return <Badge tone="neutral" title={`Ticket ${String(status).replace('_', ' ')} — SLA no longer applies`}>SLA closed</Badge>;
+    return <Badge tone="neutral" title={`Ticket ${formatEnumSentence(String(status))} — SLA no longer applies`}>SLA closed</Badge>;
   }
   if (!dueAt) return <Badge tone="neutral">No SLA</Badge>;
   const left = new Date(dueAt).getTime() - Date.now();
@@ -615,13 +618,13 @@ export default function OpusTickets() {
         ariaLabel="Filter tickets by priority"
         value={priority}
         onChange={(v) => updateParam('priority', v)}
-        options={[{ value: '', label: 'All Priorities' }, ...PRIORITIES.map((p) => ({ value: p, label: p }))]}
+        options={[{ value: '', label: 'All Priorities' }, ...PRIORITIES.map((p) => ({ value: p, label: formatEnumSentence(p) }))]}
       />
       <Select
         ariaLabel="Filter tickets by type"
         value={type}
         onChange={(v) => updateParam('type', v)}
-        options={[{ value: '', label: 'All Types' }, ...TICKET_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }))]}
+        options={[{ value: '', label: 'All Types' }, ...TICKET_TYPES.map((t) => ({ value: t, label: formatEnumSentence(t) }))]}
       />
     </>
   );
@@ -819,7 +822,7 @@ export default function OpusTickets() {
                         <b>{t.title}</b>
                         <span className="op-tkt-card-tags">
                           <Badge v={t.status} />
-                          <Badge v={PRIO_BADGE[t.priority] ?? t.priority} />
+                          <Badge v={PRIO_BADGE[t.priority] ?? formatEnumSentence(t.priority)} />
                           <SlaBadge dueAt={t.sla_due_at} policyHours={slaHours(t.priority)} status={t.status} />
                         </span>
                       </button>
@@ -860,10 +863,10 @@ export default function OpusTickets() {
                         <span className="op-tkt-titlecell" title={t.title}>{t.title}</span>
                         {t.source === 'EMAIL' && <span className="op-tkt-email">Email</span>}
                       </td>
-                      <td><Badge v={PRIO_BADGE[t.priority] ?? t.priority} /></td>
+                      <td><Badge v={PRIO_BADGE[t.priority] ?? formatEnumSentence(t.priority)} /></td>
                       <td><Badge v={t.status} /></td>
                       <td><SlaBadge dueAt={t.sla_due_at} policyHours={slaHours(t.priority)} status={t.status} /></td>
-                      <td><span className="op-tkt-cell">{t.ticket_type.replace('_', ' ')}</span></td>
+                      <td><span className="op-tkt-cell" title={t.ticket_type}>{formatEnumSentence(t.ticket_type)}</span></td>
                       <td><Who name={t.requester_name} /></td>
                       <td>{t.assignee_name ? <Who name={t.assignee_name} /> : <span className="op-quiet">—</span>}</td>
                       <td>{t.asset_tag ? <span className="op-tkt-num">{t.asset_tag}</span> : <span className="op-quiet">—</span>}</td>
@@ -900,7 +903,7 @@ export default function OpusTickets() {
               <div className="op-tkt-lanes" aria-busy="true" aria-label="Loading tickets">
                 {TICKET_STATUSES.map((st) => (
                   <section key={st} className="op-tkt-lane" data-testid="kanban-skeleton">
-                    <h2>{st.replace('_', ' ')}</h2>
+                    <h2>{formatEnumSentence(st)}</h2>
                     {[0, 1, 2].map((i) => <div key={i} className="op-tkt-skel" />)}
                   </section>
                 ))}
@@ -913,7 +916,7 @@ export default function OpusTickets() {
                   options={TICKET_STATUSES}
                   value={mobileLane}
                   onChange={(v) => setMobileLane(v as TicketStatus)}
-                  optionLabels={Object.fromEntries(TICKET_STATUSES.map((s) => [s, s.replace('_', ' ')]))}
+                  optionLabels={Object.fromEntries(TICKET_STATUSES.map((s) => [s, formatEnumSentence(s)]))}
                 />
               </div>
               <div className="op-tkt-lanes" aria-label="Kanban board">
@@ -923,7 +926,7 @@ export default function OpusTickets() {
                   return (
                     <section key={st} className={`op-tkt-lane${st === mobileLane ? ' shown' : ''}`} aria-labelledby={headingId}>
                       <h2 id={headingId}>
-                        {st.replace('_', ' ')}
+                        {formatEnumSentence(st)}
                         <small title={boardTruncated ? `${items.length} of newest ${rows.length} loaded` : `${items.length} tickets`}>
                           {boardTruncated ? `${items.length} of newest ${rows.length}` : items.length}
                         </small>
@@ -941,7 +944,7 @@ export default function OpusTickets() {
                                   <span className="op-tkt-num">{t.ticket_number}</span>
                                   {st !== 'RESOLVED' && st !== 'CLOSED' && sla && <Badge v={sla} />}
                                   {st !== 'RESOLVED' && st !== 'CLOSED' && (t.priority === 'URGENT' || t.priority === 'HIGH') && (
-                                    <Badge v={PRIO_BADGE[t.priority] ?? t.priority} />
+                                    <Badge v={PRIO_BADGE[t.priority] ?? formatEnumSentence(t.priority)} />
                                   )}
                                   {(st === 'RESOLVED' || st === 'CLOSED') && <small>{formatDate(t.updated_at)}</small>}
                                   {t.assignee_name && <small>{t.assignee_name}</small>}
@@ -1187,10 +1190,10 @@ function OpusTicketDrawer({
       <div>
         <p className="op-tkt-rec-title">{selected.title}</p>
         <div className="op-tkt-tags">
-          <Badge v={PRIO_BADGE[selected.priority] ?? selected.priority} />
+          <Badge v={PRIO_BADGE[selected.priority] ?? formatEnumSentence(selected.priority)} />
           <Badge v={selected.status} />
           {sla && <Badge v={sla} />}
-          <span className="op-tkt-eyebrow">{selected.ticket_type.replace('_', ' ')}</span>
+          <span className="op-tkt-eyebrow" title={selected.ticket_type}>{formatEnumSentence(selected.ticket_type)}</span>
           {selected.source === 'EMAIL' && <span className="op-tkt-email">via Email</span>}
         </div>
       </div>
@@ -1258,7 +1261,7 @@ function OpusTicketDrawer({
               disabled={saveDetails.isPending}
               value={detailsDraft.ticket_type}
               onChange={(v) => setDetailsDraft((d) => ({ ...d, ticket_type: v }))}
-              options={TICKET_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }))}
+              options={TICKET_TYPES.map((t) => ({ value: t, label: formatEnumSentence(t) }))}
             />
           </label>
           <label className="op-field">
@@ -1292,7 +1295,7 @@ function OpusTicketDrawer({
         <div><dt>Requester</dt><dd><Who name={selected.requester_name} /></dd></div>
         <div><dt>Assignee</dt><dd>{selected.assignee_name ? <Who name={selected.assignee_name} /> : 'Unassigned'}</dd></div>
         <div><dt>Asset</dt><dd>{selected.asset_tag ? `${selected.asset_tag} · ${selected.asset_name}` : '—'}</dd></div>
-        <div><dt>Type</dt><dd>{selected.ticket_type.replace('_', ' ')}</dd></div>
+        <div><dt>Type</dt><dd title={selected.ticket_type}>{formatEnumSentence(selected.ticket_type)}</dd></div>
         <div><dt>Created</dt><dd>{formatDate(selected.created_at)}</dd></div>
         <div><dt>Updated</dt><dd>{formatDate(selected.updated_at)}</dd></div>
       </dl>
@@ -1319,7 +1322,7 @@ function OpusTicketDrawer({
                   if (v === selected.priority) return;
                   editTicket.mutate({ priority: v as Priority });
                 }}
-                options={PRIORITIES.map((p) => ({ value: p, label: p }))}
+                options={PRIORITIES.map((p) => ({ value: p, label: formatEnumSentence(p) }))}
               />
             </label>
             <label className="op-field">
@@ -1373,7 +1376,7 @@ function OpusTicketDrawer({
                   disabled={advance.isPending}
                   onClick={() => advance.mutate({ id: selected.id, st: nextStatuses[0] })}
                 >
-                  {advance.isPending ? 'Saving…' : `Advance to ${nextStatuses[0].replace('_', ' ')}`}
+                  {advance.isPending ? 'Saving…' : `Advance to ${formatEnumSentence(nextStatuses[0])}`}
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
                 {nextStatuses.slice(1).map((st) => (
@@ -1384,7 +1387,7 @@ function OpusTicketDrawer({
                     disabled={advance.isPending}
                     onClick={() => advance.mutate({ id: selected.id, st })}
                   >
-                    {st === 'OPEN' ? 'Reopen to OPEN' : st === 'CLOSED' ? 'Close' : `Move to ${st.replace('_', ' ')}`}
+                    {st === 'OPEN' ? `Reopen to ${formatEnumSentence(st)}` : st === 'CLOSED' ? 'Close' : `Move to ${formatEnumSentence(st)}`}
                   </button>
                 ))}
               </div>
@@ -1395,7 +1398,7 @@ function OpusTicketDrawer({
         </>
       ) : (
         <dl className="facts">
-          <div><dt>Priority</dt><dd><Badge v={PRIO_BADGE[selected.priority] ?? selected.priority} /></dd></div>
+          <div><dt>Priority</dt><dd><Badge v={PRIO_BADGE[selected.priority] ?? formatEnumSentence(selected.priority)} /></dd></div>
           <div><dt>Assignee</dt><dd>{selected.assignee_name ?? 'Unassigned'}</dd></div>
         </dl>
       )}
@@ -1678,9 +1681,9 @@ function TicketThread({
                 <li key={e.key} className="op-tkt-change">
                   <span>
                     <strong>{h.actor || 'System'}</strong>{' '}
-                    {CHANGE_LABEL[h.action] ?? h.action.replace('TICKET_', '').toLowerCase()}
+                    {CHANGE_LABEL[h.action] ?? formatEnumSentence(h.action)}
                     {(h.action === 'TICKET_STATUS' || h.action === 'TICKET_PRIORITY') && Boolean(h.details?.from && h.details?.to) && (
-                      <span> ({String(h.details.from).replace('_', ' ')} → {String(h.details.to).replace('_', ' ')})</span>
+                      <span> ({formatEnumSentence(String(h.details.from))} → {formatEnumSentence(String(h.details.to))})</span>
                     )}
                     {h.action === 'TICKET_ASSET' && h.details && ('from' in h.details || 'to' in h.details) && (
                       <span> ({h.details.from == null ? 'none' : String(h.details.from)} → {h.details.to == null ? 'none' : String(h.details.to)})</span>

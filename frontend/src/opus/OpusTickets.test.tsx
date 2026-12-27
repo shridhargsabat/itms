@@ -218,6 +218,20 @@ describe('OpusTickets list view', () => {
     );
   });
 
+  it('audit #17: status/type render as human phrases, raw codes only in tooltips', async () => {
+    renderTickets();
+    await screen.findByText('Printer on fire');
+    // Type column + status badge are sentence-case, never the raw enum.
+    const typeCells = screen.getAllByText('Incident');
+    expect(typeCells.length).toBeGreaterThan(0);
+    for (const el of typeCells) expect(el).toHaveAttribute('title', 'INCIDENT');
+    expect(screen.queryByText('INCIDENT')).toBeNull();
+    expect(screen.queryByText('IN_PROGRESS')).toBeNull();
+    const statusBadge = screen.getAllByText('In progress').find((el) => el.classList.contains('op-badge'));
+    expect(statusBadge).toHaveAttribute('title', 'IN_PROGRESS');
+    expect(screen.getAllByText('Open').length).toBeGreaterThan(0);
+  });
+
   it('filters status via the Show tab only — no status dropdown, no Overdue toggle button (audit #18)', async () => {
     renderTickets();
     await screen.findByText('Printer on fire');
@@ -280,10 +294,10 @@ describe('OpusTickets board view', () => {
   it('renders lanes for the real statuses with counts and cards', async () => {
     renderTickets('/tickets?view=kanban');
     expect(await screen.findByRole('button', { name: /INC-1001: Printer on fire/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /OPEN/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /IN PROGRESS/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /RESOLVED/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /CLOSED/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Open/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /In progress/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Resolved/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Closed/ })).toBeInTheDocument();
     expect(screen.getAllByText('Rita Requester').length).toBeGreaterThan(0);
     // Board fetches with the explicit cap, never an unbounded dump.
     expect(listCall((p) => p?.limit === 200)).toEqual(expect.objectContaining({ limit: 200 }));
@@ -292,8 +306,8 @@ describe('OpusTickets board view', () => {
   it('marks the picked lane shown for the mobile lane-picker', async () => {
     renderTickets('/tickets?view=kanban');
     await screen.findByRole('button', { name: /INC-1001: Printer on fire/ });
-    fireEvent.click(screen.getByRole('button', { name: 'IN PROGRESS' }));
-    const heading = screen.getByRole('heading', { name: /IN PROGRESS/ });
+    fireEvent.click(screen.getByRole('button', { name: 'In progress' }));
+    const heading = screen.getByRole('heading', { name: /In progress/ });
     expect(heading.closest('section')).toHaveClass('shown');
     expect(screen.getByRole('button', { name: /INC-1002: VPN drops/ })).toBeInTheDocument();
   });
@@ -327,7 +341,7 @@ describe('OpusTickets deep link + dialog', () => {
     renderTickets();
     fireEvent.click(await screen.findByRole('button', { name: /INC-1001: Printer on fire|Printer on fire/ }).catch(() => screen.getByText('Printer on fire').closest('tr')!));
     const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
-    fireEvent.click(within(dialog).getByRole('button', { name: /Advance to IN PROGRESS/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Advance to In progress/ }));
     await waitFor(() => expect(mockPatchStatus).toHaveBeenCalled());
     // TanStack v5 mutationFn receives (variables, context); the client fn
     // itself receives (id, status) — assert the client call shape.
@@ -339,10 +353,59 @@ describe('OpusTickets deep link + dialog', () => {
     renderTickets();
     fireEvent.click((await screen.findByText('Printer on fire')).closest('tr')!);
     const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
-    fireEvent.click(within(dialog).getByRole('button', { name: /Advance to IN PROGRESS/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /Advance to In progress/ }));
     const alert = await within(dialog).findByRole('alert');
     expect(alert).toHaveTextContent('illegal status transition');
     expect(dialog.contains(alert)).toBe(true);
+  });
+
+  it('audit #17 round 2: drawer Priority select shows human labels, never raw enums', async () => {
+    renderTickets();
+    fireEvent.click((await screen.findByText('Printer on fire')).closest('tr')!);
+    const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
+    const trigger = within(dialog).getByRole('button', { name: 'Ticket priority' });
+    // T1 is HIGH: the trigger shows the human label, not the raw token.
+    expect(trigger).toHaveTextContent(/^High$/);
+    expect(trigger.textContent).not.toContain('HIGH');
+    fireEvent.click(trigger);
+    for (const label of ['Low', 'Medium', 'High', 'Urgent']) {
+      expect(await within(dialog).findByRole('option', { name: label })).toBeInTheDocument();
+    }
+    for (const raw of ['LOW', 'MEDIUM', 'HIGH', 'URGENT']) {
+      expect(within(dialog).queryByRole('option', { name: raw })).toBeNull();
+    }
+  });
+
+  it('audit #17 round 2: thread fallback formats unknown actions, never lowercase snake', async () => {
+    mockTimeline.mockResolvedValue({
+      comments: [],
+      changes: [
+        {
+          id: 'h-seat',
+          actor: 'Ada Agent',
+          action: 'TICKET_SEAT_GRANTED',
+          at: '2026-12-22T10:00:00Z',
+          details: {},
+        },
+        {
+          id: 'h-edit',
+          actor: 'Ada Agent',
+          action: 'TICKET_EDIT',
+          at: '2026-12-22T11:00:00Z',
+          details: { ticket_type: { from: 'INCIDENT', to: 'SERVICE_REQUEST' } },
+        },
+      ],
+      attachments: [],
+    });
+    renderTickets();
+    fireEvent.click((await screen.findByText('Printer on fire')).closest('tr')!);
+    const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
+    expect(await within(dialog).findByText(/Ticket seat granted/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/seat_granted/)).toBeNull();
+    expect(within(dialog).queryByText(/TICKET_SEAT_GRANTED/)).toBeNull();
+    // Sweep: the edit-diff ticket_type from/to are formatted too.
+    expect(within(dialog).getByText(/type: Incident → Service request/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/INCIDENT → SERVICE_REQUEST/)).toBeNull();
   });
 
   it('posts a comment through the composer', async () => {

@@ -151,7 +151,7 @@ describe('OpusTickets mobile list (≤640px)', () => {
     expect(within(drawer).queryByRole('button', { name: 'Filter tickets by status' })).toBeNull();
     expect(within(drawer).queryByRole('button', { name: 'Show overdue only' })).toBeNull();
     fireEvent.click(within(drawer).getByRole('button', { name: 'Filter tickets by priority' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'HIGH' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'High' }));
 
     await waitFor(() =>
       expect(listCall((p) => p?.priority === 'HIGH' && p?.limit === 20)).toBeTruthy(),
