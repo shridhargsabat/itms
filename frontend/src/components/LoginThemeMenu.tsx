@@ -58,6 +58,12 @@ const GROUPS: Array<{ heading: 'Design' | 'New' | 'Classic'; modes: RegistryMeta
  * The menu is a native `popover` (`popover="auto"`): top-layer promotion,
  * light-dismiss and Escape are browser-owned. It keeps its fixed corner
  * placement (viewport-based, so the top layer doesn't disturb it).
+ *
+ * Audit #29: on the opus family the fixed black chip read as a dev tool
+ * against the peach/aubergine palette — there the trigger is the small
+ * icon-only button in opus tokens (`.op-login-theme-btn` in opus.css,
+ * the ThemeToggle icon-button shape) with the menu panel matching.
+ * Every other family keeps the theme-agnostic dark chip unchanged.
  */
 export default function LoginThemeMenu() {
   const [mode, setMode] = useState<ThemeMode>(getThemeMode());
@@ -78,6 +84,8 @@ export default function LoginThemeMenu() {
   };
 
   const info = THEME_REGISTRY[mode] ?? THEME_REGISTRY.paper;
+  const isOpus = info.family === 'opus';
+  const TriggerIcon = MODE_ICONS[mode] ?? Palette;
 
   const choose = (value: ThemeMode) => {
     setThemeModeLocal(value);
@@ -107,10 +115,20 @@ export default function LoginThemeMenu() {
           else if (!dismissedBySameGesture(rootRef.current)) setOpen(true);
         }}
         onKeyDown={closeOnEscape}
-        className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-100 shadow-lg"
+        className={
+          isOpus
+            ? 'op-login-theme-btn fixed bottom-4 right-4 z-50'
+            : 'fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-100 shadow-lg'
+        }
       >
-        <Palette className="h-3.5 w-3.5 shrink-0" />
-        <span className="max-w-36 truncate">{info.label}</span>
+        {isOpus ? (
+          <TriggerIcon className="h-5 w-5 shrink-0" aria-hidden="true" />
+        ) : (
+          <>
+            <Palette className="h-3.5 w-3.5 shrink-0" />
+            <span className="max-w-36 truncate">{info.label}</span>
+          </>
+        )}
       </button>
       {open && (
         // Native popover with the same fixed corner placement. The unused
@@ -124,7 +142,11 @@ export default function LoginThemeMenu() {
           popover="auto"
           onKeyDown={closeOnEscape}
           style={{ margin: 0, top: 'auto', left: 'auto' }}
-          className="fixed bottom-16 right-4 z-50 max-h-80 w-52 overflow-auto rounded-xl border border-zinc-700 bg-zinc-900 p-1 pb-2 shadow-xl"
+          className={
+            isOpus
+              ? 'op-login-theme-menu fixed bottom-16 right-4 z-50 max-h-80 w-52 overflow-auto p-1 pb-2'
+              : 'fixed bottom-16 right-4 z-50 max-h-80 w-52 overflow-auto rounded-xl border border-zinc-700 bg-zinc-900 p-1 pb-2 shadow-xl'
+          }
         >
           {GROUPS.map((g) => (
             <div key={g.heading}>
@@ -143,7 +165,11 @@ export default function LoginThemeMenu() {
                     onClick={() => choose(m.value)}
                     className={cn(
                       'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors',
-                      checked ? 'bg-zinc-800 text-white' : 'text-zinc-300 hover:bg-zinc-800 hover:text-white',
+                      isOpus
+                        ? cn('op-login-theme-item', checked && 'on')
+                        : checked
+                          ? 'bg-zinc-800 text-white'
+                          : 'text-zinc-300 hover:bg-zinc-800 hover:text-white',
                     )}
                   >
                     <ItemIcon className={cn('h-3.5 w-3.5 shrink-0', checked ? 'text-white' : 'text-zinc-500')} />

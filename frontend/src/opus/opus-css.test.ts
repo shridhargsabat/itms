@@ -1087,6 +1087,27 @@ describe('opus.css control heights (audit #22)', () => {
     expect(readSrc('OpusPasswordFlow.tsx')).toContain('op-auth-submit');
   });
 
+  it('audit #29: opus login theme button/menu use opus tokens; dark Google is Google filled-dark', () => {
+    const themeBtn = css.match(/\.op-login-theme-btn\s*{([^}]*)}/)?.[1] ?? '';
+    expect(themeBtn, 'opus login theme button rule').toContain('background: var(--op-surface)');
+    expect(themeBtn).toContain('color: var(--op-ink)');
+    expect(themeBtn).toContain('width: var(--op-ctl)');
+    expect(themeBtn).toContain('height: var(--op-ctl)');
+    expect(css).toMatch(/\.op-login-theme-menu\s*{[^}]*background:\s*var\(--op-surface\)/);
+    expect(css).toMatch(/\.op-login-theme-item\.on\s*{[^}]*background:\s*var\(--op-tint\)/);
+    // Google filled-dark variant (bg/text/border per Google branding),
+    // scoped to opus-dark only so opus-light keeps the white button.
+    const darkGoogle = css.match(/\.dark\[data-family="opus"\] \.op-login-google\s*{([^}]*)}/)?.[1] ?? '';
+    expect(darkGoogle, 'opus-dark Google rule').toContain('background: #131314 !important');
+    expect(darkGoogle).toContain('color: #e3e3e3 !important');
+    expect(darkGoogle).toContain('border-color: #8e918f !important');
+    // The shared menu only takes the opus branch on the opus family.
+    const menuSrc = readFileSync(resolve(dir3, '../components/LoginThemeMenu.tsx'), 'utf8');
+    expect(menuSrc).toContain("info.family === 'opus'");
+    expect(menuSrc).toContain('op-login-theme-btn');
+    expect(menuSrc).toContain('op-login-theme-menu');
+  });
+
   it('no opus view reintroduces inline 32/36px button heights (compact class instead)', () => {
     for (const f of ['OpusMasters.tsx', 'OpusKnowledgeBase.tsx', 'OpusRequests.tsx', 'OpusOnboarding.tsx']) {
       expect(readSrc(f), f).not.toMatch(/minHeight:\s*3[26]/);
