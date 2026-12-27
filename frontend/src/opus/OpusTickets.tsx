@@ -4,10 +4,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
   BookOpen,
+  Check,
   Download,
-  MessageSquare,
   Paperclip,
   Plus,
+  Send,
   SlidersHorizontal,
   Ticket as TicketIcon,
   Trash2,
@@ -38,7 +39,8 @@ import { FieldError, errProps } from '@/components/FieldError';
 import NewTicketForm from '@/components/NewTicketForm';
 import Select from '@/components/Select';
 import { SlaBar, formatSla } from '@/components/SlaChip';
-import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
+import { OpusDrawer, OpusModal, OpusSheet } from '@/opus/OpusDialog';
+import { coverOf } from '@/opus/OpusAssets';
 import { Badge, Choice, Find, OpusEmptyState, OpusPagination, Who } from '@/opus/ui';
 import { formatDate } from '@/lib/utils';
 import { formatEnumSentence } from '@/lib/formatEnum';
@@ -132,6 +134,16 @@ function fmtBytes(n: number) {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Prototype thread stamp: `dd Mmm, HH:MM` (e.g. "20 Dec, 10:00"). */
+function fmtThreadTime(value: string): string {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const mon = d.toLocaleString('en-GB', { month: 'short' });
+  return `${String(d.getDate()).padStart(2, '0')} ${mon}, ${hh}:${mm}`;
 }
 
 const CHANGE_LABEL: Record<string, string> = {
@@ -965,17 +977,17 @@ export default function OpusTickets() {
       </div>
 
       {deepLinkPending && (
-        <OpusDrawer label="Loading ticket" onClose={() => selectTicket(null)} pending={false}>
+        <OpusSheet label="Loading ticket" onClose={() => selectTicket(null)} className="op-tkt-sheet">
           <div role="status" aria-label="Loading ticket" aria-busy="true" data-testid="ticket-drawer-skeleton" className="op-tkt-skel-block">
             <div className="op-tkt-skel" />
             <div className="op-tkt-skel" />
             <div className="op-tkt-skel" />
           </div>
-        </OpusDrawer>
+        </OpusSheet>
       )}
 
       {selected && (
-        <OpusTicketDrawer
+        <OpusTicketSheet
           key={selected.id}
           ticket={selected}
           isStaff={isStaff}
@@ -1018,9 +1030,9 @@ function SortTh({
   );
 }
 
-// ── Ticket drawer (detail dialog) ────────────────────────────────────────────
+// ── Ticket sheet (detail dialog, prototype TicketDetail) ─────────────────────
 
-function OpusTicketDrawer({
+function OpusTicketSheet({
   ticket,
   isStaff,
   slaHours,
@@ -1036,8 +1048,10 @@ function OpusTicketDrawer({
   const qc = useQueryClient();
   const navigate = useNavigate();
   const selected = ticket;
+  const me = getCachedUser();
   const isClosed = selected.status === 'CLOSED';
   const nextStatuses = ALLOWED_TICKET_TRANSITIONS[selected.status] ?? [];
+  const canResolve = nextStatuses.includes('RESOLVED');
 
   const users = useQuery({ queryKey: ['users', 'picker'], queryFn: () => listUsers({ limit: 200 }), enabled: isStaff });
   const assets = useQuery({ queryKey: ['assets', 'picker'], queryFn: () => listAssets({ limit: 200 }), enabled: isStaff });
@@ -1150,7 +1164,7 @@ function OpusTicketDrawer({
   const anyPending =
     advance.isPending || editTicket.isPending || saveDetails.isPending || convert.isPending || threadPending;
 
-  const drawerError = advance.isError
+  const sheetError = advance.isError
     ? errText(advance.error, 'Status update failed.')
     : editTicket.isError
       ? errText(editTicket.error, 'Ticket update failed.')
@@ -1176,134 +1190,58 @@ function OpusTicketDrawer({
   };
 
   const sla = slaBadge(selected);
+  const slaDueText =
+    (selected.status === 'RESOLVED' || selected.status === 'CLOSED') && selected.sla_due_at
+      ? 'SLA closed — no longer applies'
+      : selected.sla_due_at
+        ? `Due ${new Date(selected.sla_due_at).toLocaleString()}${selected.sla_escalated_at ? ' · escalated' : ''}`
+        : 'No active SLA';
+  const requesterDept = (users.data?.items ?? []).find((u) => u.id === selected.requester_id)?.department;
+  const requesterSub = requesterDept ? `Requester · ${requesterDept}` : 'Requester';
+  const linkedAsset = (assets.data?.items ?? []).find((a) => a.id === selected.asset_id);
+  const assetCover = linkedAsset && linkedAsset.status !== 'RETIRED' ? coverOf(linkedAsset) : null;
+  const openLinkedAsset = () => {
+    if (!selected.asset_id) return;
+    onClose();
+    navigate(`/assets?open=${selected.asset_id}`);
+  };
 
   return (
-    <OpusDrawer label={`Ticket ${selected.ticket_number}`} onClose={onClose} pending={anyPending} error={drawerError}>
-      <div>
-        <p className="op-tkt-rec-title">{selected.title}</p>
+    <OpusSheet label={`Ticket ${selected.ticket_number}`} onClose={onClose} pending={anyPending} error={sheetError} className="op-tkt-sheet">
+      <header className="op-tkt-rec-head">
+        <p className="op-tkt-rec-id">{selected.ticket_number}</p>
+        <h2>{selected.title}</h2>
         <div className="op-tkt-tags">
-          <Badge v={PRIO_BADGE[selected.priority] ?? formatEnumSentence(selected.priority)} />
           <Badge v={selected.status} />
-          {sla && <Badge v={sla} />}
-          <span className="op-tkt-eyebrow" title={selected.ticket_type}>{formatEnumSentence(selected.ticket_type)}</span>
-          {selected.source === 'EMAIL' && <span className="op-tkt-email">via Email</span>}
-        </div>
-      </div>
-
-      <div className="op-tkt-slabox">
-        <div className="op-tkt-sla-row">
-          <span className="op-tkt-eyebrow">SLA · {slaHours(selected.priority)}h policy</span>
-          <SlaBadge dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} />
-        </div>
-        <SlaBar dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} />
-        <p className="op-quiet">
-          {(selected.status === 'RESOLVED' || selected.status === 'CLOSED') && selected.sla_due_at
-            ? 'SLA closed — no longer applies'
-            : selected.sla_due_at
-              ? `Due ${new Date(selected.sla_due_at).toLocaleString()}${selected.sla_escalated_at ? ' · escalated' : ''}`
-              : 'No active SLA'}
-        </p>
-      </div>
-
-      <p className="op-tkt-desc">{selected.description || 'No description provided.'}</p>
-
-      {isStaff && !isClosed && !editingDetails && (
-        <button type="button" className="op-btn" onClick={openDetailsEditor}>Edit title, type &amp; description</button>
-      )}
-      {isStaff && !isClosed && editingDetails && (
-        <form
-          className="op-tkt-editor"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (saveDetails.isPending) return;
-            if (!detailsDraft.title.trim()) {
-              setTitleError('Title is required.');
-              titleRef.current?.focus();
-              return;
-            }
-            setTitleError(null);
-            saveDetails.mutate({
-              title: detailsDraft.title.trim(),
-              description: detailsDraft.description,
-              ticket_type: detailsDraft.ticket_type,
-            });
-          }}
-        >
-          <label className="op-field">
-            <span>Title</span>
-            <input
-              ref={titleRef}
-              name="title"
-              id={`op-ticket-edit-title-${selected.id}`}
-              value={detailsDraft.title}
-              maxLength={255}
-              disabled={saveDetails.isPending}
-              onChange={(e) => {
-                setDetailsDraft((d) => ({ ...d, title: e.target.value }));
-                if (titleError) setTitleError(null);
-              }}
-              {...errProps(`op-ticket-edit-title-${selected.id}`, titleError)}
-            />
-            <FieldError id={`op-ticket-edit-title-${selected.id}-error`} error={titleError} />
-          </label>
-          <label className="op-field">
-            <span>Type</span>
-            <Select
-              ariaLabel="Ticket type"
-              disabled={saveDetails.isPending}
-              value={detailsDraft.ticket_type}
-              onChange={(v) => setDetailsDraft((d) => ({ ...d, ticket_type: v }))}
-              options={TICKET_TYPES.map((t) => ({ value: t, label: formatEnumSentence(t) }))}
-            />
-          </label>
-          <label className="op-field">
-            <span>Description</span>
-            <textarea
-              name="description"
-              id={`op-ticket-edit-description-${selected.id}`}
-              rows={3}
-              maxLength={4000}
-              value={detailsDraft.description}
-              disabled={saveDetails.isPending}
-              onChange={(e) => setDetailsDraft((d) => ({ ...d, description: e.target.value }))}
-            />
-          </label>
-          <p className="op-quiet op-tkt-count">{detailsDraft.description.length}/4000</p>
-          {saveDetails.isError && (
-            <FieldError id="op-ticket-details-error" error={errText(saveDetails.error, 'Failed to save changes.')} />
+          {sla ? (
+            <Badge v={sla} />
+          ) : (
+            <Badge tone="neutral">
+              {selected.status === 'RESOLVED' || selected.status === 'CLOSED' ? 'SLA closed' : 'No SLA'}
+            </Badge>
           )}
-          <div className="op-tkt-actions">
-            <button type="button" className="op-btn" disabled={saveDetails.isPending} onClick={() => setEditingDetails(false)}>
-              Cancel
-            </button>
-            <button type="submit" className="op-btn primary" disabled={saveDetails.isPending}>
-              {saveDetails.isPending ? 'Saving…' : 'Save changes'}
-            </button>
-          </div>
-        </form>
-      )}
+          <Badge v={PRIO_BADGE[selected.priority] ?? formatEnumSentence(selected.priority)} />
+        </div>
+      </header>
 
-      <dl className="facts">
-        <div><dt>Requester</dt><dd><Who name={selected.requester_name} /></dd></div>
-        <div><dt>Assignee</dt><dd>{selected.assignee_name ? <Who name={selected.assignee_name} /> : 'Unassigned'}</dd></div>
-        <div><dt>Asset</dt><dd>{selected.asset_tag ? `${selected.asset_tag} · ${selected.asset_name}` : '—'}</dd></div>
-        <div><dt>Type</dt><dd title={selected.ticket_type}>{formatEnumSentence(selected.ticket_type)}</dd></div>
-        <div><dt>Created</dt><dd>{formatDate(selected.created_at)}</dd></div>
-        <div><dt>Updated</dt><dd>{formatDate(selected.updated_at)}</dd></div>
-      </dl>
-
-      <TicketThread
-        key={selected.id}
-        ticketId={selected.id}
-        isAdmin={getCachedUser()?.role === 'ADMIN'}
-        readOnly={isClosed}
-        onPendingChange={setThreadPending}
-      />
-      {isClosed && <p className="op-quiet">Ticket is closed. Reopen it to edit or comment.</p>}
-
-      {isStaff ? (
+      {isStaff && (
         <>
-          <div className="op-tkt-fields">
+          <div className="op-tkt-field-row">
+            <label className="op-field">
+              <span>Status</span>
+              <Select
+                ariaLabel="Ticket status"
+                disabled={advance.isPending || editTicket.isPending}
+                value={selected.status}
+                onChange={(v) => {
+                  if (v !== selected.status) advance.mutate({ id: selected.id, st: v as TicketStatus });
+                }}
+                options={[selected.status, ...nextStatuses].map((st) => ({
+                  value: st,
+                  label: formatEnumSentence(st),
+                }))}
+              />
+            </label>
             <label className="op-field">
               <span>Priority</span>
               <Select
@@ -1318,10 +1256,10 @@ function OpusTicketDrawer({
               />
             </label>
             <label className="op-field">
-              <span>Assignee</span>
+              <span>Agent</span>
               <Select
                 searchable
-                ariaLabel="Ticket assignee"
+                ariaLabel="Ticket agent"
                 disabled={editTicket.isPending || isClosed}
                 value={selected.assignee_id ?? ''}
                 onChange={(v) => {
@@ -1336,125 +1274,258 @@ function OpusTicketDrawer({
                   ...staffUsers.map((u) => ({ value: u.id, label: `${u.name} (${u.department})` })),
                 ]}
               />
-              {users.isError && <PickerLoadError label="users" error={users.error} onRetry={() => void users.refetch()} />}
               {users.data && users.data.total > users.data.items.length && (
                 <span className="op-quiet">Showing first 200 of {users.data.total} users</span>
               )}
             </label>
-            <label className="op-field">
-              <span>Linked asset</span>
-              <Select
-                ariaLabel="Ticket linked asset"
-                disabled={editTicket.isPending || isClosed}
-                value={selected.asset_id ?? ''}
-                onChange={(v) => {
-                  if (v === (selected.asset_id ?? '')) return;
-                  editTicket.mutate({ asset_id: v || null });
-                }}
-                options={assetPickerOptions}
-              />
-              {assets.isError && <PickerLoadError label="assets" error={assets.error} onRetry={() => void assets.refetch()} />}
-              {assets.data && assets.data.total > assets.data.items.length && (
-                <span className="op-quiet">Showing first {assets.data.items.length} of {assets.data.total} assets</span>
-              )}
-            </label>
           </div>
-          <div className="op-tkt-transitions">
-            {nextStatuses.length > 0 ? (
-              <div className="op-tkt-actions-col">
-                <button
-                  type="button"
-                  className="op-btn primary"
-                  disabled={advance.isPending}
-                  onClick={() => advance.mutate({ id: selected.id, st: nextStatuses[0] })}
-                >
-                  {advance.isPending ? 'Saving…' : `Advance to ${formatEnumSentence(nextStatuses[0])}`}
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </button>
-                {nextStatuses.slice(1).map((st) => (
-                  <button
-                    key={st}
-                    type="button"
-                    className="op-btn"
-                    disabled={advance.isPending}
-                    onClick={() => advance.mutate({ id: selected.id, st })}
-                  >
-                    {st === 'OPEN' ? `Reopen to ${formatEnumSentence(st)}` : st === 'CLOSED' ? 'Close' : `Move to ${formatEnumSentence(st)}`}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="op-quiet">No further status transition.</p>
-            )}
-          </div>
+          {users.isError && <PickerLoadError label="users" error={users.error} onRetry={() => void users.refetch()} />}
         </>
-      ) : (
-        <dl className="facts">
-          <div><dt>Priority</dt><dd><Badge v={PRIO_BADGE[selected.priority] ?? formatEnumSentence(selected.priority)} /></dd></div>
-          <div><dt>Assignee</dt><dd>{selected.assignee_name ?? 'Unassigned'}</dd></div>
-        </dl>
       )}
 
-      {isStaff && (selected.status === 'RESOLVED' || selected.status === 'CLOSED') && (
-        <div className="op-tkt-convert">
-          {!convertConfirming ? (
-            <button
-              type="button"
-              className="op-btn"
-              disabled={convert.isPending}
-              onClick={() => setConvertConfirming(true)}
-              title="Capture this resolution as a knowledge-base article"
-            >
-              <BookOpen className="h-4 w-4" aria-hidden="true" /> Convert to KB article
-            </button>
-          ) : (
-            <div role="group" aria-label="Convert to KB article" className="op-tkt-convert-box">
-              <p>
-                Capture <span className="op-tkt-num">{selected.ticket_number}</span> as a knowledge-base article?
-                You&apos;ll be taken to the new article.
-              </p>
-              {convert.isError && (
-                <FieldError id="op-ticket-convert-error" error={errText(convert.error, 'Conversion failed.')} />
-              )}
+      {isStaff && !isClosed && me && selected.assignee_id !== me.id && (
+        <div className="op-tkt-actions">
+          <button
+            type="button"
+            className="op-btn"
+            disabled={editTicket.isPending}
+            onClick={() => editTicket.mutate({ assignee_id: me.id })}
+          >
+            Assign to me
+          </button>
+        </div>
+      )}
+
+      <TicketThread
+        key={selected.id}
+        ticket={selected}
+        isAdmin={getCachedUser()?.role === 'ADMIN'}
+        readOnly={isClosed}
+        canResolve={canResolve}
+        resolvePending={advance.isPending}
+        onResolve={() => advance.mutate({ id: selected.id, st: 'RESOLVED' })}
+        onPendingChange={setThreadPending}
+      />
+      {isClosed && <p className="op-quiet">Ticket is closed. Reopen it to edit or comment.</p>}
+
+      <section className="op-tkt-part">
+        <h3>Connected</h3>
+        <ul className="op-tkt-links">
+          <li>
+            <div className="op-tkt-link-row">
+              <span className="op-tkt-link-main">
+                <b>{selected.requester_name}</b>
+                <small>{requesterSub}</small>
+              </span>
+            </div>
+          </li>
+          {selected.asset_id && (
+            <li>
+              <button type="button" className="op-tkt-link-row" onClick={openLinkedAsset}>
+                <span className="op-tkt-link-main">
+                  <b>{selected.asset_name}</b>
+                  <small>{selected.asset_tag}</small>
+                </span>
+                {assetCover && <Badge v={assetCover} />}
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </li>
+          )}
+        </ul>
+      </section>
+
+      <section className="op-tkt-part">
+        <h3>SLA</h3>
+        <SlaBar dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} />
+        <dl className="facts">
+          <div><dt>Policy</dt><dd>{slaHours(selected.priority)}h</dd></div>
+          <div><dt>Status</dt><dd><SlaBadge dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} /></dd></div>
+          <div><dt>Due</dt><dd>{slaDueText}</dd></div>
+        </dl>
+      </section>
+
+      <section className="op-tkt-part">
+        <h3>Details</h3>
+        <dl className="facts">
+          {!isStaff && (
+            <>
+              <div><dt>Priority</dt><dd><Badge v={PRIO_BADGE[selected.priority] ?? formatEnumSentence(selected.priority)} /></dd></div>
+              <div><dt>Assignee</dt><dd>{selected.assignee_name ?? 'Unassigned'}</dd></div>
+            </>
+          )}
+          <div><dt>Type</dt><dd title={selected.ticket_type}>{formatEnumSentence(selected.ticket_type)}</dd></div>
+          <div><dt>Created</dt><dd>{formatDate(selected.created_at)}</dd></div>
+          <div><dt>Updated</dt><dd>{formatDate(selected.updated_at)}</dd></div>
+        </dl>
+
+        {isStaff && (
+          <label className="op-field">
+            <span>Linked asset</span>
+            <Select
+              ariaLabel="Ticket linked asset"
+              disabled={editTicket.isPending || isClosed}
+              value={selected.asset_id ?? ''}
+              onChange={(v) => {
+                if (v === (selected.asset_id ?? '')) return;
+                editTicket.mutate({ asset_id: v || null });
+              }}
+              options={assetPickerOptions}
+            />
+            {assets.isError && <PickerLoadError label="assets" error={assets.error} onRetry={() => void assets.refetch()} />}
+            {assets.data && assets.data.total > assets.data.items.length && (
+              <span className="op-quiet">Showing first {assets.data.items.length} of {assets.data.total} assets</span>
+            )}
+          </label>
+        )}
+
+        {isStaff && !isClosed && !editingDetails && (
+          <div className="op-tkt-actions">
+            <button type="button" className="op-btn" onClick={openDetailsEditor}>Edit title, type &amp; description</button>
+          </div>
+        )}
+        {isStaff && !isClosed && editingDetails && (
+          <form
+            className="op-tkt-editor"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (saveDetails.isPending) return;
+              if (!detailsDraft.title.trim()) {
+                setTitleError('Title is required.');
+                titleRef.current?.focus();
+                return;
+              }
+              setTitleError(null);
+              saveDetails.mutate({
+                title: detailsDraft.title.trim(),
+                description: detailsDraft.description,
+                ticket_type: detailsDraft.ticket_type,
+              });
+            }}
+          >
+            <label className="op-field">
+              <span>Title</span>
+              <input
+                ref={titleRef}
+                name="title"
+                id={`op-ticket-edit-title-${selected.id}`}
+                value={detailsDraft.title}
+                maxLength={255}
+                disabled={saveDetails.isPending}
+                onChange={(e) => {
+                  setDetailsDraft((d) => ({ ...d, title: e.target.value }));
+                  if (titleError) setTitleError(null);
+                }}
+                {...errProps(`op-ticket-edit-title-${selected.id}`, titleError)}
+              />
+              <FieldError id={`op-ticket-edit-title-${selected.id}-error`} error={titleError} />
+            </label>
+            <label className="op-field">
+              <span>Type</span>
+              <Select
+                ariaLabel="Ticket type"
+                disabled={saveDetails.isPending}
+                value={detailsDraft.ticket_type}
+                onChange={(v) => setDetailsDraft((d) => ({ ...d, ticket_type: v }))}
+                options={TICKET_TYPES.map((t) => ({ value: t, label: formatEnumSentence(t) }))}
+              />
+            </label>
+            <label className="op-field">
+              <span>Description</span>
+              <textarea
+                name="description"
+                id={`op-ticket-edit-description-${selected.id}`}
+                rows={3}
+                maxLength={4000}
+                value={detailsDraft.description}
+                disabled={saveDetails.isPending}
+                onChange={(e) => setDetailsDraft((d) => ({ ...d, description: e.target.value }))}
+              />
+            </label>
+            <p className="op-quiet op-tkt-count">{detailsDraft.description.length}/4000</p>
+            {saveDetails.isError && (
+              <FieldError id="op-ticket-details-error" error={errText(saveDetails.error, 'Failed to save changes.')} />
+            )}
+            <div className="op-tkt-actions">
+              <button type="button" className="op-btn" disabled={saveDetails.isPending} onClick={() => setEditingDetails(false)}>
+                Cancel
+              </button>
+              <button type="submit" className="op-btn primary" disabled={saveDetails.isPending}>
+                {saveDetails.isPending ? 'Saving…' : 'Save changes'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {isStaff && (selected.status === 'RESOLVED' || selected.status === 'CLOSED') && (
+          <div className="op-tkt-convert">
+            {!convertConfirming ? (
               <div className="op-tkt-actions">
                 <button
                   type="button"
                   className="op-btn"
                   disabled={convert.isPending}
-                  onClick={() => {
-                    convert.reset();
-                    setConvertConfirming(false);
-                  }}
+                  onClick={() => setConvertConfirming(true)}
+                  title="Capture this resolution as a knowledge-base article"
                 >
-                  Cancel
-                </button>
-                <button type="button" className="op-btn primary" disabled={convert.isPending} onClick={() => convert.mutate()}>
-                  {convert.isPending ? 'Converting…' : 'Convert'}
+                  <BookOpen className="h-4 w-4" aria-hidden="true" /> Convert to KB article
                 </button>
               </div>
-            </div>
-          )}
-        </div>
-      )}
-    </OpusDrawer>
+            ) : (
+              <div role="group" aria-label="Convert to KB article" className="op-tkt-convert-box">
+                <p>
+                  Capture <span className="op-tkt-num">{selected.ticket_number}</span> as a knowledge-base article?
+                  You&apos;ll be taken to the new article.
+                </p>
+                {convert.isError && (
+                  <FieldError id="op-ticket-convert-error" error={errText(convert.error, 'Conversion failed.')} />
+                )}
+                <div className="op-tkt-actions">
+                  <button
+                    type="button"
+                    className="op-btn"
+                    disabled={convert.isPending}
+                    onClick={() => {
+                      convert.reset();
+                      setConvertConfirming(false);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button type="button" className="op-btn primary" disabled={convert.isPending} onClick={() => convert.mutate()}>
+                    {convert.isPending ? 'Converting…' : 'Convert'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    </OpusSheet>
   );
 }
 
-// ── Conversation thread: comments + changes + attachments ────────────────────
+// ── Conversation thread: requester entry + comments + reply + history ────────
 
 function TicketThread({
-  ticketId,
+  ticket,
   isAdmin,
   readOnly = false,
+  canResolve = false,
+  resolvePending = false,
+  onResolve,
   onPendingChange,
 }: {
-  ticketId: string;
+  ticket: Ticket;
   isAdmin: boolean;
   readOnly?: boolean;
+  canResolve?: boolean;
+  resolvePending?: boolean;
+  onResolve?: () => void;
   onPendingChange?: (pending: boolean) => void;
 }) {
   const qc = useQueryClient();
   const me = getCachedUser();
+  const ticketId = ticket.id;
   const [draft, setDraft] = useState('');
   // ONE confirm set at a time across comments + attachments (task §5).
   const [confirmDel, setConfirmDel] = useState<{ kind: 'comment' | 'attachment'; id: string } | null>(null);
@@ -1533,10 +1604,7 @@ function TicketThread({
     ...(attachments.length >= TIMELINE_LIMIT ? ['attachments'] : []),
   ];
 
-  const entries = [
-    ...comments.map((c) => ({ kind: 'comment' as const, at: c.created_at, key: `c-${c.id}`, comment: c })),
-    ...changes.map((c, idx) => ({ kind: 'change' as const, at: c.at, key: `h-${c.id ?? idx}-${c.at}-${c.action}`, change: c })),
-  ].sort((a, b) => a.at.localeCompare(b.at));
+  const firstName = (ticket.requester_name ?? '').split(/\s+/).filter(Boolean)[0] ?? 'requester';
 
   const downloadAttachment = async (a: TicketAttachment) => {
     setDownloadingId(a.id);
@@ -1572,28 +1640,179 @@ function TicketThread({
   );
 
   return (
-    <section className="op-tkt-thread" aria-label="Activity and comments">
-      <h3 className="op-tkt-thread-head">
-        <MessageSquare className="h-4 w-4" aria-hidden="true" /> Activity &amp; comments
-        <span className="op-quiet">
-          {comments.length >= TIMELINE_LIMIT ? `${comments.length}+ comments` : `${comments.length} comment${comments.length === 1 ? '' : 's'}`}
-        </span>
-      </h3>
-
+    <>
       {deleteErr && <FieldError id="op-ticket-delete-error" error={deleteErr} />}
 
-      {tl.isLoading ? (
-        <div data-testid="thread-skeleton" aria-busy="true" aria-label="Loading activity" className="op-tkt-skel-block">
-          {[0, 1, 2].map((i) => <div key={i} className="op-tkt-skel" />)}
-        </div>
-      ) : tl.isError ? (
-        <div role="alert" className="op-tkt-state">
-          <p><strong>Couldn&apos;t load activity</strong></p>
-          <p className="op-quiet">{errText(tl.error, 'Something went wrong while fetching the ticket activity.')}</p>
-          <button type="button" className="op-btn" onClick={() => void tl.refetch()}>Retry</button>
-        </div>
-      ) : (
-        <>
+      <ol className="thread op-tkt-threadlist" aria-label="Conversation">
+        <li>
+          <Who name={ticket.requester_name} />
+          <time dateTime={ticket.created_at}>{fmtThreadTime(ticket.created_at)}</time>
+          <p className="op-tkt-thread-body">{ticket.description || 'No details given.'}</p>
+        </li>
+        {tl.isLoading && (
+          <li className="op-tkt-thread-empty" data-testid="thread-skeleton" aria-busy="true" aria-label="Loading conversation">
+            <p className="op-quiet">Loading conversation…</p>
+          </li>
+        )}
+        {tl.isError && (
+          <li className="op-tkt-thread-empty">
+            <div role="alert" className="op-tkt-state">
+              <p><strong>Couldn&apos;t load comments</strong></p>
+              <p className="op-quiet">{errText(tl.error, 'Something went wrong while fetching the ticket activity.')}</p>
+              <button type="button" className="op-btn" onClick={() => void tl.refetch()}>Retry</button>
+            </div>
+          </li>
+        )}
+        {!tl.isLoading &&
+          !tl.isError &&
+          comments.map((c) => (
+            <li key={c.id} className={c.author_id !== ticket.requester_id ? 'ours' : undefined}>
+              <Who name={c.author_name ?? 'Unknown'} />
+              <span className="op-tkt-thread-tools">
+                <time dateTime={c.created_at}>{fmtThreadTime(c.created_at)}</time>
+                {(isAdmin || me?.id === c.author_id) &&
+                  !readOnly &&
+                  (confirmDel?.kind === 'comment' && confirmDel.id === c.id ? (
+                    deleteConfirm('comment', c.id, delComment.isPending)
+                  ) : (
+                    <button
+                      type="button"
+                      className="op-iconbtn"
+                      onClick={() => setConfirmDel({ kind: 'comment', id: c.id })}
+                      aria-label="Delete comment"
+                      title="Delete comment"
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  ))}
+              </span>
+              <p className="op-tkt-thread-body">{c.body}</p>
+            </li>
+          ))}
+      </ol>
+      {timelineTruncated && (
+        <p className="op-quiet">{`Showing the latest ${TIMELINE_LIMIT} ${truncatedSections.join(', ')} — earlier items are hidden.`}</p>
+      )}
+
+      {!readOnly && (
+        <form
+          className="op-tkt-reply"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (draft.trim() && !post.isPending) post.mutate(draft.trim());
+          }}
+        >
+          {me?.role !== 'EMPLOYEE' && (canned.data?.length ?? 0) > 0 && (
+            <label className="op-field">
+              <span>Canned response</span>
+              <Select
+                ariaLabel="Canned response"
+                disabled={post.isPending}
+                value={cannedValue}
+                onChange={(v) => {
+                  const c = canned.data?.find((x) => x.id === v);
+                  setCannedValue(v);
+                  if (c) setDraft((d) => (d ? `${d}\n\n${c.body}` : c.body));
+                }}
+                options={(canned.data ?? []).map((c) => ({ value: c.id, label: c.title }))}
+                placeholder="Choose a canned response…"
+              />
+            </label>
+          )}
+          <label className="op-field">
+            <span>Reply to {firstName}</span>
+            <textarea
+              name="comment"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="Write a reply…"
+              aria-label={`Reply to ${firstName}`}
+              rows={draft ? 6 : 3}
+              maxLength={4000}
+              disabled={post.isPending}
+            />
+          </label>
+          <p className="op-quiet op-tkt-count">{draft.length}/4000</p>
+          {post.isError && (
+            <FieldError id="op-ticket-comment-error" error={errText(post.error, 'Failed to post comment.')} />
+          )}
+          {uploadErr && <FieldError id="op-ticket-upload-error" error={uploadErr} />}
+          <div className="op-tkt-actions">
+            <button
+              type="button"
+              className="op-btn"
+              disabled={upload.isPending}
+              onClick={() => fileRef.current?.click()}
+              title="Attach file (max 10 MB)"
+            >
+              <Paperclip className="h-4 w-4" aria-hidden="true" />
+              {upload.isPending ? 'Uploading…' : 'Attach file'}
+            </button>
+            <input
+              name="attachment"
+              ref={fileRef}
+              type="file"
+              className="op-tkt-fileinput"
+              accept={ATTACHMENT_ACCEPT}
+              aria-label="Attach file"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) {
+                  if (f.size > MAX_ATTACHMENT_BYTES) {
+                    setUploadErr('File exceeds the 10 MB limit.');
+                  } else {
+                    setUploadErr('');
+                    upload.mutate(f);
+                  }
+                }
+                e.target.value = '';
+              }}
+            />
+            <button type="submit" className="op-btn primary" disabled={!draft.trim() || post.isPending}>
+              <Send className="h-4 w-4" aria-hidden="true" />
+              Send reply
+            </button>
+            {canResolve && (
+              <button type="button" className="op-btn" disabled={resolvePending} onClick={() => onResolve?.()}>
+                <Check className="h-4 w-4" aria-hidden="true" />
+                Resolve
+              </button>
+            )}
+          </div>
+          <p className="op-quiet">Max 10 MB · PDF, images, Office docs, text &amp; archives</p>
+        </form>
+      )}
+
+      {changes.length > 0 && (
+        <section className="op-tkt-part">
+          <h3>History</h3>
+          <ul className="op-tkt-history">
+            {changes.map((h, idx) => {
+              const edit = h.action === 'TICKET_EDIT' ? editDiffs(h.details ?? {}) : [];
+              return (
+                <li key={`h-${h.id ?? idx}-${h.at}-${h.action}`} className="op-tkt-change">
+                  <span>
+                    <strong>{h.actor || 'System'}</strong>{' '}
+                    {CHANGE_LABEL[h.action] ?? formatEnumSentence(h.action)}
+                    {(h.action === 'TICKET_STATUS' || h.action === 'TICKET_PRIORITY') && Boolean(h.details?.from && h.details?.to) && (
+                      <span> ({formatEnumSentence(String(h.details.from))} → {formatEnumSentence(String(h.details.to))})</span>
+                    )}
+                    {h.action === 'TICKET_ASSET' && h.details && ('from' in h.details || 'to' in h.details) && (
+                      <span> ({h.details.from == null ? 'none' : String(h.details.from)} → {h.details.to == null ? 'none' : String(h.details.to)})</span>
+                    )}
+                    {h.action === 'TICKET_EDIT' && edit.length > 0 && <span> ({edit.join('; ')})</span>}
+                  </span>
+                  <time dateTime={h.at}>{formatDate(h.at)}</time>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {!tl.isLoading && !tl.isError && (
+        <section className="op-tkt-part">
+          <h3>Attachments</h3>
           {attachments.length === 0 ? (
             <p className="op-quiet">No attachments yet.</p>
           ) : (
@@ -1614,7 +1833,8 @@ function TicketThread({
                     <span className="op-quiet">by {a.uploader_name ?? 'Unknown'} · {formatDate(a.created_at)}</span>
                   </span>
                   <span className="op-quiet">{fmtBytes(a.size_bytes)}</span>
-                  {(isAdmin || me?.id === a.uploader_id) && !readOnly &&
+                  {(isAdmin || me?.id === a.uploader_id) &&
+                    !readOnly &&
                     (confirmDel?.kind === 'attachment' && confirmDel.id === a.id ? (
                       deleteConfirm('attachment', a.id, delAtt.isPending)
                     ) : (
@@ -1632,147 +1852,8 @@ function TicketThread({
               ))}
             </ul>
           )}
-
-          <ol className="thread">
-            {entries.length === 0 && (
-              <li className="op-tkt-thread-empty">
-                <p><strong>No activity yet.</strong></p>
-                <p className="op-quiet">Comments and ticket updates will appear here.</p>
-              </li>
-            )}
-            {entries.map((e) => {
-              if (e.kind === 'comment') {
-                const c = e.comment;
-                return (
-                  <li key={e.key}>
-                    <div className="op-tkt-comment-head">
-                      <Who name={c.author_name ?? 'Unknown'} />
-                      <time dateTime={c.created_at}>{formatDate(c.created_at)}</time>
-                      {(isAdmin || me?.id === c.author_id) && !readOnly &&
-                        (confirmDel?.kind === 'comment' && confirmDel.id === c.id ? (
-                          deleteConfirm('comment', c.id, delComment.isPending)
-                        ) : (
-                          <button
-                            type="button"
-                            className="op-iconbtn"
-                            onClick={() => setConfirmDel({ kind: 'comment', id: c.id })}
-                            aria-label="Delete comment"
-                            title="Delete comment"
-                          >
-                            <Trash2 className="h-4 w-4" aria-hidden="true" />
-                          </button>
-                        ))}
-                    </div>
-                    <p className="op-tkt-comment-body">{c.body}</p>
-                  </li>
-                );
-              }
-              const h = e.change;
-              const edit = h.action === 'TICKET_EDIT' ? editDiffs(h.details ?? {}) : [];
-              return (
-                <li key={e.key} className="op-tkt-change">
-                  <span>
-                    <strong>{h.actor || 'System'}</strong>{' '}
-                    {CHANGE_LABEL[h.action] ?? formatEnumSentence(h.action)}
-                    {(h.action === 'TICKET_STATUS' || h.action === 'TICKET_PRIORITY') && Boolean(h.details?.from && h.details?.to) && (
-                      <span> ({formatEnumSentence(String(h.details.from))} → {formatEnumSentence(String(h.details.to))})</span>
-                    )}
-                    {h.action === 'TICKET_ASSET' && h.details && ('from' in h.details || 'to' in h.details) && (
-                      <span> ({h.details.from == null ? 'none' : String(h.details.from)} → {h.details.to == null ? 'none' : String(h.details.to)})</span>
-                    )}
-                    {h.action === 'TICKET_EDIT' && edit.length > 0 && <span> ({edit.join('; ')})</span>}
-                  </span>
-                  <time dateTime={h.at}>{formatDate(h.at)}</time>
-                </li>
-              );
-            })}
-          </ol>
-          {timelineTruncated && (
-            <p className="op-quiet">{`Showing the latest ${TIMELINE_LIMIT} ${truncatedSections.join(', ')} — earlier items are hidden.`}</p>
-          )}
-        </>
+        </section>
       )}
-
-      <form
-        className="op-tkt-composer"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (draft.trim() && !readOnly && !post.isPending) post.mutate(draft.trim());
-        }}
-      >
-        {me?.role !== 'EMPLOYEE' && (canned.data?.length ?? 0) > 0 && (
-          <label className="op-field">
-            <span>Canned response</span>
-            <Select
-              ariaLabel="Canned response"
-              disabled={readOnly || post.isPending}
-              value={cannedValue}
-              onChange={(v) => {
-                const c = canned.data?.find((x) => x.id === v);
-                setCannedValue(v);
-                if (c) setDraft((d) => (d ? `${d}\n\n${c.body}` : c.body));
-              }}
-              options={(canned.data ?? []).map((c) => ({ value: c.id, label: c.title }))}
-              placeholder="Choose a canned response…"
-            />
-          </label>
-        )}
-        <label className="op-field">
-          <span>Add a comment</span>
-          <textarea
-            name="comment"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder="Add a comment…"
-            aria-label="Add a comment"
-            rows={2}
-            maxLength={4000}
-            disabled={post.isPending || readOnly}
-          />
-        </label>
-        <p className="op-quiet op-tkt-count">{draft.length}/4000</p>
-        {post.isError && (
-          <FieldError id="op-ticket-comment-error" error={errText(post.error, 'Failed to post comment.')} />
-        )}
-        {uploadErr && <FieldError id="op-ticket-upload-error" error={uploadErr} />}
-        <div className="op-tkt-composer-row">
-          <button
-            type="button"
-            className="op-btn"
-            disabled={upload.isPending || readOnly}
-            onClick={() => fileRef.current?.click()}
-            title="Attach file (max 10 MB)"
-          >
-            <Paperclip className="h-4 w-4" aria-hidden="true" />
-            {upload.isPending ? 'Uploading…' : 'Attach file'}
-          </button>
-          <input
-            name="attachment"
-            ref={fileRef}
-            type="file"
-            className="op-tkt-fileinput"
-            accept={ATTACHMENT_ACCEPT}
-            aria-label="Attach file"
-            onChange={(e) => {
-              if (readOnly) return;
-              const f = e.target.files?.[0];
-              if (f) {
-                if (f.size > MAX_ATTACHMENT_BYTES) {
-                  setUploadErr('File exceeds the 10 MB limit.');
-                } else {
-                  setUploadErr('');
-                  upload.mutate(f);
-                }
-              }
-              e.target.value = '';
-            }}
-          />
-          <button type="submit" className="op-btn primary" disabled={!draft.trim() || post.isPending || readOnly}>
-            {post.isPending ? 'Posting…' : 'Post comment'}
-          </button>
-        </div>
-        <p className="op-quiet">Max 10 MB · PDF, images, Office docs, text &amp; archives</p>
-      </form>
-    </section>
+    </>
   );
 }

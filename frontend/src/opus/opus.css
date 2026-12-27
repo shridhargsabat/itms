@@ -869,13 +869,30 @@
 [data-family="opus"] .op-pager-tools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-inline-start: auto; }
 [data-family="opus"] .op-cmdb-main { display: grid; gap: 12px; align-content: start; min-width: 0; }
 
-/* Drawer detail */
-[data-family="opus"] .op-tkt-rec-title { font-size: 20px; font-weight: 600; line-height: 1.3; margin: 0 0 10px; overflow-wrap: anywhere; }
-[data-family="opus"] .op-tkt-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-[data-family="opus"] .op-tkt-eyebrow { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--op-soft); }
-[data-family="opus"] .op-tkt-slabox { border: 1px solid var(--op-line); border-radius: var(--op-radius); padding: 12px; display: grid; gap: 8px; }
-[data-family="opus"] .op-tkt-sla-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-[data-family="opus"] .op-tkt-desc { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; line-height: 1.55; }
+/* Ticket detail sheet (prototype TicketDetail): all rules scoped under
+   .op-tkt-sheet so sibling slices sharing opus.css never collide. */
+[data-family="opus"] .op-tkt-sheet {
+  position: relative; width: min(660px, calc(100dvw - 24px)); max-width: 100%;
+  max-height: min(calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)), calc(var(--op-vv-height, 100dvh) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+}
+[data-family="opus"] .op-sheet-body { display: grid; gap: 20px; align-content: start; padding: clamp(20px, 4vw, 36px); }
+[data-family="opus"] .op-sheet-closewrap {
+  position: sticky; top: calc(10px + env(safe-area-inset-top)); z-index: 3; height: 0;
+  display: flex; justify-content: flex-end;
+}
+[data-family="opus"] .op-tkt-rec-head { padding-inline-end: 44px; min-width: 0; }
+[data-family="opus"] .op-tkt-rec-id { color: var(--op-soft); margin: 0; font-size: 14px; text-transform: none; }
+[data-family="opus"] .op-tkt-rec-head h2 { font-size: 24px; font-weight: 600; line-height: 1.15; margin: 2px 0 8px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-tkt-sheet .op-tkt-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+[data-family="opus"] .op-tkt-field-row { display: flex; flex-wrap: wrap; gap: 12px; min-width: 0; }
+[data-family="opus"] .op-tkt-field-row .op-field { flex: 1 1 150px; min-width: 0; }
+[data-family="opus"] .op-tkt-sheet .op-tkt-actions { justify-content: flex-start; }
+[data-family="opus"] .op-tkt-part { min-width: 0; }
+[data-family="opus"] .op-tkt-part > h3 { font-size: 1em; font-weight: 600; margin: 0 0 6px; }
+[data-family="opus"] .op-tkt-part > * + * { margin-top: 10px; }
+[data-family="opus"] .op-tkt-sheet .facts > div { padding: 7px 0; }
+[data-family="opus"] .op-tkt-sheet .facts dd { font-weight: 500; }
+[data-family="opus"] .op-tkt-sheet .op-tkt-editor { border: 0; padding: 0; }
 [data-family="opus"] .op-tkt-editor { display: grid; gap: 10px; border: 1px solid var(--op-line); border-radius: var(--op-radius); padding: 14px; }
 [data-family="opus"] .facts { display: grid; gap: 0; margin: 0; }
 [data-family="opus"] .facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--op-line); min-width: 0; }
@@ -914,6 +931,35 @@
 [data-family="opus"] .op-tkt-fileinput { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [data-family="opus"] .op-tkt-skel-block { display: grid; gap: 10px; }
 [data-family="opus"] .op-tkt-skel { height: 56px; border-radius: var(--op-radius); background: var(--op-tint); }
+/* Sheet thread / reply / connected / history (scoped to the ticket sheet) */
+[data-family="opus"] .op-tkt-sheet .thread { gap: 12px; }
+[data-family="opus"] .op-tkt-sheet .thread li {
+  display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 12px;
+  border-radius: var(--op-radius); background: var(--op-tint); min-width: 0;
+}
+[data-family="opus"] .op-tkt-sheet .thread li.ours { background: none; border: 1px solid var(--op-line); }
+[data-family="opus"] .op-tkt-sheet .thread .op-who { font-weight: 600; }
+[data-family="opus"] .op-tkt-sheet .thread li.ours .op-face { background: var(--op-surface); }
+[data-family="opus"] .op-tkt-sheet .thread time { color: var(--op-soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+[data-family="opus"] .op-tkt-thread-body { grid-column: 1 / -1; margin: 0; white-space: pre-line; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
+[data-family="opus"] .op-tkt-thread-tools { display: inline-flex; align-items: center; gap: 6px; }
+[data-family="opus"] .op-tkt-reply { display: grid; gap: 8px; min-width: 0; }
+[data-family="opus"] .op-tkt-links { list-style: none; margin: 0; padding: 0; }
+[data-family="opus"] .op-tkt-link-row {
+  display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box;
+  padding: 8px 4px; border: 0; border-bottom: 1px solid var(--op-line);
+  background: none; font: inherit; color: inherit; text-align: start; min-width: 0;
+}
+[data-family="opus"] button.op-tkt-link-row { cursor: pointer; }
+[data-family="opus"] button.op-tkt-link-row:hover { background: var(--op-hover); }
+[data-family="opus"] .op-tkt-link-row > svg { color: var(--op-soft); flex: none; }
+[data-family="opus"] .op-tkt-link-main { flex: 1; min-width: 0; display: grid; }
+[data-family="opus"] .op-tkt-link-main b { font-weight: 550; overflow-wrap: anywhere; }
+[data-family="opus"] .op-tkt-link-main small { color: var(--op-soft); font-size: 13px; font-weight: 400; overflow-wrap: anywhere; }
+[data-family="opus"] .op-tkt-history { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+@media (max-width: 560px) {
+  [data-family="opus"] .op-sheet-body { padding: 18px; }
+}
 @media (max-width: 640px) {
   [data-family="opus"] .op-tkt-lanepick { display: block; margin-bottom: 12px; }
   /* Mobile list: search + view + Filters share one row at 390px; the Show
