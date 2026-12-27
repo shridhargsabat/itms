@@ -601,17 +601,16 @@ export default function OpusTickets() {
     openTicket(t);
   };
 
-  // Status/priority/type/overdue controls: inline in the desktop toolbar,
-  // behind the Filters drawer on mobile (one copy in the DOM at a time).
-  const filterFieldCount = [status, priority, type].filter(Boolean).length + (overdueOnly ? 1 : 0);
+  // Priority/type controls: inline in the desktop toolbar, behind the
+  // Filters drawer on mobile (one copy in the DOM at a time). Status and
+  // Overdue have NO control here (audit #18): the Show tabs are the single
+  // status mechanism, on desktop and on mobile (the Show tabs sit above
+  // the list in both). The `status`/`overdue` URL params stay fully
+  // supported — tabs derive from them and onShowChange writes them — so
+  // deep links keep working; they just can't be set twice any more.
+  const filterFieldCount = [priority, type].filter(Boolean).length;
   const filterFields = (
     <>
-      <Select
-        ariaLabel="Filter tickets by status"
-        value={status}
-        onChange={(v) => updateParam('status', v)}
-        options={[{ value: '', label: 'All Statuses' }, ...TICKET_STATUSES.map((s) => ({ value: s, label: s.replace('_', ' ') }))]}
-      />
       <Select
         ariaLabel="Filter tickets by priority"
         value={priority}
@@ -624,15 +623,6 @@ export default function OpusTickets() {
         onChange={(v) => updateParam('type', v)}
         options={[{ value: '', label: 'All Types' }, ...TICKET_TYPES.map((t) => ({ value: t, label: t.replace('_', ' ') }))]}
       />
-      <button
-        type="button"
-        className="op-btn"
-        aria-pressed={overdueOnly}
-        aria-label="Show overdue only"
-        onClick={() => updateParam('overdue', overdueOnly ? '' : 'true')}
-      >
-        Overdue
-      </button>
     </>
   );
 

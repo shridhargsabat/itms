@@ -750,6 +750,15 @@ describe('opus.css table surfaces (audit #1 P0)', () => {
     expect(src).toContain('<table className="op-tkt-table" aria-label="Tickets">');
     expect(css).not.toContain('.op-tkt-table caption');
   });
+
+  it('pins the selected Choice count to the solid paired token at full opacity (audit #18)', () => {
+    // Before: color inherited --op-bg at opacity 0.8 over the --op-ink pill,
+    // blending to khaki (light) / blue-ish (dark). The pin fails if either
+    // the token colour or the full-opacity reset is dropped.
+    expect(css).toMatch(
+      /\.op-choice button\[aria-pressed="true"\] small,\s*\[data-family="opus"\] \.op-choice button\[aria-selected="true"\] small\s*{[^}]*color:\s*var\(--op-bg\)[^}]*opacity:\s*1/,
+    );
+  });
 });
 
 describe('opus.css Masters tab strip (audit #8)', () => {

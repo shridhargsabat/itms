@@ -432,6 +432,12 @@
 [data-family="opus"] .op-choice button:hover { background: var(--op-hover); }
 [data-family="opus"] .op-choice button[aria-pressed="true"] { background: var(--op-ink); color: var(--op-bg); }
 [data-family="opus"] .op-choice small { margin-inline-start: 6px; color: inherit; opacity: 0.8; }
+/* Audit #18: the SELECTED tab's count rendered at 0.8 opacity over the ink
+   pill — the paired token colour blended with the pill (khaki-ish in light,
+   blue-ish in dark). Pin the count to the solid paired token at full
+   opacity so it is exactly --op-bg on --op-ink in both themes. */
+[data-family="opus"] .op-choice button[aria-pressed="true"] small,
+[data-family="opus"] .op-choice button[aria-selected="true"] small { color: var(--op-bg); opacity: 1; }
 [data-family="opus"] .op-find {
   display: flex; align-items: center; gap: 8px; min-height: var(--op-ctl);
   padding-inline: 12px; border: 1px solid var(--op-line-strong); border-radius: var(--op-radius);
