@@ -39,7 +39,7 @@ import NewTicketForm from '@/components/NewTicketForm';
 import Select from '@/components/Select';
 import { SlaBar, formatSla } from '@/components/SlaChip';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Find, OpusEmptyState, Who } from '@/opus/ui';
+import { Badge, Choice, Find, OpusEmptyState, OpusPagination, Who } from '@/opus/ui';
 import { formatDate } from '@/lib/utils';
 import { formatEnumSentence } from '@/lib/formatEnum';
 import { useServerPagination } from '@/lib/usePagination';
@@ -890,22 +890,14 @@ export default function OpusTickets() {
               </table>
             </div>
             )}
-            <div className="op-tkt-pager">
-              <span role="status">
-                Showing {showFrom}–{showTo} of {matchCount} tickets
-              </span>
-              <span className="op-tkt-pager-tools">
-                <Select
-                  ariaLabel="Rows per page"
-                  value={String(pageSize)}
-                  onChange={(v) => handlePageSizeChange(Number(v))}
-                  options={[10, 20, 50, 100].map((n) => ({ value: String(n), label: `${n} per page` }))}
-                />
-                <button type="button" className="op-btn" disabled={page <= 1} onClick={() => handlePageChange(page - 1)}>Prev</button>
-                <span>Page {page} of {totalPages}</span>
-                <button type="button" className="op-btn" disabled={page >= totalPages} onClick={() => handlePageChange(page + 1)}>Next</button>
-              </span>
-            </div>
+            <OpusPagination
+              page={page}
+              totalPages={totalPages}
+              onPageChange={handlePageChange}
+              summary={<>Showing {showFrom}–{showTo} of {matchCount} tickets</>}
+              pageSize={pageSize}
+              onPageSizeChange={handlePageSizeChange}
+            />
           </>
         ) : (
           <>

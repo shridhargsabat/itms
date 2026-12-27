@@ -6,6 +6,7 @@ import { useMe } from '@/lib/useMe';
 import { formatEnumSentence } from '@/lib/formatEnum';
 import { isStaffUser, roleLabel } from '@/lib/roleLabel';
 import ThemeToggle from '@/components/ThemeToggle';
+import Select from '@/components/Select';
 import {
   AlertTriangle,
   Archive,
@@ -295,6 +296,77 @@ export function OpusEmptyState({ icon: Icon = Inbox, title, description, childre
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The one opus pagination bar (audit #23): summary line left, optional
+ * rows-per-page Select + Previous / "Page X of Y" / Next right. Replaces
+ * the five hand-rolled layouts (Prev vs Previous wording, page-size on
+ * some pages only, pagers buried inside cards). Renders nothing for a
+ * single page. Callers keep their own page/pageSize state and URL sync —
+ * pass the existing handlers straight through (`onPageChange` receives
+ * the clamped target page).
+ */
+export interface OpusPaginationProps {
+  page: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
+  /** Left-hand status line (page-owned copy, e.g. "Showing 1–20 of 45 tickets"). */
+  summary?: ReactNode;
+  pageSize?: number;
+  pageSizeOptions?: readonly number[];
+  onPageSizeChange?: (size: number) => void;
+  /** Accessible name for the pagination landmark. */
+  label?: string;
+}
+
+const DEFAULT_PAGE_SIZE_OPTIONS: readonly number[] = [10, 20, 50, 100];
+
+export function OpusPagination({
+  page,
+  totalPages,
+  onPageChange,
+  summary,
+  pageSize,
+  pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
+  onPageSizeChange,
+  label = 'Pagination',
+}: OpusPaginationProps) {
+  if (totalPages <= 1) return null;
+  return (
+    <nav aria-label={label} className="op-pager">
+      {summary !== undefined && (
+        <span role="status" className="op-pager-summary">{summary}</span>
+      )}
+      <div className="op-pager-tools">
+        {pageSize !== undefined && onPageSizeChange && (
+          <Select
+            ariaLabel="Rows per page"
+            value={String(pageSize)}
+            onChange={(v) => onPageSizeChange(Number(v))}
+            options={pageSizeOptions.map((n) => ({ value: String(n), label: `${n} per page` }))}
+          />
+        )}
+        <button
+          type="button"
+          className="op-btn"
+          disabled={page <= 1}
+          onClick={() => onPageChange(Math.max(1, page - 1))}
+        >
+          Previous
+        </button>
+        <span>Page {page} of {totalPages}</span>
+        <button
+          type="button"
+          className="op-btn"
+          disabled={page >= totalPages}
+          onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+        >
+          Next
+        </button>
+      </div>
+    </nav>
   );
 }
 

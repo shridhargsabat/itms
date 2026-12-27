@@ -27,7 +27,7 @@ import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Find, Meter, OpusCheckbox, OpusEmptyState, OpusToast, useOpusToast } from '@/opus/ui';
+import { Badge, Choice, Find, Meter, OpusCheckbox, OpusEmptyState, OpusPagination, OpusToast, useOpusToast } from '@/opus/ui';
 import { formatDateOnly } from '@/lib/utils';
 import { formatEnumSentence } from '@/lib/formatEnum';
 import { useServerPagination } from '@/lib/usePagination';
@@ -348,21 +348,12 @@ export default function OpusOnboarding() {
         ))}
       </ul>
 
-      {total > 0 && (
-        <div className="op-warr-pager">
-          <span role="status">
-            {total.toLocaleString()} events · Page {page} of {pages}
-          </span>
-          <span className="op-asset-pager-tools">
-            <button type="button" className="op-btn" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-              Previous
-            </button>
-            <button type="button" className="op-btn" disabled={page >= pages} onClick={() => setPage((p) => Math.min(pages, p + 1))}>
-              Next
-            </button>
-          </span>
-        </div>
-      )}
+      <OpusPagination
+        page={page}
+        totalPages={pages}
+        onPageChange={(p) => setPage(p)}
+        summary={<>{total.toLocaleString()} events</>}
+      />
 
       {listAlert && (
         <p role="alert" className="op-dialog-error" style={{ marginTop: 12 }}>

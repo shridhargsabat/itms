@@ -192,14 +192,17 @@ describe('OpusNotifications', () => {
     expect(read.querySelector('.op-notif-dot')).toBeNull();
   });
 
-  it('audit #11: single-page lists render no paginator; multi-page keeps the shared footer', async () => {
+  it('audit #23: single-page lists render no paginator; multi-page uses the shared opus bar', async () => {
     renderOpus();
     await screen.findByText('Ticket assigned to you');
+    expect(screen.queryByRole('button', { name: 'Previous' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'First page' })).toBeNull();
-    expect(screen.queryByLabelText('Go to page')).toBeNull();
     vi.mocked(api.getNotifications).mockResolvedValue({ items: [UNREAD], total: 25 });
     renderOpus();
-    expect(await screen.findByRole('button', { name: 'First page' })).toBeTruthy();
-    expect(screen.getByLabelText('Go to page')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Previous' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Next' })).toBeTruthy();
+    // The glass footer's First/Last/go-to cluster is gone from this feed.
+    expect(screen.queryByRole('button', { name: 'First page' })).toBeNull();
+    expect(screen.queryByLabelText('Go to page')).toBeNull();
   });
 });

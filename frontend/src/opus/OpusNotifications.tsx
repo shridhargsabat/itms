@@ -9,8 +9,7 @@ import {
 import { getNotifications, getUnreadCount, markAllNotificationsRead, markNotificationRead } from '@/api/client';
 import { formatDate } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
-import PaginationFooter from '@/components/PaginationFooter';
-import { Choice, OpusEmptyState } from '@/opus/ui';
+import { Choice, OpusEmptyState, OpusPagination } from '@/opus/ui';
 import type { Notification as NotificationItem } from '@/api/types';
 
 type NotifTone = 'info' | 'good' | 'bad' | 'warn' | 'mute';
@@ -157,18 +156,16 @@ export default function OpusNotifications() {
         })}
       </div>
 
-      {/* Audit #11 follow-through: a single page needs no paginator at all
-          (the shared footer rendered all-disabled First/Prev/Go/Next/Last
-          for six items). Multi-page keeps the shared footer; unifying all
-          lists behind one control (incl. "Load more") is P2 #23. */}
-      {!isLoading && (data?.total ?? 0) > pageSize && (
-        <PaginationFooter
-          variant="static"
+      {/* Audit #23: the shared opus pagination bar (hidden on a single
+          page) replaces the glass PaginationFooter's First/Prev/go-to/
+          Go/Next/Last cluster on this feed. */}
+      {!isLoading && (
+        <OpusPagination
           page={page}
-          pageSize={pageSize}
-          total={data?.total}
-          rowsLength={items.length}
+          totalPages={Math.max(1, Math.ceil((data?.total ?? 0) / pageSize))}
           onPageChange={setPage}
+          summary={<>Showing {(data?.total ?? 0) === 0 ? 0 : (page - 1) * pageSize + 1}–{Math.min(page * pageSize, data?.total ?? 0)} of {data?.total ?? 0} notifications</>}
+          pageSize={pageSize}
           onPageSizeChange={setPageSize}
         />
       )}

@@ -19,7 +19,7 @@ import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Find, Meter, OpusCheckbox, OpusEmptyState, OpusToast, Who, useOpusToast } from '@/opus/ui';
+import { Badge, Find, Meter, OpusCheckbox, OpusEmptyState, OpusPagination, OpusToast, Who, useOpusToast } from '@/opus/ui';
 import { money } from '@/opus/money';
 import { formatDateOnly } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
@@ -453,21 +453,12 @@ export default function OpusLicenses() {
               />
             ))}
           </ul>
-          {total > 0 && (
-            <div className="op-warr-pager">
-              <span role="status">
-                {total.toLocaleString()} licenses · Page {page} of {pages}
-              </span>
-              <span className="op-asset-pager-tools">
-                <button type="button" className="op-btn" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-                  Previous
-                </button>
-                <button type="button" className="op-btn" disabled={page >= pages} onClick={() => setPage((p) => Math.min(pages, p + 1))}>
-                  Next
-                </button>
-              </span>
-            </div>
-          )}
+          <OpusPagination
+            page={page}
+            totalPages={pages}
+            onPageChange={(p) => setPage(p)}
+            summary={<>{total.toLocaleString()} licenses</>}
+          />
         </>
       )}
 

@@ -48,7 +48,7 @@ import AddAssetForm from '@/components/AddAssetForm';
 import DatePicker from '@/components/DatePicker';
 import Select from '@/components/Select';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Find, OpusCheckbox, OpusEmptyState, OpusToast, useOpusToast, Who } from '@/opus/ui';
+import { Badge, Find, OpusCheckbox, OpusEmptyState, OpusPagination, OpusToast, useOpusToast, Who } from '@/opus/ui';
 import { money } from '@/opus/money';
 import { allowedAssetStatuses, bulkAllowedAssetStatuses } from '@/lib/assetStatus';
 import { formatDateOnly, pretty } from '@/lib/utils';
@@ -1186,26 +1186,15 @@ export default function OpusAssets() {
             ))}
           </div>
 
-          <div className="op-asset-pager">
-            <span role="status">
-              Showing {filteredTotal === 0 ? 0 : (page - 1) * pageSize + 1}–{Math.min(page * pageSize, filteredTotal)} of {filteredTotal.toLocaleString()} matching
-              {q ? ' (searched in the loaded window)' : ''}
-            </span>
-            <span className="op-asset-pager-tools">
-              <Select
-                ariaLabel="Rows per page"
-                value={String(pageSize)}
-                onChange={(v) => {
-                  setPageSizeState(Number(v));
-                  setPage(1);
-                }}
-                options={PAGE_SIZE_OPTIONS.map((n) => ({ value: String(n), label: `${n} per page` }))}
-              />
-              <button type="button" className="op-btn" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</button>
-              <span>Page {page} of {pageCount}</span>
-              <button type="button" className="op-btn" disabled={page >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>Next</button>
-            </span>
-          </div>
+          <OpusPagination
+            page={page}
+            totalPages={pageCount}
+            onPageChange={(p) => setPage(p)}
+            summary={<>Showing {filteredTotal === 0 ? 0 : (page - 1) * pageSize + 1}–{Math.min(page * pageSize, filteredTotal)} of {filteredTotal.toLocaleString()} matching{q ? ' (searched in the loaded window)' : ''}</>}
+            pageSize={pageSize}
+            pageSizeOptions={PAGE_SIZE_OPTIONS}
+            onPageSizeChange={(n) => { setPageSizeState(n); setPage(1); }}
+          />
           {truncated && (
             <p role="status" className="op-quiet">
               Showing the first {windowRows.length} of {total.toLocaleString()} assets matching the filters — narrow the filters to see the rest.

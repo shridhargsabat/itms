@@ -7,7 +7,7 @@ import DatePicker from '@/components/DatePicker';
 import { formatDate } from '@/lib/utils';
 import { formatAuditAction, formatEnumSentence } from '@/lib/formatEnum';
 import { useServerPagination } from '@/lib/usePagination';
-import { Badge, OpusEmptyState } from '@/opus/ui';
+import { Badge, OpusEmptyState, OpusPagination } from '@/opus/ui';
 
 /**
  * Opus Audit Log (F9a, #455) — behaviour ported from the fixed
@@ -322,22 +322,14 @@ export default function OpusAuditLog() {
               </tbody>
             </table>
           </div>
-          <div className="op-tkt-pager">
-            <span role="status">
-              Showing {showFrom}–{showTo} of {total} events
-            </span>
-            <span className="op-tkt-pager-tools">
-              <Select
-                ariaLabel="Rows per page"
-                value={String(pageSize)}
-                onChange={(v) => setPageSize(Number(v))}
-                options={[10, 20, 50, 100].map((n) => ({ value: String(n), label: `${n} per page` }))}
-              />
-              <button type="button" className="op-btn" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Prev</button>
-              <span>Page {page} of {totalPages}</span>
-              <button type="button" className="op-btn" disabled={page >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>Next</button>
-            </span>
-          </div>
+          <OpusPagination
+            page={page}
+            totalPages={totalPages}
+            onPageChange={(p) => setPage(p)}
+            summary={<>Showing {showFrom}–{showTo} of {total} events</>}
+            pageSize={pageSize}
+            onPageSizeChange={setPageSize}
+          />
         </>
       )}
     </div>
