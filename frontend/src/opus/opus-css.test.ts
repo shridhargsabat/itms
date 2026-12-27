@@ -740,7 +740,7 @@ describe('opus.css table surfaces (audit #1 P0)', () => {
   });
 
   it('keeps a start inset on the Reports first column and log density on Audit rows', () => {
-    expect(css).toMatch(/\.op-reports th:first-child,\s*\[data-family="opus"\] \.op-reports td:first-child\s*{[^}]*padding-inline-start:\s*12px/s);
+    expect(css).toMatch(/\.op-reports th:first-child,\s*\[data-family="opus"\] \.op-reports td:first-child\s*{[^}]*padding-inline-start:\s*18px/s);
     expect(css).toMatch(/\[data-family="opus"\] \.op-audit \.op-tkt-table td\s*{[^}]*padding-top:\s*1px[^}]*padding-bottom:\s*1px/s);
   });
 
@@ -865,6 +865,36 @@ describe('opus.css unified semantic badge (audit #9/#10, t_56f7e924)', () => {
     for (const cls of ['op-set-alert', 'op-scan-offerr', 'op-scan-flash']) {
       expect(fontSize(cls), `.${cls} == 14px`).toBe(14);
     }
+  });
+});
+
+describe('opus.css page titles (audit #16)', () => {
+  const dir2 = dirname(fileURLToPath(import.meta.url));
+  const read = (f: string) => readFileSync(resolve(dir2, f), 'utf8');
+
+  it('Reports table first column keeps an 18px start inset (matches the column padding)', () => {
+    expect(css).toMatch(
+      /\.op-reports th:first-child, \[data-family="opus"\] \.op-reports td:first-child \{[^}]*padding-inline-start: 18px;/,
+    );
+    expect(css).not.toMatch(/\.op-reports th:first-child[^{]*\{[^}]*padding-inline-start:\s*12px/);
+  });
+
+  it('Licenses savings figure is not an h1 and the old hero-head wrapper is gone', () => {
+    const src = read('OpusLicenses.tsx');
+    expect(src).not.toContain('<h1>\n            {savingsPending');
+    expect(src).not.toContain('op-lic-head');
+    expect(src).toContain('op-lic-hero-fig');
+    expect(css).not.toContain('.op-lic-hero h1');
+    expect(css).toContain('.op-lic-hero-fig');
+    expect(css).toContain('.op-lic-savingsband');
+  });
+
+  it('Reports has no 30px sidebar h1; the shared page-head carries the title', () => {
+    const src = read('OpusReports.tsx');
+    expect(src).toContain('className="op-page-head"');
+    expect(src).not.toContain('.op-reports-nav h1');
+    expect(css).not.toContain('.op-reports-nav h1');
+    expect(css).toMatch(/\.op-reports-article > header h2 \{[^}]*font-weight: 600;/);
   });
 });
 

@@ -334,15 +334,39 @@ export default function OpusLicenses() {
     void alertsQ.refetch();
   };
 
+  // Audit #16: the savings figure used to be the page <h1> ("₹0 a year") with
+  // no page title. The shared page-head now carries the title + the one
+  // Register CTA; the savings band sits below it and collapses to a single
+  // quiet line when nothing is saveable yet.
+  const savingsPending = summaryQ.isPending || detailsPending;
+  const savingsZero = !savingsPending && heroByCurrency.length === 0;
+
   return (
     <div className="op-lic">
-      <div className="op-lic-head">
-        <header className="op-lic-hero">
+      <header className="op-page-head">
+        <div>
+          <h1>Licenses</h1>
+          <p>Track what you pay for against what you use.</p>
+        </div>
+        {isAdmin && (
+          <button type="button" className="op-btn primary" onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" className="h-5 w-5" /> Register License
+          </button>
+        )}
+      </header>
+
+      {savingsZero ? (
+        <p className="op-lic-savingsband">
+          No savings found yet — empty paid seats and seats assigned 60+ days ago will
+          show here once they carry a cost per seat.
+        </p>
+      ) : (
+        <div className="op-lic-hero">
           <p className="op-quiet" style={{ margin: 0 }}>You could save</p>
-          <h1>
-            {summaryQ.isPending || detailsPending ? 'Counting…' : heroText}
+          <p className="op-lic-hero-fig">
+            {savingsPending ? 'Counting…' : heroText}
             <small> a year</small>
-          </h1>
+          </p>
           <p style={{ margin: 0 }}>
             by dropping empty paid seats and reclaiming seats assigned 60+ days ago.
           </p>
@@ -351,13 +375,8 @@ export default function OpusLicenses() {
             by currency{detailsPending && summaryQ.data ? ' — still counting aging seats' : ''}
             {detailErrorIds.size > 0 ? ' — aging seats couldn’t be checked for some licenses' : ''}.
           </p>
-        </header>
-        {isAdmin && (
-          <button type="button" className="op-btn primary" onClick={() => setCreating(true)}>
-            <Plus aria-hidden="true" className="h-5 w-5" /> Register License
-          </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {(summaryQ.data?.total ?? 0) > summaryItems.length && (
         <p className="op-quiet" style={{ fontSize: 13, marginTop: -8 }}>
@@ -407,13 +426,6 @@ export default function OpusLicenses() {
           title={debouncedSearch ? `No licenses match “${debouncedSearch}”` : tab === 'expired' ? 'No expired licenses' : tab === 'expiring' ? 'Nothing expiring soon' : 'No licenses registered yet'}
           description={debouncedSearch ? undefined : tab === 'expired' ? 'Every license is current — nothing has lapsed.' : tab === 'expiring' ? 'Nothing expires in the next 90 days. Renewals will surface here automatically.' : 'Register your first license to start tracking seats, cost, and renewals.'}
           onClear={debouncedSearch ? () => setSearchInput('') : undefined}
-          action={
-            tab === 'all' && !debouncedSearch && isAdmin ? (
-              <button type="button" className="op-btn primary" onClick={() => setCreating(true)}>
-                <Plus aria-hidden="true" className="h-5 w-5" /> Register License
-              </button>
-            ) : undefined
-          }
         />
       ) : (
         <>

@@ -127,6 +127,28 @@ function renderReports() {
 }
 
 describe('OpusReports suite', () => {
+  it('uses the shared page-head: one h1 "Reports", report title stays an h2 (audit #16)', async () => {
+    renderReports();
+    expect(await screen.findByText('12 solved, 83% on time.')).toBeTruthy();
+    const h1s = screen.getAllByRole('heading', { level: 1 });
+    expect(h1s).toHaveLength(1);
+    expect(h1s[0].textContent).toBe('Reports');
+    expect(h1s[0].closest('.op-page-head')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Team performance' })).toBeTruthy();
+  });
+
+  it('banner says "no on-time data" (never "0% on time") when every percent cell is null (audit #16)', async () => {
+    h.getReport.mockResolvedValue({
+      ...TEAM,
+      rows: [['Ada Agent', 1, 2, null, 0]],
+      summary: '1 ticket solved, with no on-time data.',
+    });
+    renderReports();
+    expect(await screen.findByText('1 ticket solved, with no on-time data.')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('0% on time');
+    expect(screen.getAllByText('–').length).toBeGreaterThanOrEqual(1);
+  });
+
   it('renders a dated payload: server summary verbatim, typed formatting, right-aligned numerics, null as –, footer with generated_for', async () => {
     renderReports();
     expect(await screen.findByText('12 solved, 83% on time.')).toBeTruthy();

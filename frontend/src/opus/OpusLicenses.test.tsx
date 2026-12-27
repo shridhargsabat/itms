@@ -189,7 +189,11 @@ describe('OpusLicenses', () => {
     renderLicenses();
     // Figma (15 free + 2 aging) × 2000 = 34,000; Notion 6 × 500 = 3,000;
     // Slack over-limit contributes 0; Zoom balanced contributes 0.
-    const hero = await screen.findByRole('heading', { name: /₹37,000/ });
+    // Audit #16: the page <h1> is "Licenses" (shared page-head); the savings
+    // figure below it is plain text, never a heading.
+    expect(screen.getByRole('heading', { level: 1, name: 'Licenses' })).toBeTruthy();
+    const hero = await screen.findByText(/₹37,000/);
+    expect(hero.tagName).not.toBe('H1');
     expect(hero.textContent).toContain('a year');
     expect(screen.getAllByText(/assigned 60\+ days ago/).length).toBeGreaterThan(0);
     // Honesty: no "unused" claim anywhere (last_used_at is never populated).
@@ -316,7 +320,7 @@ describe('OpusLicenses', () => {
     );
     // Hero loses only Figma's aging term (15 free × 2000 + Notion 6 × 500)
     // and says aging couldn't be checked — no silent omission.
-    expect(await screen.findByRole('heading', { name: /₹33,000/ })).toBeTruthy();
+    expect(await screen.findByText(/₹33,000/)).toBeTruthy();
     expect(screen.getByText(/aging seats couldn’t be checked for some licenses/)).toBeTruthy();
   });
 
@@ -383,6 +387,28 @@ describe('OpusLicenses', () => {
     mockLicenses.mockResolvedValue({ items: [], total: 0 });
     renderLicenses();
     expect(await screen.findByText(/No licenses registered yet/)).toBeTruthy();
+    // Audit #16: shared page title, collapsed savings band (no ₹0 hero), and
+    // exactly ONE Register License CTA (the page-head one).
+    expect(screen.getByRole('heading', { level: 1, name: 'Licenses' })).toBeTruthy();
+    expect(screen.getByText(/No savings found yet/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('₹0');
+    expect(document.body.textContent).not.toContain('You could save');
+    expect(screen.getAllByRole('button', { name: /Register License/ })).toHaveLength(1);
+  });
+
+  it('collapses the savings band to one line when licenses exist but nothing is saveable', async () => {
+    // Zoom only: fully in use, so the saving is ₹0 with a non-empty register.
+    mockLicenses.mockImplementation(async () => ({ items: [ZOOM], total: 1 }));
+    renderLicenses();
+    expect(await screen.findByText(/No savings found yet/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('₹0');
+    expect(screen.queryByText(/You could save/)).toBeNull();
+  });
+
+  it('renders exactly one Register License CTA on a populated register (audit #16)', async () => {
+    renderLicenses();
+    await screen.findByRole('button', { name: /Figma,/ });
+    expect(screen.getAllByRole('button', { name: /Register License/ })).toHaveLength(1);
   });
 
   it('shows an error panel with retry when the list fails', async () => {
