@@ -45,6 +45,12 @@
   --op-badge-danger-fg: #b3201f;
   --op-radius: 12px;
   --op-radius-lg: 20px;
+  /* Shared page container (audit #20): the one content measure every
+     workspace page aligns to — the top-bar inner row and <main> both cap
+     at this width plus the same fluid gutter (see the combined
+     .op-topbar-inner/.op-main rule below), so header and content edges
+     coincide at every viewport width. */
+  --op-page-max: 1244px;
   --op-ctl: 44px;
   /* Same --t-* mapping as the html blocks below, repeated here so a nested
      data-family="opus" wrapper (ThemeManager's live preview card) resolves
@@ -226,8 +232,12 @@
   position: sticky; top: 0; z-index: 40;
   display: flex; align-items: center; gap: 12px;
   /* viewport-fit=cover + black-translucent status bar (#468): keep the bar
-     clear of the iOS status bar and the landscape notch/home-indicator. */
-  padding: calc(10px + env(safe-area-inset-top)) max(4vw, 16px, env(safe-area-inset-left), env(safe-area-inset-right)) 10px;
+     clear of the iOS status bar and the landscape notch/home-indicator.
+     Inline padding is ZERO here — the workspace bar's inner row
+     (.op-topbar-inner, OpusShell only) carries the shared page gutter and
+     cap so its edges line up with <main> (audit #20); the portal bar
+     (.op-p-bar) overrides this padding wholesale and has no inner row. */
+  padding: calc(10px + env(safe-area-inset-top)) 0 10px;
   background: var(--op-bg);
   border-bottom: 1px solid var(--op-line);
 }
@@ -322,7 +332,23 @@
 }
 [data-family="opus"] .op-menu-row:hover { background: var(--op-hover); }
 [data-family="opus"] .op-menu-row.on { background: var(--op-hover); font-weight: 600; }
-[data-family="opus"] .op-main { padding: 24px max(4vw, 16px, env(safe-area-inset-left), env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)); max-width: 1360px; margin-inline: auto; width: 100%; box-sizing: border-box; }
+/* Shared page container (audit #20): ONE box model for the workspace
+   top-bar inner row and <main> — cap = content measure (--op-page-max)
+   plus the same fluid gutter on both sides, centred with auto margins,
+   gutter as inline padding. Header brand/account edges therefore land
+   exactly on the content edges at every width (previously the bar used
+   raw 4vw padding full-bleed while <main> capped at 1360px, so the edges
+   sat 40px apart at 1440px). Narrow pages (.op-notif/.op-acct/.op-scan)
+   keep their own max-widths but no longer centre themselves — they start
+   at this container's left edge like every other page. */
+[data-family="opus"] .op-topbar-inner,
+[data-family="opus"] .op-main {
+  box-sizing: border-box; width: 100%; margin-inline: auto;
+  max-width: calc(var(--op-page-max) + 2 * max(4vw, 16px, env(safe-area-inset-left), env(safe-area-inset-right)));
+  padding-inline: max(4vw, 16px, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+[data-family="opus"] .op-topbar-inner { display: flex; align-items: center; gap: 12px; }
+[data-family="opus"] .op-main { padding-block: 24px calc(96px + env(safe-area-inset-bottom)); }
 [data-family="opus"] .op-main.flush { padding: 0; max-width: none; }
 
 /* — Phone bottom tab bar + More sheet (#485, ≤640px only) — */
@@ -1408,7 +1434,7 @@
 }
 
 /* — F10 (#456): Notifications, Account, Labels, Scan — */
-[data-family="opus"] .op-notif { display: grid; gap: 12px; max-width: 672px; margin: 0 auto; width: 100%; min-width: 0; }
+[data-family="opus"] .op-notif { display: grid; gap: 12px; max-width: 672px; width: 100%; min-width: 0; }
 [data-family="opus"] .op-notif .op-page-head { margin-bottom: 4px; }
 [data-family="opus"] .op-notif-alert { margin: 0; border: 1px solid var(--op-bad); color: var(--op-bad); background: var(--op-surface); border-radius: var(--op-radius); padding: 12px 16px; font-size: 14px; overflow-wrap: anywhere; box-sizing: border-box; }
 [data-family="opus"] .op-notif-panel { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); padding: 24px 16px; text-align: center; box-sizing: border-box; min-width: 0; }
@@ -1432,7 +1458,7 @@
 [data-family="opus"] .op-notif-date { color: var(--op-soft); font-size: 12px; }
 [data-family="opus"] .op-notif-dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--op-accent); }
 
-[data-family="opus"] .op-acct { display: grid; gap: 16px; max-width: 448px; margin: 0 auto; width: 100%; min-width: 0; }
+[data-family="opus"] .op-acct { display: grid; gap: 16px; max-width: 448px; width: 100%; min-width: 0; }
 [data-family="opus"] .op-acct .op-page-head { margin-bottom: 0; }
 [data-family="opus"] .op-acct-panel { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); padding: 16px 20px; min-width: 0; box-sizing: border-box; }
 [data-family="opus"] .op-acct-name { font-size: 14px; font-weight: 650; margin: 0; overflow-wrap: anywhere; }
@@ -1470,7 +1496,7 @@
 [data-family="opus"] .op-lab-pagertools { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-inline-start: auto; }
 [data-family="opus"] .op-lab-printbody { display: flex; flex-direction: column; align-items: center; gap: 16px; min-width: 0; }
 
-[data-family="opus"] .op-scan { display: grid; gap: 16px; max-width: 1024px; margin: 0 auto; width: 100%; min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-scan { display: grid; gap: 16px; max-width: 1024px; width: 100%; min-width: 0; box-sizing: border-box; }
 [data-family="opus"] .op-scan .op-page-head { margin-bottom: 0; }
 [data-family="opus"] .op-scan-flash { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); background: var(--op-surface); padding: 12px 16px; font-size: 14px; overflow-wrap: anywhere; min-width: 0; box-sizing: border-box; }
 [data-family="opus"] .op-scan-flash.ok { border-color: var(--op-good); color: var(--op-good); }

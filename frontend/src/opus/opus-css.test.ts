@@ -164,18 +164,20 @@ function ruleBody(cls: string): string {
 }
 
 describe('opus.css safe-area insets (#468)', () => {
-  it('.op-topbar clears the iOS status bar and landscape insets', () => {
+  it('.op-topbar clears the iOS status bar; landscape insets live on the shared page gutter', () => {
     const body = ruleBody('op-topbar');
     expect(body).toContain('calc(10px + env(safe-area-inset-top))');
-    expect(body).toContain('env(safe-area-inset-left)');
-    expect(body).toContain('env(safe-area-inset-right)');
+    // Inline padding moved to .op-topbar-inner (shared page container,
+    // audit #20) — pinned in the audit #20 block below.
+    expect(body).not.toContain('max(4vw');
   });
 
   it('.op-main carries the bottom inset and landscape insets', () => {
-    const body = ruleBody('op-main');
-    expect(body).toContain('calc(96px + env(safe-area-inset-bottom))');
-    expect(body).toContain('env(safe-area-inset-left)');
-    expect(body).toContain('env(safe-area-inset-right)');
+    // First .op-main match is the combined .op-topbar-inner/.op-main rule.
+    const shared = ruleBody('op-main');
+    expect(shared).toContain('env(safe-area-inset-left)');
+    expect(shared).toContain('env(safe-area-inset-right)');
+    expect(css).toContain('padding-block: 24px calc(96px + env(safe-area-inset-bottom))');
   });
 
   it('bottom-anchored surfaces carry the bottom (and top/side) insets', () => {
@@ -409,6 +411,46 @@ describe('opus.css reports print block (F8, #454)', () => {
     const body = ruleBody('op-reports-scroll');
     expect(body).toContain('overflow-x: auto');
     expect(css).toContain('.op-reports-scroll td:not(:first-child)');
+  });
+});
+
+describe('opus.css shared page container (audit #20)', () => {
+  it('defines the one content measure --op-page-max', () => {
+    expect(css).toContain('--op-page-max: 1244px');
+  });
+
+  it('caps .op-topbar-inner and .op-main with the SAME box (cap + gutter)', () => {
+    expect(css).toMatch(
+      /\[data-family="opus"\] \.op-topbar-inner,\s*\[data-family="opus"\] \.op-main\s*{[^}]*max-width:\s*calc\(var\(--op-page-max\) \+ 2 \* max\(4vw, 16px, env\(safe-area-inset-left\), env\(safe-area-inset-right\)\)\)/s,
+    );
+    const shared = ruleBody('op-main');
+    expect(shared).toContain('margin-inline: auto');
+    expect(shared).toContain(
+      'padding-inline: max(4vw, 16px, env(safe-area-inset-left), env(safe-area-inset-right))',
+    );
+    expect(shared).not.toContain('1360px');
+  });
+
+  it('.op-topbar-inner is the flex row the header used to be', () => {
+    const inner = ruleBody('op-topbar-inner');
+    expect(inner).toContain('display: flex');
+    expect(inner).toContain('align-items: center');
+  });
+
+  it('narrow pages keep their measures but never centre themselves', () => {
+    // Left edges must match every other page (audit #20: Scan 208,
+    // Notifications 384, Account 496 vs 98 elsewhere at 1440px).
+    for (const [cls, measure] of [
+      ['op-notif', '672px'],
+      ['op-acct', '448px'],
+      ['op-scan', '1024px'],
+      ['op-set', '672px'],
+    ] as const) {
+      const body = ruleBody(cls);
+      expect(body, cls).toContain(`max-width: ${measure}`);
+      expect(body, cls).not.toContain('margin: 0 auto');
+      expect(body, cls).not.toContain('margin-inline: auto');
+    }
   });
 });
 

@@ -419,6 +419,10 @@ export default function OpusShell() {
     <div className="op-root">
       <UpdateToast />
       <header className="op-topbar">
+        {/* Inner row carries the shared page container (audit #20) so the
+            brand/account edges align with <main>'s content edges; the
+            header itself keeps the full-bleed background + border. */}
+        <div className="op-topbar-inner">
         <NavLink to="/" className="op-brand" aria-label="ITMS home">
           <span className="op-logo" aria-hidden="true">
             IT
@@ -492,6 +496,7 @@ export default function OpusShell() {
         <div className="op-bar-end">
           <NotificationsBell className="op-bell" />
           <OpusAccountMenu mode="workspace" />
+        </div>
         </div>
       </header>
 
