@@ -85,6 +85,18 @@ echo "==> Pushed ${BACKEND_IMG}:${TAG} + ${LATEST_TAG}"
 
 # ── 4. Build + push frontend ────────────────────────────────────────────
 echo "==> Building frontend..."
+# What's-new manifest (frontend/public/whats-new.json): generated from the
+# checkout's merge history BEFORE the docker build so it is baked into the
+# image. Best-effort only — a missing node/git must never fail the deploy
+# (the UI falls back to "No change notes for this build."). BUILD_SHA=$TAG
+# pins the manifest build id to the image tag being built.
+WN_NODE="$(command -v node 2>/dev/null || true)"
+[ -n "$WN_NODE" ] || [ ! -x /root/.hermes/node/bin/node ] || WN_NODE=/root/.hermes/node/bin/node
+if [ -n "$WN_NODE" ]; then
+  BUILD_SHA="$TAG" "$WN_NODE" scripts/whats-new.mjs || echo "!! WARN: whats-new manifest generation failed — continuing without it" >&2
+else
+  echo "!! WARN: node not found — skipping whats-new manifest generation" >&2
+fi
 # BUILD_SHA is baked into the runtime so the in-app version badge + PWA show
 # the exact deploy commit (frontend Dockerfile ARG BUILD_SHA).
 docker build --build-arg BUILD_SHA="$TAG" \

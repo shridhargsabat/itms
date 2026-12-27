@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Eye, EyeOff } from 'lucide-react';
 import { changePassword, getCachedUser, getRoles } from '@/api/client';
 import { roleLabel } from '@/lib/roleLabel';
+import { useWhatsNew } from '@/lib/whatsNew';
 import { errProps } from '@/components/FieldError';
 
 /** Opus Account (F10, #456) — port of the fixed Calm account view + glass
@@ -27,6 +28,7 @@ export default function OpusAccount() {
   const [ok, setOk] = useState(false);
   const [errors, setErrors] = useState<{ cur?: string; pw?: string; pw2?: string }>({});
   const user = getCachedUser();
+  const { build: whatsNewBuild, openManual } = useWhatsNew({ userId: user?.id ?? null });
   const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   useEffect(() => () => { setCur(''); setPw(''); setPw2(''); }, []);
   const mutation = useMutation({
@@ -102,6 +104,13 @@ export default function OpusAccount() {
           <p className="op-acct-role">{roleLabel(user.role, roles.data)}</p>
         </section>
       )}
+      <section className="op-acct-panel" aria-label="What's new">
+        <p className="op-acct-name">What&apos;s new</p>
+        <p className="op-acct-email">build {whatsNewBuild}</p>
+        <button type="button" className="op-btn" onClick={() => void openManual()} style={{ marginTop: 8 }}>
+          What&apos;s new
+        </button>
+      </section>
       <form
         className="op-acct-panel op-acct-form"
         noValidate

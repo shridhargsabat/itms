@@ -42,6 +42,14 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
+            // What's-new manifest: always network (no-store fetch) so a
+            // pending deploy's notes read fresh even before Reload; never
+            // precached (not in globPatterns — .json is not globbed).
+            urlPattern: /^https?:\/\/[^/]+\/whats-new\.json$/,
+            handler: 'NetworkOnly',
+            method: 'GET',
+          },
+          {
             // R3-CT-08 (#294): CSV exports (assets/tickets /export) must NEVER
             // be cached as fresh API data — otherwise an offline re-export
             // silently downloads stale CSV and evicts real list entries.
