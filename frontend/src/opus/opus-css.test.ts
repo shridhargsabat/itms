@@ -841,6 +841,31 @@ describe('opus.css unified semantic badge (audit #9/#10, t_56f7e924)', () => {
     expect(dash).not.toContain("color: 'var(--op-s3)' },\n                ]");
     expect(dash).toContain("value: data.warranty_cover.expired, color: 'var(--op-bad)'");
   });
+
+  it('Scan + Settings helper text is at least 13px and errors are 14px (audit #19)', () => {
+    const fontSize = (cls: string): number => {
+      const body = ruleBody(cls);
+      const m = body.match(/font-size:\s*(\d+)px/);
+      expect(m, `.${cls} declares font-size`).toBeTruthy();
+      return Number(m?.[1]);
+    };
+    const helpers = [
+      // Settings helpers / instructions / status
+      'op-set-themedesc', 'op-set-note', 'op-set-sub', 'op-set-banner', 'op-set-domainsnote',
+      'op-set-redirectinput', 'op-set-saved', 'op-set-footnote',
+      // Scan helpers / instructions / secondary text
+      'op-scan-mono-sub', 'op-scan-offsub', 'op-scan-chip', 'op-scan-h2', 'op-scan-statlabel',
+      'op-scan-statmeta', 'op-scan-target', 'op-scan-more', 'op-scan-recenth', 'op-scan-recentrow',
+      'op-scan-recenttime',
+    ];
+    for (const cls of helpers) {
+      expect(fontSize(cls), `.${cls} >= 13px`).toBeGreaterThanOrEqual(13);
+    }
+    // Errors (role=alert surfaces) are 14px.
+    for (const cls of ['op-set-alert', 'op-scan-offerr', 'op-scan-flash']) {
+      expect(fontSize(cls), `.${cls} == 14px`).toBe(14);
+    }
+  });
 });
 
 describe('dashboard zero-state charts (audit #15)', () => {

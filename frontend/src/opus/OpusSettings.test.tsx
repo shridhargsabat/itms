@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusSettings from './OpusSettings';
+import { THEMES } from '@/components/ThemeManager';
 import type { OAuthConfig } from '@/api/types';
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -138,6 +139,20 @@ describe('OpusSettings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy redirect URI' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/api/v1/auth/oauth/callback`));
     expect(await screen.findByText('Copied')).toBeTruthy();
+  });
+
+  it('shows the setup steps above the Save button inside the SSO form (audit #19), and the Opus theme says plum not magenta', async () => {
+    renderSettings();
+    await screen.findByLabelText('OAuth Client ID');
+    const steps = screen.getByText(/Setup: Google Cloud Console/);
+    const saveBtn = screen.getByRole('button', { name: 'Save configuration' });
+    // Steps precede Save in DOM order and live inside the same form.
+    expect(steps.compareDocumentPosition(saveBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(steps.closest('form')).toBeTruthy();
+    expect(saveBtn.closest('form')).toBe(steps.closest('form'));
+    const opus = THEMES.find((t) => t.value === 'opus-light');
+    expect(opus?.description).toContain('plum accent');
+    expect(opus?.description).not.toContain('magenta');
   });
 
   it('Change theme opens the shared ThemeManager modal', async () => {
