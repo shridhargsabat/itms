@@ -52,6 +52,7 @@
      coincide at every viewport width. */
   --op-page-max: 1244px;
   --op-ctl: 44px;
+  --op-ctl-compact: 36px;
   /* Same --t-* mapping as the html blocks below, repeated here so a nested
      data-family="opus" wrapper (ThemeManager's live preview card) resolves
      the opus palette too — direct declarations beat inherited root tokens. */
@@ -431,6 +432,48 @@
 [data-family="opus"] .op-btn.primary { background: var(--op-accent); color: var(--op-on-accent); border-color: var(--op-accent); }
 [data-family="opus"] .op-btn.primary:hover { filter: brightness(1.12); }
 [data-family="opus"] .op-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+/* Control heights (audit #22): ONE height scale for every opus control —
+   44px default (--op-ctl), 36px compact (--op-ctl-compact, toolbars and
+   inline table/dismiss actions), one 12px radius (--op-radius). The shared
+   Select/DatePicker triggers carry the select-trigger/date-trigger hook
+   classes so they take the same-token metrics here; the portal sub-family
+   keeps its own 46px/23px scale via its .op-portal scope (excluded below —
+   portalled modals/drawers carry the op-portal class from portal callers,
+   page-level portal controls sit inside .op-root.op-portal). */
+[data-family="opus"] .op-btn.compact { min-height: var(--op-ctl-compact); padding: 4px 12px; font-size: 14px; }
+[data-family="opus"] .op-root:not(.op-portal) .select-trigger,
+[data-family="opus"] .op-root:not(.op-portal) .date-trigger,
+[data-family="opus"] .op-modal:not(.op-portal) .select-trigger,
+[data-family="opus"] .op-modal:not(.op-portal) .date-trigger,
+[data-family="opus"] .op-drawer:not(.op-portal) .select-trigger,
+[data-family="opus"] .op-drawer:not(.op-portal) .date-trigger {
+  min-height: var(--op-ctl); border-radius: var(--op-radius);
+}
+/* Masters toolbar = compact tier: search, selects and the primary action
+   all render at 36px on one row (was search ~38 / select ~42 / button
+   36-or-32). The search box takes the TEXT-FIELD style (surface fill +
+   strong border, like .op-find/.op-mst-input) instead of the tinted
+   filled style the selects keep via .glass-dense in opus. */
+[data-family="opus"] .op-root:not(.op-portal) .master-toolbar .master-search,
+[data-family="opus"] .op-root:not(.op-portal) .master-toolbar .select-trigger,
+[data-family="opus"] .op-root:not(.op-portal) .master-toolbar .op-mst-cta {
+  height: var(--op-ctl-compact); min-height: var(--op-ctl-compact);
+  padding-block: 4px; border-radius: var(--op-radius);
+}
+[data-family="opus"] .op-root:not(.op-portal) .master-toolbar .master-search {
+  background: var(--op-surface); border: 1px solid var(--op-line-strong); color: var(--op-ink);
+}
+[data-family="opus"] .op-root:not(.op-portal) .master-toolbar .master-search:focus { border-color: var(--op-accent); }
+[data-family="opus"] .op-root:not(.op-portal) .master-toolbar .op-mst-cta { font-size: 14px; }
+/* Auth submits are the standard primary size (44px/12px): the shared
+   Button lg recipe (h-10/rounded-lg) made "Sign in" the smallest control
+   on the login card (~39px measured). The Google button's radius is an
+   inline style on the shared component, so the opus override needs
+   !important to win over the inline declaration — scoped to opus login. */
+[data-family="opus"] .op-auth-submit {
+  height: var(--op-ctl); min-height: var(--op-ctl); border-radius: var(--op-radius);
+}
+[data-family="opus"] .op-login-google { border-radius: var(--op-radius) !important; }
 [data-family="opus"] .op-badge { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-weight: 600; font-size: 13px; line-height: 1.25; border-radius: 999px; padding: 3px 10px; max-width: 100%; flex: none; }
 [data-family="opus"] .op-badge.neutral { color: var(--op-badge-neutral-fg); background: var(--op-badge-neutral-bg); }
 [data-family="opus"] .op-badge.info { color: var(--op-badge-info-fg); background: var(--op-badge-info-bg); }
@@ -775,12 +818,12 @@
 [data-family="opus"] .op-tkt-toolbar > form { flex: 1 1 220px; min-width: 0; }
 [data-family="opus"] .op-tkt-subtoolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 16px; }
 [data-family="opus"] .op-tkt-recent { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; font-size: 13px; }
-[data-family="opus"] .op-tkt-chip { min-height: 32px; padding: 4px 10px; border-radius: 16px; border: 1px solid var(--op-line-strong); background: var(--op-surface); color: var(--op-ink); font: inherit; cursor: pointer; }
+[data-family="opus"] .op-tkt-chip { min-height: var(--op-ctl-compact); padding: 4px 10px; border-radius: 16px; border: 1px solid var(--op-line-strong); background: var(--op-surface); color: var(--op-ink); font: inherit; cursor: pointer; }
 [data-family="opus"] .op-tkt-chip:hover { background: var(--op-hover); }
 [data-family="opus"] .op-tkt-filters-active { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--op-soft); }
 [data-family="opus"] .op-tkt-notices { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
 [data-family="opus"] .op-tkt-overdue-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border-radius: 16px; border: 1px solid var(--op-bad); color: var(--op-bad); font-size: 13px; font-weight: 600; }
-[data-family="opus"] .op-tkt-overdue-chip button { display: grid; place-items: center; min-width: 32px; min-height: 32px; border-radius: 50%; border: 0; background: none; color: inherit; cursor: pointer; }
+[data-family="opus"] .op-tkt-overdue-chip button { display: grid; place-items: center; min-width: var(--op-ctl-compact); min-height: var(--op-ctl-compact); border-radius: 50%; border: 0; background: none; color: inherit; cursor: pointer; }
 [data-family="opus"] .op-tkt-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; margin-bottom: 16px; border: 1px solid var(--op-bad); border-radius: var(--op-radius); background: var(--op-surface); }
 [data-family="opus"] .op-tkt-alert p { margin: 0; }
 [data-family="opus"] .op-tkt-body { min-width: 0; }
@@ -855,7 +898,7 @@
 [data-family="opus"] .op-tkt-table th { text-align: start; font-size: 13px; font-weight: 600; color: var(--op-soft); padding: 10px 12px; border-bottom: 1px solid var(--op-line); white-space: nowrap; }
 [data-family="opus"] .op-tkt-table td { padding: 10px 12px; border-bottom: 1px solid var(--op-line); vertical-align: middle; }
 [data-family="opus"] .op-tkt-table tbody tr:last-child td { border-bottom: 0; }
-[data-family="opus"] .op-tkt-sortbtn { background: none; border: 0; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; padding: 4px 2px; min-height: 32px; }
+[data-family="opus"] .op-tkt-sortbtn { background: none; border: 0; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; padding: 4px 2px; min-height: var(--op-ctl-compact); }
 [data-family="opus"] .op-tkt-row { cursor: pointer; }
 [data-family="opus"] .op-tkt-row:hover td { background: var(--op-hover); }
 [data-family="opus"] .op-tkt-row.on td { background: var(--op-tint); }
@@ -1313,10 +1356,10 @@
 [data-family="opus"] .op-cmdb-relname { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
 [data-family="opus"] .op-cmdb-relitem { display: grid; gap: 6px; min-width: 0; }
 [data-family="opus"] .op-cmdb-reltools { display: flex; justify-content: flex-end; }
-[data-family="opus"] .op-cmdb-unlinkbtn { min-height: 36px; font-size: 12px; }
+[data-family="opus"] .op-cmdb-unlinkbtn { min-height: var(--op-ctl-compact); font-size: 12px; }
 [data-family="opus"] .op-cmdb-relconfirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: flex-end; min-width: 0; }
 [data-family="opus"] .op-cmdb-relconfirmq { font-size: 13px; font-weight: 600; margin-inline-end: auto; }
-[data-family="opus"] .op-cmdb-relconfirm .op-btn { min-height: 36px; font-size: 12px; }
+[data-family="opus"] .op-cmdb-relconfirm .op-btn { min-height: var(--op-ctl-compact); font-size: 12px; }
 [data-family="opus"] .op-cmdb-relerr { flex: 1 1 100%; margin: 0; text-align: end; }
 [data-family="opus"] .op-cmdb-linkbtn { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; }
 [data-family="opus"] .op-cmdb-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
@@ -1365,7 +1408,7 @@
 [data-family="opus"] .op-mst-tbl tbody tr:last-child td { border-bottom: 0; }
 [data-family="opus"] .op-mst-tbl tbody tr[data-opus-row]:hover td { background: var(--op-hover); }
 [data-family="opus"] .op-mst-tbl tbody tr[data-opus-row]:focus-visible { outline: 2px solid var(--op-focus); outline-offset: -2px; }
-[data-family="opus"] .op-mst-sortbtn { background: none; border: 0; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; padding: 4px 2px; min-height: 32px; }
+[data-family="opus"] .op-mst-sortbtn { background: none; border: 0; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; padding: 4px 2px; min-height: var(--op-ctl-compact); }
 [data-family="opus"] .op-mst-skel { height: 24px; border-radius: 8px; background: var(--op-tint); }
 [data-family="opus"] .op-mst-switchwrap { background: none; border: 0; padding: 4px; cursor: pointer; min-width: 44px; min-height: 44px; display: grid; place-items: center; }
 [data-family="opus"] .op-mst-switchwrap:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -1526,7 +1569,7 @@
 [data-family="opus"] .op-scan-run { padding: 16px 18px; }
 [data-family="opus"] .op-scan-runhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 [data-family="opus"] .op-scan-h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--op-soft); margin: 0; display: flex; align-items: center; gap: 6px; }
-[data-family="opus"] .op-scan-endbtn { min-height: 32px; padding: 4px 12px; }
+[data-family="opus"] .op-scan-endbtn { min-height: var(--op-ctl-compact); padding: 4px 12px; }
 [data-family="opus"] .op-scan-stats { margin-top: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; min-width: 0; }
 [data-family="opus"] .op-scan-stat { border: 1px solid var(--op-line); border-radius: var(--op-radius); background: var(--op-surface); padding: 12px; min-width: 0; box-sizing: border-box; }
 [data-family="opus"] .op-scan-stat.warn { border-color: var(--op-warn); }
@@ -1777,7 +1820,7 @@
 
 /* — Home "mine": two columns, notice spans both — */
 [data-family="opus"] .op-p-mine { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 40px 64px; padding: 48px var(--op-p-pad) 96px; min-width: 0; box-sizing: border-box; }
-[data-family="opus"] .op-p-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 46px; margin: 0 0 14px; min-width: 0; }
+[data-family="opus"] .op-p-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: var(--op-ctl); margin: 0 0 14px; min-width: 0; }
 [data-family="opus"] .op-p-sec-head h2 { margin: 0; font-size: 21px; font-weight: 550; color: var(--op-ink); }
 [data-family="opus"] .op-p-sec-head a { color: var(--op-accent); font-weight: 600; }
 [data-family="opus"] .op-p-notice { grid-column: 1 / -1; background: var(--op-tint); border-radius: 24px; padding: 18px 24px; margin: 0; overflow-wrap: anywhere; min-width: 0; box-sizing: border-box; }

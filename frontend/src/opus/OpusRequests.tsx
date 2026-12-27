@@ -160,14 +160,13 @@ export default function OpusRequests() {
             {mutate.variables && (
               <button
                 type="button"
-                className="op-btn"
-                style={{ minHeight: 36 }}
+                className="op-btn compact"
                 onClick={() => mutate.mutate(mutate.variables!)}
               >
                 Retry
               </button>
             )}
-            <button type="button" className="op-btn" style={{ minHeight: 36 }} onClick={() => mutate.reset()}>Dismiss</button>
+            <button type="button" className="op-btn compact" onClick={() => mutate.reset()}>Dismiss</button>
           </span>
         </div>
       )}
@@ -177,14 +176,14 @@ export default function OpusRequests() {
           <p style={{ flex: '1 1 auto' }}>
             <strong>Request not found.</strong> It may have been deleted, or the link is wrong.
           </p>
-          <button type="button" className="op-btn" style={{ minHeight: 36 }} onClick={deepLink.dismiss}>Dismiss</button>
+          <button type="button" className="op-btn compact" onClick={deepLink.dismiss}>Dismiss</button>
         </div>
       )}
       {pinnedRequest && (
         <div className="op-req-pinned" aria-label="Linked request">
           <div className="op-req-pinned-head">
             <h2>Linked request</h2>
-            <button type="button" className="op-btn" style={{ minHeight: 36 }} onClick={deepLink.dismiss}>Dismiss</button>
+            <button type="button" className="op-btn compact" onClick={deepLink.dismiss}>Dismiss</button>
           </div>
           <RequestCard
             r={pinnedRequest}
@@ -482,7 +481,7 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
               Couldn&apos;t load request types
               {catalog.error instanceof Error ? ` — ${catalog.error.message}` : ''}.
             </p>
-            <button type="button" className="op-btn" style={{ minHeight: 36 }} onClick={() => void catalog.refetch()}>Retry</button>
+            <button type="button" className="op-btn compact" onClick={() => void catalog.refetch()}>Retry</button>
           </div>
         )}
         {!catalog.isLoading && !catalog.isError && items.length === 0 && (

@@ -377,7 +377,7 @@ export default function DatePicker({
         aria-label={ariaLabelAttr ?? ariaLabel}
         className={cn(
           inputCls,
-          'flex items-center justify-between gap-2 py-2.5 text-left disabled:cursor-not-allowed disabled:opacity-60',
+          'date-trigger flex items-center justify-between gap-2 py-2.5 text-left disabled:cursor-not-allowed disabled:opacity-60',
           triggerClassName,
         )}
       >

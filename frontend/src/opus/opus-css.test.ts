@@ -976,3 +976,97 @@ describe('dashboard zero-state charts (audit #15)', () => {
     expect(css).toMatch(/\.op-chart-empty \{[^}]*min-height: 96px/);
   });
 });
+
+describe('opus.css control heights (audit #22)', () => {
+  const dir3 = dirname(fileURLToPath(import.meta.url));
+  const readSrc = (rel: string) => readFileSync(resolve(dir3, rel), 'utf8');
+
+  it('defines the one height scale: 44 default / 36 compact / 12 radius', () => {
+    expect(css).toContain('--op-ctl: 44px;');
+    expect(css).toContain('--op-ctl-compact: 36px;');
+    expect(css).toContain('--op-radius: 12px;');
+    // Compact buttons are token-driven, not per-call inline heights.
+    const compact = css.match(/\.op-btn\.compact\s*{([^}]*)}/)?.[1] ?? '';
+    expect(compact).toContain('min-height: var(--op-ctl-compact)');
+  });
+
+  it('shared Select/DatePicker triggers take the 44px/12px standard (portal excluded)', () => {
+    // Hook classes are rendered by the shared components (additive only —
+    // other families keep their own trigger metrics).
+    expect(readSrc('../components/Select.tsx')).toContain('select-trigger');
+    expect(readSrc('../components/DatePicker.tsx')).toContain('date-trigger');
+    for (const hook of ['select-trigger', 'date-trigger']) {
+      const rule = css.match(
+        new RegExp(`:not\\(\\.op-portal\\) \\.${hook}[^{]*{([^}]*)}`),
+      )?.[1] ?? '';
+      expect(rule, `.${hook} workspace rule`).toContain('min-height: var(--op-ctl)');
+      expect(rule, `.${hook} workspace rule`).toContain('border-radius: var(--op-radius)');
+    }
+  });
+
+  it('Masters toolbar is one compact row: search + selects + action at 36px/12px', () => {
+    expect(readSrc('../components/MasterToolbar.tsx')).toContain('master-search');
+    const row = css.match(/\.master-toolbar \.master-search,\s*\[data-family="opus"\] \.op-root:not\(\.op-portal\) \.master-toolbar \.select-trigger,\s*\[data-family="opus"\] \.op-root:not\(\.op-portal\) \.master-toolbar \.op-mst-cta\s*{([^}]*)}/)?.[1] ?? '';
+    expect(row, 'master-toolbar compact row rule').toContain('height: var(--op-ctl-compact)');
+    expect(row, 'master-toolbar compact row rule').toContain('min-height: var(--op-ctl-compact)');
+    expect(row, 'master-toolbar compact row rule').toContain('border-radius: var(--op-radius)');
+    // Search uses the text-field style (surface + strong border), not the
+    // tinted filled style the selects keep.
+    const search = css.match(/\.master-toolbar \.master-search\s*{([^}]*)}/)?.[1] ?? '';
+    expect(search).toContain('background: var(--op-surface)');
+    expect(search).toContain('border: 1px solid var(--op-line-strong)');
+    expect(search).not.toContain('var(--op-tint)');
+    // The Masters primary actions carry the toolbar hook class.
+    const masters = readSrc('OpusMasters.tsx');
+    expect(masters.match(/op-mst-cta/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(masters).not.toMatch(/minHeight:\s*3[26]/);
+  });
+
+  it('login/auth submits are the standard 44px primary; Google radius joins the 12px scale', () => {
+    const submit = css.match(/\.op-auth-submit\s*{([^}]*)}/)?.[1] ?? '';
+    expect(submit).toContain('height: var(--op-ctl)');
+    expect(submit).toContain('min-height: var(--op-ctl)');
+    expect(submit).toContain('border-radius: var(--op-radius)');
+    // Inline radius on the shared Google button needs the scoped override.
+    expect(css).toMatch(/\.op-login-google\s*{[^}]*border-radius:\s*var\(--op-radius\) !important/);
+    const login = readFileSync(resolve(dir3, '../views/login/skins/OpusLogin.tsx'), 'utf8');
+    expect(login).toContain('op-auth-submit');
+    expect(login).toContain('op-login-google');
+    expect(readSrc('OpusPasswordFlow.tsx')).toContain('op-auth-submit');
+  });
+
+  it('no opus view reintroduces inline 32/36px button heights (compact class instead)', () => {
+    for (const f of ['OpusMasters.tsx', 'OpusKnowledgeBase.tsx', 'OpusRequests.tsx', 'OpusOnboarding.tsx']) {
+      expect(readSrc(f), f).not.toMatch(/minHeight:\s*3[26]/);
+    }
+    // Table sort buttons and the tickets recent-search chip sit on the
+    // compact tier token, not a one-off 32px.
+    expect(css).not.toMatch(/\.op-(mst|tkt)-sortbtn\s*{[^}]*min-height:\s*32px/);
+    expect(ruleBody('op-tkt-chip')).toContain('min-height: var(--op-ctl-compact)');
+  });
+
+  it('scan "End run" button sits on the compact tier (was 32px)', () => {
+    // .op-scan-endbtn is a secondary header action → compact tier; its 12px
+    // radius comes from the shared .op-btn rule.
+    const endbtn = css.match(/\.op-scan-endbtn\s*{([^}]*)}/)?.[1] ?? '';
+    expect(endbtn, '.op-scan-endbtn rule').toContain('min-height: var(--op-ctl-compact)');
+    expect(endbtn, '.op-scan-endbtn rule').not.toContain('32px');
+    expect(ruleBody('op-btn')).toContain('border-radius: var(--op-radius)');
+  });
+
+  it('overdue-chip dismiss button sits on the compact tier (was 32px)', () => {
+    // Compact tier target; the circular dismiss glyph keeps its 50% radius
+    // (not a 12px control corner).
+    const dismiss = css.match(/\.op-tkt-overdue-chip button\s*{([^}]*)}/)?.[1] ?? '';
+    expect(dismiss, '.op-tkt-overdue-chip button rule').toContain('min-height: var(--op-ctl-compact)');
+    expect(dismiss, '.op-tkt-overdue-chip button rule').toContain('min-width: var(--op-ctl-compact)');
+    expect(dismiss, '.op-tkt-overdue-chip button rule').toContain('border-radius: 50%');
+    expect(dismiss, '.op-tkt-overdue-chip button rule').not.toContain('32px');
+  });
+
+  it('portal section head tracks the control-height token (was a 46px literal)', () => {
+    const secHead = css.match(/\.op-p-sec-head\s*{([^}]*)}/)?.[1] ?? '';
+    expect(secHead, '.op-p-sec-head rule').toContain('min-height: var(--op-ctl)');
+    expect(secHead, '.op-p-sec-head rule').not.toContain('46px');
+  });
+});

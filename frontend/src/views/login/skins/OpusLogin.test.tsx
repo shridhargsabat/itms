@@ -42,6 +42,8 @@ describe('opus login skin', () => {
     // Exact: the show/hide toggle is also labelled "... password".
     expect(screen.getByLabelText(/^password$/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toHaveAttribute('type', 'submit');
+    // Audit #22: the primary submit carries the standard-size hook (44px).
+    expect(screen.getByRole('button', { name: 'Sign in' }).className).toContain('op-auth-submit');
     expect(await screen.findByRole('button', { name: 'Use demo account' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /forgot/i })).toHaveAttribute('href', '/forgot-password');
     const oauth = await screen.findByRole('link', { name: /google/i });

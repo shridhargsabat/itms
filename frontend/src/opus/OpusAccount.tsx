@@ -145,7 +145,7 @@ export default function OpusAccount() {
         })}
         {err && <p role="alert" className="op-acct-alert">{err}</p>}
         {ok && <p role="status" className="op-acct-saved">Password updated.</p>}
-        <button type="submit" className="op-btn primary" disabled={pending} style={{ justifyContent: 'center', minHeight: 44 }}>
+        <button type="submit" className="op-btn primary" disabled={pending} style={{ justifyContent: 'center' }}>
           {pending ? 'Changing…' : 'Change password'}
         </button>
       </form>
