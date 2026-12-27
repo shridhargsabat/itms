@@ -148,7 +148,7 @@ describe('OpusTickets mobile list (≤640px)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Filters$/ }));
     const drawer = await screen.findByRole('dialog', { name: 'Filters' });
     fireEvent.click(within(drawer).getByRole('button', { name: 'Filter tickets by priority' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'HIGH' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'High' }));
 
     await waitFor(() =>
       expect(listCall((p) => p?.priority === 'HIGH' && p?.limit === 20)).toBeTruthy(),

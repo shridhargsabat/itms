@@ -93,6 +93,22 @@ describe('Opus Badge semantic tones (audit #9)', () => {
     expect(badge('Disabled')).toHaveClass('neutral');
   });
 
+  it('audit #17: raw codes passed to Badge keep the code as the tooltip', () => {
+    render(
+      <>
+        <Badge v="ONBOARDING" />
+        <Badge v="INCIDENT" />
+        <Badge v="Closed" />
+      </>,
+    );
+    expect(badge('Onboarding')).toHaveAttribute('title', 'ONBOARDING');
+    expect(badge('Incident')).toHaveAttribute('title', 'INCIDENT');
+    // Friendly labels pass through with no synthetic tooltip.
+    expect(badge('Closed')).not.toHaveAttribute('title');
+    expect(screen.queryByText('ONBOARDING')).toBeNull();
+    expect(screen.queryByText('INCIDENT')).toBeNull();
+  });
+
   it('defaults unknown values to a neutral pill and humanises unknown codes', () => {
     render(<Badge v="SOMETHING_ELSE" />);
     expect(badge('Something else')).toHaveClass('neutral');

@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Building, CircleDot, ClipboardList, Database, Flag, Layers, MapPin, Pencil, Plus, Save, ShieldAlert, ShieldCheck, Ticket, Trash2, Truck, UserPlus, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { formatEnumSentence } from '@/lib/formatEnum';
 import { useServerPagination } from '@/lib/usePagination';
 import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
@@ -666,11 +667,11 @@ function TemplatesTab() {
           </label>
           <span className="op-mst-field">Type
             <Select ariaLabel="Template type" value={tt} disabled={pending} onChange={(v) => setTt(v)}
-              options={TICKET_TYPES.map((x) => ({ value: x, label: x.replace('_', ' ') }))} />
+              options={TICKET_TYPES.map((x) => ({ value: x, label: formatEnumSentence(x) }))} />
           </span>
           <span className="op-mst-field">Priority
             <Select ariaLabel="Template priority" value={prio} disabled={pending} onChange={(v) => setPrio(v)}
-              options={['LOW', 'MEDIUM', 'HIGH', 'URGENT'].map((x) => ({ value: x, label: x }))} />
+              options={['LOW', 'MEDIUM', 'HIGH', 'URGENT'].map((x) => ({ value: x, label: formatEnumSentence(x) }))} />
           </span>
         </div>
         <label className="op-mst-field" htmlFor="opus-template-desc" style={{ marginTop: 12 }}>Prefill description

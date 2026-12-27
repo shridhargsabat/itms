@@ -29,6 +29,7 @@ import { FieldError, errProps } from '@/components/FieldError';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
 import { Badge, Choice, Find, Meter, OpusCheckbox, OpusEmptyState, OpusToast, useOpusToast } from '@/opus/ui';
 import { formatDateOnly } from '@/lib/utils';
+import { formatEnumSentence } from '@/lib/formatEnum';
 import { useServerPagination } from '@/lib/usePagination';
 
 /**
@@ -606,7 +607,7 @@ function EventDetailDrawer(props: {
                       <div className="op-ppl-task-main">
                         <span className="op-ppl-task-title">
                           <span style={{ textDecoration: done ? 'line-through' : undefined }}>{t.title}</span>
-                          <span className="op-ppl-cat">{t.category.replace('_', ' ')}</span>
+                          <span className="op-ppl-cat" title={t.category}>{formatEnumSentence(t.category)}</span>
                           {t.asset_tag && (
                             <span
                               className="op-ppl-chip"
@@ -738,7 +739,7 @@ function EventDetailDrawer(props: {
               value={newCat}
               disabled={anyPending}
               onChange={(v) => setNewCat(v as OnboardingTaskCategory)}
-              options={CATS.map((c) => ({ value: c, label: c.replace('_', ' ') }))}
+              options={CATS.map((c) => ({ value: c, label: formatEnumSentence(c) }))}
               ariaLabel="New checklist item category"
             />
             <div className="op-ppl-linkfield">
@@ -931,7 +932,7 @@ function CreateEventModal({ type, onClose, onCreated }: {
                 value={t.category ?? 'OTHER'}
                 disabled={pending}
                 onChange={(v) => setTask(i, { category: v as OnboardingTaskCategory })}
-                options={CATS.map((c) => ({ value: c, label: c.replace('_', ' ') }))}
+                options={CATS.map((c) => ({ value: c, label: formatEnumSentence(c) }))}
                 ariaLabel={`Task ${i + 1} category`}
               />
               <button
