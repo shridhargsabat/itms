@@ -34,6 +34,13 @@ describe('formatEnumSentence', () => {
     expect(formatEnumSentence('In progress')).toBe('In progress');
     expect(formatEnumSentence('')).toBe('');
   });
+  it('formats mixed-case snake and camelCase tokens deterministically (PR #526 round 2)', () => {
+    expect(formatEnumSentence('ci_Relationship')).toBe('CI relationship');
+    expect(formatEnumSentence('Mixed_CASE_token')).toBe('Mixed case token');
+    expect(formatEnumSentence('ticketSeatGranted')).toBe('Ticket seat granted');
+    expect(formatEnumSentence('TICKET_SEAT_GRANTED')).toBe('Ticket seat granted');
+    expect(formatEnum('ticketSeatGranted')).toBe('Ticket Seat Granted');
+  });
 });
 
 describe('formatAuditAction (audit #17)', () => {

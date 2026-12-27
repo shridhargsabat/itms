@@ -2,7 +2,12 @@
 const ACRONYMS: Record<string, string> = { ci: 'CI' };
 
 function wordsOf(v: string): string[] {
-  return v.toLowerCase().split('_').filter(Boolean);
+  return v
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .toLowerCase()
+    .split('_')
+    .filter(Boolean);
 }
 
 function titleWord(w: string): string {
@@ -17,10 +22,12 @@ export function formatEnum(v: string): string {
 
 /** Sentence-case an enum for display: `IN_PROGRESS` → `In progress`,
  *  `ci_relationship` → `CI relationship`, `SERVICE_REQUEST` → `Service request`.
- *  Already-clean mixed-case strings pass through untouched. */
+ *  Any single-token value (mixed-case snake or camelCase included) is
+ *  formatted deterministically; already-clean phrases containing spaces
+ *  (e.g. `In progress`) pass through untouched. */
 export function formatEnumSentence(v: string): string {
   if (!v) return '';
-  if (!/^[A-Z0-9]+(?:_[A-Z0-9]+)*$/.test(v) && !/^[a-z0-9]+(?:_[a-z0-9]+)*$/.test(v)) return v;
+  if (!/^[A-Za-z0-9]+(?:_[A-Za-z0-9]+)*$/.test(v)) return v;
   const words = wordsOf(v);
   return words
     .map((w, i) => (i === 0 ? titleWord(w) : (ACRONYMS[w] ?? w)))

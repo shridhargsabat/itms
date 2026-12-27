@@ -161,8 +161,10 @@ function editDiffs(details: Record<string, unknown>): string[] {
   for (const [key, label] of fields) {
     const pair = details[key] as { from?: unknown; to?: unknown } | undefined;
     if (pair && typeof pair === 'object' && ('from' in pair || 'to' in pair)) {
-      const from = pair.from == null || pair.from === '' ? '—' : String(pair.from);
-      const to = pair.to == null || pair.to === '' ? '—' : String(pair.to);
+      const fromRaw = pair.from == null || pair.from === '' ? '—' : String(pair.from);
+      const toRaw = pair.to == null || pair.to === '' ? '—' : String(pair.to);
+      const from = key === 'ticket_type' && fromRaw !== '—' ? formatEnumSentence(fromRaw) : fromRaw;
+      const to = key === 'ticket_type' && toRaw !== '—' ? formatEnumSentence(toRaw) : toRaw;
       out.push(`${label}: ${from} → ${to}`);
     }
   }
@@ -830,7 +832,7 @@ export default function OpusTickets() {
                         <b>{t.title}</b>
                         <span className="op-tkt-card-tags">
                           <Badge v={t.status} />
-                          <Badge v={PRIO_BADGE[t.priority] ?? t.priority} />
+                          <Badge v={PRIO_BADGE[t.priority] ?? formatEnumSentence(t.priority)} />
                           <SlaBadge dueAt={t.sla_due_at} policyHours={slaHours(t.priority)} status={t.status} />
                         </span>
                       </button>
@@ -871,7 +873,7 @@ export default function OpusTickets() {
                         <span className="op-tkt-titlecell" title={t.title}>{t.title}</span>
                         {t.source === 'EMAIL' && <span className="op-tkt-email">Email</span>}
                       </td>
-                      <td><Badge v={PRIO_BADGE[t.priority] ?? t.priority} /></td>
+                      <td><Badge v={PRIO_BADGE[t.priority] ?? formatEnumSentence(t.priority)} /></td>
                       <td><Badge v={t.status} /></td>
                       <td><SlaBadge dueAt={t.sla_due_at} policyHours={slaHours(t.priority)} status={t.status} /></td>
                       <td><span className="op-tkt-cell" title={t.ticket_type}>{formatEnumSentence(t.ticket_type)}</span></td>
@@ -952,7 +954,7 @@ export default function OpusTickets() {
                                   <span className="op-tkt-num">{t.ticket_number}</span>
                                   {st !== 'RESOLVED' && st !== 'CLOSED' && sla && <Badge v={sla} />}
                                   {st !== 'RESOLVED' && st !== 'CLOSED' && (t.priority === 'URGENT' || t.priority === 'HIGH') && (
-                                    <Badge v={PRIO_BADGE[t.priority] ?? t.priority} />
+                                    <Badge v={PRIO_BADGE[t.priority] ?? formatEnumSentence(t.priority)} />
                                   )}
                                   {(st === 'RESOLVED' || st === 'CLOSED') && <small>{formatDate(t.updated_at)}</small>}
                                   {t.assignee_name && <small>{t.assignee_name}</small>}
@@ -1198,7 +1200,7 @@ function OpusTicketDrawer({
       <div>
         <p className="op-tkt-rec-title">{selected.title}</p>
         <div className="op-tkt-tags">
-          <Badge v={PRIO_BADGE[selected.priority] ?? selected.priority} />
+          <Badge v={PRIO_BADGE[selected.priority] ?? formatEnumSentence(selected.priority)} />
           <Badge v={selected.status} />
           {sla && <Badge v={sla} />}
           <span className="op-tkt-eyebrow" title={selected.ticket_type}>{formatEnumSentence(selected.ticket_type)}</span>
@@ -1330,7 +1332,7 @@ function OpusTicketDrawer({
                   if (v === selected.priority) return;
                   editTicket.mutate({ priority: v as Priority });
                 }}
-                options={PRIORITIES.map((p) => ({ value: p, label: p }))}
+                options={PRIORITIES.map((p) => ({ value: p, label: formatEnumSentence(p) }))}
               />
             </label>
             <label className="op-field">
@@ -1406,7 +1408,7 @@ function OpusTicketDrawer({
         </>
       ) : (
         <dl className="facts">
-          <div><dt>Priority</dt><dd><Badge v={PRIO_BADGE[selected.priority] ?? selected.priority} /></dd></div>
+          <div><dt>Priority</dt><dd><Badge v={PRIO_BADGE[selected.priority] ?? formatEnumSentence(selected.priority)} /></dd></div>
           <div><dt>Assignee</dt><dd>{selected.assignee_name ?? 'Unassigned'}</dd></div>
         </dl>
       )}
@@ -1689,7 +1691,7 @@ function TicketThread({
                 <li key={e.key} className="op-tkt-change">
                   <span>
                     <strong>{h.actor || 'System'}</strong>{' '}
-                    {CHANGE_LABEL[h.action] ?? h.action.replace('TICKET_', '').toLowerCase()}
+                    {CHANGE_LABEL[h.action] ?? formatEnumSentence(h.action)}
                     {(h.action === 'TICKET_STATUS' || h.action === 'TICKET_PRIORITY') && Boolean(h.details?.from && h.details?.to) && (
                       <span> ({formatEnumSentence(String(h.details.from))} → {formatEnumSentence(String(h.details.to))})</span>
                     )}

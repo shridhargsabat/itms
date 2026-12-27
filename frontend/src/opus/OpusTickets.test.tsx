@@ -337,6 +337,55 @@ describe('OpusTickets deep link + dialog', () => {
     expect(dialog.contains(alert)).toBe(true);
   });
 
+  it('audit #17 round 2: drawer Priority select shows human labels, never raw enums', async () => {
+    renderTickets();
+    fireEvent.click((await screen.findByText('Printer on fire')).closest('tr')!);
+    const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
+    const trigger = within(dialog).getByRole('button', { name: 'Ticket priority' });
+    // T1 is HIGH: the trigger shows the human label, not the raw token.
+    expect(trigger).toHaveTextContent(/^High$/);
+    expect(trigger.textContent).not.toContain('HIGH');
+    fireEvent.click(trigger);
+    for (const label of ['Low', 'Medium', 'High', 'Urgent']) {
+      expect(await within(dialog).findByRole('option', { name: label })).toBeInTheDocument();
+    }
+    for (const raw of ['LOW', 'MEDIUM', 'HIGH', 'URGENT']) {
+      expect(within(dialog).queryByRole('option', { name: raw })).toBeNull();
+    }
+  });
+
+  it('audit #17 round 2: thread fallback formats unknown actions, never lowercase snake', async () => {
+    mockTimeline.mockResolvedValue({
+      comments: [],
+      changes: [
+        {
+          id: 'h-seat',
+          actor: 'Ada Agent',
+          action: 'TICKET_SEAT_GRANTED',
+          at: '2026-12-22T10:00:00Z',
+          details: {},
+        },
+        {
+          id: 'h-edit',
+          actor: 'Ada Agent',
+          action: 'TICKET_EDIT',
+          at: '2026-12-22T11:00:00Z',
+          details: { ticket_type: { from: 'INCIDENT', to: 'SERVICE_REQUEST' } },
+        },
+      ],
+      attachments: [],
+    });
+    renderTickets();
+    fireEvent.click((await screen.findByText('Printer on fire')).closest('tr')!);
+    const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
+    expect(await within(dialog).findByText(/Ticket seat granted/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/seat_granted/)).toBeNull();
+    expect(within(dialog).queryByText(/TICKET_SEAT_GRANTED/)).toBeNull();
+    // Sweep: the edit-diff ticket_type from/to are formatted too.
+    expect(within(dialog).getByText(/type: Incident → Service request/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/INCIDENT → SERVICE_REQUEST/)).toBeNull();
+  });
+
   it('posts a comment through the composer', async () => {
     renderTickets();
     fireEvent.click((await screen.findByText('Printer on fire')).closest('tr')!);
