@@ -517,6 +517,14 @@ describe('OpusTickets sheet (prototype TicketDetail)', () => {
     expect(vi.mocked(mockPatchStatus).mock.calls[0].slice(0, 2)).toEqual(['t2', 'RESOLVED']);
   });
 
+  it('EMPLOYEE sees no Resolve even when RESOLVED is an allowed transition (staff-gated)', async () => {
+    setUser('EMPLOYEE', 'u-emp');
+    renderTickets();
+    fireEvent.click((await screen.findByText('VPN drops constantly')).closest('tr')!);
+    const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1002' });
+    expect(within(dialog).queryByRole('button', { name: 'Resolve' })).toBeNull();
+  });
+
   it('Connected: requester row is a static row (no per-person route); asset row navigates to /assets?open=', async () => {
     const withAsset = ticket({
       id: 'ta', ticket_number: 'INC-2002', title: 'Asset ticket',

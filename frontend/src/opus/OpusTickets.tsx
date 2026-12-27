@@ -1051,7 +1051,7 @@ function OpusTicketSheet({
   const me = getCachedUser();
   const isClosed = selected.status === 'CLOSED';
   const nextStatuses = ALLOWED_TICKET_TRANSITIONS[selected.status] ?? [];
-  const canResolve = nextStatuses.includes('RESOLVED');
+  const canResolve = isStaff && nextStatuses.includes('RESOLVED');
 
   const users = useQuery({ queryKey: ['users', 'picker'], queryFn: () => listUsers({ limit: 200 }), enabled: isStaff });
   const assets = useQuery({ queryKey: ['assets', 'picker'], queryFn: () => listAssets({ limit: 200 }), enabled: isStaff });
