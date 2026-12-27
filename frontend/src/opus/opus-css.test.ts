@@ -604,6 +604,8 @@ describe('opus.css F13 completeness audits (#459)', () => {
     //  - light --op-bg #fff6f1 vs prototype #ffffff (warm paper field)
     //  - light --op-soft #6d4f66 vs prototype #75566f (D1 AA fix: 4.44→≈5:1
     //    on the peach --op-field hero band; pinned by the D1 test above)
+    //  - dark --op-s1 #e796d3 (the prototype violet) equals --op-data so the
+    //    primary chart colour is one lilac-plum per theme (audit #25)
     // Portal scoping is audited in the portal-block describe below: the
     // mint palette lives only inside the .op-portal token blocks.
     const { light, dark } = opusTokenBlocks();
@@ -622,7 +624,7 @@ describe('opus.css F13 completeness audits (#459)', () => {
       '--op-data': ['#7a2f6e', '#e796d3'],
       '--op-idle': ['#e2a5d4', '#7d4a75'],
       '--op-track': ['#f0e1eb', '#44304a'],
-      '--op-s1': ['#7a2f6e', '#a75bd0'],
+      '--op-s1': ['#7a2f6e', '#e796d3'],
       '--op-s2': ['#e8703a', '#e0702f'],
       '--op-s3': ['#1f8fb0', '#12a58f'],
       '--op-good': ['#0a6b1c', '#5fcb6f'],
@@ -681,6 +683,23 @@ describe('opus.css F13 completeness audits (#459)', () => {
     // Series tokens never set text colour (CSS `color:`) in opus.css.
     expect(css).not.toMatch(/color:\s*var\(--op-s[123]\)/);
     expect(css).not.toMatch(/color:\s*var\(--op-data\)/);
+  });
+
+  it('one primary chart colour per theme (audit #25): --op-s1 equals --op-data in both schemes', () => {
+    const { light, dark } = opusTokenBlocks();
+    // Lines/donut paint with --op-s1, bars/columns/meter with --op-data.
+    // In light both are the plum #7a2f6e; dark must likewise be a single
+    // lilac-plum, never violet line vs lilac bars.
+    expect(light['--op-s1']).toBe(light['--op-data']);
+    expect(dark['--op-s1']).toBe(dark['--op-data']);
+    // The secondary stays clearly distinct from the primary, and the
+    // danger tone stays distinct from both (ember warning vs red danger).
+    for (const tokens of [light, dark]) {
+      expect(tokens['--op-s2']).not.toBe(tokens['--op-s1']);
+      expect(tokens['--op-bad']).not.toBe(tokens['--op-s2']);
+      expect(tokens['--op-bad']).not.toBe(tokens['--op-s1']);
+      expect(tokens['--op-bad']).not.toBe(tokens['--op-s3']);
+    }
   });
 
   it('44px targets: every named interactive primitive carries the control height', () => {
