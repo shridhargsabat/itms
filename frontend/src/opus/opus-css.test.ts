@@ -978,4 +978,29 @@ describe('opus.css control heights (audit #22)', () => {
     expect(css).not.toMatch(/\.op-(mst|tkt)-sortbtn\s*{[^}]*min-height:\s*32px/);
     expect(ruleBody('op-tkt-chip')).toContain('min-height: var(--op-ctl-compact)');
   });
+
+  it('scan "End run" button sits on the compact tier (was 32px)', () => {
+    // .op-scan-endbtn is a secondary header action → compact tier; its 12px
+    // radius comes from the shared .op-btn rule.
+    const endbtn = css.match(/\.op-scan-endbtn\s*{([^}]*)}/)?.[1] ?? '';
+    expect(endbtn, '.op-scan-endbtn rule').toContain('min-height: var(--op-ctl-compact)');
+    expect(endbtn, '.op-scan-endbtn rule').not.toContain('32px');
+    expect(ruleBody('op-btn')).toContain('border-radius: var(--op-radius)');
+  });
+
+  it('overdue-chip dismiss button sits on the compact tier (was 32px)', () => {
+    // Compact tier target; the circular dismiss glyph keeps its 50% radius
+    // (not a 12px control corner).
+    const dismiss = css.match(/\.op-tkt-overdue-chip button\s*{([^}]*)}/)?.[1] ?? '';
+    expect(dismiss, '.op-tkt-overdue-chip button rule').toContain('min-height: var(--op-ctl-compact)');
+    expect(dismiss, '.op-tkt-overdue-chip button rule').toContain('min-width: var(--op-ctl-compact)');
+    expect(dismiss, '.op-tkt-overdue-chip button rule').toContain('border-radius: 50%');
+    expect(dismiss, '.op-tkt-overdue-chip button rule').not.toContain('32px');
+  });
+
+  it('portal section head tracks the control-height token (was a 46px literal)', () => {
+    const secHead = css.match(/\.op-p-sec-head\s*{([^}]*)}/)?.[1] ?? '';
+    expect(secHead, '.op-p-sec-head rule').toContain('min-height: var(--op-ctl)');
+    expect(secHead, '.op-p-sec-head rule').not.toContain('46px');
+  });
 });
