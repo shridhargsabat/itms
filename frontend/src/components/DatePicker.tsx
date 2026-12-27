@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn, inputCls } from '@/lib/utils';
-import { clampMenuTop, dismissSoftKeyboard, dismissedBySameGesture, hidePopoverEl, menuShouldClose, subscribeVisualViewport, useNativePopover, viewportBox } from '@/lib/popover';
+import { clampMenuTop, dismissSoftKeyboard, dismissedBySameGesture, hidePopoverEl, layoutViewportBox, menuShouldClose, subscribeVisualViewport, useNativePopover, viewportBox } from '@/lib/popover';
 
 /** Parse an ISO `YYYY-MM-DD` string into a LOCAL-midnight Date (never
  *  `new Date(iso)` — that parses as UTC midnight and shifts a day in
@@ -275,7 +275,9 @@ export default function DatePicker({
     // Visual-viewport aware placement (see Select.placeMenu): iOS pans the
     // visual viewport for the keyboard without window resize/scroll.
     const box = viewportBox();
-    if (menuShouldClose(r, box)) {
+    // Layout-keyed close (see Select.placeMenu / t_bd17106f): a keyboard
+    // pan of the visual viewport re-places; only leaving layout closes.
+    if (menuShouldClose(r, box, layoutViewportBox())) {
       close();
       return;
     }

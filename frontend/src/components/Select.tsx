@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn, inputCls } from '@/lib/utils';
-import { clampMenuTop, dismissSoftKeyboard, dismissedBySameGesture, hidePopoverEl, menuShouldClose, subscribeVisualViewport, useNativePopover, viewportBox } from '@/lib/popover';
+import { clampMenuTop, dismissSoftKeyboard, dismissedBySameGesture, hasCoarsePointer, hidePopoverEl, layoutViewportBox, menuShouldClose, subscribeVisualViewport, useNativePopover, viewportBox } from '@/lib/popover';
 
 export interface SelectOption {
   value: string;
@@ -56,10 +56,12 @@ interface SelectProps {
  * the trigger.
  *
  * When `searchable` is set, a filter input renders at the top of the menu
- * (focused on open so typing starts immediately). It filters options by
- * label; navigation keys bubble from the input to the same menu handler, so
- * the keyboard model above operates on the filtered list unchanged — except
- * Space, which types filter text instead of selecting.
+ * (focused on open with a fine pointer so typing starts immediately; on a
+ * coarse/touch pointer focus lands on the menu instead so opening does not
+ * raise the soft keyboard — the user taps the filter to type). It filters
+ * options by label; navigation keys bubble from the input to the same menu
+ * handler, so the keyboard model above operates on the filtered list
+ * unchanged — except Space, which types filter text instead of selecting.
  */
 export default function Select({
   value,
@@ -76,7 +78,7 @@ export default function Select({
   disabled = false,
 }: SelectProps) {
   const [open, setOpen] = useState(false);
-  const [menu, setMenu] = useState<{ top: number; left: number; width: number; maxWidth: number } | null>(null);
+  const [menu, setMenu] = useState<{ top: number; left: number; width: number; maxWidth: number; maxHeight?: number } | null>(null);
   const [active, setActive] = useState(0);
   const [query, setQuery] = useState('');
   const menuHeight = useRef(0);
@@ -228,12 +230,21 @@ export default function Select({
     // shrinks/pans it without window resize/scroll, so innerHeight goes
     // stale while the trigger moves (menu landed on top of the trigger).
     const box = viewportBox();
-    if (menuShouldClose(r, box)) {
+    // Close only on a genuine scroll-away (trigger left the *layout*
+    // viewport). A trigger still in layout but outside the visual box is
+    // the iOS keyboard pan — re-place/clamp below instead of self-closing
+    // the just-opened menu (t_bd17106f).
+    if (menuShouldClose(r, box, layoutViewportBox())) {
       close();
       return;
     }
     const mh = menuHeight.current || 224;
     const spaceBelow = box.bottom - r.bottom;
+    // Cap the panel at the space actually visible in the visual box so the
+    // whole (scrollable) menu stays above the soft keyboard instead of
+    // overflowing behind it when the keyboard shrinks the box.
+    const availH = Math.max(0, box.height - 16);
+    const effMh = availH > 0 ? Math.min(mh, availH) : mh;
     // Cap: never wider than 340px nor wider than the viewport (minus a
     // small margin). The menu grows to fit its longest option up to this.
     const cappedW = Math.min(340, box.width - 16);
@@ -246,10 +257,11 @@ export default function Select({
       // Flip upward only when the menu wouldn't fit below; exact height
       // (measured, not guessed) so there's never a floating gap. Clamped
       // inside the visual viewport box either way.
-      top: clampMenuTop(spaceBelow >= mh + 12 ? r.bottom + 6 : r.top - mh - 6, box, mh),
+      top: clampMenuTop(spaceBelow >= effMh + 12 ? r.bottom + 6 : r.top - effMh - 6, box, effMh),
       left: clampedLeft,
       width: r.width,
       maxWidth: cappedW,
+      maxHeight: availH > 0 ? Math.min(256, availH) : undefined,
     });
   };
 
@@ -308,7 +320,11 @@ export default function Select({
     placeMenu();
     // UX-04: searchable menus focus the filter so typing starts immediately;
     // navigation keys bubble from the input to the menu handler unchanged.
-    if (searchable) searchRef.current?.focus({ preventScroll: true });
+    // t_bd17106f: on a coarse (touch) pointer that focus would raise the
+    // soft keyboard and pan the visual viewport out from under the menu —
+    // focus the menu container instead (same as the non-searchable path);
+    // the user taps the filter box to type.
+    if (searchable && !hasCoarsePointer()) searchRef.current?.focus({ preventScroll: true });
     else menuRef.current?.focus({ preventScroll: true });
   }, [open]);
 
@@ -383,6 +399,9 @@ export default function Select({
               minWidth: menu?.width ?? 0,
               width: 'max-content',
               maxWidth: menu?.maxWidth ?? 0,
+              // Shrinks to the visible visual-viewport space (see placeMenu)
+              // so the panel never extends behind the iOS soft keyboard.
+              maxHeight: menu?.maxHeight ?? undefined,
             }}
             role="listbox"
             tabIndex={-1}
