@@ -41,7 +41,33 @@ const KIND_BY_PREFIX: Record<string, WhatsNewKind> = {
   style: 'Polish',
 };
 
-const PREFIX_RE = /^([a-z]+)(?:\([^)]*\))?!?:\s+(.+)$/i;
+/**
+ * Strip ONLY a conventional-commit prefix (feat|fix|chore|perf|refactor|
+ * style|test|docs|build|ci — plus the feature/hotfix/polish aliases mapped
+ * below — optional "(scope)" and optional "!"). A plain title that merely
+ * starts with a word and a colon ("Security: tighten session cookies")
+ * keeps its first word; only the rest after a REAL prefix is verbatim.
+ */
+const PREFIX_RE = /^(feat|feature|fix|hotfix|chore|perf|refactor|style|test|docs|build|ci|polish)(?:\([^)]*\))?!?:\s+(.+)$/i;
+
+/** Format a manifest ISO date for display with a stable locale, anchored
+ * at UTC midnight (timeZone:'UTC') so the calendar day never shifts with
+ * the viewer's timezone. Returns the raw string when unparseable. */
+const WHATS_NEW_DATE_FMT = new Intl.DateTimeFormat('en-US', {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+export function formatWhatsNewDate(raw: string): string {
+  const text = raw.trim();
+  if (!text) return text;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  const ms = m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : Date.parse(text);
+  if (Number.isNaN(ms)) return text;
+  return WHATS_NEW_DATE_FMT.format(new Date(ms));
+}
 
 /** Strip a conventional-commit prefix, capitalise, map the type chip. */
 export function humaniseWhatsNewTitle(raw: string): { label: string; kind?: WhatsNewKind } {
@@ -130,7 +156,9 @@ interface Store {
   userId: string | null;
   enabled: boolean;
   evaluatedFor: string | null;
-  autoOpenedBuild: string | null;
+  /** Auto-opened build per seen-key (seenKeyFor(userId)): scoped per user
+   * so a same-session user switch (A -> B) can still auto-open for B. */
+  autoOpenedByKey: Record<string, string>;
 }
 
 const FALLBACK_BUILD = typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : 'local';
@@ -139,7 +167,7 @@ function initialState(): WhatsNewState {
   return { manifest: null, loaded: false, open: false, unseen: false, build: FALLBACK_BUILD, items: [] };
 }
 
-let store: Store = { state: initialState(), userId: null, enabled: true, evaluatedFor: null, autoOpenedBuild: null };
+let store: Store = { state: initialState(), userId: null, enabled: true, evaluatedFor: null, autoOpenedByKey: {} };
 const listeners = new Set<() => void>();
 
 function setState(patch: Partial<WhatsNewState>): void {
@@ -177,8 +205,8 @@ function evaluate(manifest: WhatsNewManifest): void {
   }
   // New build after a previously seen one.
   setState({ unseen: true });
-  if (manifest.items.length > 0 && store.autoOpenedBuild !== manifest.build) {
-    store.autoOpenedBuild = manifest.build;
+  if (manifest.items.length > 0 && store.autoOpenedByKey[key] !== manifest.build) {
+    store.autoOpenedByKey[key] = manifest.build;
     setState({ open: true });
   }
 }
@@ -241,6 +269,6 @@ export function useWhatsNew(opts?: { userId?: string | null; enabled?: boolean }
 /** Test-only: drop the cached manifest promise and all store state. */
 export function resetWhatsNewForTests(): void {
   manifestPromise = null;
-  store = { state: initialState(), userId: null, enabled: true, evaluatedFor: null, autoOpenedBuild: null };
+  store = { state: initialState(), userId: null, enabled: true, evaluatedFor: null, autoOpenedByKey: {} };
   for (const fn of listeners) fn();
 }

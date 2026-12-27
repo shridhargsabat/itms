@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CalmAccount from './CalmAccount';
 import * as api from '@/api/client';
+import { resetWhatsNewForTests } from '@/lib/whatsNew';
 
 afterEach(() => {
   cleanup();
@@ -114,5 +115,25 @@ describe('CalmAccount', () => {
     const input = document.getElementById('calm-account-new') as HTMLInputElement;
     expect(input.type).toBe('text');
     expect(input.value).toBe('password1234');
+  });
+
+  it("renders the What's new row (build line + manual-open button)", async () => {
+    const fetchFn = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ build: 'itms-abcdef12', generatedAt: '2026-12-27T00:00:00.000Z', items: [] }),
+    }));
+    vi.stubGlobal('fetch', fetchFn);
+    resetWhatsNewForTests(); // drop the manifest promise cached by earlier tests in this file
+    try {
+      renderAccount();
+      const section = await screen.findByLabelText("What's new");
+      expect(section).toBeTruthy();
+      await waitFor(() => expect(section.textContent).toContain('build itms-abcdef12'));
+      fireEvent.click(screen.getByRole('button', { name: "What's new" }));
+      expect(fetchFn).toHaveBeenCalledWith('/whats-new.json', expect.objectContaining({ cache: 'no-store' }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

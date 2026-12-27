@@ -32,12 +32,27 @@ describe('WhatsNewSheet', () => {
     expect(screen.getByText('#530')).toBeTruthy();
     expect(screen.getByText('Fix')).toBeTruthy();
     expect(screen.getByText('Feature')).toBeTruthy();
-    // Grouped by date.
-    expect(screen.getByText('2026-12-26')).toBeTruthy();
-    expect(screen.getByText('2026-12-25')).toBeTruthy();
+    // Grouped by Intl-formatted date (never raw ISO).
+    expect(screen.getByText('Dec 26, 2026')).toBeTruthy();
+    expect(screen.getByText('Dec 25, 2026')).toBeTruthy();
+    expect(screen.queryByText('2026-12-26')).toBeNull();
+    expect(screen.queryByText('2026-12-25')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('groups items by their displayed date (same formatted day = one heading)', () => {
+    const mixed: WhatsNewItem[] = [
+      { sha: 'aa1', pr: 1, title: 'first change', date: '2026-12-26' },
+      { sha: 'bb2', pr: 2, title: 'second change', date: '2026-12-26T09:15:00.000Z' },
+      { sha: 'cc3', pr: 3, title: 'older change', date: '2026-12-24' },
+    ];
+    render(<WhatsNewSheet open build="itms-x" items={mixed} onClose={vi.fn()} />);
+    expect(screen.getAllByText('Dec 26, 2026')).toHaveLength(1);
+    expect(screen.getByText('Dec 24, 2026')).toBeTruthy();
+    expect(screen.getByText('First change')).toBeTruthy();
+    expect(screen.getByText('Second change')).toBeTruthy();
   });
 
   it('empty manifest shows the graceful fallback copy', () => {

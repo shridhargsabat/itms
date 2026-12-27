@@ -1,6 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  formatWhatsNewDate,
   humaniseWhatsNewTitle,
   resetWhatsNewForTests,
   seenKeyFor,
@@ -57,6 +58,44 @@ describe('humaniseWhatsNewTitle', () => {
       label: 'Split the client',
       kind: undefined,
     });
+  });
+
+  it('does NOT strip a non-conventional colon prefix ("Security: …" keeps its first word)', () => {
+    expect(humaniseWhatsNewTitle('Security: tighten session cookies')).toEqual({
+      label: 'Security: tighten session cookies',
+      kind: undefined,
+    });
+    expect(humaniseWhatsNewTitle('Note: deploy window moved')).toEqual({
+      label: 'Note: deploy window moved',
+      kind: undefined,
+    });
+  });
+
+  it('strips the remaining conventional prefixes (docs/chore/test/build/ci/perf/style)', () => {
+    expect(humaniseWhatsNewTitle('docs: update the runbook')).toEqual({ label: 'Update the runbook', kind: undefined });
+    expect(humaniseWhatsNewTitle('chore(deps): bump vite')).toEqual({ label: 'Bump vite', kind: undefined });
+    expect(humaniseWhatsNewTitle('perf: lazy-load the reports chart')).toEqual({
+      label: 'Lazy-load the reports chart',
+      kind: undefined,
+    });
+    expect(humaniseWhatsNewTitle('style: align ticket chips')).toEqual({ label: 'Align ticket chips', kind: 'Polish' });
+    expect(humaniseWhatsNewTitle('fix!: correct the SLA maths')).toEqual({ label: 'Correct the SLA maths', kind: 'Fix' });
+  });
+});
+
+describe('formatWhatsNewDate', () => {
+  it('formats ISO dates with a stable Intl locale (no raw ISO in the UI)', () => {
+    expect(formatWhatsNewDate('2026-12-26')).toBe('Dec 26, 2026');
+    expect(formatWhatsNewDate('2026-01-05')).toBe('Jan 5, 2026');
+  });
+
+  it('same calendar day from a timestamp formats identically (grouping key)', () => {
+    expect(formatWhatsNewDate('2026-12-26T23:30:00.000Z')).toBe(formatWhatsNewDate('2026-12-26'));
+  });
+
+  it('unparseable/empty dates fall back to the raw string', () => {
+    expect(formatWhatsNewDate('not-a-date')).toBe('not-a-date');
+    expect(formatWhatsNewDate('')).toBe('');
   });
 });
 
@@ -117,6 +156,29 @@ describe('useWhatsNew', () => {
     expect(localStorage.getItem(seenKeyFor('u-admin'))).toBe(MANIFEST.build);
     // The generic fallback key is untouched by a per-user dismissal.
     expect(localStorage.getItem(seenKeyFor(null))).toBe(MANIFEST.build);
+  });
+
+  it('user switch A->B in one session: B still auto-opens for the same new build', async () => {
+    stubFetchOk(MANIFEST);
+    // Both users last saw an older build; neither has seen this one.
+    localStorage.setItem(seenKeyFor('u-a'), 'itms-old00000');
+    localStorage.setItem(seenKeyFor('u-b'), 'itms-old00000');
+    const { result, rerender } = renderHook(
+      ({ userId }: { userId: string }) => useWhatsNew({ userId }),
+      { initialProps: { userId: 'u-a' } },
+    );
+    await waitFor(() => expect(result.current.open).toBe(true));
+    // A dismisses ("Got it") — the build is now seen for A, sheet closed.
+    act(() => result.current.dismiss());
+    expect(result.current.open).toBe(false);
+    expect(localStorage.getItem(seenKeyFor('u-a'))).toBe(MANIFEST.build);
+    // Same browser session, sign in as B: B has not seen this build, so
+    // the sheet must auto-open again (the global guard used to block it).
+    rerender({ userId: 'u-b' });
+    await waitFor(() => expect(result.current.open).toBe(true));
+    expect(result.current.unseen).toBe(true);
+    act(() => result.current.dismiss());
+    expect(localStorage.getItem(seenKeyFor('u-b'))).toBe(MANIFEST.build);
   });
 
   it('disabled (e.g. /login): does not evaluate or auto-open', async () => {

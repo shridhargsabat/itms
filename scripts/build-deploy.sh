@@ -26,6 +26,31 @@
 #   REGISTRY_TOKEN (or token file)      registry password (GHCR: GITHUB_TOKEN)
 #   LATEST_TAG (default itms-latest)
 #   IMAGE_PREFIX (default itms)  image name stem → itms-backend / itms-frontend
+# ── Self-replace guard ────────────────────────────────────────────────────
+# This script resets its own checkout (step 1, below) while the shell is
+# still reading it. On the FIRST deploy carrying a change to this file,
+# bash/sh keeps reading from the OLD byte offsets in the NEW file and can
+# silently skip blocks added after the reset point. So: before any git
+# operation, copy the running script to a temp file and exec the copy —
+# the running code is then independent of the on-disk reset. The env flag
+# stops the copy from re-execing itself; the EXIT/INT/TERM trap in the
+# copy removes the temp file when the deploy finishes. If the copy fails
+# (stdin invocation, no mktemp), fall through to the old behaviour.
+if [ -z "${_BUILD_DEPLOY_REEXEC:-}" ]; then
+  _bd_self="$0"
+  case "$_bd_self" in
+    /*) ;;
+    *) _bd_self="$(pwd)/$_bd_self" ;;
+  esac
+  _bd_copy="$(mktemp 2>/dev/null || true)"
+  if [ -n "$_bd_copy" ] && [ -f "$_bd_self" ] && cp "$_bd_self" "$_bd_copy" 2>/dev/null; then
+    _BUILD_DEPLOY_REEXEC=1 exec sh "$_bd_copy" "$@"
+  fi
+  _bd_self=""
+  _bd_copy=""
+else
+  trap 'rm -f "$0" 2>/dev/null || true' EXIT INT TERM 2>/dev/null || true
+fi
 set -eu
 
 # ── Config ──────────────────────────────────────────────────────────────
