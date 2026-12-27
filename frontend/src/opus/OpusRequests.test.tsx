@@ -127,8 +127,14 @@ describe('OpusRequests (employee)', () => {
 
   it('shows the empty state when there are no requests', async () => {
     h.getRequests.mockResolvedValue({ items: [], total: 0 });
-    renderRequests();
+    const { container } = renderRequests();
     expect(await screen.findByText(/No requests here yet/)).toBeTruthy();
+    // Audit #7: My Requests keeps the create CTA, inside the shared empty
+    // state's centred action row (never a left-pinned sibling).
+    const actionRow = container.querySelector('.op-empty-action');
+    expect(actionRow).not.toBeNull();
+    expect(actionRow!.textContent).toContain('New request');
+    expect(screen.getAllByRole('button', { name: /New request/ })).toHaveLength(2);
   });
 
   it('shows error + Retry when the list fails', async () => {
@@ -181,10 +187,23 @@ describe('OpusRequests (agent)', () => {
     await waitFor(() => expect(h.approveRequest.mock.calls.length).toBe(2));
   });
 
-  it('Approvals tab with zero rows shows the pending empty copy', async () => {
+  it('Approvals empty state: nothing waiting, no New request CTA, copy said once (audit #7)', async () => {
     h.getRequests.mockResolvedValue({ items: [], total: 0 });
-    renderRequests();
-    expect(await screen.findByText(/No pending approvals/)).toBeTruthy();
+    const { container } = renderRequests();
+    expect(await screen.findByText(/Nothing waiting for your approval/)).toBeTruthy();
+    expect(screen.getByText('New submissions will appear here.')).toBeTruthy();
+    // Old duplicated sentences are gone.
+    expect(screen.queryByText(/No pending approvals/)).toBeNull();
+    expect(screen.queryByText(/No requests are waiting for approval/)).toBeNull();
+    // No empty-state action row; the only "New request" button is the header's.
+    expect(container.querySelector('.op-empty-action')).toBeNull();
+    expect(screen.getAllByRole('button', { name: /New request/ })).toHaveLength(1);
+    // All Requests likewise carries no empty-state CTA.
+    fireEvent.click(screen.getByRole('button', { name: /All Requests/ }));
+    expect(await screen.findByText('No requests yet')).toBeTruthy();
+    expect(screen.getByText('Requests from the team will appear here.')).toBeTruthy();
+    expect(container.querySelector('.op-empty-action')).toBeNull();
+    expect(screen.getAllByRole('button', { name: /New request/ })).toHaveLength(1);
   });
 });
 
