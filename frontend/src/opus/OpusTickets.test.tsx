@@ -211,7 +211,10 @@ describe('OpusTickets list view', () => {
     // Server params: first listTickets call of the main query (TanStack v5
     // calls queryFn with one arg; mutations get a second context arg).
     expect(listCall((p) => p?.limit === 20)).toEqual(expect.objectContaining({ limit: 20, offset: 0 }));
-    expect(screen.getByText(/Showing 1–3 of 3 tickets/)).toBeInTheDocument();
+    // Audit #23: the shared pager (with its Showing summary) is hidden on
+    // a single page — 3 tickets fit one page of 20.
+    expect(screen.queryByText(/Showing 1–3 of 3 tickets/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Previous' })).toBeNull();
     // Show-count probes are server-driven limit=1 calls (never client-filtered).
     expect(listCall((p) => p?.limit === 1 && p?.status === 'OPEN')).toEqual(
       expect.objectContaining({ limit: 1, status: 'OPEN' }),

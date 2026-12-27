@@ -15,7 +15,7 @@ import Select from '@/components/Select';
 import { FieldError, errProps } from '@/components/FieldError';
 import { isStaffUser } from '@/lib/roleLabel';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Find, OpusEmptyState } from '@/opus/ui';
+import { Badge, Choice, Find, OpusEmptyState, OpusPagination } from '@/opus/ui';
 
 /**
  * Opus Knowledge Base (F7, #453) — search-first hero over CalmKnowledgeBase
@@ -367,14 +367,13 @@ export default function OpusKnowledgeBase() {
                       </article>
                     ))}
                   </div>
-                  {!articles.isLoading && (articles.data?.total ?? 0) > 0 && (
-                    <div className="op-req-pager">
-                      <span>{articles.data?.total} articles · page {page} of {pages}</span>
-                      <span className="op-req-pager-tools">
-                        <button type="button" className="op-btn" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</button>
-                        <button type="button" className="op-btn" disabled={page >= pages} onClick={() => setPage((p) => Math.min(pages, p + 1))}>Next</button>
-                      </span>
-                    </div>
+                  {!articles.isLoading && (
+                    <OpusPagination
+                      page={page}
+                      totalPages={pages}
+                      onPageChange={(p) => setPage(p)}
+                      summary={<>{articles.data?.total} articles</>}
+                    />
                   )}
                 </>
               )}

@@ -12,7 +12,7 @@ import Select from '@/components/Select';
 import { useClientPagination } from '@/lib/usePagination';
 import { LabelPrinter, type LabelPrinterStage } from '@/components/LabelPrinter';
 import { OpusModal } from '@/opus/OpusDialog';
-import { Badge, OpusCheckbox, OpusEmptyState } from '@/opus/ui';
+import { Badge, OpusCheckbox, OpusEmptyState, OpusPagination } from '@/opus/ui';
 
 /**
  * Opus QR Labels (F10, #456) — port of views/Labels.tsx via the fixed
@@ -205,6 +205,7 @@ export default function OpusLabels() {
           />
         </div>
       ) : (
+        <>
         <div className="op-mst-tblwrap">
           <div className="op-mst-tblscroll">
             <table className="op-mst-tbl op-lab-tbl">
@@ -256,14 +257,14 @@ export default function OpusLabels() {
               </tbody>
             </table>
           </div>
-          <div className="op-mst-pager">
-            <span>{allRows.length} assets · {selectedRows.length} selected · page {page} of {pages}</span>
-            <span className="op-lab-pagertools">
-              <button type="button" className="op-btn" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</button>
-              <button type="button" className="op-btn" disabled={page >= pages} onClick={() => setPage((p) => Math.min(pages, p + 1))}>Next</button>
-            </span>
-          </div>
         </div>
+        <OpusPagination
+          page={page}
+          totalPages={pages}
+          onPageChange={(p) => setPage(p)}
+          summary={<>{allRows.length} assets · {selectedRows.length} selected</>}
+        />
+        </>
       )}
 
       {printAsset && (

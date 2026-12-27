@@ -7,7 +7,7 @@ import { FieldError, errProps } from '@/components/FieldError';
 import Select from '@/components/Select';
 import { formatEnum } from '@/lib/formatEnum';
 import { OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Find, OpusEmptyState, OpusToast, useOpusToast } from '@/opus/ui';
+import { Badge, Choice, Find, OpusEmptyState, OpusPagination, OpusToast, useOpusToast } from '@/opus/ui';
 
 /**
  * Opus CMDB (F9a, #455) — behaviour ported from the fixed calm/CalmCMDB.tsx
@@ -192,6 +192,7 @@ export default function OpusCMDB() {
       </div>
 
       <div className="op-cmdb-grid">
+        <div className="op-cmdb-main">
         <div className="op-cmdb-panel">
           <div className="op-cmdb-panelhead">
             <Network className="h-4 w-4" aria-hidden="true" />
@@ -253,15 +254,15 @@ export default function OpusCMDB() {
                   </tbody>
                 </table>
               </div>
-              <div className="op-tkt-pager">
-                <span>{filtered.length.toLocaleString()} items · page {page} of {pages}</span>
-                <span className="op-tkt-pager-tools">
-                  <button type="button" className="op-btn" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</button>
-                  <button type="button" className="op-btn" disabled={page >= pages} onClick={() => setPage((p) => Math.min(pages, p + 1))}>Next</button>
-                </span>
-              </div>
             </div>
           )}
+        </div>
+        <OpusPagination
+          page={page}
+          totalPages={pages}
+          onPageChange={(p) => setPage(p)}
+          summary={<>{filtered.length.toLocaleString()} items</>}
+        />
         </div>
 
         <div className="op-cmdb-side">

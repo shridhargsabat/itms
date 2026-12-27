@@ -10,7 +10,7 @@ import {
 } from '@/api/client';
 import type { Asset, WarrantyAlert } from '@/api/types';
 import { OpusAssetDrawer } from '@/opus/OpusAssets';
-import { Badge, Find, OpusEmptyState, OpusToast, useOpusToast } from '@/opus/ui';
+import { Badge, Find, OpusEmptyState, OpusPagination, OpusToast, useOpusToast } from '@/opus/ui';
 import { formatDateOnly } from '@/lib/utils';
 import { useClientPagination } from '@/lib/usePagination';
 
@@ -150,15 +150,12 @@ function GroupSection({ title, sub, items, assetById, isAdmin, extendingId, exte
         })}
         {pageRows.length === 0 && <li className="op-quiet">Nothing here.</li>}
       </ul>
-      {total > 20 && (
-        <div className="op-warr-pager">
-          <span role="status">Showing {(page - 1) * 20 + 1}–{Math.min(page * 20, total)} of {total} · Page {page} of {pageCount}</span>
-          <span className="op-asset-pager-tools">
-            <button type="button" className="op-btn" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</button>
-            <button type="button" className="op-btn" disabled={page >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>Next</button>
-          </span>
-        </div>
-      )}
+      <OpusPagination
+        page={page}
+        totalPages={pageCount}
+        onPageChange={(p) => setPage(p)}
+        summary={<>Showing {(page - 1) * 20 + 1}–{Math.min(page * 20, total)} of {total}</>}
+      />
     </section>
   );
 }

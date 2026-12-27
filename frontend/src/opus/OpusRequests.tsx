@@ -20,7 +20,7 @@ import { SUBJECT_MAX_LENGTH, formatDateOnly } from '@/lib/utils';
 import { useOpenRequest } from '@/lib/useOpenRequest';
 import { isStaffUser } from '@/lib/roleLabel';
 import { OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, OpusEmptyState, Who } from '@/opus/ui';
+import { Badge, Choice, OpusEmptyState, OpusPagination, Who } from '@/opus/ui';
 
 /**
  * Opus Requests (F7, #453) — behaviour parity with glass/calm Requests:
@@ -233,15 +233,12 @@ export default function OpusRequests() {
               onAction={(fn) => mutate.mutate({ id: r.id, fn })}
             />
           ))}
-          {total > 0 && (
-            <div className="op-req-pager">
-              <span>{total.toLocaleString()} requests · page {page} of {pages}</span>
-              <span className="op-req-pager-tools">
-                <button type="button" className="op-btn" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</button>
-                <button type="button" className="op-btn" disabled={page >= pages} onClick={() => setPage((p) => Math.min(pages, p + 1))}>Next</button>
-              </span>
-            </div>
-          )}
+          <OpusPagination
+            page={page}
+            totalPages={pages}
+            onPageChange={(p) => setPage(p)}
+            summary={<>{total.toLocaleString()} requests</>}
+          />
         </div>
       )}
 

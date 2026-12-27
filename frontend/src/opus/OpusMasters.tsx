@@ -24,7 +24,7 @@ import type {
 } from '@/api/types';
 import { TICKET_TYPES } from '@/api/types';
 import { OpusDrawer, OpusModal } from './OpusDialog';
-import { Badge, OpusCheckbox } from './ui';
+import { Badge, OpusCheckbox, OpusPagination } from './ui';
 
 /** Opus Masters (F9b, #455 part 2) — full parity with glass views/Masters.tsx:
  *  Users, Roles, Vendors (+claims/coverage), Locations, the 5 lookup families,
@@ -274,6 +274,7 @@ function UsersTab() {
           <p style={{ marginTop: 6 }}>No users match the filters.</p>
         </div>
       ) : (
+        <>
         <div className="op-mst-tblwrap">
           <div className="op-mst-tblscroll">
             <table className="op-mst-tbl" style={{ minWidth: 640 }}>
@@ -327,14 +328,14 @@ function UsersTab() {
               </tbody>
             </table>
           </div>
-          <div className="op-mst-pager">
-            <span>{total.toLocaleString()} users · page {page} of {pages}</span>
-            <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-              <button type="button" className="op-btn" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>Previous</button>
-              <button type="button" className="op-btn" disabled={page >= pages} onClick={() => setPage((p) => Math.min(pages, p + 1))}>Next</button>
-            </span>
-          </div>
         </div>
+        <OpusPagination
+          page={page}
+          totalPages={pages}
+          onPageChange={(p) => setPage(p)}
+          summary={<>{total.toLocaleString()} users</>}
+        />
+        </>
       )}
 
       {formOpen && (

@@ -51,7 +51,8 @@ describe('OpusAuditLog', () => {
     expect(headers.length).toBeGreaterThanOrEqual(5);
     headers.forEach((h) => expect(h.getAttribute('scope')).toBe('col'));
     expect(screen.getByText(/2 events — click a row to inspect the diff/)).toBeTruthy();
-    expect(screen.getByText('Showing 1–2 of 2 events')).toBeTruthy();
+    // Audit #23: no pager (or Showing summary) on a single page.
+    expect(screen.queryByText('Showing 1–2 of 2 events')).toBeNull();
     // Regression pin (390px probe): no abs-pos sr-only element inside the
     // scroll wrap — one at the far-right Diff column inflated the document
     // scrollWidth to 707px despite the table being properly contained.
