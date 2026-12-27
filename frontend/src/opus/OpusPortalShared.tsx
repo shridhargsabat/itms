@@ -399,8 +399,15 @@ export function ConversationSheet({ ticket, onClose }: { ticket: Ticket; onClose
           <form className="op-p-reply" onSubmit={submitReply}>
             <label className="op-field">
               <span>Your reply</span>
-              <textarea rows={3} value={reply} disabled={pending} onChange={(e) => setReply(e.target.value)} />
+              <textarea id="portal-reply-text" rows={3} value={reply} disabled={pending} onChange={(e) => setReply(e.target.value)} />
             </label>
+            <AiWriteAssist
+              value={reply}
+              onApply={setReply}
+              field="portal_request"
+              textareaId="portal-reply-text"
+              disabled={pending}
+            />
             {ticket.status === 'OPEN' && (
               <p className="op-p-quiet">IT will mark this solved when the work is done — or reply if anything changes.</p>
             )}

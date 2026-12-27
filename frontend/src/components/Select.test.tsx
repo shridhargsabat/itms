@@ -4,7 +4,25 @@ import Select from './Select';
 
 afterEach(() => {
   cleanup();
+  delete (window as unknown as Record<string, unknown>).matchMedia;
 });
+
+/** Stub a coarse (touch) primary pointer for the iOS combobox path. */
+function stubCoarsePointer() {
+  Object.defineProperty(window, 'matchMedia', {
+    configurable: true,
+    value: (query: string) => ({
+      matches: query.includes('pointer: coarse'),
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }),
+  });
+}
 
 // jsdom lacks Element.scrollIntoView (Select.toggle calls it on open).
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -402,35 +420,32 @@ describe('Select searchable filter (UX-04, issue 178)', () => {
     expect(document.activeElement).toBe(input);
   });
 
-  it('coarse (touch) pointer: does NOT focus the filter on open (no soft keyboard), focuses the menu instead', () => {
-    // t_bd17106f: focusing the filter on iOS raises the soft keyboard,
-    // which shrank the visual viewport and self-closed the menu. On a
-    // coarse primary pointer the filter stays rendered/visible but focus
-    // lands on the menu container; the user taps the filter to type.
-    Object.defineProperty(window, 'matchMedia', {
-      configurable: true,
-      value: (query: string) => ({
-        matches: query.includes('pointer: coarse'),
-        media: query,
-        onchange: null,
-        addEventListener: vi.fn(),
-        removeEventListener: vi.fn(),
-        addListener: vi.fn(),
-        removeListener: vi.fn(),
-        dispatchEvent: vi.fn(),
-      }),
-    });
+  it('coarse (touch) pointer: trigger is a combobox in normal DOM; focus stays on it, menu holds no input', () => {
+    // iOS Safari never raises the keyboard for an <input> inside the
+    // top-layer popover, so on a coarse pointer the searchable trigger
+    // itself is the editable combobox (normal DOM, inside the sheet) and
+    // the popover renders options only. Focus must NOT move into the menu.
+    stubCoarsePointer();
     try {
-      const { menu, onChange } = openSearchable();
-      const input = filterInput();
-      expect(menu.contains(input)).toBe(true);
-      expect(document.activeElement).toBe(menu);
-      expect(document.activeElement).not.toBe(input);
-      // The menu keyboard model still works from the container.
-      fireEvent.keyDown(menu, { key: 'ArrowDown' });
-      fireEvent.keyDown(menu, { key: 'Enter' });
+      const onChange = vi.fn();
+      render(<Select id="req" ariaLabel="Assignee" value="" onChange={onChange} options={options} searchable />);
+      const combo = screen.getByRole('combobox', { name: 'Assignee' }) as HTMLInputElement;
+      expect(combo.id).toBe('req');
+      expect(screen.queryByRole('button', { name: 'Assignee' })).not.toBeInTheDocument();
+      combo.focus();
+      fireEvent.click(combo);
+      const menu = document.body.querySelector('[role="listbox"]') as HTMLElement;
+      expect(menu).not.toBeNull();
+      expect(menu.contains(combo)).toBe(false);
+      expect(menu.querySelector('input')).toBeNull();
+      expect(screen.queryByRole('textbox', { name: 'Filter options' })).not.toBeInTheDocument();
+      expect(document.activeElement).toBe(combo);
+      // The menu keyboard model works from the combobox input.
+      fireEvent.keyDown(combo, { key: 'ArrowDown' });
+      fireEvent.keyDown(combo, { key: 'Enter' });
       expect(onChange).toHaveBeenCalledWith('MEDIUM');
       expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+      expect(document.activeElement).toBe(combo);
     } finally {
       delete (window as unknown as Record<string, unknown>).matchMedia;
     }
@@ -537,6 +552,167 @@ describe('Select searchable filter (UX-04, issue 178)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Assignee' }));
     expect(screen.getAllByRole('option')).toHaveLength(4);
     expect((filterInput() as HTMLInputElement).value).toBe('');
+  });
+});
+
+describe('Select searchable combobox on coarse pointers (iOS popover keyboard fix)', () => {
+  const options = [
+    { value: 'LOW', label: 'LOW' },
+    { value: 'MEDIUM', label: 'MEDIUM' },
+    { value: 'HIGH', label: 'HIGH' },
+    { value: 'URGENT', label: 'URGENT' },
+  ];
+
+  function renderCombo(onChange = vi.fn(), value = '') {
+    stubCoarsePointer();
+    const utils = render(
+      <Select id="new-ticket-requester" ariaLabel="Requester" value={value} onChange={onChange} options={options} searchable />,
+    );
+    const combo = screen.getByRole('combobox', { name: 'Requester' }) as HTMLInputElement;
+    return { ...utils, combo, onChange };
+  }
+
+  it('closed combobox shows the selected label and carries combobox semantics', () => {
+    try {
+      const { combo } = renderCombo(vi.fn(), 'MEDIUM');
+      expect(combo.value).toBe('MEDIUM');
+      expect(combo).toHaveAttribute('aria-expanded', 'false');
+      expect(combo).toHaveAttribute('aria-autocomplete', 'list');
+      expect(combo.id).toBe('new-ticket-requester');
+    } finally {
+      delete (window as unknown as Record<string, unknown>).matchMedia;
+    }
+  });
+
+  it('opening clears the displayed label (placeholder keeps it) so typing replaces it', () => {
+    try {
+      const { combo } = renderCombo(vi.fn(), 'MEDIUM');
+      combo.focus();
+      fireEvent.click(combo);
+      expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+      expect(combo.value).toBe('');
+      expect(combo.placeholder).toBe('MEDIUM');
+      expect(combo).toHaveAttribute('aria-expanded', 'true');
+      expect(combo).toHaveAttribute('aria-controls', document.body.querySelector('[role="listbox"]')!.id);
+      expect(combo.getAttribute('aria-activedescendant')).toBeTruthy();
+    } finally {
+      delete (window as unknown as Record<string, unknown>).matchMedia;
+    }
+  });
+
+  it('typing in the combobox filters options; the listbox contains no input', () => {
+    try {
+      const { combo } = renderCombo();
+      combo.focus();
+      fireEvent.click(combo);
+      fireEvent.change(combo, { target: { value: 'urg' } });
+      expect(screen.getByRole('option', { name: 'URGENT' })).toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: 'LOW' })).not.toBeInTheDocument();
+      const menu = document.body.querySelector('[role="listbox"]') as HTMLElement;
+      expect(menu.querySelector('input')).toBeNull();
+    } finally {
+      delete (window as unknown as Record<string, unknown>).matchMedia;
+    }
+  });
+
+  it('Enter selects the filtered option and the closed field shows its label, not the filter text', () => {
+    try {
+      const onChange = vi.fn();
+      const { combo, rerender } = renderCombo(onChange);
+      combo.focus();
+      fireEvent.click(combo);
+      fireEvent.change(combo, { target: { value: 'urg' } });
+      fireEvent.keyDown(combo, { key: 'Enter' });
+      expect(onChange).toHaveBeenCalledWith('URGENT');
+      expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+      rerender(<Select id="new-ticket-requester" ariaLabel="Requester" value="URGENT" onChange={onChange} options={options} searchable />);
+      expect((screen.getByRole('combobox', { name: 'Requester' }) as HTMLInputElement).value).toBe('URGENT');
+    } finally {
+      delete (window as unknown as Record<string, unknown>).matchMedia;
+    }
+  });
+
+  it('tapping an option selects it and the field shows the label', () => {
+    try {
+      const onChange = vi.fn();
+      const { combo, rerender } = renderCombo(onChange);
+      combo.focus();
+      fireEvent.click(combo);
+      fireEvent.click(screen.getByRole('option', { name: 'HIGH' }));
+      expect(onChange).toHaveBeenCalledWith('HIGH');
+      expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+      rerender(<Select id="new-ticket-requester" ariaLabel="Requester" value="HIGH" onChange={onChange} options={options} searchable />);
+      expect((screen.getByRole('combobox', { name: 'Requester' }) as HTMLInputElement).value).toBe('HIGH');
+    } finally {
+      delete (window as unknown as Record<string, unknown>).matchMedia;
+    }
+  });
+
+  it('ArrowUp/Down/Home/End move the active option from the combobox', () => {
+    try {
+      const { combo } = renderCombo(vi.fn(), 'MEDIUM');
+      combo.focus();
+      fireEvent.click(combo);
+      const activeText = () =>
+        document.getElementById(combo.getAttribute('aria-activedescendant') as string)?.textContent;
+      expect(activeText()).toBe('MEDIUM');
+      fireEvent.keyDown(combo, { key: 'End' });
+      expect(activeText()).toBe('URGENT');
+      fireEvent.keyDown(combo, { key: 'Home' });
+      expect(activeText()).toBe('LOW');
+      fireEvent.keyDown(combo, { key: 'ArrowUp' });
+      expect(activeText()).toBe('LOW');
+      fireEvent.keyDown(combo, { key: 'ArrowDown' });
+      expect(activeText()).toBe('MEDIUM');
+    } finally {
+      delete (window as unknown as Record<string, unknown>).matchMedia;
+    }
+  });
+
+  it('Escape closes and keeps focus on the combobox; Tab closes without stealing focus', () => {
+    try {
+      const { combo } = renderCombo();
+      combo.focus();
+      fireEvent.click(combo);
+      expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+      fireEvent.keyDown(combo, { key: 'Escape' });
+      expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+      expect(document.activeElement).toBe(combo);
+      fireEvent.click(combo);
+      expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+      fireEvent.keyDown(combo, { key: 'Tab' });
+      expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+      expect(document.activeElement).toBe(combo);
+    } finally {
+      delete (window as unknown as Record<string, unknown>).matchMedia;
+    }
+  });
+
+  it('clicking the open combobox again does not close it (tap-to-type keeps menu up)', () => {
+    try {
+      const { combo } = renderCombo();
+      combo.focus();
+      fireEvent.click(combo);
+      expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+      fireEvent.click(combo);
+      expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+      expect(combo).toHaveAttribute('aria-expanded', 'true');
+    } finally {
+      delete (window as unknown as Record<string, unknown>).matchMedia;
+    }
+  });
+
+  it('disabled combobox does not open on click or typing', () => {
+    stubCoarsePointer();
+    try {
+      render(<Select ariaLabel="Requester" value="" onChange={vi.fn()} options={options} searchable disabled />);
+      const combo = screen.getByRole('combobox', { name: 'Requester' }) as HTMLInputElement;
+      expect(combo).toBeDisabled();
+      fireEvent.click(combo);
+      expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+    } finally {
+      delete (window as unknown as Record<string, unknown>).matchMedia;
+    }
   });
 });
 

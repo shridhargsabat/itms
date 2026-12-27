@@ -1,4 +1,5 @@
 pub mod apps;
+pub mod ai;
 pub mod insights;
 pub mod assets;
 pub mod invoice;
@@ -84,6 +85,9 @@ pub fn api_router(state: AppState) -> Router<AppState> {
         .nest("/portal", portal::router())
         .nest("/apps", apps::router())
         .nest("/insights", insights::router())
+        // AI writing assistant: POST /ai/text-assist, any authenticated role
+        // (auth layer below is the only gate — no staff/admin check inside).
+        .nest("/ai", ai::router())
         // Phase 2 (#39 vendors/claims, #49 reports) — flat routes, same auth layer
         .route("/vendors", get(vendors::list_vendors).post(vendors::create_vendor))
         .route("/vendors/{id}", put(vendors::update_vendor).delete(vendors::delete_vendor))

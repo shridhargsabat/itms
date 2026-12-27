@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AiWriteAssist, {
   AI_ASSIST_MIN_CHARS,
@@ -7,6 +7,7 @@ import AiWriteAssist, {
   countWords,
   isAiAssistReady,
 } from './AiWriteAssist';
+import Modal from './Modal';
 import { aiTextAssist } from '@/api/client';
 import type { AiAssistField } from '@/api/types';
 
@@ -216,6 +217,58 @@ describe('AiWriteAssist panel', () => {
     fireEvent.change(textarea, { target: { value: `${LONG} now with more detail` } });
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Writing assistant' })).toBeNull());
     expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'Improve writing' }));
+  });
+
+  it('out-of-order responses: a stale first reply never overwrites the latest mode', async () => {
+    const first = deferred<{ suggestion: string; mode: 'proofread'; model: string }>();
+    const second = deferred<{ suggestion: string; mode: 'reframe'; model: string }>();
+    mockAssist.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    render(<Harness initial={LONG} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Improve writing' }));
+    // Mode switch while the proofread request is still in flight.
+    fireEvent.click(screen.getByRole('button', { name: 'Rewrite' }));
+    expect(mockAssist).toHaveBeenCalledTimes(2);
+    expect(mockAssist.mock.calls[0][1]?.signal?.aborted).toBe(true);
+
+    // The second (latest) response lands first…
+    await act(async () => {
+      second.resolve({ suggestion: 'Rewritten latest text.', mode: 'reframe', model: 'mimo-v2.5' });
+    });
+    expect(await screen.findByText('Rewritten latest text.')).toBeInTheDocument();
+
+    // …then the stale first response arrives — it must be dropped.
+    await act(async () => {
+      first.resolve({ suggestion: 'Stale proofread text.', mode: 'proofread', model: 'mimo-v2.5' });
+    });
+    expect(screen.queryByText('Stale proofread text.')).toBeNull();
+    expect(screen.getByText('Rewritten latest text.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rewrite' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('Escape inside a glass Modal closes only the panel; a second Escape closes the modal', async () => {
+    const onClose = vi.fn();
+    mockAssist.mockResolvedValue({ suggestion: 'Fixed inside modal.', mode: 'proofread', model: 'mimo-v2.5' });
+    render(
+      <Modal title="New Ticket" onClose={onClose}>
+        <Harness initial={LONG} />
+      </Modal>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Improve writing' }));
+    expect(await screen.findByText('Fixed inside modal.')).toBeInTheDocument();
+    expect(document.querySelector('[data-ai-panel-open]')).not.toBeNull();
+
+    // Escape #1 (real sequence): window keydown, then the browser's cancel.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    const dialog = screen.getByRole('dialog') as HTMLDialogElement;
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(screen.queryByRole('region', { name: 'Writing assistant' })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dialog.open).toBe(true);
+
+    // Escape #2: panel closed — the modal closes normally.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('shows "No changes suggested" and disables Use when the suggestion equals the input', async () => {

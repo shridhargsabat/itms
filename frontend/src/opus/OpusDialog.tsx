@@ -57,6 +57,8 @@ function useOpusDialogTrap(
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // An open AiWriteAssist panel owns Escape (closes only itself).
+        if (document.querySelector('[data-ai-panel-open]')) return;
         if (!pendingRef.current) onCloseRef.current();
         return;
       }
@@ -166,6 +168,64 @@ export function OpusModal({ label, onClose, pending = false, preventClose = fals
               <button
                 type="button"
                 className="op-iconbtn"
+                disabled={locked}
+                onClick={tryClose}
+                aria-label={closeLabel ?? 'Close'}
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+            {error && (
+              <p role="alert" className="op-dialog-error">
+                {error}
+              </p>
+            )}
+            {children}
+          </div>
+        </div>
+      </div>
+    </>,
+    document.body,
+  );
+}
+
+/**
+ * Centred sheet modal, portalled to body — the prototype's `.sheet.modal`
+ * (ticket detail): no built-in head (the body renders its own rec-head),
+ * a sticky top-right close button, body scroll lock while open, and
+ * `aria-busy` on the surface while a mutation is pending. Width/padding
+ * live in opus.css under the caller's class (`.op-tkt-sheet`).
+ */
+export function OpusSheet({ label, onClose, pending = false, preventClose = false, closeLabel, error, className, children }: OpusDialogProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const locked = pending || preventClose;
+  const { tryClose } = useOpusDialogTrap(ref, onClose, locked);
+  useVisualViewportVars(wrapRef);
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, []);
+  return createPortal(
+    <>
+      <div className="op-modal-scrim" onClick={tryClose} aria-hidden="true" />
+      <div className="op-modal-wrap" ref={wrapRef}>
+        <div
+          ref={ref}
+          role="dialog"
+          aria-modal="true"
+          aria-label={label}
+          aria-busy={locked || undefined}
+          className={`op-modal${className ? ` ${className}` : ''}`}
+        >
+          <div className="op-sheet-body">
+            <div className="op-sheet-closewrap">
+              <button
+                type="button"
+                className="op-iconbtn op-sheet-close"
                 disabled={locked}
                 onClick={tryClose}
                 aria-label={closeLabel ?? 'Close'}

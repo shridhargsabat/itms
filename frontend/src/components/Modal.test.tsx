@@ -114,6 +114,28 @@ describe('Modal native dialog semantics (MWG wave-C dialog migration)', () => {
     expect(dialog.open).toBe(true);
   });
 
+  it('ignores cancel while an AI panel owns Escape, then closes on the next Escape', () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <div data-ai-panel-open="true">ai panel</div>
+        <Modal title="M" onClose={onClose}>
+          <button>inner</button>
+        </Modal>
+      </>,
+    );
+    const dialog = screen.getByRole('dialog') as HTMLDialogElement;
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireCancel(dialog);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(dialog.open).toBe(true);
+    // Panel gone → the next Escape closes the modal (no stale suppression).
+    document.querySelector('[data-ai-panel-open]')?.removeAttribute('data-ai-panel-open');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireCancel(dialog);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('closes on overlay click but not on panel click', () => {
     const onClose = vi.fn();
     render(

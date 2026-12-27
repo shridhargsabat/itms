@@ -136,6 +136,28 @@ export default function AiWriteAssist({
     if (open) panelRef.current?.focus();
   }, [open]);
 
+  // Escape closes ONLY this panel while it is open — including inside a
+  // glass Modal / OpusSheet host. Capture-phase on window: Modal's own
+  // capture listener registered earlier sees `data-ai-panel-open` (below)
+  // and stands down without stopPropagation, so this handler still runs;
+  // preventDefault also kills the native <dialog> `cancel` that would
+  // otherwise close the modal beneath. A second Escape (panel closed)
+  // reaches the host normally.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      closePanel('trigger');
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+    // closePanel only touches refs/setters — stable across renders.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
   // Abort any in-flight call when the host unmounts the composer.
   useEffect(() => {
     return () => {
@@ -160,6 +182,7 @@ export default function AiWriteAssist({
 
   return (
     <div
+      data-ai-panel-open={open || undefined}
       className={cn('op-ai-root flex flex-col gap-2', className)}
       onKeyDown={(e) => {
         if (open && e.key === 'Escape') {

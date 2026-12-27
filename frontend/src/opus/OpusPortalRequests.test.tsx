@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,6 +18,7 @@ const h = vi.hoisted(() => ({
   createTicketComment: vi.fn(),
   patchPortalTicketStatus: vi.fn(),
   createPortalTicket: vi.fn(),
+  aiTextAssist: vi.fn(),
 }));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
@@ -107,6 +108,23 @@ describe('OpusPortalRequests', () => {
     expect(screen.queryByRole('button', { name: /solved now/i })).toBeNull();
     expect(screen.getByText(/IT will mark this solved when the work is done/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Send reply' })).toBeTruthy();
+  });
+
+  it('writing assistant on the portal reply requests portal_request and applies into the reply draft', async () => {
+    h.aiTextAssist.mockResolvedValue({ suggestion: 'Thanks, it is fixed now.', mode: 'proofread', model: 'mimo-v2.5' });
+    renderRequests();
+    const dialog = await openRow(/Ticket t-open/);
+    const reply = within(dialog).getByLabelText('Your reply') as HTMLTextAreaElement;
+    fireEvent.change(reply, { target: { value: 'thanks it is fixd now' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Improve writing' }));
+    await waitFor(() => expect(h.aiTextAssist).toHaveBeenCalled());
+    expect(h.aiTextAssist.mock.calls[0][0]).toEqual({
+      mode: 'proofread',
+      text: 'thanks it is fixd now',
+      field: 'portal_request',
+    });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Use suggestion' }));
+    await waitFor(() => expect(reply).toHaveValue('Thanks, it is fixed now.'));
   });
 
   it('IN_PROGRESS sheet: solved now patches RESOLVED via portal endpoint', async () => {

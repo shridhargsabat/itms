@@ -1,6 +1,7 @@
 mod audit;
 mod auth;
 mod db;
+mod llm;
 mod models;
 mod money;
 mod pagination;

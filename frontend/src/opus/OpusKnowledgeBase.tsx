@@ -681,6 +681,16 @@ function CannedForm({ onClose }: { onClose: () => void }) {
           />
           <FieldError id="opus-kb-canned-body-error" error={errors.body} />
         </label>
+        <AiWriteAssist
+          value={body}
+          onApply={(suggestion) => {
+            setBody(suggestion);
+            setErrors((e) => ({ ...e, body: undefined }));
+          }}
+          field="kb_body"
+          textareaId="opus-kb-canned-body"
+          disabled={pending}
+        />
         {mutation.isError && (
           <p role="alert" className="op-dialog-error">
             {mutation.error instanceof Error ? mutation.error.message : 'Something went wrong while saving the canned response.'}

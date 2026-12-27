@@ -837,6 +837,48 @@ describe('opus.css table surfaces (audit #1 P0)', () => {
   });
 });
 
+describe('opus.css audit log rows (audit #27)', () => {
+  const dir27 = dirname(fileURLToPath(import.meta.url));
+
+  it('row height is composed of 1px cell padding-block + the 44px copy target', () => {
+    // Cell padding itself is pinned in the audit #1 block above; the row
+    // lands at ~47px only while its tallest cell content — the copy
+    // button — keeps the 44px target. Drop either and rows collapse to
+    // ~25px (below the 44px touch floor) with every other pin still green.
+    const copy = ruleBody('op-audit-copybtn');
+    expect(copy, '.op-audit-copybtn rule').toContain('min-height: 44px');
+    expect(copy, '.op-audit-copybtn rule').toContain('height: 44px');
+    // The button must actually carry both classes (iconbtn base = the
+    // var(--op-ctl) 44px square from audit #22) or the 44px never applies.
+    const icon = ruleBody('op-iconbtn');
+    expect(icon, '.op-iconbtn rule').toContain('height: var(--op-ctl)');
+    const src = readFileSync(resolve(dir27, 'OpusAuditLog.tsx'), 'utf8');
+    expect(src).toContain('op-iconbtn op-audit-copybtn');
+  });
+
+  it('Actor filter label stays metrically identical to its sibling labels', () => {
+    // Actor/From/To labels are `.op-field > span`; Action/Target type are
+    // `.op-audit-fld > label`. The audit shot had Actor sitting ~2px above
+    // its siblings — that offset returns the moment either rule's
+    // font metrics (or the shared 4px label gap) drift apart.
+    const metrics = (selector: string) => {
+      const body = css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*{([^}]*)}`))?.[1] ?? '';
+      return {
+        size: body.match(/font-size:\s*([^;]+)/)?.[1]?.trim(),
+        weight: body.match(/font-weight:\s*([^;]+)/)?.[1]?.trim(),
+      };
+    };
+    const actor = metrics('.op-field > span');
+    const sibling = metrics('.op-audit-fld > label');
+    expect(actor.size, '.op-field > span font-size').toBe('14px');
+    expect(sibling.size, '.op-audit-fld > label font-size').toBe(actor.size);
+    expect(actor.weight, '.op-field > span font-weight').toBe('600');
+    expect(sibling.weight, '.op-audit-fld > label font-weight').toBe(actor.weight);
+    expect(ruleBody('op-field')).toContain('gap: 4px');
+    expect(ruleBody('op-audit-fld')).toContain('gap: 4px');
+  });
+});
+
 describe('opus.css Masters tab strip (audit #8)', () => {
   it('tab icons sit 8px clear of their labels', () => {
     expect(css).toMatch(/\[data-family="opus"\] \.op-mst-tabs button\s*{[^}]*gap:\s*8px/s);
@@ -993,6 +1035,39 @@ describe('dashboard zero-state charts (audit #15)', () => {
 
   it('columns empty state is a compact ~96px message, not a tall empty plot', () => {
     expect(css).toMatch(/\.op-chart-empty \{[^}]*min-height: 96px/);
+  });
+});
+
+describe('opus.css ticket detail sheet (prototype TicketDetail)', () => {
+  it('sheet is the centred 660px modal with the prototype body padding', () => {
+    const body = ruleBody('op-tkt-sheet');
+    expect(body).toContain('width: min(660px, calc(100dvw - 24px))');
+    expect(body).toContain('max-height:');
+    expect(body).toContain('100dvh');
+    const sheetBody = ruleBody('op-sheet-body');
+    expect(sheetBody).toContain('display: grid');
+    expect(sheetBody).toContain('gap: 20px');
+    expect(sheetBody).toContain('padding: clamp(20px, 4vw, 36px)');
+  });
+
+  it('rec-head eyebrow (ticket number) never renders uppercase — QA t_c6dde340', () => {
+    const body = ruleBody('op-tkt-rec-id');
+    expect(body).toContain('color: var(--op-soft)');
+    expect(body).toContain('text-transform: none');
+    expect(css).not.toContain('.op-tkt-eyebrow');
+  });
+
+  it('tags/field-row/thread/link-row take the prototype values, scoped under the sheet', () => {
+    expect(css).toMatch(/\.op-tkt-sheet \.op-tkt-tags \{[^}]*gap: 4px 14px/);
+    expect(ruleBody('op-tkt-field-row')).toContain('gap: 12px');
+    expect(css).toMatch(/\.op-tkt-sheet \.thread li \{[^}]*grid-template-columns: 1fr auto;[^}]*padding: 12px;[^}]*background: var\(--op-tint\)/s);
+    expect(css).toMatch(/\.op-tkt-sheet \.thread li\.ours \{[^}]*border: 1px solid var\(--op-line\)/);
+    expect(ruleBody('op-tkt-thread-body')).toContain('grid-column: 1 / -1');
+    expect(ruleBody('op-tkt-thread-body')).toContain('white-space: pre-line');
+    expect(ruleBody('op-tkt-link-row')).toContain('padding: 8px 4px');
+    expect(ruleBody('op-tkt-link-row')).toContain('border-bottom: 1px solid var(--op-line)');
+    expect(css).toMatch(/button\.op-tkt-link-row:hover \{ background: var\(--op-hover\)/);
+    expect(css).toMatch(/\.op-tkt-rec-head \{[^}]*padding-inline-end: 44px/);
   });
 });
 
