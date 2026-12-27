@@ -1296,9 +1296,8 @@
 [data-family="opus"] .op-cmdb-tag { font-family: ui-monospace, "SF Mono", monospace; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 [data-family="opus"] .op-cmdb-name { font-weight: 550; color: var(--op-ink); overflow-wrap: anywhere; }
 [data-family="opus"] .op-cmdb-impacthead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+[data-family="opus"] .op-cmdb-headright { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 [data-family="opus"] .op-cmdb-roottitle { font-family: "Outfit Variable", sans-serif; font-size: 18px; font-weight: 600; margin: 6px 0 0; overflow-wrap: anywhere; }
-[data-family="opus"] .op-cmdb-detailhead { font-size: 14px; font-weight: 650; margin: 0 0 8px; }
-[data-family="opus"] .op-cmdb-detailname { font-size: 17px; font-weight: 600; margin: 4px 0 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-cmdb-rootcat { font-size: 12px; text-transform: uppercase; margin: 2px 0 0; }
 [data-family="opus"] .op-cmdb-impactlist { margin-top: 12px; display: grid; min-width: 0; }
 [data-family="opus"] .op-cmdb-impactrow { display: flex; align-items: center; gap: 8px; padding: 8px 0 8px 10px; border-bottom: 1px solid var(--op-line); min-width: 0; }
@@ -1318,7 +1317,7 @@
 [data-family="opus"] .op-cmdb-relconfirmq { font-size: 13px; font-weight: 600; margin-inline-end: auto; }
 [data-family="opus"] .op-cmdb-relconfirm .op-btn { min-height: 36px; font-size: 12px; }
 [data-family="opus"] .op-cmdb-relerr { flex: 1 1 100%; margin: 0; text-align: end; }
-[data-family="opus"] .op-cmdb-linkbtn { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; }
+[data-family="opus"] .op-cmdb-linkbtn { display: inline-flex; align-items: center; gap: 6px; }
 [data-family="opus"] .op-cmdb-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 @media (min-width: 1024px) {
   [data-family="opus"] .op-cmdb-grid { grid-template-columns: 480px minmax(0, 1fr); }
