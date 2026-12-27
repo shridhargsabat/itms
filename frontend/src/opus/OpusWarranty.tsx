@@ -18,7 +18,7 @@ import { useClientPagination } from '@/lib/usePagination';
  * Opus Warranty (F4, #450) — prototype action-led grouping over the real
  * alerts API: This month (≤30d) / Next three months (31–90d) / Already out
  * of cover (<0), computed from `days_left`. Glass parity kept reachable:
- * All/Expired/Expiring≤90d tabs (ARIA roving tabs), search, per-group
+ * All/Expired/Ending within 90 days tabs (ARIA roving tabs), search,
  * 20-row client pagination, per-scope failure Retry panels, Open Assets.
  *
  * Deviations (stated): glass bucketed 31–60/61–90 separately — Opus
@@ -34,7 +34,7 @@ type Tab = 'all' | 'expired' | 'expiring';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'expired', label: 'Expired' },
-  { id: 'expiring', label: 'Expiring ≤90d' },
+  { id: 'expiring', label: 'Ending within 90 days' },
 ];
 
 type GroupKey = 'month' | 'quarter' | 'out';
@@ -274,17 +274,74 @@ export default function OpusWarranty() {
     (expiredVisible && expiredQ.isError) || (expiringVisible && expiringQ.isError);
 
   // Header summary: honest counts from the alerts API; the covered/live
-  // line uses the enrichment window only when it actually loaded.
+  // line uses the enrichment window only when it actually loaded. A device
+  // with no warranty_expiry produces no alert, so "no alerts" must list
+  // the undated devices instead of claiming everything is covered.
+  const deviceWord = (n: number) => (n === 1 ? 'device' : 'devices');
   const liveAssets = (assetsQ.data?.items ?? []).filter((a) => a.status !== 'RETIRED');
   const covered = liveAssets.filter((a) => {
     if (!a.warranty_expiry) return false;
     return Math.ceil((new Date(a.warranty_expiry).getTime() - Date.now()) / 86_400_000) > 90;
   }).length;
+  const withoutDate = liveAssets.filter((a) => !a.warranty_expiry).length;
+  const alertCount = expiredData.length + expiringData.length;
   const summary = assetsQ.data
-    ? `${covered} of ${liveAssets.length} devices are covered for at least three more months.`
+    ? liveAssets.length === 0
+      ? 'No devices yet.'
+      : withoutDate === liveAssets.length
+        ? `No warranty dates recorded for ${liveAssets.length} ${deviceWord(liveAssets.length)}.`
+        : `${covered} of ${liveAssets.length} ${deviceWord(liveAssets.length)} ${covered === 1 ? 'is' : 'are'} covered for at least three more months${
+            withoutDate > 0
+              ? `; ${withoutDate} ${deviceWord(withoutDate)} without a warranty date ${withoutDate === 1 ? 'is' : 'are'} not tracked yet`
+              : ''
+          }.`
     : hasAlerts
-      ? `${expiredData.length + expiringData.length} assets need attention in the next 90 days (or are already out of cover).`
-      : 'Everything has ≥ 90 days of warranty (or none recorded).';
+      ? `${alertCount} ${alertCount === 1 ? 'asset needs' : 'assets need'} attention in the next 90 days (or are already out of cover).`
+      : 'No warranty alerts found. Devices without a warranty date are not tracked here.';
+
+  // No-alerts empty state, derived from the assets window when it loaded:
+  // undated devices are named with an Add-dates action into the existing
+  // Assets edit flow; "covered" is only claimed when every device has a
+  // date more than 90 days out.
+  const addDatesAction = (
+    <button type="button" className="op-btn primary" onClick={() => nav('/assets')}>
+      Add warranty dates
+    </button>
+  );
+  const noAlertsState = !assetsQ.data ? (
+    <OpusEmptyState
+      icon={ShieldCheck}
+      title="No warranty alerts"
+      description="No warranty ends in the next 90 days and none is out of cover. Devices without a warranty date don't appear here — add the date in Assets to track them."
+      action={addDatesAction}
+    />
+  ) : liveAssets.length === 0 ? (
+    <OpusEmptyState
+      icon={ShieldCheck}
+      title="No devices yet"
+      description="Add a device and its warranty end date in Assets so its cover can be tracked here."
+      action={addDatesAction}
+    />
+  ) : withoutDate > 0 ? (
+    <OpusEmptyState
+      icon={ShieldCheck}
+      title={`No warranty dates recorded for ${withoutDate} ${deviceWord(withoutDate)}`}
+      description="Devices without a warranty end date can't be tracked here. Add the date on each device in Assets."
+      action={addDatesAction}
+    />
+  ) : covered === liveAssets.length ? (
+    <OpusEmptyState
+      icon={ShieldCheck}
+      title="All devices are covered for at least three more months"
+      description="No warranty ends in the next 90 days."
+    />
+  ) : (
+    <OpusEmptyState
+      icon={ShieldCheck}
+      title="No warranty alerts"
+      description="No warranty ends in the next 90 days and none is out of cover."
+    />
+  );
 
   return (
     <div className="op-warranty">
@@ -345,7 +402,7 @@ export default function OpusWarranty() {
               hasBucketError ? null : hasAlerts ? (
                 <OpusEmptyState icon={ShieldCheck} title="No matching warranty alerts" description="Clear the search to see everything." onClear={() => setSearch('')} />
               ) : (
-                <OpusEmptyState icon={ShieldCheck} title="Everything has ≥ 90 days of warranty (or none recorded)" />
+                noAlertsState
               )
             ) : (
               groups.map((g) => (
