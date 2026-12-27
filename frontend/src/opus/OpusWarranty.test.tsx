@@ -214,10 +214,64 @@ describe('OpusWarranty', () => {
     expect(screen.getByText('HP ProBook 450')).toBeTruthy();
   });
 
-  it('shows the empty state when there are no alerts', async () => {
+  it('shows the all-covered empty state only when every device has a date beyond 90 days', async () => {
     mockAlerts.mockResolvedValue([]);
+    mockListAssets.mockResolvedValue({
+      items: [
+        assetFor(SOON, { warranty_expiry: isoIn(200) }),
+        assetFor(MID, { warranty_expiry: isoIn(300) }),
+      ],
+      total: 2,
+    });
     renderWarranty();
-    expect(await screen.findByText(/Everything has ≥ 90 days of warranty/)).toBeTruthy();
+    expect(await screen.findByText('All devices are covered for at least three more months')).toBeTruthy();
+    expect(screen.queryByText(/Everything has/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add warranty dates' })).toBeNull();
+  });
+
+  it('names undated devices instead of falsely reassuring when 0 of 2 are covered (audit #6)', async () => {
+    mockAlerts.mockResolvedValue([]);
+    mockListAssets.mockResolvedValue({
+      items: [
+        assetFor(SOON, { id: 'n1', warranty_expiry: null }),
+        assetFor(MID, { id: 'n2', warranty_expiry: null }),
+      ],
+      total: 2,
+    });
+    renderWarranty();
+    expect(await screen.findByText('No warranty dates recorded for 2 devices')).toBeTruthy();
+    expect(screen.getByText('No warranty dates recorded for 2 devices.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add warranty dates' })).toBeTruthy();
+    expect(screen.queryByText(/Everything has/)).toBeNull();
+    expect(screen.queryByText(/≥ 90 days of warranty/)).toBeNull();
+  });
+
+  it('pluralises a single undated device', async () => {
+    mockAlerts.mockResolvedValue([]);
+    mockListAssets.mockResolvedValue({
+      items: [assetFor(SOON, { id: 'n1', warranty_expiry: null })],
+      total: 1,
+    });
+    renderWarranty();
+    expect(await screen.findByText('No warranty dates recorded for 1 device')).toBeTruthy();
+    expect(screen.queryByText(/1 devices/)).toBeNull();
+  });
+
+  it('does not claim cover when the assets window did not load', async () => {
+    mockAlerts.mockResolvedValue([]);
+    mockListAssets.mockRejectedValue(new Error('window boom'));
+    renderWarranty();
+    expect(await screen.findByText('No warranty alerts')).toBeTruthy();
+    expect(screen.getByText(/Devices without a warranty date don't appear here/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add warranty dates' })).toBeTruthy();
+    expect(screen.queryByText(/Everything has/)).toBeNull();
+  });
+
+  it('labels the expiring tab in plain wording', async () => {
+    renderWarranty();
+    await screen.findByText('Dell Latitude 7440');
+    expect(screen.getByRole('tab', { name: 'Ending within 90 days' })).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: /Expiring ≤90d/ })).toBeNull();
   });
 
   it('shows a per-scope error panel with retry while the other bucket renders', async () => {
