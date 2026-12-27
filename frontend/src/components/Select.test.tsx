@@ -402,6 +402,40 @@ describe('Select searchable filter (UX-04, issue 178)', () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it('coarse (touch) pointer: does NOT focus the filter on open (no soft keyboard), focuses the menu instead', () => {
+    // t_bd17106f: focusing the filter on iOS raises the soft keyboard,
+    // which shrank the visual viewport and self-closed the menu. On a
+    // coarse primary pointer the filter stays rendered/visible but focus
+    // lands on the menu container; the user taps the filter to type.
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes('pointer: coarse'),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }),
+    });
+    try {
+      const { menu, onChange } = openSearchable();
+      const input = filterInput();
+      expect(menu.contains(input)).toBe(true);
+      expect(document.activeElement).toBe(menu);
+      expect(document.activeElement).not.toBe(input);
+      // The menu keyboard model still works from the container.
+      fireEvent.keyDown(menu, { key: 'ArrowDown' });
+      fireEvent.keyDown(menu, { key: 'Enter' });
+      expect(onChange).toHaveBeenCalledWith('MEDIUM');
+      expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+    } finally {
+      delete (window as unknown as Record<string, unknown>).matchMedia;
+    }
+  });
+
   it('filters options by label, case-insensitively', () => {
     openSearchable();
     fireEvent.change(filterInput(), { target: { value: 'urg' } });
@@ -645,7 +679,12 @@ describe('Select iOS visual viewport (soft keyboard)', () => {
   });
 
   it('closes instead of misplacing when the trigger is outside the visual viewport', () => {
+    // t_bd17106f: outside the *visual* box alone no longer closes (that is
+    // the iOS keyboard pan — see the stays-open test below). This test now
+    // pins the genuine scroll-away case: the layout viewport is also only
+    // 400px tall, so a trigger at 500..540 has left layout too.
     stubVisualViewport({ width: 375, height: 300, offsetTop: 0 });
+    Object.defineProperty(window, 'innerHeight', { value: 400, configurable: true });
     const gbr = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rectStub(500, 540));
     try {
       render(<Select ariaLabel="Requester" value="" onChange={vi.fn()} options={options} />);
@@ -654,6 +693,7 @@ describe('Select iOS visual viewport (soft keyboard)', () => {
     } finally {
       gbr.mockRestore();
       removeVisualViewport();
+      delete (window as unknown as Record<string, unknown>).innerHeight;
     }
   });
 
@@ -667,6 +707,67 @@ describe('Select iOS visual viewport (soft keyboard)', () => {
     } finally {
       gbr.mockRestore();
       removeVisualViewport();
+    }
+  });
+
+  it('keyboard shrink: stays open and clamps inside the shrunken visual box (t_bd17106f)', async () => {
+    // Layout viewport 844 tall; trigger near the sheet bottom at 600..640.
+    const vv = stubVisualViewport({ width: 375, height: 844, offsetTop: 0 });
+    Object.defineProperty(window, 'innerHeight', { value: 844, configurable: true });
+    const gbr = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rectStub(600, 640));
+    try {
+      render(<Select ariaLabel="Requester" value="" onChange={vi.fn()} options={options} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Requester' }));
+      const menu = document.body.querySelector('[role="listbox"]') as HTMLElement;
+      expect(menu).not.toBeNull();
+      // Soft keyboard rises: visual box shrinks to [0,400), covering the
+      // trigger (600..640) but the trigger is still inside layout [0,844).
+      // Pre-fix this closed the menu; now it re-places, clamped inside the
+      // remaining visual space: top = 400 - 224 (fallback mh) - 8 = 168.
+      vv.height = 400;
+      act(() => {
+        vv.dispatchEvent(new Event('resize'));
+      });
+      await vi.waitFor(() => expect(menu.style.top).toBe('168px'));
+      expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+      // Keyboard covers more: visual box [0,200). The panel must shrink to
+      // the available space (maxHeight 200-16=184) and sit at top 8, so its
+      // bottom (192) stays inside the visual box — never over the keyboard.
+      vv.height = 200;
+      act(() => {
+        vv.dispatchEvent(new Event('resize'));
+      });
+      await vi.waitFor(() => expect(menu.style.top).toBe('8px'));
+      expect(menu.style.maxHeight).toBe('184px');
+      expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+    } finally {
+      gbr.mockRestore();
+      removeVisualViewport();
+      delete (window as unknown as Record<string, unknown>).innerHeight;
+    }
+  });
+
+  it('closes when the trigger scrolls out of the layout viewport while open', async () => {
+    const vv = stubVisualViewport({ width: 375, height: 844, offsetTop: 0 });
+    Object.defineProperty(window, 'innerHeight', { value: 844, configurable: true });
+    const gbr = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rectStub(100, 140));
+    try {
+      render(<Select ariaLabel="Requester" value="" onChange={vi.fn()} options={options} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Requester' }));
+      expect(document.body.querySelector('[role="listbox"]')).not.toBeNull();
+      // Genuine scroll-away: trigger at 900..940 is below the layout
+      // viewport bottom (844) — close instead of following it off-screen.
+      gbr.mockReturnValue(rectStub(900, 940));
+      act(() => {
+        vv.dispatchEvent(new Event('resize'));
+      });
+      await vi.waitFor(() =>
+        expect(document.body.querySelector('[role="listbox"]')).toBeNull(),
+      );
+    } finally {
+      gbr.mockRestore();
+      removeVisualViewport();
+      delete (window as unknown as Record<string, unknown>).innerHeight;
     }
   });
 });
