@@ -11,6 +11,7 @@ afterEach(cleanup);
 afterEach(() => {
   localStorage.clear();
   vi.resetAllMocks();
+  delete (window as unknown as Record<string, unknown>).matchMedia;
 });
 
 vi.mock('@/api/client', async (importOriginal) => {
@@ -242,6 +243,49 @@ describe('NewTicketForm searchable pickers (UX-04 core, issue 178)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Type' }));
     expect(await screen.findByRole('listbox')).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Filter options' })).not.toBeInTheDocument();
+  });
+
+  it('coarse pointer: Requester and Linked Asset are combobox inputs in the sheet, listbox has no filter input', async () => {
+    // iOS Safari never raises the keyboard for an input inside the
+    // top-layer popover — on touch the editable field is the trigger
+    // itself (normal DOM in the sheet), labelled by the existing <label>.
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes('pointer: coarse'),
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }),
+    });
+    try {
+      setUser('ADMIN');
+      vi.mocked(listUsers).mockResolvedValue({ items: [user({ id: 'u-1', name: 'Ana' })], total: 1 });
+      renderForm();
+
+      const requester = (await screen.findByRole('combobox', { name: 'Requester' })) as HTMLInputElement;
+      expect(requester.id).toBe('new-ticket-requester');
+      expect(screen.getByLabelText('Requester')).toBe(requester);
+      fireEvent.click(requester);
+      const menu = document.body.querySelector('[role="listbox"]') as HTMLElement;
+      expect(menu).not.toBeNull();
+      expect(menu.querySelector('input')).toBeNull();
+      expect(screen.queryByRole('textbox', { name: 'Filter options' })).not.toBeInTheDocument();
+      fireEvent.change(requester, { target: { value: 'ana' } });
+      expect(await screen.findByRole('option', { name: /Ana/ })).toBeInTheDocument();
+      fireEvent.keyDown(requester, { key: 'Escape' });
+      expect(document.body.querySelector('[role="listbox"]')).toBeNull();
+
+      const asset = screen.getByRole('combobox', { name: 'Linked Asset' }) as HTMLInputElement;
+      expect(asset.id).toBe('new-ticket-asset');
+      expect(screen.getByLabelText('Linked Asset')).toBe(asset);
+    } finally {
+      delete (window as unknown as Record<string, unknown>).matchMedia;
+    }
   });
 
   it('keeps the Showing-X-of-Y truncation notice under the pickers', async () => {

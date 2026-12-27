@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn, inputCls } from '@/lib/utils';
 import { clampMenuTop, dismissSoftKeyboard, dismissedBySameGesture, hasCoarsePointer, hidePopoverEl, layoutViewportBox, menuShouldClose, subscribeVisualViewport, useNativePopover, viewportBox } from '@/lib/popover';
@@ -56,12 +56,15 @@ interface SelectProps {
  * the trigger.
  *
  * When `searchable` is set, a filter input renders at the top of the menu
- * (focused on open with a fine pointer so typing starts immediately; on a
- * coarse/touch pointer focus lands on the menu instead so opening does not
- * raise the soft keyboard — the user taps the filter to type). It filters
- * options by label; navigation keys bubble from the input to the same menu
- * handler, so the keyboard model above operates on the filtered list
- * unchanged — except Space, which types filter text instead of selecting.
+ * (focused on open with a fine pointer so typing starts immediately).
+ * On a coarse/touch pointer that input must NOT live in the popover:
+ * iOS Safari never raises the soft keyboard for focus/text entry inside
+ * top-layer popover content, so the trigger itself becomes a combobox
+ * `<input>` in normal DOM (inside the sheet) — tapping it focuses it
+ * (keyboard rises), typing filters, and the popover renders options only.
+ * Desktop fine-pointer keeps the filter-in-menu behaviour. It filters
+ * options by label; navigation keys operate on the filtered list — except
+ * Space in a text field, which types filter text instead of selecting.
  */
 export default function Select({
   value,
@@ -85,7 +88,26 @@ export default function Select({
   const ref = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const comboRef = useRef<HTMLInputElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Coarse (touch) pointer + searchable → trigger is a combobox input in
+  // normal DOM (see header). Evaluated lazily at mount and kept in sync
+  // with the media query (hybrid devices can flip primary pointer).
+  const [coarse, setCoarse] = useState(() => searchable && hasCoarsePointer());
+  useEffect(() => {
+    if (!searchable) return;
+    setCoarse(hasCoarsePointer());
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(pointer: coarse)');
+    const onChange = (e: MediaQueryListEvent) => setCoarse(e.matches);
+    if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onChange);
+    else if (typeof mq.addListener === 'function') mq.addListener(onChange);
+    return () => {
+      if (typeof mq.removeEventListener === 'function') mq.removeEventListener('change', onChange);
+      else if (typeof mq.removeListener === 'function') mq.removeListener(onChange);
+    };
+  }, [searchable]);
+  const comboMode = searchable && coarse;
   const listId = useId();
   const optId = (i: number) => `${listId}-opt-${i}`;
 
@@ -114,21 +136,23 @@ export default function Select({
     // control tabbed past the open menu — Escape/choose must not yank it
     // back (FE-03/TFE-32 traps keep working on the real focused element).
     const activeEl = document.activeElement;
+    const triggerEl = comboMode ? comboRef.current : triggerRef.current;
     const reclaim =
       activeEl != null &&
-      (activeEl === triggerRef.current || (menuRef.current?.contains(activeEl) ?? false));
+      (activeEl === triggerEl || (menuRef.current?.contains(activeEl) ?? false));
     close();
-    if (reclaim) triggerRef.current?.focus();
+    if (reclaim) triggerEl?.focus();
   };
 
-  const openMenu = (initialActive?: number) => {
+  const openMenu = (initialActive?: number, opts?: { keepQuery?: boolean }) => {
     if (disabled) return;
     // iOS: tapping the trigger doesn't blur a focused textarea/input, so the
     // soft keyboard would stay up under the menu (and pan the visual
     // viewport out from under the placement). Dismiss it first — scoped to
-    // INPUT/TEXTAREA, never the menu's own search filter.
-    dismissSoftKeyboard(searchRef.current);
-    setQuery('');
+    // INPUT/TEXTAREA, never our own editable field (menu filter on desktop,
+    // combobox input on touch, where the keyboard is the point).
+    dismissSoftKeyboard(comboMode ? comboRef.current : searchRef.current);
+    if (!opts?.keepQuery) setQuery('');
     setActive(initialActive ?? (selectedIndex >= 0 ? selectedIndex : 0));
     setOpen(true);
   };
@@ -219,6 +243,73 @@ export default function Select({
       e.preventDefault();
       ref.current?.scrollIntoView({ block: 'nearest' });
       openMenu(e.key === 'ArrowDown' ? (selectedIndex >= 0 ? selectedIndex : 0) : Math.max(visible.length - 1, 0));
+    }
+  };
+
+  // Coarse-pointer combobox (searchable + touch): the input in normal DOM
+  // owns focus for the whole interaction — the popover never takes it, so
+  // the iOS soft keyboard stays up while typing filters the options.
+  const onComboClick = () => {
+    if (disabled || open) return;
+    if (dismissedBySameGesture(ref.current)) return;
+    ref.current?.scrollIntoView({ block: 'nearest' });
+    openMenu();
+  };
+
+  const onComboChange = (e: ChangeEvent<HTMLInputElement>) => {
+    if (disabled) return;
+    setQuery(e.target.value);
+    setActive(0);
+    // Typing into a closed combobox (e.g. tabbed to, then typed) opens it.
+    if (!open) openMenu(0, { keepQuery: true });
+  };
+
+  const onComboKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (disabled) return;
+    switch (e.key) {
+      case 'ArrowDown':
+      case 'ArrowUp': {
+        e.preventDefault();
+        if (!open) {
+          ref.current?.scrollIntoView({ block: 'nearest' });
+          openMenu(e.key === 'ArrowDown' ? (selectedIndex >= 0 ? selectedIndex : 0) : Math.max(visible.length - 1, 0));
+        } else if (visible.length) {
+          const next = e.key === 'ArrowDown' ? Math.min(safeActive + 1, visible.length - 1) : Math.max(safeActive - 1, 0);
+          setActive(next);
+          reveal(next);
+        }
+        break;
+      }
+      case 'Home':
+      case 'End': {
+        if (!open || !visible.length) return;
+        e.preventDefault();
+        const next = e.key === 'Home' ? 0 : visible.length - 1;
+        setActive(next);
+        reveal(next);
+        break;
+      }
+      case 'Enter': {
+        e.preventDefault();
+        if (!open) {
+          openMenu();
+          return;
+        }
+        // IME-safe: confirming a candidate must not select (see menu handler).
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+        choose(safeActive);
+        break;
+      }
+      case 'Escape':
+        e.preventDefault();
+        e.stopPropagation();
+        closeReturnFocus();
+        break;
+      case 'Tab':
+        // Focus is already on the combobox — just close and let the
+        // default Tab advance from here.
+        if (open) close();
+        break;
     }
   };
 
@@ -320,11 +411,12 @@ export default function Select({
     placeMenu();
     // UX-04: searchable menus focus the filter so typing starts immediately;
     // navigation keys bubble from the input to the menu handler unchanged.
-    // t_bd17106f: on a coarse (touch) pointer that focus would raise the
-    // soft keyboard and pan the visual viewport out from under the menu —
-    // focus the menu container instead (same as the non-searchable path);
-    // the user taps the filter box to type.
-    if (searchable && !hasCoarsePointer()) searchRef.current?.focus({ preventScroll: true });
+    // Coarse-pointer combobox: NEVER move focus into the popover — the
+    // input in normal DOM keeps focus (and the iOS keyboard) for the whole
+    // interaction; it already has focus from the tap/key that opened.
+    if (comboMode) {
+      // keep focus on the combobox input
+    } else if (searchable) searchRef.current?.focus({ preventScroll: true });
     else menuRef.current?.focus({ preventScroll: true });
   }, [open]);
 
@@ -352,6 +444,37 @@ export default function Select({
 
   return (
     <div ref={ref} className={cn('relative', className)}>
+      {comboMode ? (
+        <div className="relative">
+          <input
+            ref={comboRef}
+            id={id}
+            type="text"
+            name={name}
+            value={open ? query : (selected?.label ?? '')}
+            placeholder={open && selected ? selected.label : placeholder}
+            disabled={disabled}
+            autoComplete="off"
+            role="combobox"
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            aria-controls={open ? listId : undefined}
+            aria-activedescendant={open && visible.length ? optId(safeActive) : undefined}
+            aria-autocomplete="list"
+            aria-label={ariaLabelAttr ?? ariaLabel}
+            onChange={onComboChange}
+            onClick={onComboClick}
+            onKeyDown={onComboKeyDown}
+            className={cn(inputCls, 'select-combo py-2.5 pr-9', triggerClassName)}
+          />
+          <ChevronDown
+            className={cn(
+              'pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted transition-transform duration-150',
+              open && 'rotate-180',
+            )}
+          />
+        </div>
+      ) : (
       <button
         ref={triggerRef}
         type="button"
@@ -375,6 +498,7 @@ export default function Select({
           )}
         />
       </button>
+      )}
       {open && (
           <div
             ref={menuRef}
@@ -409,7 +533,7 @@ export default function Select({
             onKeyDown={onMenuKeyDown}
             className="animate-menu-in z-[70] max-h-64 overflow-auto rounded-lg border border-edge bg-surface p-1 shadow-xl outline-none"
           >
-            {searchable && (
+            {searchable && !comboMode && (
               <div className="sticky -top-1 bg-surface pb-1 pt-1">
                 <input
                   ref={searchRef}

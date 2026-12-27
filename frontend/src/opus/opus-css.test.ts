@@ -105,7 +105,7 @@ describe('opus.css family scoping', () => {
   });
 
   it('choice rows wrap inside dialogs/drawers but stay single-line scrollers elsewhere (D1)', () => {
-    // Dialog form choices (e.g. CMDB "Link this CI") carry 2-4 long labels
+    // Dialog form choices (e.g. CMDB "Link configuration item") carry 2-4 long labels
     // that clipped horizontally at 390px under the default hidden scroller.
     for (const surface of ['op-modal', 'op-drawer']) {
       const body = css.match(new RegExp(`\\.${surface} \\.op-choice[^{]*{([^}]*)}`))?.[1] ?? '';
@@ -604,6 +604,8 @@ describe('opus.css F13 completeness audits (#459)', () => {
     //  - light --op-bg #fff6f1 vs prototype #ffffff (warm paper field)
     //  - light --op-soft #6d4f66 vs prototype #75566f (D1 AA fix: 4.44→≈5:1
     //    on the peach --op-field hero band; pinned by the D1 test above)
+    //  - dark --op-s1 #e796d3 (the prototype violet) equals --op-data so the
+    //    primary chart colour is one lilac-plum per theme (audit #25)
     // Portal scoping is audited in the portal-block describe below: the
     // mint palette lives only inside the .op-portal token blocks.
     const { light, dark } = opusTokenBlocks();
@@ -622,7 +624,7 @@ describe('opus.css F13 completeness audits (#459)', () => {
       '--op-data': ['#7a2f6e', '#e796d3'],
       '--op-idle': ['#e2a5d4', '#7d4a75'],
       '--op-track': ['#f0e1eb', '#44304a'],
-      '--op-s1': ['#7a2f6e', '#a75bd0'],
+      '--op-s1': ['#7a2f6e', '#e796d3'],
       '--op-s2': ['#e8703a', '#e0702f'],
       '--op-s3': ['#1f8fb0', '#12a58f'],
       '--op-good': ['#0a6b1c', '#5fcb6f'],
@@ -681,6 +683,23 @@ describe('opus.css F13 completeness audits (#459)', () => {
     // Series tokens never set text colour (CSS `color:`) in opus.css.
     expect(css).not.toMatch(/color:\s*var\(--op-s[123]\)/);
     expect(css).not.toMatch(/color:\s*var\(--op-data\)/);
+  });
+
+  it('one primary chart colour per theme (audit #25): --op-s1 equals --op-data in both schemes', () => {
+    const { light, dark } = opusTokenBlocks();
+    // Lines/donut paint with --op-s1, bars/columns/meter with --op-data.
+    // In light both are the plum #7a2f6e; dark must likewise be a single
+    // lilac-plum, never violet line vs lilac bars.
+    expect(light['--op-s1']).toBe(light['--op-data']);
+    expect(dark['--op-s1']).toBe(dark['--op-data']);
+    // The secondary stays clearly distinct from the primary, and the
+    // danger tone stays distinct from both (ember warning vs red danger).
+    for (const tokens of [light, dark]) {
+      expect(tokens['--op-s2']).not.toBe(tokens['--op-s1']);
+      expect(tokens['--op-bad']).not.toBe(tokens['--op-s2']);
+      expect(tokens['--op-bad']).not.toBe(tokens['--op-s1']);
+      expect(tokens['--op-bad']).not.toBe(tokens['--op-s3']);
+    }
   });
 
   it('44px targets: every named interactive primitive carries the control height', () => {
@@ -974,6 +993,39 @@ describe('dashboard zero-state charts (audit #15)', () => {
 
   it('columns empty state is a compact ~96px message, not a tall empty plot', () => {
     expect(css).toMatch(/\.op-chart-empty \{[^}]*min-height: 96px/);
+  });
+});
+
+describe('opus.css ticket detail sheet (prototype TicketDetail)', () => {
+  it('sheet is the centred 660px modal with the prototype body padding', () => {
+    const body = ruleBody('op-tkt-sheet');
+    expect(body).toContain('width: min(660px, calc(100dvw - 24px))');
+    expect(body).toContain('max-height:');
+    expect(body).toContain('100dvh');
+    const sheetBody = ruleBody('op-sheet-body');
+    expect(sheetBody).toContain('display: grid');
+    expect(sheetBody).toContain('gap: 20px');
+    expect(sheetBody).toContain('padding: clamp(20px, 4vw, 36px)');
+  });
+
+  it('rec-head eyebrow (ticket number) never renders uppercase — QA t_c6dde340', () => {
+    const body = ruleBody('op-tkt-rec-id');
+    expect(body).toContain('color: var(--op-soft)');
+    expect(body).toContain('text-transform: none');
+    expect(css).not.toContain('.op-tkt-eyebrow');
+  });
+
+  it('tags/field-row/thread/link-row take the prototype values, scoped under the sheet', () => {
+    expect(css).toMatch(/\.op-tkt-sheet \.op-tkt-tags \{[^}]*gap: 4px 14px/);
+    expect(ruleBody('op-tkt-field-row')).toContain('gap: 12px');
+    expect(css).toMatch(/\.op-tkt-sheet \.thread li \{[^}]*grid-template-columns: 1fr auto;[^}]*padding: 12px;[^}]*background: var\(--op-tint\)/s);
+    expect(css).toMatch(/\.op-tkt-sheet \.thread li\.ours \{[^}]*border: 1px solid var\(--op-line\)/);
+    expect(ruleBody('op-tkt-thread-body')).toContain('grid-column: 1 / -1');
+    expect(ruleBody('op-tkt-thread-body')).toContain('white-space: pre-line');
+    expect(ruleBody('op-tkt-link-row')).toContain('padding: 8px 4px');
+    expect(ruleBody('op-tkt-link-row')).toContain('border-bottom: 1px solid var(--op-line)');
+    expect(css).toMatch(/button\.op-tkt-link-row:hover \{ background: var\(--op-hover\)/);
+    expect(css).toMatch(/\.op-tkt-rec-head \{[^}]*padding-inline-end: 44px/);
   });
 });
 
