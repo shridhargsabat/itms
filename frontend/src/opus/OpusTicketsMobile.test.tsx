@@ -138,7 +138,7 @@ describe('OpusTickets mobile list (≤640px)', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
-  it('collapses status/priority/type filters behind one Filters button (drawer)', async () => {
+  it('collapses priority/type filters behind one Filters button (drawer) — status/overdue live only on the Show tabs (audit #18)', async () => {
     renderTickets();
     await screen.findByRole('button', { name: 'INC-1001: Printer on fire' });
     // No inline filter selects in the mobile toolbar.
@@ -147,6 +147,9 @@ describe('OpusTickets mobile list (≤640px)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /^Filters$/ }));
     const drawer = await screen.findByRole('dialog', { name: 'Filters' });
+    // The drawer must not reintroduce the duplicate status/overdue controls.
+    expect(within(drawer).queryByRole('button', { name: 'Filter tickets by status' })).toBeNull();
+    expect(within(drawer).queryByRole('button', { name: 'Show overdue only' })).toBeNull();
     fireEvent.click(within(drawer).getByRole('button', { name: 'Filter tickets by priority' }));
     fireEvent.click(await screen.findByRole('option', { name: 'High' }));
 

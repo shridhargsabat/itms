@@ -235,16 +235,38 @@ describe('OpusTickets list view', () => {
     expect(screen.getAllByText('Open').length).toBeGreaterThan(0);
   });
 
-  it('sends the status filter to the server (never filters the loaded page)', async () => {
+  it('filters status via the Show tab only — no status dropdown, no Overdue toggle button (audit #18)', async () => {
     renderTickets();
     await screen.findByText('Printer on fire');
-    fireEvent.click(screen.getByRole('button', { name: 'Filter tickets by status' }));
-    fireEvent.click(await screen.findByRole('option', { name: 'Resolved' }));
+    // The duplicate controls are gone; priority/type selects stay.
+    expect(screen.queryByRole('button', { name: 'Filter tickets by status' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show overdue only' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filter tickets by priority' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filter tickets by type' })).toBeInTheDocument();
+    // The Show tab is the single status mechanism and still sends the param.
+    fireEvent.click(screen.getByRole('button', { name: /Resolved/ }));
     await waitFor(() =>
       expect(listCall((p) => p?.status === 'RESOLVED' && p?.limit === 20)).toBeTruthy(),
     );
     expect(await screen.findByText('Old laptop replaced')).toBeInTheDocument();
     expect(screen.queryByText('Printer on fire')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Resolved/ })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps ?status= and ?overdue= deep links working after the duplicate controls were removed (audit #18)', async () => {
+    renderTickets('/tickets?status=RESOLVED');
+    await screen.findByText('Old laptop replaced');
+    expect(listCall((p) => p?.status === 'RESOLVED' && p?.limit === 20)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Resolved/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Filter tickets by status' })).not.toBeInTheDocument();
+  });
+
+  it('selects the Overdue tab (not a toggle button) for ?overdue=true and sends the overdue param (audit #18)', async () => {
+    renderTickets('/tickets?overdue=true');
+    // T1 is due in 2h (not overdue); the mock filters overdue out.
+    await waitFor(() => expect(listCall((p) => p?.overdue === true && p?.limit === 20)).toBeTruthy());
+    expect(screen.getByRole('button', { name: /Overdue/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: 'Show overdue only' })).not.toBeInTheDocument();
   });
 
   it('sorts via keyboard-focusable headers and wires aria-sort', async () => {
