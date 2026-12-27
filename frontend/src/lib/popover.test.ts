@@ -5,8 +5,11 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   dismissedBySameGesture,
+  hasCoarsePointer,
+  menuShouldClose,
   recordPopoverDismiss,
   useNativePopover,
+  type ViewportBox,
 } from './popover';
 
 // Guard (t_4d7cf722): the iOS soft-keyboard fix lives in the shared popover
@@ -196,5 +199,93 @@ describe('lib/popover same-gesture dismiss guard', () => {
       unmount();
       spy.mockRestore();
     }
+  });
+});
+
+// iOS New-Ticket Requester bug (t_bd17106f): a searchable Select autofocused
+// its filter on touch, the soft keyboard shrank/panned the *visual*
+// viewport, and the trigger (near the sheet bottom) fell outside the visual
+// box, so menuShouldClose closed the just-opened menu. The close decision
+// must key on the *layout* viewport (where getBoundingClientRect lives):
+// a keyboard pan leaves the trigger inside layout → re-place/clamp; a
+// genuine scroll-away leaves layout too → close.
+describe('lib/popover menuShouldClose (keyboard pan vs scroll-away)', () => {
+  const box = (top: number, height: number, width = 375): ViewportBox => ({
+    top,
+    left: 0,
+    width,
+    height,
+    right: width,
+    bottom: top + height,
+  });
+  const rect = (top: number, bottom: number) => ({ top, bottom, left: 20, right: 180 });
+
+  it('stays open when the keyboard shrinks the visual box below the trigger but the trigger is still in the layout viewport', () => {
+    // Visual box after keyboard: [0,400). Trigger at 600..640 (covered by
+    // the keyboard) but layout viewport is [0,844) — still in layout.
+    expect(menuShouldClose(rect(600, 640), box(0, 400), box(0, 844))).toBe(false);
+  });
+
+  it('stays open when the visual viewport pans (offsetTop>0) above the trigger but it remains in layout', () => {
+    expect(menuShouldClose(rect(100, 140), box(200, 400), box(0, 844))).toBe(false);
+  });
+
+  it('closes when the trigger has genuinely scrolled out of the layout viewport', () => {
+    expect(menuShouldClose(rect(900, 940), box(0, 844), box(0, 844))).toBe(true);
+    expect(menuShouldClose(rect(-80, -40), box(0, 844), box(0, 844))).toBe(true);
+  });
+
+  it('closes when the visible space above+below is under MIN_MENU_SPACE (preserved)', () => {
+    // Visual box [0,150), trigger 60..100: above 60 + below 50 = 110 < 120.
+    expect(menuShouldClose(rect(60, 100), box(0, 150), box(0, 844))).toBe(true);
+  });
+
+  it('two-arg call keeps the legacy visual-box behaviour (default layout = visual)', () => {
+    expect(menuShouldClose(rect(500, 540), box(0, 300))).toBe(true);
+    expect(menuShouldClose(rect(100, 140), box(0, 844))).toBe(false);
+  });
+});
+
+describe('lib/popover hasCoarsePointer', () => {
+  function stubMatchMedia(matches: boolean) {
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({
+        matches,
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }),
+    });
+  }
+  function removeMatchMedia() {
+    delete (window as unknown as Record<string, unknown>).matchMedia;
+  }
+
+  it('is true when the primary pointer is coarse (touch)', () => {
+    try {
+      stubMatchMedia(true);
+      expect(hasCoarsePointer()).toBe(true);
+    } finally {
+      removeMatchMedia();
+    }
+  });
+
+  it('is false for a fine primary pointer', () => {
+    try {
+      stubMatchMedia(false);
+      expect(hasCoarsePointer()).toBe(false);
+    } finally {
+      removeMatchMedia();
+    }
+  });
+
+  it('is false where matchMedia is unavailable', () => {
+    removeMatchMedia();
+    expect(hasCoarsePointer()).toBe(false);
   });
 });

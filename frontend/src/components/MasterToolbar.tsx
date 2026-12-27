@@ -51,7 +51,7 @@ export default function MasterToolbar({ search, filters, actions, className }: M
             type="search"
             inputMode="search"
             aria-label={search.label}
-            className={cn(inputCls, 'min-w-0 w-full sm:w-56')}
+            className={cn(inputCls, 'master-search min-w-0 w-full sm:w-56')}
             placeholder={search.placeholder}
             value={search.value}
             onChange={(e) => search.onChange(e.target.value)}

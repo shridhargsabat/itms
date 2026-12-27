@@ -258,7 +258,7 @@ function UsersTab() {
           },
         ]}
         actions={(
-          <Button type="button" variant="primary" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={openCreate}>
+          <Button type="button" variant="primary" className="op-mst-cta" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={openCreate}>
             New User
           </Button>
         )}
@@ -304,10 +304,10 @@ function UsersTab() {
                           {confirming ? (
                             <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
                               <span style={{ fontSize: 12 }}>{u.active ? 'Disable?' : 'Enable?'}</span>
-                              <button type="button" className="op-btn danger" style={{ minHeight: 32, padding: '4px 10px' }} disabled={mutation.isPending} onClick={() => toggleActive(u)}>
+                              <button type="button" className="op-btn danger compact" disabled={mutation.isPending} onClick={() => toggleActive(u)}>
                                 {mutation.isPending ? 'Saving…' : 'Confirm'}
                               </button>
-                              <button type="button" className="op-btn" style={{ minHeight: 32, padding: '4px 10px' }} disabled={mutation.isPending} onClick={() => setConfirmToggle(null)}>No</button>
+                              <button type="button" className="op-btn compact" disabled={mutation.isPending} onClick={() => setConfirmToggle(null)}>No</button>
                             </span>
                           ) : (
                             <button
@@ -533,15 +533,15 @@ function LookupTab({ family, options, loading, isError, error, onRetry }: {
                       </td>
                       <td>
                         <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
-                          <button type="button" className="op-btn" style={{ minHeight: 32, padding: '4px 10px' }}
+                          <button type="button" className="op-btn compact"
                             disabled={!dirty || pending} onClick={() => saveMut.mutate({ id: o.id, body: d })}>
                             <Save className="h-3.5 w-3.5" aria-hidden="true" /> Save
                           </button>
                           {confirmDelete === o.id ? (
                             <>
-                              <button type="button" className="op-btn danger" style={{ minHeight: 32, padding: '4px 10px' }} disabled={pending}
+                              <button type="button" className="op-btn danger compact" disabled={pending}
                                 onClick={() => { if (confirmTimer.current !== null) window.clearTimeout(confirmTimer.current); delMut.mutate(o.id); setConfirmDelete(null); }}>Sure?</button>
-                              <button type="button" className="op-btn" style={{ minHeight: 32, padding: '4px 10px' }} disabled={pending} onClick={() => setConfirmDelete(null)}>No</button>
+                              <button type="button" className="op-btn compact" disabled={pending} onClick={() => setConfirmDelete(null)}>No</button>
                             </>
                           ) : (
                             <button type="button" className="op-iconbtn" aria-label={`Delete ${o.label}`} title="Delete" disabled={pending}
@@ -650,7 +650,7 @@ function TemplatesTab() {
           label: 'Search templates',
         }}
         actions={(
-          <Button type="button" variant="primary" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={() => { resetForm(); document.getElementById('opus-template-name')?.focus(); }}>
+          <Button type="button" variant="primary" className="op-mst-cta" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={() => { resetForm(); document.getElementById('opus-template-name')?.focus(); }}>
             New template
           </Button>
         )}
@@ -718,7 +718,7 @@ function TemplatesTab() {
                 <Badge v={t.priority} />
                 {!t.active && <span className="op-quiet" style={{ fontSize: 11 }}>inactive</span>}
                 <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-                  <button type="button" className="op-btn" style={{ minHeight: 32, padding: '4px 10px' }} disabled={toggle.isPending}
+                  <button type="button" className="op-btn compact" disabled={toggle.isPending}
                     onClick={() => toggle.mutate(t)}>{t.active ? 'Deactivate' : 'Activate'}</button>
                   <button type="button" className="op-iconbtn" aria-label={`Edit ${t.name}`} title="Edit" disabled={pending} onClick={() => startEdit(t)}>
                     <Pencil className="h-4 w-4" aria-hidden="true" />
@@ -771,7 +771,7 @@ function VendorClaims({ vendorId }: { vendorId: string }) {
     <div style={{ borderTop: '1px solid var(--op-line)', padding: '12px 16px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
         <span style={{ fontSize: 11, fontWeight: 650 }}>Claim / repair log</span>
-        <button type="button" className="op-btn" style={{ minHeight: 32, padding: '4px 10px', fontSize: 11 }} onClick={() => setAdding(!adding)}>
+        <button type="button" className="op-btn compact" onClick={() => setAdding(!adding)}>
           {adding ? 'Cancel' : '+ Add claim'}
         </button>
       </div>
@@ -835,7 +835,7 @@ function ConfirmDelete({ label, pending, onConfirm }: { label: string; pending: 
   const [confirming, setConfirming] = useState(false);
   if (!confirming) {
     return (
-      <button type="button" className="op-btn danger" style={{ minHeight: 32, padding: '4px 10px', fontSize: 12 }} disabled={pending} onClick={() => setConfirming(true)}>
+      <button type="button" className="op-btn danger compact" disabled={pending} onClick={() => setConfirming(true)}>
         Delete
       </button>
     );
@@ -843,9 +843,9 @@ function ConfirmDelete({ label, pending, onConfirm }: { label: string; pending: 
   return (
     <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 11 }}>
       <span className="op-quiet">Delete “{label}”?</span>
-      <button type="button" className="op-btn danger" style={{ minHeight: 32, padding: '4px 10px' }} disabled={pending}
+      <button type="button" className="op-btn danger compact" disabled={pending}
         onClick={() => { setConfirming(false); onConfirm(); }}>Yes</button>
-      <button type="button" className="op-btn" style={{ minHeight: 32, padding: '4px 10px' }} disabled={pending} onClick={() => setConfirming(false)}>No</button>
+      <button type="button" className="op-btn compact" disabled={pending} onClick={() => setConfirming(false)}>No</button>
     </span>
   );
 }
@@ -905,7 +905,7 @@ function VendorsTab() {
           label: 'Search vendors',
         }}
         actions={(
-          <Button type="button" variant="primary" size="sm" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={openCreate}>
+          <Button type="button" variant="primary" size="sm" className="op-mst-cta" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={openCreate}>
             Add vendor
           </Button>
         )}
@@ -947,7 +947,7 @@ function VendorsTab() {
                   </span>
                 </button>
                 <span style={{ display: 'flex', flexShrink: 0, alignItems: 'center', gap: 4 }}>
-                  <button type="button" className="op-btn" style={{ minHeight: 32, padding: '4px 10px', fontSize: 11 }}
+                  <button type="button" className="op-btn compact"
                     aria-expanded={coverageId === v.id} aria-label={`Coverage for ${v.name}`}
                     onClick={() => setCoverageId(coverageId === v.id ? null : v.id)}>Coverage</button>
                   <button type="button" className="op-iconbtn" aria-label={`Edit ${v.name}`} title="Edit" onClick={() => startEdit(v)}>
@@ -1070,7 +1070,7 @@ function LocationsTab() {
           label: 'Search locations',
         }}
         actions={(
-          <Button type="button" variant="primary" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+          <Button type="button" variant="primary" className="op-mst-cta" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
             onClick={() => { setEditing(null); setForm(EMPTY_LOCATION); setError(''); setOpen(true); }}>
             Add location
           </Button>

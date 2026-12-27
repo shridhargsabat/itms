@@ -20,7 +20,7 @@ import { Badge, Choice, Find, OpusEmptyState, OpusPagination, OpusToast, useOpus
  * (['impact', selectedId]), never topology. Relationship click selects
  * the CHILD edge endpoint (calm parity).
  *
- * A1 (admin-only): "Link this CI" opens an OpusModal picking the other CI
+ * A1 (admin-only): "Link" opens an OpusModal picking the other configuration item
  * + a relationship type; each Relationships row gets an Unlink control
  * with an inline two-step confirm. Non-admins see the read-only view
  * unchanged (the glass CMDB view stays read-only too — opus family only).
@@ -112,7 +112,7 @@ export default function OpusCMDB() {
     onSuccess: () => {
       invalidateCmdb();
       setLinkOpen(false);
-      showToast('CI linked');
+      showToast('Configuration item linked');
     },
   });
 
@@ -121,7 +121,7 @@ export default function OpusCMDB() {
     onSuccess: () => {
       invalidateCmdb();
       setConfirmingUnlinkId(null);
-      showToast('CI unlinked');
+      showToast('Configuration item unlinked');
     },
   });
 
@@ -142,7 +142,7 @@ export default function OpusCMDB() {
     setLinkFormError(null);
     setCustomRelError(null);
     if (!otherId || otherId === selectedId) {
-      setLinkFormError('Pick another CI to link to.');
+      setLinkFormError('Pick another configuration item to link to.');
       return;
     }
     let relationshipType: string = relChoice;
@@ -266,53 +266,47 @@ export default function OpusCMDB() {
         </div>
 
         <div className="op-cmdb-side">
-          {impact.isLoading && (
-            <div className="op-cmdb-panel op-cmdb-empty" aria-label="Loading impact analysis">
-              <div className="op-cmdb-skel op-cmdb-skel-lg" />
-            </div>
-          )}
-          {impact.isError && (
-            <LoadError title="Couldn't load impact analysis" error={impact.error} onRetry={() => void impact.refetch()} />
-          )}
-          {impact.data && (
-            <section className="op-cmdb-panel" aria-label="Impact analysis">
+          {/* Audit #26: one header for the selected configuration item —
+              identity shown once, Link action beside it, impact below. */}
+          {(selected || root) && (
+            <section data-testid="ci-detail" className="op-cmdb-panel" aria-label="Selected configuration item">
               <div className="op-cmdb-impacthead">
-                <span className="op-cmdb-tag">{root?.asset_tag ?? impact.data.root_asset_id}</span>
-                {root && <Badge v={root.status} />}
-                <span style={{ marginInlineStart: 'auto' }}><Badge tone="neutral">{impact.data.impact_count} impacted</Badge></span>
+                <span className="op-cmdb-tag">{selected?.asset_tag ?? root?.asset_tag ?? impact.data?.root_asset_id}</span>
+                {selected && <Badge v={selected.status} />}
+                <span className="op-cmdb-headright">
+                  {impact.data && <Badge tone="neutral">{impact.data.impact_count} impacted</Badge>}
+                  {isAdmin && selected && (
+                    <button type="button" className="op-btn op-cmdb-linkbtn" onClick={openLink}>
+                      <Link2 className="h-4 w-4" aria-hidden="true" /> Link
+                    </button>
+                  )}
+                </span>
               </div>
-              <h2 className="op-cmdb-roottitle">{root?.name ?? 'Root asset'}</h2>
-              {root && <p className="op-quiet op-cmdb-rootcat">{formatEnum(root.category)}</p>}
-              <div className="op-cmdb-impactlist">
-                {impact.data.impacted.length === 0 ? (
-                  <OpusEmptyState compact icon={GitBranch} title="No downstream impact" description="No downstream impact found for this asset." />
-                ) : (
-                  impact.data.impacted.map((a, i) => (
-                    <div key={`${a.asset_id}-${i}`} className="op-cmdb-impactrow" style={{ marginLeft: Math.min(a.depth * 18, 144) }}>
-                      <span className="op-cmdb-tag op-cmdb-noshink">{a.asset_tag}</span>
-                      <span className="op-cmdb-impactname">{a.name}</span>
-                      <span className="op-quiet op-cmdb-impactcat">{formatEnum(a.category)}</span>
-                      <span style={{ marginInlineStart: 'auto' }}><Badge tone="neutral">depth {a.depth}</Badge></span>
-                    </div>
-                  ))
-                )}
-              </div>
-            </section>
-          )}
-
-          {selected && (
-            <section data-testid="ci-detail" className="op-cmdb-panel" aria-label="CI Detail">
-              <h2 className="op-cmdb-detailhead">CI Detail</h2>
-              <div className="op-cmdb-impacthead">
-                <span className="op-cmdb-tag">{selected.asset_tag}</span>
-                <Badge v={selected.status} />
-              </div>
-              <p className="op-cmdb-detailname">{selected.name}</p>
-              <p className="op-quiet op-cmdb-rootcat">{formatEnum(selected.category)}</p>
-              {isAdmin && (
-                <button type="button" className="op-btn op-cmdb-linkbtn" onClick={openLink}>
-                  <Link2 className="h-4 w-4" aria-hidden="true" /> Link this CI
-                </button>
+              <h2 className="op-cmdb-roottitle">{selected?.name ?? root?.name ?? 'Root asset'}</h2>
+              {(selected ?? root) && <p className="op-quiet op-cmdb-rootcat">{formatEnum((selected ?? root)!.category)}</p>}
+              {impact.isLoading && (
+                <div className="op-cmdb-skelbox" aria-label="Loading impact analysis">
+                  <div className="op-cmdb-skel op-cmdb-skel-lg" />
+                </div>
+              )}
+              {impact.isError && (
+                <LoadError title="Couldn't load impact analysis" error={impact.error} onRetry={() => void impact.refetch()} />
+              )}
+              {impact.data && (
+                <div className="op-cmdb-impactlist">
+                  {impact.data.impacted.length === 0 ? (
+                    <OpusEmptyState compact icon={GitBranch} title="No downstream impact" description="No downstream impact found for this asset." />
+                  ) : (
+                    impact.data.impacted.map((a, i) => (
+                      <div key={`${a.asset_id}-${i}`} className="op-cmdb-impactrow" style={{ marginLeft: Math.min(a.depth * 18, 144) }}>
+                        <span className="op-cmdb-tag op-cmdb-noshink">{a.asset_tag}</span>
+                        <span className="op-cmdb-impactname">{a.name}</span>
+                        <span className="op-quiet op-cmdb-impactcat">{formatEnum(a.category)}</span>
+                        <span style={{ marginInlineStart: 'auto' }}><Badge tone="neutral">depth {a.depth}</Badge></span>
+                      </div>
+                    ))
+                  )}
+                </div>
               )}
             </section>
           )}
@@ -322,7 +316,11 @@ export default function OpusCMDB() {
               <GitBranch className="h-4 w-4" aria-hidden="true" />
               <h2>Relationships</h2>
               <span className="op-quiet op-cmdb-relcount">
-                {query.trim() ? `${visibleEdges.length} of ${allEdges.length} edges` : `${allEdges.length} edges`}
+                {query.trim()
+                  ? `${visibleEdges.length} of ${allEdges.length} ${allEdges.length === 1 ? 'connection' : 'connections'}`
+                  : allEdges.length === 0
+                    ? 'No connections'
+                    : `${allEdges.length} ${allEdges.length === 1 ? 'connection' : 'connections'}`}
               </span>
             </div>
             <div className="op-cmdb-rellist">
@@ -365,7 +363,7 @@ export default function OpusCMDB() {
                         <button type="button" className="op-btn danger" disabled={pendingThis} onClick={() => deleteRel.mutate(e.id)}>Confirm</button>
                         {deleteRel.isError && deleteRel.variables === e.id && (
                           <p role="alert" className="op-dialog-error op-cmdb-relerr">
-                            {deleteRel.error instanceof Error ? deleteRel.error.message : 'Something went wrong while unlinking the CI.'}
+                            {deleteRel.error instanceof Error ? deleteRel.error.message : 'Something went wrong while removing the link.'}
                           </p>
                         )}
                       </div>
@@ -393,7 +391,7 @@ export default function OpusCMDB() {
       </div>
 
       {isAdmin && linkOpen && selected && (
-        <OpusModal label="Link this CI" onClose={() => setLinkOpen(false)} pending={createRel.isPending}>
+        <OpusModal label="Link configuration item" onClose={() => setLinkOpen(false)} pending={createRel.isPending}>
           <form onSubmit={submitLink} noValidate className="op-req-form op-cmdb-linkform">
             <fieldset disabled={createRel.isPending} className="op-field op-cmdb-fieldset">
               <span>Direction</span>
@@ -402,14 +400,14 @@ export default function OpusCMDB() {
                 options={['depends_on', 'depended_on_by'] as const}
                 value={direction}
                 onChange={setDirection}
-                optionLabels={{ depends_on: 'This CI depends on', depended_on_by: 'This CI is depended on by' }}
+                optionLabels={{ depends_on: 'This configuration item depends on', depended_on_by: 'This configuration item is depended on by' }}
               />
             </fieldset>
             <label className="op-field" htmlFor="opus-cmdb-other-ci">
               <span>{direction === 'depends_on' ? 'Depends on' : 'Depended on by'}</span>
               <Select
                 id="opus-cmdb-other-ci"
-                ariaLabel="Other CI"
+                ariaLabel="Other configuration item"
                 value={otherId}
                 onChange={(v) => { setOtherId(v); setLinkFormError(null); }}
                 options={(topology.data?.nodes ?? [])
@@ -417,7 +415,7 @@ export default function OpusCMDB() {
                   .map((n) => ({ value: n.id, label: `${n.name} (${n.asset_tag})` }))}
                 searchable
                 disabled={createRel.isPending}
-                placeholder="Pick a CI…"
+                placeholder="Pick a configuration item…"
               />
             </label>
             <fieldset disabled={createRel.isPending} className="op-field op-cmdb-fieldset">
@@ -451,13 +449,13 @@ export default function OpusCMDB() {
             )}
             {createRel.isError && (
               <p role="alert" className="op-dialog-error">
-                {createRel.error instanceof Error ? createRel.error.message : 'Something went wrong while linking the CI.'}
+                {createRel.error instanceof Error ? createRel.error.message : 'Something went wrong while linking the configuration item.'}
               </p>
             )}
             <div className="op-dialog-actions">
               <button type="button" className="op-btn" disabled={createRel.isPending} onClick={() => setLinkOpen(false)}>Cancel</button>
               <button type="submit" className="op-btn primary" disabled={createRel.isPending}>
-                {createRel.isPending ? 'Linking…' : 'Link CI'}
+                {createRel.isPending ? 'Linking…' : 'Link'}
               </button>
             </div>
           </form>

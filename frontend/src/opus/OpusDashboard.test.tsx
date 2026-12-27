@@ -183,6 +183,21 @@ describe('OpusDashboard', () => {
     expect(mockOverview).toHaveBeenCalledWith(28);
   });
 
+  it('warranty donut: out of cover paints the danger tone, never the calmer teal/ember (audit #25)', async () => {
+    renderDash();
+    const donut = await screen.findByRole('img', { name: /Covered: 6, Ends within 90 days: 2, Out of cover: 2/ });
+    const strokeByPart = new Map(
+      [...donut.querySelectorAll('circle')].map((c) => [
+        c.querySelector('title')?.textContent ?? '',
+        c.getAttribute('stroke') ?? '',
+      ]),
+    );
+    expect(strokeByPart.get('Covered: 6')).toBe('var(--op-s1)');
+    expect(strokeByPart.get('Ends within 90 days: 2')).toBe('var(--op-s2)');
+    // The worse state must look the worst: danger red, not teal --op-s3.
+    expect(strokeByPart.get('Out of cover: 2')).toBe('var(--op-bad)');
+  });
+
   it('period switch refetches the overview with days=7', async () => {
     renderDash();
     expect(await screen.findByText('11 opened')).toBeTruthy();

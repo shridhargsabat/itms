@@ -113,7 +113,7 @@ function OpusForgotForm({ onDone, done }: { onDone: () => void; done: boolean })
               </span>
             )}
           </label>
-          <Button type="submit" loading={pending} variant="primary" size="lg" fullWidth>
+          <Button type="submit" loading={pending} variant="primary" size="lg" fullWidth className="op-auth-submit">
             Send reset link
           </Button>
           {mutation.isError && (
@@ -254,7 +254,7 @@ function OpusResetForm({ token, onDone, done }: { token: string; onDone: () => v
               {err}
             </p>
           )}
-          <Button type="submit" loading={pending} variant="primary" size="lg" fullWidth>
+          <Button type="submit" loading={pending} variant="primary" size="lg" fullWidth className="op-auth-submit">
             Update password
           </Button>
         </form>

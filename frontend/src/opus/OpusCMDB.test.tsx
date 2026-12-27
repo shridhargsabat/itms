@@ -51,12 +51,12 @@ function setAdmin() {
 async function openLinkDialog() {
   setAdmin();
   renderCmdb();
-  fireEvent.click(await screen.findByRole('button', { name: 'Link this CI' }));
-  return screen.findByRole('dialog', { name: 'Link this CI' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Link' }));
+  return screen.findByRole('dialog', { name: 'Link configuration item' });
 }
 
 async function pickOtherCi(dialog: HTMLElement, optionName: RegExp) {
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Other CI' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Other configuration item' }));
   fireEvent.click(await screen.findByRole('option', { name: optionName }));
 }
 
@@ -70,13 +70,20 @@ beforeEach(() => {
 });
 
 describe('OpusCMDB', () => {
-  it('renders the CI list, auto-selects the first node, and shows downstream impact + CI detail', async () => {
+  it('renders the CI list, auto-selects the first node, and shows downstream impact in one merged header', async () => {
     renderCmdb();
     expect((await screen.findAllByText('Core Router')).length).toBeGreaterThan(0);
     expect(screen.getAllByText('AST-0002').length).toBeGreaterThan(0);
     expect(await screen.findByText('1 impacted')).toBeTruthy();
     expect(screen.getByTestId('ci-detail').textContent).toContain('AST-0001');
-    expect(screen.getByText('1 edges')).toBeTruthy();
+    // Audit #26: identity appears once in the side panel (no second
+    // "CI Detail" card), and no engineering "edges"/"CI" copy leaks out.
+    const detail = screen.getByTestId('ci-detail');
+    expect(within(detail).getAllByText('Core Router')).toHaveLength(1);
+    expect(within(detail).getAllByText('AST-0001')).toHaveLength(1);
+    expect(screen.queryByText('CI Detail')).toBeNull();
+    expect(screen.queryByText(/\bedges\b/)).toBeNull();
+    expect(screen.getByText('1 connection')).toBeTruthy();
     await waitFor(() => expect(h.getImpact).toHaveBeenCalledWith('a1'));
   });
 
@@ -108,7 +115,7 @@ describe('OpusCMDB', () => {
     fireEvent.change(screen.getByLabelText('Search configuration items'), { target: { value: 'nomatch-xyz' } });
     expect(await screen.findByText(/No configuration items match "nomatch-xyz"/)).toBeTruthy();
     expect(await screen.findByText('No relationships match "nomatch-xyz".')).toBeTruthy();
-    expect(screen.getByText('0 of 1 edges')).toBeTruthy();
+    expect(screen.getByText('0 of 1 connection')).toBeTruthy();
   });
 
   it('impact rows render depth-indented', async () => {
@@ -118,6 +125,16 @@ describe('OpusCMDB', () => {
     expect(row).toBeTruthy();
     expect(row.style.marginLeft).toBe('18px');
     expect(container.querySelector('[data-testid="ci-detail"]')).toBeTruthy();
+  });
+
+  it('says "No connections" (not "0 edges") when nothing is linked, with identity shown once', async () => {
+    h.getTopology.mockResolvedValue({ nodes: TOPO.nodes, edges: [] });
+    renderCmdb();
+    expect(await screen.findByText('No connections')).toBeTruthy();
+    expect(screen.queryByText(/\bedges\b/)).toBeNull();
+    const detail = await screen.findByTestId('ci-detail');
+    expect(within(detail).getAllByText('Core Router')).toHaveLength(1);
+    expect(within(detail).getAllByText('AST-0001')).toHaveLength(1);
   });
 
   it('shows the empty state when topology has no nodes', async () => {
@@ -150,14 +167,14 @@ describe('OpusCMDB', () => {
   it('non-admin sees no Link or Unlink controls (read-only view unchanged)', async () => {
     renderCmdb();
     await screen.findAllByText('Core Router');
-    expect(screen.queryByRole('button', { name: 'Link this CI' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Link' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Unlink relationship/ })).toBeNull();
   });
 
-  it('admin sees Link this CI and per-row Unlink', async () => {
+  it('admin sees Link beside the identity and per-row Unlink', async () => {
     setAdmin();
     renderCmdb();
-    expect(await screen.findByRole('button', { name: 'Link this CI' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Link' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Unlink relationship between Core Router and App Server/ })).toBeTruthy();
   });
 
@@ -166,26 +183,26 @@ describe('OpusCMDB', () => {
     expect(dialog.querySelector('select')).toBeNull();
     expect(dialog.querySelector('input[type="date"]')).toBeNull();
     // Picker excludes the selected CI (a1 Core Router), offers a2.
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Other CI' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Other configuration item' }));
     expect(await screen.findByRole('option', { name: /App Server/ })).toBeTruthy();
     expect(screen.queryByRole('option', { name: /Core Router/ })).toBeNull();
     fireEvent.click(screen.getByRole('option', { name: /App Server/ }));
     const topoCallsBefore = h.getTopology.mock.calls.length;
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Link CI' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link' }));
     await waitFor(() => expect(h.createCiRelationship).toHaveBeenCalledWith({
       parent_asset_id: 'a1', child_asset_id: 'a2', relationship_type: 'DEPENDS_ON',
     }));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Link this CI' })).toBeNull());
-    expect(await screen.findByText('CI linked')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Link configuration item' })).toBeNull());
+    expect(await screen.findByText('Configuration item linked')).toBeTruthy();
     await waitFor(() => expect(h.getTopology.mock.calls.length).toBeGreaterThan(topoCallsBefore));
     await waitFor(() => expect(h.getImpact.mock.calls.length).toBeGreaterThan(0));
   });
 
   it('"depended on by" direction makes the picked CI the parent', async () => {
     const dialog = await openLinkDialog();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'This CI is depended on by' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'This configuration item is depended on by' }));
     await pickOtherCi(dialog, /App Server/);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Link CI' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link' }));
     await waitFor(() => expect(h.createCiRelationship).toHaveBeenCalledWith({
       parent_asset_id: 'a2', child_asset_id: 'a1', relationship_type: 'DEPENDS_ON',
     }));
@@ -195,16 +212,16 @@ describe('OpusCMDB', () => {
     h.createCiRelationship.mockRejectedValue(new Error('relationship already exists'));
     const dialog = await openLinkDialog();
     await pickOtherCi(dialog, /App Server/);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Link CI' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link' }));
     expect(await within(dialog).findByText('relationship already exists')).toBeTruthy();
-    expect(screen.getByRole('dialog', { name: 'Link this CI' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Link configuration item' })).toBeTruthy();
   });
 
   it('cycle 422 message is shown inline', async () => {
     h.createCiRelationship.mockRejectedValue(new Error('relationship would create a cycle'));
     const dialog = await openLinkDialog();
     await pickOtherCi(dialog, /App Server/);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Link CI' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link' }));
     expect(await within(dialog).findByText('relationship would create a cycle')).toBeTruthy();
   });
 
@@ -213,7 +230,7 @@ describe('OpusCMDB', () => {
     await pickOtherCi(dialog, /App Server/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Custom…' }));
     fireEvent.change(within(dialog).getByLabelText('Custom relationship type'), { target: { value: 'bad-type!' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Link CI' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link' }));
     expect(await within(dialog).findByText(/uppercase letters, digits, and underscores/)).toBeTruthy();
     expect(h.createCiRelationship).not.toHaveBeenCalled();
   });
@@ -223,7 +240,7 @@ describe('OpusCMDB', () => {
     await pickOtherCi(dialog, /App Server/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Custom…' }));
     fireEvent.change(within(dialog).getByLabelText('Custom relationship type'), { target: { value: 'HOSTS' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Link CI' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link' }));
     await waitFor(() => expect(h.createCiRelationship).toHaveBeenCalledWith({
       parent_asset_id: 'a1', child_asset_id: 'a2', relationship_type: 'HOSTS',
     }));
@@ -231,8 +248,8 @@ describe('OpusCMDB', () => {
 
   it('submitting without picking another CI shows a form error and does not call the API', async () => {
     const dialog = await openLinkDialog();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Link CI' }));
-    expect(await within(dialog).findByText('Pick another CI to link to.')).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Link' }));
+    expect(await within(dialog).findByText('Pick another configuration item to link to.')).toBeTruthy();
     expect(h.createCiRelationship).not.toHaveBeenCalled();
   });
 
@@ -253,7 +270,7 @@ describe('OpusCMDB', () => {
     const topoCallsBefore = h.getTopology.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(h.deleteCiRelationship).toHaveBeenCalledWith('e1'));
-    expect(await screen.findByText('CI unlinked')).toBeTruthy();
+    expect(await screen.findByText('Configuration item unlinked')).toBeTruthy();
     await waitFor(() => expect(h.getTopology.mock.calls.length).toBeGreaterThan(topoCallsBefore));
   });
 });

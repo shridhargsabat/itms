@@ -94,6 +94,34 @@ export function viewportBox(): ViewportBox {
 }
 
 /**
+ * The *layout* viewport box (`window.innerWidth/innerHeight`, origin 0,0).
+ * `getBoundingClientRect()` coordinates live in this space, unlike the
+ * visual viewport, which the iOS soft keyboard shrinks/pans without moving
+ * layout. Used to tell a keyboard pan (trigger still in layout → re-place)
+ * from a genuine scroll-away (trigger left layout → close).
+ */
+export function layoutViewportBox(): ViewportBox {
+  const width = typeof window !== 'undefined' ? window.innerWidth : 0;
+  const height = typeof window !== 'undefined' ? window.innerHeight : 0;
+  return { top: 0, left: 0, width, height, right: width, bottom: height };
+}
+
+/**
+ * True when the primary pointer is coarse (touch). Focusing an `<input>`
+ * on such a device raises the soft keyboard, which pans the visual
+ * viewport — searchable menus must not autofocus their filter there
+ * (t_bd17106f). Evaluated at call time; false where `matchMedia` is
+ * unavailable (jsdom, legacy browsers), preserving desktop behaviour.
+ */
+export function hasCoarsePointer(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
+
+/**
  * Subscribe to visualViewport `resize` AND `scroll` (both fire as the iOS
  * keyboard opens/pans). No-op where visualViewport is unsupported.
  * Returns the unsubscribe function.
@@ -128,16 +156,31 @@ export const MIN_MENU_SPACE = 120;
 
 /**
  * True when a menu should close instead of lying about its placement:
- * the trigger is entirely outside the visible box, or the keyboard has
- * covered so much that above+below space is under MIN_MENU_SPACE.
- * Strict inequalities keep zero-size jsdom rects (top==bottom==box.top)
- * "visible", matching pre-existing test behaviour.
+ * the trigger is entirely outside the *layout* viewport (a genuine
+ * scroll-away — `getBoundingClientRect` coordinates live in layout space),
+ * or the visible above+below space inside the *visual* box is under
+ * MIN_MENU_SPACE.
+ *
+ * Being outside the visual box alone does NOT close (t_bd17106f): the iOS
+ * soft keyboard shrinks/pans the visual viewport while layout — and the
+ * trigger's rect — stay put, so a trigger near the bottom of a sheet falls
+ * "outside" the visual box the moment the keyboard rises, even though the
+ * menu can simply flip/clamp into the space above the keyboard. Callers
+ * pass `layoutViewportBox()` as `layoutBox`; the default (layout = visual)
+ * preserves the legacy two-argument behaviour. Strict inequalities keep
+ * zero-size jsdom rects (top==bottom==box.top) "visible".
  */
 export function menuShouldClose(
   r: { top: number; bottom: number; left: number; right: number },
   box: ViewportBox,
+  layoutBox: ViewportBox = box,
 ): boolean {
-  if (r.bottom < box.top || r.top > box.bottom || r.right < box.left || r.left > box.right) {
+  if (
+    r.bottom < layoutBox.top ||
+    r.top > layoutBox.bottom ||
+    r.right < layoutBox.left ||
+    r.left > layoutBox.right
+  ) {
     return true;
   }
   const spaceAbove = r.top - box.top;
