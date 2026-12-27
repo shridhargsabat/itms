@@ -105,7 +105,7 @@ describe('opus.css family scoping', () => {
   });
 
   it('choice rows wrap inside dialogs/drawers but stay single-line scrollers elsewhere (D1)', () => {
-    // Dialog form choices (e.g. CMDB "Link this CI") carry 2-4 long labels
+    // Dialog form choices (e.g. CMDB "Link configuration item") carry 2-4 long labels
     // that clipped horizontally at 390px under the default hidden scroller.
     for (const surface of ['op-modal', 'op-drawer']) {
       const body = css.match(new RegExp(`\\.${surface} \\.op-choice[^{]*{([^}]*)}`))?.[1] ?? '';
