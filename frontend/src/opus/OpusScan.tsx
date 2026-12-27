@@ -181,7 +181,7 @@ export default function OpusScan() {
       }
     } catch {
       setCamActive(false);
-      setCamError('Camera unavailable — use the manual tag field below (or grant camera permission).');
+      setCamError('Camera unavailable — use Manual tag lookup (or grant camera permission).');
     }
   }, [tick]);
 

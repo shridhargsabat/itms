@@ -1361,11 +1361,11 @@
 [data-family="opus"] .op-set-themeicon { width: 20px; height: 20px; color: var(--op-accent); flex: none; }
 [data-family="opus"] .op-set-themetext { min-width: 0; }
 [data-family="opus"] .op-set-themename { font-size: 14px; font-weight: 650; margin: 0; color: var(--op-ink); overflow-wrap: anywhere; }
-[data-family="opus"] .op-set-themedesc { font-size: 12px; margin: 0; overflow-wrap: anywhere; }
-[data-family="opus"] .op-set-note { margin: 12px 0 0; font-size: 12px; color: var(--op-soft); background: var(--op-tint); border-radius: 8px; padding: 8px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-set-themedesc { font-size: 13px; margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-set-note { margin: 12px 0 0; font-size: 13px; color: var(--op-soft); background: var(--op-tint); border-radius: 8px; padding: 8px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-set-ssotitle { display: flex; gap: 10px; min-width: 0; }
 [data-family="opus"] .op-set-shield { width: 20px; height: 20px; color: var(--op-accent); flex: none; }
-[data-family="opus"] .op-set-sub { font-size: 12px; margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-set-sub { font-size: 13px; margin: 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-set-switchwrap { position: relative; display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; justify-content: center; cursor: pointer; flex: none; }
 [data-family="opus"] .op-set-switchwrap:has(.op-set-switchinput:disabled) { opacity: 0.5; cursor: not-allowed; }
 [data-family="opus"] .op-set-switch { width: 44px; height: 24px; border-radius: 999px; border: 1px solid var(--op-line-strong); background: var(--op-track); display: inline-block; position: relative; flex: none; }
@@ -1374,7 +1374,7 @@
 [data-family="opus"] .op-set-switch.on .op-set-switchknob { left: calc(100% - 20px); }
 [data-family="opus"] .op-set-switchinput { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [data-family="opus"] .op-set-switchinput:focus-visible + .op-set-switch { outline: 2px solid var(--op-focus); outline-offset: 2px; }
-[data-family="opus"] .op-set-banner { margin: 12px 0 0; border-radius: 8px; padding: 8px; font-size: 12px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-set-banner { margin: 12px 0 0; border-radius: 8px; padding: 8px; font-size: 13px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-set-banner.on { background: var(--op-tint); color: var(--op-accent); }
 [data-family="opus"] .op-set-banner.off { background: var(--op-tint); color: var(--op-soft); }
 [data-family="opus"] .op-set-form { display: grid; gap: 16px; margin-top: 20px; min-width: 0; }
@@ -1389,15 +1389,15 @@
 [data-family="opus"] .op-set-eye:hover { color: var(--op-ink); }
 [data-family="opus"] .op-set-eye:disabled { opacity: 0.5; cursor: not-allowed; }
 [data-family="opus"] .op-set-eye svg { width: 18px; height: 18px; }
-[data-family="opus"] .op-set-domainsnote { font-size: 11px; margin: 4px 0 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-set-domainsnote { font-size: 13px; margin: 4px 0 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-set-redirectrow { display: flex; gap: 8px; align-items: center; margin-top: 4px; min-width: 0; }
-[data-family="opus"] .op-set-redirectinput { flex: 1; font-size: 11px; color: var(--op-accent); }
+[data-family="opus"] .op-set-redirectinput { flex: 1; font-size: 13px; color: var(--op-accent); }
 [data-family="opus"] .op-set-copybtn { flex: none; }
 [data-family="opus"] .op-set-copybtn svg { width: 16px; height: 16px; }
-[data-family="opus"] .op-set-alert { display: flex; align-items: center; gap: 6px; margin: 0; border-radius: 8px; padding: 8px; font-size: 12px; border: 1px solid var(--op-bad); color: var(--op-bad); background: var(--op-surface); overflow-wrap: anywhere; min-width: 0; }
-[data-family="opus"] .op-set-saved { display: flex; align-items: center; gap: 6px; margin: 0; border-radius: 8px; padding: 8px; font-size: 12px; background: var(--op-tint); color: var(--op-good); overflow-wrap: anywhere; min-width: 0; }
+[data-family="opus"] .op-set-alert { display: flex; align-items: center; gap: 6px; margin: 0; border-radius: 8px; padding: 8px; font-size: 14px; border: 1px solid var(--op-bad); color: var(--op-bad); background: var(--op-surface); overflow-wrap: anywhere; min-width: 0; }
+[data-family="opus"] .op-set-saved { display: flex; align-items: center; gap: 6px; margin: 0; border-radius: 8px; padding: 8px; font-size: 13px; background: var(--op-tint); color: var(--op-good); overflow-wrap: anywhere; min-width: 0; }
 [data-family="opus"] .op-set-actions { display: flex; justify-content: flex-end; }
-[data-family="opus"] .op-set-footnote { font-size: 11px; line-height: 1.6; margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-set-footnote { font-size: 13px; line-height: 1.6; margin: 0; overflow-wrap: anywhere; }
 /* Shared Modal (ThemeManager) panel carries .liquid-glass-panel, which the
    opus glass-hiding rule above sets to display:none — without this the
    bare shared ThemeManager modal is invisible under opus (F9c probe). */
@@ -1475,7 +1475,7 @@
 [data-family="opus"] .op-scan-flash { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); background: var(--op-surface); padding: 12px 16px; font-size: 14px; overflow-wrap: anywhere; min-width: 0; box-sizing: border-box; }
 [data-family="opus"] .op-scan-flash.ok { border-color: var(--op-good); color: var(--op-good); }
 [data-family="opus"] .op-scan-flash.bad { border-color: var(--op-bad); color: var(--op-bad); }
-[data-family="opus"] .op-scan-mono-sub { margin: 2px 0 0; font-size: 11px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, "SF Mono", monospace; }
+[data-family="opus"] .op-scan-mono-sub { margin: 2px 0 0; font-size: 13px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, "SF Mono", monospace; }
 [data-family="opus"] .op-scan-banner { align-items: center; justify-content: space-between; }
 [data-family="opus"] .op-scan-bannerbtn { flex-shrink: 0; }
 [data-family="opus"] .op-scan-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
@@ -1486,9 +1486,9 @@
 [data-family="opus"] .op-scan-off { position: absolute; inset: 0; display: grid; justify-items: center; align-content: center; gap: 12px; text-align: center; padding: calc(16px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-left), env(safe-area-inset-right)) 16px; background: var(--op-surface); color: var(--op-ink); box-sizing: border-box; min-width: 0; }
 [data-family="opus"] .op-scan-officon { color: var(--op-accent); }
 [data-family="opus"] .op-scan-offtitle { margin: 0; font-size: 14px; font-weight: 600; }
-[data-family="opus"] .op-scan-offsub { margin: 6px auto 0; max-width: 320px; font-size: 12px; line-height: 1.6; color: var(--op-soft); overflow-wrap: anywhere; }
-[data-family="opus"] .op-scan-offerr { margin: 0; max-width: 320px; font-size: 11px; color: var(--op-bad); overflow-wrap: anywhere; }
-[data-family="opus"] .op-scan-chip { position: absolute; inset: auto 12px calc(12px + env(safe-area-inset-bottom)) auto; max-width: calc(100% - 24px); padding: 6px 12px; border-radius: 999px; background: var(--op-accent); color: var(--op-on-accent); font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-family="opus"] .op-scan-offsub { margin: 6px auto 0; max-width: 420px; font-size: 13px; line-height: 1.6; color: var(--op-soft); overflow-wrap: anywhere; }
+[data-family="opus"] .op-scan-offerr { margin: 0; max-width: 420px; font-size: 14px; color: var(--op-bad); overflow-wrap: anywhere; }
+[data-family="opus"] .op-scan-chip { position: absolute; inset: auto 12px calc(12px + env(safe-area-inset-bottom)) auto; max-width: calc(100% - 24px); padding: 6px 12px; border-radius: 999px; background: var(--op-accent); color: var(--op-on-accent); font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-family="opus"] .op-scan-side { display: grid; gap: 16px; min-width: 0; }
 [data-family="opus"] .op-scan-panel { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); padding: 16px; min-width: 0; box-sizing: border-box; }
 [data-family="opus"] .op-scan-manlabel { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
@@ -1498,7 +1498,7 @@
 [data-family="opus"] .op-scan-manbtn { flex-shrink: 0; min-height: 44px; }
 [data-family="opus"] .op-scan-run { padding: 16px 18px; }
 [data-family="opus"] .op-scan-runhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-[data-family="opus"] .op-scan-h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--op-soft); margin: 0; display: flex; align-items: center; gap: 6px; }
+[data-family="opus"] .op-scan-h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--op-soft); margin: 0; display: flex; align-items: center; gap: 6px; }
 [data-family="opus"] .op-scan-endbtn { min-height: 32px; padding: 4px 12px; }
 [data-family="opus"] .op-scan-stats { margin-top: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; min-width: 0; }
 [data-family="opus"] .op-scan-stat { border: 1px solid var(--op-line); border-radius: var(--op-radius); background: var(--op-surface); padding: 12px; min-width: 0; box-sizing: border-box; }
@@ -1506,22 +1506,22 @@
 [data-family="opus"] .op-scan-stat.ok { border-color: var(--op-good); }
 [data-family="opus"] .op-scan-statnum { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--op-ink); overflow-wrap: anywhere; }
 [data-family="opus"] .op-scan-statnum.accent { color: var(--op-accent); }
-[data-family="opus"] .op-scan-statlabel { color: var(--op-soft); font-size: 10px; overflow-wrap: anywhere; }
-[data-family="opus"] .op-scan-statmeta { grid-column: span 3; text-align: center; font-size: 11px; margin: 0; color: var(--op-soft); overflow-wrap: anywhere; }
+[data-family="opus"] .op-scan-statlabel { color: var(--op-soft); font-size: 13px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-scan-statmeta { grid-column: span 3; text-align: center; font-size: 13px; margin: 0; color: var(--op-soft); overflow-wrap: anywhere; }
 [data-family="opus"] .op-scan-targets { margin-top: 12px; display: grid; gap: 6px; min-width: 0; }
-[data-family="opus"] .op-scan-target { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--op-line); border-radius: 8px; padding: 8px 12px; font-size: 12px; min-width: 0; }
+[data-family="opus"] .op-scan-target { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--op-line); border-radius: 8px; padding: 8px 12px; font-size: 13px; min-width: 0; }
 [data-family="opus"] .op-scan-targettag { font-family: ui-monospace, "SF Mono", monospace; flex: none; }
 [data-family="opus"] .op-scan-targetname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--op-soft); min-width: 0; }
 [data-family="opus"] .op-scan-foundicon { flex-shrink: 0; color: var(--op-good); }
 [data-family="opus"] .op-scan-missicon { flex-shrink: 0; color: var(--op-soft); }
-[data-family="opus"] .op-scan-more { font-size: 11px; margin: 0; }
+[data-family="opus"] .op-scan-more { font-size: 13px; margin: 0; }
 [data-family="opus"] .op-scan-recentwrap { margin-top: 16px; min-width: 0; }
-[data-family="opus"] .op-scan-recenth { font-size: 12px; font-weight: 600; color: var(--op-ink); margin: 0 0 8px; }
+[data-family="opus"] .op-scan-recenth { font-size: 13px; font-weight: 600; color: var(--op-ink); margin: 0 0 8px; }
 [data-family="opus"] .op-scan-recent { display: grid; gap: 6px; min-width: 0; }
-[data-family="opus"] .op-scan-recentrow { display: flex; align-items: center; gap: 8px; font-size: 12px; min-width: 0; border-bottom: 1px solid var(--op-line); padding-bottom: 6px; }
+[data-family="opus"] .op-scan-recentrow { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; border-bottom: 1px solid var(--op-line); padding-bottom: 6px; }
 [data-family="opus"] .op-scan-recenttag { flex-shrink: 0; }
 [data-family="opus"] .op-scan-recentname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-[data-family="opus"] .op-scan-recenttime { margin-left: auto; flex-shrink: 0; font-size: 11px; }
+[data-family="opus"] .op-scan-recenttime { margin-left: auto; flex-shrink: 0; font-size: 13px; }
 @media (min-width: 860px) {
   [data-family="opus"] .op-scan-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }

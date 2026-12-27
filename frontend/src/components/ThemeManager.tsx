@@ -141,7 +141,7 @@ export const THEMES: ThemeMeta[] = [
   {
     value: 'opus-light',
     label: 'Opus',
-    description: 'Warm peach field, aubergine ink, magenta accent — the Opus workspace family.',
+    description: 'Warm peach field, aubergine ink, plum accent — the Opus workspace family.',
     icon: Flower2,
     // No skin class: ThemePreview stamps data-family="opus" on the wrapper
     // so opus.css resolves the real --t-* palette for the preview.
