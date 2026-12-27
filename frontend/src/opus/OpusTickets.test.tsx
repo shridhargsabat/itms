@@ -280,7 +280,7 @@ describe('OpusTickets list view', () => {
     expect(th).toHaveAttribute('aria-sort', 'ascending');
   });
 
-  it('opens the drawer from a keyboard-activated row, and ignores keydowns from inner cells', async () => {
+  it('opens the sheet from a keyboard-activated row, and ignores keydowns from inner cells', async () => {
     renderTickets();
     const titleCell = await screen.findByText('Printer on fire');
     const row = titleCell.closest('tr')!;
@@ -325,7 +325,7 @@ describe('OpusTickets board view', () => {
 });
 
 describe('OpusTickets deep link + dialog', () => {
-  it('fetches an off-page ticket by id for ?open= and opens its drawer', async () => {
+  it('fetches an off-page ticket by id for ?open= and opens its sheet', async () => {
     installListMock([T1]); // t2 not on the loaded page
     renderTickets('/tickets?open=t2');
     expect(await screen.findByRole('dialog', { name: 'Ticket INC-1002' })).toBeInTheDocument();
@@ -340,29 +340,31 @@ describe('OpusTickets deep link + dialog', () => {
     expect(within(alert).getByText(/Ticket not found/)).toBeInTheDocument();
   });
 
-  it('runs a legal status transition via PATCH …/status with the whitelisted status', async () => {
+  it('runs a legal status transition via the Status select (PATCH …/status with the whitelisted status)', async () => {
     renderTickets();
     fireEvent.click(await screen.findByRole('button', { name: /INC-1001: Printer on fire|Printer on fire/ }).catch(() => screen.getByText('Printer on fire').closest('tr')!));
     const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
-    fireEvent.click(within(dialog).getByRole('button', { name: /Advance to In progress/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ticket status' }));
+    fireEvent.click(await within(dialog).findByRole('option', { name: 'In progress' }));
     await waitFor(() => expect(mockPatchStatus).toHaveBeenCalled());
     // TanStack v5 mutationFn receives (variables, context); the client fn
     // itself receives (id, status) — assert the client call shape.
     expect(vi.mocked(mockPatchStatus).mock.calls[0].slice(0, 2)).toEqual(['t1', 'IN_PROGRESS']);
   });
 
-  it('surfaces a failed status transition as an alert INSIDE the dialog', async () => {
+  it('surfaces a failed status transition as an alert INSIDE the sheet', async () => {
     mockPatchStatus.mockRejectedValue(new Error('illegal status transition'));
     renderTickets();
     fireEvent.click((await screen.findByText('Printer on fire')).closest('tr')!);
     const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
-    fireEvent.click(within(dialog).getByRole('button', { name: /Advance to In progress/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ticket status' }));
+    fireEvent.click(await within(dialog).findByRole('option', { name: 'In progress' }));
     const alert = await within(dialog).findByRole('alert');
     expect(alert).toHaveTextContent('illegal status transition');
     expect(dialog.contains(alert)).toBe(true);
   });
 
-  it('audit #17 round 2: drawer Priority select shows human labels, never raw enums', async () => {
+  it('audit #17 round 2: sheet Priority select shows human labels, never raw enums', async () => {
     renderTickets();
     fireEvent.click((await screen.findByText('Printer on fire')).closest('tr')!);
     const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
@@ -411,15 +413,150 @@ describe('OpusTickets deep link + dialog', () => {
     expect(within(dialog).queryByText(/INCIDENT → SERVICE_REQUEST/)).toBeNull();
   });
 
-  it('posts a comment through the composer', async () => {
+  it('posts a reply through the Reply-to composer', async () => {
     renderTickets();
     fireEvent.click((await screen.findByText('Printer on fire')).closest('tr')!);
     const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
-    fireEvent.change(within(dialog).getByLabelText('Add a comment'), { target: { value: 'On my way' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Post comment' }));
+    fireEvent.change(within(dialog).getByLabelText('Reply to Rita'), { target: { value: 'On my way' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send reply' }));
     await waitFor(() =>
       expect(vi.mocked(mockCreateComment).mock.calls[0].slice(0, 2)).toEqual(['t1', { body: 'On my way' }]),
     );
+  });
+});
+
+describe('OpusTickets sheet (prototype TicketDetail)', () => {
+  async function openDialog(title = 'Printer on fire') {
+    renderTickets();
+    fireEvent.click((await screen.findByText(title)).closest('tr')!);
+    return screen.findByRole('dialog', { name: /^Ticket INC-/ });
+  }
+
+  it('rec-head: ticket number eyebrow, subject h2, Status→SLA→Priority tags, no uppercase type eyebrow', async () => {
+    const dialog = await openDialog();
+    expect(within(dialog).getByText('INC-1001')).toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: 'Printer on fire' })).toBeInTheDocument();
+    const tags = dialog.querySelectorAll('.op-tkt-tags .op-badge');
+    // T1: OPEN + due in 2h (Due today) + HIGH.
+    expect([...tags].map((t) => t.textContent)).toEqual(['Open', 'Due today', 'High']);
+    // QA t_c6dde340: no uppercase type eyebrow anywhere in the sheet.
+    expect(dialog.querySelector('.op-tkt-eyebrow')).toBeNull();
+    expect(dialog.querySelector('.op-tkt-rec-id')).not.toBeNull();
+    expect(within(dialog).queryByText('via Email')).toBeNull();
+  });
+
+  it('field-row Status/Priority/Agent sits above the thread; entry 1 is the requester description', async () => {
+    const dialog = await openDialog();
+    const fieldRow = dialog.querySelector('.op-tkt-field-row')!;
+    expect(fieldRow).not.toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Ticket status' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Ticket priority' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Ticket agent' })).toBeInTheDocument();
+    const thread = dialog.querySelector('ol.thread')!;
+    expect(thread.compareDocumentPosition(fieldRow) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    const items = thread.querySelectorAll(':scope > li');
+    // Entry 1 = requester + description ('Details' fixture), then the comment.
+    expect(items[0]).toHaveTextContent('Rita Requester');
+    expect(items[0]).toHaveTextContent('Details');
+    expect(await within(dialog).findByText('Smoke everywhere')).toBeInTheDocument();
+  });
+
+  it('staff comments get the ours style; the requester’s own comments stay tinted', async () => {
+    mockTimeline.mockResolvedValue({
+      comments: [
+        { id: 'c1', ticket_id: 't1', author_id: 'agent-1', author_role: 'AGENT', author_name: 'Ada Agent', body: 'Staff reply', mentions: [], created_at: '2026-12-21T10:00:00Z' },
+        { id: 'c2', ticket_id: 't1', author_id: 'u-req', author_role: 'EMPLOYEE', author_name: 'Rita Requester', body: 'Requester reply', mentions: [], created_at: '2026-12-21T11:00:00Z' },
+      ],
+      changes: [],
+      attachments: [],
+    });
+    const dialog = await openDialog();
+    const staffLi = (await within(dialog).findByText('Staff reply')).closest('li')!;
+    const reqLi = within(dialog).getByText('Requester reply').closest('li')!;
+    expect(staffLi).toHaveClass('ours');
+    expect(reqLi).not.toHaveClass('ours');
+  });
+
+  it('Assign to me shows when unassigned and sets the assignee to the cached user', async () => {
+    const dialog = await openDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Assign to me' }));
+    await waitFor(() =>
+      expect(vi.mocked(mockUpdateTicket).mock.calls[0].slice(0, 2)).toEqual(['t1', expect.objectContaining({ assignee_id: 'u-self' })]),
+    );
+  });
+
+  it('Assign to me is hidden when the ticket is already mine', async () => {
+    const mine = ticket({ id: 'tm', ticket_number: 'INC-2001', title: 'Mine already', assignee_id: 'u-self', assignee_name: 'T User' });
+    installListMock([mine]);
+    mockGetTicket.mockResolvedValue(mine);
+    const dialog = await openDialog('Mine already');
+    expect(within(dialog).queryByRole('button', { name: 'Assign to me' })).toBeNull();
+  });
+
+  it('reply label is "Reply to {first name}"; Send reply disabled while empty, enabled with text', async () => {
+    const dialog = await openDialog();
+    expect(within(dialog).getByText('Reply to Rita')).toBeInTheDocument();
+    const send = within(dialog).getByRole('button', { name: 'Send reply' }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('Reply to Rita'), { target: { value: 'Hi Rita' } });
+    expect(send.disabled).toBe(false);
+  });
+
+  it('Resolve appears only when RESOLVED is an allowed transition and maps to it', async () => {
+    // T1 is OPEN → RESOLVED is not allowed, so no Resolve button.
+    const d1 = await openDialog();
+    expect(within(d1).queryByRole('button', { name: 'Resolve' })).toBeNull();
+  });
+
+  it('Resolve on an IN_PROGRESS ticket patches status RESOLVED', async () => {
+    renderTickets();
+    fireEvent.click((await screen.findByText('VPN drops constantly')).closest('tr')!);
+    const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1002' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Resolve' }));
+    await waitFor(() => expect(mockPatchStatus).toHaveBeenCalled());
+    expect(vi.mocked(mockPatchStatus).mock.calls[0].slice(0, 2)).toEqual(['t2', 'RESOLVED']);
+  });
+
+  it('EMPLOYEE sees no Resolve even when RESOLVED is an allowed transition (staff-gated)', async () => {
+    setUser('EMPLOYEE', 'u-emp');
+    renderTickets();
+    fireEvent.click((await screen.findByText('VPN drops constantly')).closest('tr')!);
+    const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1002' });
+    expect(within(dialog).queryByRole('button', { name: 'Resolve' })).toBeNull();
+  });
+
+  it('Connected: requester row is a static row (no per-person route); asset row navigates to /assets?open=', async () => {
+    const withAsset = ticket({
+      id: 'ta', ticket_number: 'INC-2002', title: 'Asset ticket',
+      asset_id: 'a1', asset_tag: 'AST-0001', asset_name: 'HP LaserJet Pro',
+      status: 'IN_PROGRESS', assignee_id: 'agent-1', assignee_name: 'Ada Agent',
+    });
+    installListMock([withAsset]);
+    mockGetTicket.mockResolvedValue(withAsset);
+    mockListAssets.mockResolvedValue({
+      items: [{
+        id: 'a1', asset_tag: 'AST-0001', name: 'HP LaserJet Pro', category: 'PRINTER',
+        serial_number: 'S1', status: 'ASSIGNED', assigned_to_user_id: 'u-req', assigned_user_name: 'Rita Requester',
+        specs: {}, purchase_date: '2025-01-10T00:00:00Z',
+        warranty_expiry: new Date(Date.now() + 20 * 86400e3).toISOString(),
+        unit_cost: 25000, expected_eol: '2028-01-10T00:00:00Z',
+        created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+      }],
+      total: 1,
+    });
+    const dialog = await openDialog('Asset ticket');
+    const links = dialog.querySelector('.op-tkt-links')!;
+    expect(within(links as HTMLElement).getByText('Rita Requester')).toBeInTheDocument();
+    // Requester row (first) is a static div — no button, no dead ArrowRight.
+    const rows = links.querySelectorAll(':scope > li > *');
+    expect(rows[0].tagName).toBe('DIV');
+    expect(rows[0].querySelector('button')).toBeNull();
+    // Asset row is a real button (deep link exists) and closes the sheet.
+    const assetRow = within(links as HTMLElement).getByRole('button', { name: /HP LaserJet Pro/ });
+    expect(within(assetRow).getByText('AST-0001')).toBeInTheDocument();
+    expect(await within(assetRow).findByText('Ending soon')).toBeInTheDocument();
+    fireEvent.click(assetRow);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ticket INC-2002' })).toBeNull());
   });
 });
 
@@ -460,8 +597,8 @@ describe('OpusTickets states + new ticket', () => {
     expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByText('Printer on fire').closest('tr')!);
     const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
-    expect(within(dialog).queryByRole('button', { name: /Advance to/ })).not.toBeInTheDocument();
-    expect(within(dialog).queryByLabelText('Ticket priority')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Ticket status' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Ticket priority' })).not.toBeInTheDocument();
   });
 });
 

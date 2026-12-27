@@ -996,6 +996,39 @@ describe('dashboard zero-state charts (audit #15)', () => {
   });
 });
 
+describe('opus.css ticket detail sheet (prototype TicketDetail)', () => {
+  it('sheet is the centred 660px modal with the prototype body padding', () => {
+    const body = ruleBody('op-tkt-sheet');
+    expect(body).toContain('width: min(660px, calc(100dvw - 24px))');
+    expect(body).toContain('max-height:');
+    expect(body).toContain('100dvh');
+    const sheetBody = ruleBody('op-sheet-body');
+    expect(sheetBody).toContain('display: grid');
+    expect(sheetBody).toContain('gap: 20px');
+    expect(sheetBody).toContain('padding: clamp(20px, 4vw, 36px)');
+  });
+
+  it('rec-head eyebrow (ticket number) never renders uppercase — QA t_c6dde340', () => {
+    const body = ruleBody('op-tkt-rec-id');
+    expect(body).toContain('color: var(--op-soft)');
+    expect(body).toContain('text-transform: none');
+    expect(css).not.toContain('.op-tkt-eyebrow');
+  });
+
+  it('tags/field-row/thread/link-row take the prototype values, scoped under the sheet', () => {
+    expect(css).toMatch(/\.op-tkt-sheet \.op-tkt-tags \{[^}]*gap: 4px 14px/);
+    expect(ruleBody('op-tkt-field-row')).toContain('gap: 12px');
+    expect(css).toMatch(/\.op-tkt-sheet \.thread li \{[^}]*grid-template-columns: 1fr auto;[^}]*padding: 12px;[^}]*background: var\(--op-tint\)/s);
+    expect(css).toMatch(/\.op-tkt-sheet \.thread li\.ours \{[^}]*border: 1px solid var\(--op-line\)/);
+    expect(ruleBody('op-tkt-thread-body')).toContain('grid-column: 1 / -1');
+    expect(ruleBody('op-tkt-thread-body')).toContain('white-space: pre-line');
+    expect(ruleBody('op-tkt-link-row')).toContain('padding: 8px 4px');
+    expect(ruleBody('op-tkt-link-row')).toContain('border-bottom: 1px solid var(--op-line)');
+    expect(css).toMatch(/button\.op-tkt-link-row:hover \{ background: var\(--op-hover\)/);
+    expect(css).toMatch(/\.op-tkt-rec-head \{[^}]*padding-inline-end: 44px/);
+  });
+});
+
 describe('opus.css control heights (audit #22)', () => {
   const dir3 = dirname(fileURLToPath(import.meta.url));
   const readSrc = (rel: string) => readFileSync(resolve(dir3, rel), 'utf8');
