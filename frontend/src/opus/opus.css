@@ -439,7 +439,10 @@
    44px default (--op-ctl), 36px compact (--op-ctl-compact, toolbars and
    inline table/dismiss actions), one 12px radius (--op-radius). The shared
    Select/DatePicker triggers carry the select-trigger/date-trigger hook
-   classes so they take the same-token metrics here; the portal sub-family
+   classes so they take the same-token metrics here — the coarse-pointer
+   combobox input carries BOTH select-trigger and select-combo so it joins
+   the scale (incl. the compact toolbar tier below) instead of falling back
+   to the base input radius; the portal sub-family
    keeps its own 46px/23px scale via its .op-portal scope (excluded below —
    portalled modals/drawers carry the op-portal class from portal callers,
    page-level portal controls sit inside .op-root.op-portal). */

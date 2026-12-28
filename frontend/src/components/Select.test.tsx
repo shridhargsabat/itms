@@ -584,6 +584,21 @@ describe('Select searchable combobox on coarse pointers (iOS popover keyboard fi
     }
   });
 
+  it('combobox input carries the select-trigger hook so it takes the opus 44/36/12 scale', () => {
+    try {
+      const { combo } = renderCombo(vi.fn(), 'MEDIUM');
+      // QA #538: the coarse combobox input rendered at the base inputCls
+      // 8px radius while sibling button triggers measured 12px, because
+      // only the button carried select-trigger. Pin both hook tokens as
+      // separate class-list entries (a fused substring would not match).
+      const tokens = (combo.getAttribute('class') ?? '').split(/\s+/).filter(Boolean);
+      expect(tokens).toContain('select-trigger');
+      expect(tokens).toContain('select-combo');
+    } finally {
+      delete (window as unknown as Record<string, unknown>).matchMedia;
+    }
+  });
+
   it('opening clears the displayed label (placeholder keeps it) so typing replaces it', () => {
     try {
       const { combo } = renderCombo(vi.fn(), 'MEDIUM');

@@ -1088,6 +1088,13 @@ describe('opus.css control heights (audit #22)', () => {
     // Hook classes are rendered by the shared components (additive only —
     // other families keep their own trigger metrics).
     expect(readSrc('../components/Select.tsx')).toContain('select-trigger');
+    // QA #538: the coarse-pointer combobox INPUT (not just the button
+    // trigger) must carry select-trigger — its class line is the one with
+    // select-combo — or it misses this rule (and the compact toolbar tier
+    // below) and falls back to the base 8px input radius.
+    const selectSrc = readSrc('../components/Select.tsx');
+    const comboLine = selectSrc.split('\n').find((l) => l.includes('select-combo')) ?? '';
+    expect(comboLine, 'combobox input class line').toContain('select-trigger');
     expect(readSrc('../components/DatePicker.tsx')).toContain('date-trigger');
     for (const hook of ['select-trigger', 'date-trigger']) {
       const rule = css.match(
