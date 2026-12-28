@@ -39,6 +39,7 @@ const {
   mockListCanned,
   mockSlaPolicy,
   mockExport,
+  mockAiAssist,
 } = vi.hoisted(() => ({
   mockListTickets: vi.fn(),
   mockGetTicket: vi.fn(),
@@ -51,6 +52,7 @@ const {
   mockListCanned: vi.fn(),
   mockSlaPolicy: vi.fn(),
   mockExport: vi.fn(),
+  mockAiAssist: vi.fn(),
 }));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
@@ -75,6 +77,7 @@ vi.mock('@/api/client', async (importOriginal) => {
     deleteTicketAttachment: vi.fn(),
     uploadTicketAttachment: vi.fn(),
     downloadTicketAttachment: vi.fn(),
+    aiTextAssist: (...a: unknown[]) => mockAiAssist(...a),
   };
 });
 
@@ -422,6 +425,48 @@ describe('OpusTickets deep link + dialog', () => {
     await waitFor(() =>
       expect(vi.mocked(mockCreateComment).mock.calls[0].slice(0, 2)).toEqual(['t1', { body: 'On my way' }]),
     );
+  });
+
+  it('writing assistant on the reply composer requests ticket_reply and applies into the draft', async () => {
+    mockAiAssist.mockResolvedValue({ suggestion: 'On my way, will check now.', mode: 'proofread', model: 'mimo-v2.5' });
+    renderTickets();
+    fireEvent.click((await screen.findByText('Printer on fire')).closest('tr')!);
+    const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
+    const reply = within(dialog).getByLabelText('Reply to Rita');
+    fireEvent.change(reply, { target: { value: 'on my way will chek now' } });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Improve writing' }));
+    await waitFor(() => expect(mockAiAssist).toHaveBeenCalled());
+    expect(vi.mocked(mockAiAssist).mock.calls[0][0]).toEqual({
+      mode: 'proofread',
+      text: 'on my way will chek now',
+      field: 'ticket_reply',
+    });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Use suggestion' }));
+    await waitFor(() => expect(reply).toHaveValue('On my way, will check now.'));
+  });
+
+  it('writing assistant on edit-description requests ticket_description and applies into the editor field', async () => {
+    mockAiAssist.mockResolvedValue({ suggestion: 'Printer is broken, needs fixing.', mode: 'proofread', model: 'mimo-v2.5' });
+    renderTickets();
+    fireEvent.click((await screen.findByText('Printer on fire')).closest('tr')!);
+    const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Edit title, type & description' }));
+    const desc = dialog.querySelector('#op-ticket-edit-description-t1') as HTMLTextAreaElement;
+    expect(desc).not.toBeNull();
+    fireEvent.change(desc, { target: { value: 'printer is brokn needs fixx' } });
+
+    // Scope to the editor form: the reply composer has its own trigger too.
+    const editor = dialog.querySelector('.op-tkt-editor') as HTMLElement;
+    fireEvent.click(within(editor).getByRole('button', { name: 'Improve writing' }));
+    await waitFor(() => expect(mockAiAssist).toHaveBeenCalled());
+    expect(vi.mocked(mockAiAssist).mock.calls[0][0]).toEqual({
+      mode: 'proofread',
+      text: 'printer is brokn needs fixx',
+      field: 'ticket_description',
+    });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Use suggestion' }));
+    await waitFor(() => expect(desc).toHaveValue('Printer is broken, needs fixing.'));
   });
 });
 

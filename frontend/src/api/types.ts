@@ -1109,3 +1109,21 @@ export interface OAuthConfigUpdate {
   client_secret?: string;
   allowed_domains?: string[];
 }
+
+// ── AI writing assistant (POST /ai/text-assist) ─────────────────────────────
+// The backend owns prompts/provider routing; the frontend sends only the
+// pinned mode/text/field triple and renders the returned suggestion.
+export type AiAssistMode = 'proofread' | 'reframe' | 'concise' | 'formal';
+export type AiAssistField = 'ticket_description' | 'ticket_reply' | 'kb_body' | 'portal_request';
+
+export interface AiTextAssistInput {
+  mode: AiAssistMode;
+  text: string;
+  field: AiAssistField;
+}
+
+export interface AiTextAssistResult {
+  suggestion: string;
+  mode: AiAssistMode;
+  model: string;
+}
