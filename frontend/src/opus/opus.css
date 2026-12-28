@@ -1428,9 +1428,14 @@
 [data-family="opus"] .op-audit-copybtn { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
 [data-family="opus"] .op-audit table td .op-audit-mono { color: var(--op-accent); }
 /* Log density (audit): single-line rows at the 44px copy target + 1px
-   padding-block = 47px instead of ~65px at the shared 10px cell padding. */
-[data-family="opus"] .op-audit .op-tkt-table td { padding-top: 1px; padding-bottom: 1px; }
-[data-family="opus"] .op-audit-diffcell { white-space: normal; }
+   padding-block = 47px instead of ~65px at the shared 10px cell padding.
+   Single-line at every width too: the shared table is min-width:720px in an
+   overflow-x:auto wrap, so nowrap widens the Actor (etc.) column inside the
+   scroll region instead of wrapping "IT Admin" onto a second line in a 47px
+   row — the page never gains horizontal overflow. The expanded diff cell is
+   carved back out below (its <pre> must wrap). */
+[data-family="opus"] .op-audit .op-tkt-table td { padding-top: 1px; padding-bottom: 1px; white-space: nowrap; }
+[data-family="opus"] .op-audit .op-tkt-table td.op-audit-diffcell { white-space: normal; }
 [data-family="opus"] .op-audit-diff { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.55; background: var(--op-tint); border-radius: var(--op-radius); padding: 12px; max-height: 320px; overflow: auto; }
 [data-family="opus"] .op-cmdb { min-width: 0; }
 [data-family="opus"] .op-cmdb-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
