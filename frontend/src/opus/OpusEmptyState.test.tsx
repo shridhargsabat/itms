@@ -110,6 +110,11 @@ describe('OpusEmptyState adoption (audit #14)', () => {
     }
   });
 
+  it('empty title carries the shared 16px size (not inherited table size)', () => {
+    const css = readFileSync(join(opusDir, 'opus.css'), 'utf8');
+    expect(css).toMatch(/\.op-empty-title\s*{[^}]*font-size:\s*16px/);
+  });
+
   it('retired empty-layout classes do not come back', () => {
     const css = readFileSync(join(opusDir, 'opus.css'), 'utf8');
     for (const cls of ['op-scan-empty', 'op-cmdb-emptycell', 'op-tkt-emptycell', 'op-asset-empty-action']) {

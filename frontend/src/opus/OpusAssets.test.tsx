@@ -284,6 +284,7 @@ describe('OpusAssets', () => {
     mockListAssets.mockResolvedValue({ items: [], total: 0 });
     renderAssets();
     expect(await screen.findByText(/No assets in the registry yet/)).toBeTruthy();
+    expect(screen.getByText('Assets will appear here once IT registers them.')).toBeTruthy();
   });
 
   it('shows an error panel with retry when the list fails', async () => {

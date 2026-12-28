@@ -114,6 +114,9 @@ describe('OpusCMDB', () => {
     await screen.findAllByText('Core Router');
     fireEvent.change(screen.getByLabelText('Search configuration items'), { target: { value: 'nomatch-xyz' } });
     expect(await screen.findByText(/No configuration items match "nomatch-xyz"/)).toBeTruthy();
+    expect(screen.getByText('Try a different search.')).toBeTruthy();
+    // No-match search blanks the detail pane (no stale AST-0001 beside an empty list).
+    expect(screen.queryByTestId('ci-detail')).toBeNull();
     expect(await screen.findByText('No relationships match "nomatch-xyz".')).toBeTruthy();
     expect(screen.getByText('0 of 1 connection')).toBeTruthy();
   });

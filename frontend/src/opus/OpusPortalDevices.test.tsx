@@ -68,6 +68,7 @@ describe('OpusPortalDevices', () => {
     h.getPortalAssets.mockResolvedValue([]);
     renderEl(<OpusPortalDevices />);
     expect(await screen.findByText('No devices yet')).toBeTruthy();
+    expect(screen.getByText('Devices IT has assigned to you will appear here.')).toBeTruthy();
   });
 });
 
