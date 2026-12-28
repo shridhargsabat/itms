@@ -7,7 +7,7 @@ import { FieldError, errProps } from '@/components/FieldError';
 import Select from '@/components/Select';
 import { formatEnum } from '@/lib/formatEnum';
 import { OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Find, OpusEmptyState, OpusPagination, OpusToast, useOpusToast } from '@/opus/ui';
+import { Badge, Choice, Find, OpusEmptyState, OpusPagination, OpusToast, plural, useOpusToast } from '@/opus/ui';
 
 /**
  * Opus CMDB (F9a, #455) — behaviour ported from the fixed calm/CalmCMDB.tsx
@@ -261,7 +261,7 @@ export default function OpusCMDB() {
           page={page}
           totalPages={pages}
           onPageChange={(p) => setPage(p)}
-          summary={<>{filtered.length.toLocaleString()} items</>}
+          summary={<>{plural(filtered.length, 'item')}</>}
         />
         </div>
 

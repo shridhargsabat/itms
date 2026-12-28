@@ -178,7 +178,7 @@ describe('OpusReports suite', () => {
     await screen.findByText('12 solved, 83% on time.');
     fireEvent.click(screen.getByRole('button', { name: 'Asset register' }));
     expect(await screen.findByText('₹1,200')).toBeTruthy();
-    expect(screen.getByText('Mar 2, 2024')).toBeTruthy();
+    expect(screen.getByText('2 Mar 2024')).toBeTruthy();
     expect(h.getReport.mock.calls.some((c) => c[0] === 'asset-register' && c[1] === undefined)).toBe(true);
 
     const find = screen.getByRole('searchbox', { name: 'Filter this report' });
@@ -454,7 +454,7 @@ describe('formatCell', () => {
   it('formats money, date, percent, number and text; null/empty is an en dash', () => {
     expect(formatCell(1200, { name: 'Price', type: 'money' })).toBe('₹1,200');
     expect(formatCell(1200.6, { name: 'Price', type: 'money' })).toBe('₹1,200.6');
-    expect(formatCell('2024-03-02', { name: 'Bought', type: 'date' })).toBe('Mar 2, 2024');
+    expect(formatCell('2024-03-02', { name: 'Bought', type: 'date' })).toBe('2 Mar 2024');
     expect(formatCell(83, { name: 'On time', type: 'percent' })).toBe('83%');
     expect(formatCell(5, { name: 'Solved', type: 'number' })).toBe('5');
     expect(formatCell('Ada', { name: 'Agent', type: 'text' })).toBe('Ada');

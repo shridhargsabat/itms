@@ -16,8 +16,8 @@ import { Who } from './ui';
 
 /** Portal formatters (prototype lib/domain.ts, null-safe). */
 
-const dateFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-const shortFmt = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const dateFmt = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const shortFmt = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 const parseMs = (d: string) => Date.parse(d.length === 10 ? `${d}T00:00:00Z` : d);
 const validMs = (d: string | null | undefined): number | null => {

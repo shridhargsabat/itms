@@ -5,9 +5,8 @@ import { Check, Copy, Download, FileSearch, Printer, Repeat } from 'lucide-react
 import { ApiError, getRepeatIncidents, getReport } from '@/api/client';
 import type { RepeatIncident, ReportCell, ReportColumn, ReportGroup } from '@/api/types';
 import Select from '@/components/Select';
-import { Badge, Choice, Find, OpusEmptyState } from '@/opus/ui';
+import { Badge, Choice, Find, OpusEmptyState, fmtDateGB } from '@/opus/ui';
 import { money } from '@/opus/money';
-import { formatDateOnly } from '@/lib/utils';
 
 /**
  * Opus Reports (F8, #454) — the B3 7-report suite plus the legacy
@@ -59,7 +58,7 @@ const COPY_BLOCKED = 'Your browser blocked copying. Select the table and copy it
 // ── Cell formatting (prototype `show()`/`fmtDate`, UTC-pinned for date-only
 // strings so a western-TZ browser never shifts YYYY-MM-DD back a day) ───────
 
-const reportDateFmt = new Intl.DateTimeFormat('en-US', {
+const reportDateFmt = new Intl.DateTimeFormat('en-GB', {
   month: 'short',
   day: 'numeric',
   year: 'numeric',
@@ -71,7 +70,7 @@ function formatReportDate(s: string): string {
     const d = new Date(`${s}T00:00:00Z`);
     if (!Number.isNaN(d.getTime())) return reportDateFmt.format(d);
   }
-  return formatDateOnly(s);
+  return fmtDateGB(s);
 }
 
 export function formatCell(c: ReportCell, col: ReportColumn): string {
@@ -363,7 +362,7 @@ export default function OpusReports() {
                           <div className="op-rep-meta">
                             <Badge v={r.ticketType} tone="neutral" />
                             {r.assetTag && <span className="op-rep-tag">{r.assetTag}</span>}
-                            <span>last: {formatDateOnly(r.lastAt)}</span>
+                            <span>last: {fmtDateGB(r.lastAt)}</span>
                           </div>
                         </div>
                         <div className="op-rep-count">

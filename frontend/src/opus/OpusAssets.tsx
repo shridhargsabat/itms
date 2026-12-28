@@ -48,10 +48,10 @@ import AddAssetForm from '@/components/AddAssetForm';
 import DatePicker from '@/components/DatePicker';
 import Select from '@/components/Select';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Find, OpusCheckbox, OpusEmptyState, OpusPagination, OpusToast, useOpusToast, Who } from '@/opus/ui';
+import { Badge, Find, OpusCheckbox, OpusEmptyState, OpusPagination, OpusToast, Who, fmtDateGB, plural, useOpusToast } from '@/opus/ui';
 import { money } from '@/opus/money';
 import { allowedAssetStatuses, bulkAllowedAssetStatuses } from '@/lib/assetStatus';
-import { formatDateOnly, pretty } from '@/lib/utils';
+import { pretty } from '@/lib/utils';
 import { useClientPagination } from '@/lib/usePagination';
 
 /**
@@ -103,7 +103,7 @@ function warrantyDaysLeft(asset: Asset): number | null {
   return Math.ceil((new Date(asset.warranty_expiry).getTime() - Date.now()) / DAY_MS);
 }
 
-/** Prototype coverOf: Expired / Ending soon (≤90d) / Covered; no expiry → null. */
+/** Prototype coverOf: Expired / Ending soon (within 90 days) / Covered; no expiry → null. */
 export function coverOf(asset: Asset): 'Covered' | 'Ending soon' | 'Expired' | null {
   const d = warrantyDaysLeft(asset);
   if (d === null) return null;
@@ -120,7 +120,7 @@ function fmtCost(v: number | null | undefined): string {
 function deprecBasis(asset: Asset): string {
   const base = asset.purchase_date ?? asset.expected_eol;
   if (!base) return 'Add a purchase date to track depreciation';
-  return `3-year straight-line from ${formatDateOnly(base)}`;
+  return `3-year straight-line from ${fmtDateGB(base)}`;
 }
 
 function CategoryIcon({ category }: { category: string }) {
@@ -143,9 +143,9 @@ export function LifeBar({ asset }: { asset: Asset }) {
   if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return null;
   const pct = (ms: number) => `${Math.min(100, Math.max(0, ((ms - from) / (to - from)) * 100))}%`;
   const parts: string[] = [];
-  if (asset.purchase_date) parts.push(`Bought ${formatDateOnly(asset.purchase_date)}`);
-  if (asset.warranty_expiry) parts.push(`cover ends ${formatDateOnly(asset.warranty_expiry)}`);
-  if (asset.expected_eol) parts.push(`replace by ${formatDateOnly(asset.expected_eol)}`);
+  if (asset.purchase_date) parts.push(`Bought ${fmtDateGB(asset.purchase_date)}`);
+  if (asset.warranty_expiry) parts.push(`cover ends ${fmtDateGB(asset.warranty_expiry)}`);
+  if (asset.expected_eol) parts.push(`replace by ${fmtDateGB(asset.expected_eol)}`);
   return (
     <div className="op-life" role="img" aria-label={parts.join(', ')}>
       <div className="op-life-track">
@@ -156,13 +156,13 @@ export function LifeBar({ asset }: { asset: Asset }) {
       </div>
       <div className="op-life-ends">
         {asset.purchase_date && (
-          <span>Bought<br />{formatDateOnly(asset.purchase_date)}</span>
+          <span>Bought<br />{fmtDateGB(asset.purchase_date)}</span>
         )}
         {asset.warranty_expiry && (
-          <span>Cover ends<br />{formatDateOnly(asset.warranty_expiry)}</span>
+          <span>Cover ends<br />{fmtDateGB(asset.warranty_expiry)}</span>
         )}
         {asset.expected_eol && (
-          <span>Replace by<br />{formatDateOnly(asset.expected_eol)}</span>
+          <span>Replace by<br />{fmtDateGB(asset.expected_eol)}</span>
         )}
       </div>
     </div>
@@ -444,12 +444,12 @@ export function OpusAssetDrawer({ asset: assetProp, onClose, onToast }: DrawerPr
                 <span className="op-quiet"> · {deprecBasis(asset)}</span>
               </Fact>
               <Fact k="Cover">
-                {formatDateOnly(asset.warranty_expiry)}
+                {fmtDateGB(asset.warranty_expiry)}
                 {days !== null && (
-                  <span className="op-quiet"> · {days < 0 ? `${-days}d expired` : `${days}d left`}</span>
+                  <span className="op-quiet"> · {days < 0 ? `${plural(-days, 'day')} expired` : `${plural(days, 'day')} left`}</span>
                 )}
               </Fact>
-              <Fact k="Expected EOL">{asset.expected_eol ? formatDateOnly(asset.expected_eol) : '—'}</Fact>
+              <Fact k="Expected EOL">{asset.expected_eol ? fmtDateGB(asset.expected_eol) : '—'}</Fact>
             </dl>
 
             {isAdmin && (
@@ -499,7 +499,7 @@ export function OpusAssetDrawer({ asset: assetProp, onClose, onToast }: DrawerPr
                 </div>
                 {(usersQ.data?.total ?? 0) > (usersQ.data?.items.length ?? 0) && (
                   <p role="status" className="op-quiet">
-                    Showing first {usersQ.data?.items.length} of {usersQ.data?.total} users — refine the search.
+                    Showing first {usersQ.data?.items.length} of {plural(usersQ.data?.total ?? 0, 'user')} — refine the search.
                   </p>
                 )}
                 {debouncedAssignSearch && !usersQ.isLoading && (usersQ.data?.items.length ?? 0) === 0 && (
@@ -541,7 +541,7 @@ export function OpusAssetDrawer({ asset: assetProp, onClose, onToast }: DrawerPr
                   {docsQ.data!.map((d) => (
                     <li key={d.id}>
                       <span className="op-asset-list-main">{d.filename}</span>
-                      <span className="op-quiet">{formatDateOnly(d.created_at)}</span>
+                      <span className="op-quiet">{fmtDateGB(d.created_at)}</span>
                       <a className="op-text-btn" href={assetDocumentUrl(asset.id, d.id)} download={d.filename}>
                         Download
                       </a>
@@ -566,7 +566,7 @@ export function OpusAssetDrawer({ asset: assetProp, onClose, onToast }: DrawerPr
                         {m.note ? <span className="op-quiet"> · {m.note}</span> : null}
                         {m.actor_name ? <span className="op-quiet"> · {m.actor_name}</span> : null}
                       </span>
-                      <span className="op-quiet">{formatDateOnly(m.created_at)}</span>
+                      <span className="op-quiet">{fmtDateGB(m.created_at)}</span>
                     </li>
                   ))}
                 </ul>
@@ -645,7 +645,7 @@ export function OpusAssetDrawer({ asset: assetProp, onClose, onToast }: DrawerPr
                         {ev.from_status ? STATUS_LABEL[ev.from_status] : '—'} <ArrowRight aria-hidden="true" className="op-asset-inline-icon" /> {STATUS_LABEL[ev.to_status]}
                         {ev.note ? <span className="op-quiet"> · {ev.note}</span> : null}
                       </span>
-                      <span className="op-quiet">{formatDateOnly(ev.created_at)}</span>
+                      <span className="op-quiet">{fmtDateGB(ev.created_at)}</span>
                     </li>
                   ))}
                 </ul>
@@ -1197,7 +1197,7 @@ export default function OpusAssets() {
           />
           {truncated && (
             <p role="status" className="op-quiet">
-              Showing the first {windowRows.length} of {total.toLocaleString()} assets matching the filters — narrow the filters to see the rest.
+              Showing the first {windowRows.length} of {plural(total, 'asset')} matching the filters — narrow the filters to see the rest.
             </p>
           )}
         </>
@@ -1330,7 +1330,7 @@ export default function OpusAssets() {
             </div>
             {(bulkUsersQ.data?.total ?? 0) > (bulkUsersQ.data?.items.length ?? 0) && (
               <p role="status" className="op-quiet">
-                Showing first {bulkUsersQ.data?.items.length} of {bulkUsersQ.data?.total} users — refine the search to narrow the list.
+                Showing first {bulkUsersQ.data?.items.length} of {plural(bulkUsersQ.data?.total ?? 0, 'user')} — refine the search to narrow the list.
               </p>
             )}
             {debouncedBulkUserSearch && !bulkUsersQ.isLoading && (bulkUsersQ.data?.items.length ?? 0) === 0 && (

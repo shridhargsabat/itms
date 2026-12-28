@@ -200,8 +200,8 @@ describe('OpusRequests (custom staff-tier role)', () => {
 
 async function openCreateAndPickType() {
   renderRequests();
-  fireEvent.click(await screen.findByRole('button', { name: /New Request/ }));
-  await screen.findByRole('dialog', { name: 'New Service Request' });
+  fireEvent.click(await screen.findByRole('button', { name: /New request/ }));
+  await screen.findByRole('dialog', { name: 'New request' });
   const typeTrigger = screen.getByRole('button', { name: 'Request type' });
   await waitFor(() => expect((typeTrigger as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(typeTrigger);
@@ -215,21 +215,21 @@ describe('OpusRequests create flow', () => {
     fireEvent.change(screen.getByLabelText(/Employee name/), { target: { value: 'Ada' } });
     fireEvent.click(screen.getByRole('button', { name: /Department/ }));
     fireEvent.click(await screen.findByRole('option', { name: 'Engineering' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Submit Request' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit request' }));
     await waitFor(() => expect(h.createRequest).toHaveBeenCalled());
     const payload = h.createRequest.mock.calls[0][0] as { catalog_item_id: string; subject: string; details: Record<string, string> };
     expect(payload.catalog_item_id).toBe('c-laptop');
     expect(payload.subject).toBe('New Laptop Request');
     expect(payload.details.department).toBe('ENG');
     expect(payload.details.employee_name).toBe('Ada');
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New Service Request' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New request' })).toBeNull());
   });
 
   it('empty submit shows inline validation instead of a silent disabled button', async () => {
     renderRequests();
-    fireEvent.click(await screen.findByRole('button', { name: /New Request/ }));
-    await screen.findByRole('dialog', { name: 'New Service Request' });
-    fireEvent.click(screen.getByRole('button', { name: 'Submit Request' }));
+    fireEvent.click(await screen.findByRole('button', { name: /New request/ }));
+    await screen.findByRole('dialog', { name: 'New request' });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit request' }));
     expect(await screen.findByText('Request type is required')).toBeTruthy();
     expect(h.createRequest).not.toHaveBeenCalled();
   });
@@ -242,7 +242,7 @@ describe('OpusRequests create flow', () => {
     fireEvent.change(screen.getByLabelText(/Employee name/), { target: { value: 'Ada' } });
     fireEvent.click(screen.getByRole('button', { name: /Department/ }));
     fireEvent.click(await screen.findByRole('option', { name: 'Engineering' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Submit Request' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit request' }));
     expect(await screen.findByText('Subject must be 255 characters or fewer')).toBeTruthy();
     expect(h.createRequest).not.toHaveBeenCalled();
   });
@@ -250,8 +250,8 @@ describe('OpusRequests create flow', () => {
   it('empty catalog shows a helpful empty state in the create modal', async () => {
     h.getCatalog.mockResolvedValue([]);
     renderRequests();
-    fireEvent.click(await screen.findByRole('button', { name: /New Request/ }));
-    await screen.findByRole('dialog', { name: 'New Service Request' });
+    fireEvent.click(await screen.findByRole('button', { name: /New request/ }));
+    await screen.findByRole('dialog', { name: 'New request' });
     expect(await screen.findByText('No request types available')).toBeTruthy();
     expect(screen.getByText(/service catalog is empty/i)).toBeTruthy();
   });
@@ -262,10 +262,10 @@ describe('OpusRequests create flow', () => {
     fireEvent.change(screen.getByLabelText(/Employee name/), { target: { value: 'Ada' } });
     fireEvent.click(screen.getByRole('button', { name: /Department/ }));
     fireEvent.click(await screen.findByRole('option', { name: 'Engineering' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Submit Request' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Submit request' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Submitting…' })).toBeTruthy());
     fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.click(document.querySelector('.op-modal-scrim') as HTMLElement);
-    expect(screen.getByRole('dialog', { name: 'New Service Request' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'New request' })).toBeTruthy();
   });
 });

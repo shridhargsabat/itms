@@ -10,13 +10,12 @@ import {
 } from '@/api/client';
 import type { Asset, WarrantyAlert } from '@/api/types';
 import { OpusAssetDrawer } from '@/opus/OpusAssets';
-import { Badge, Find, OpusEmptyState, OpusPagination, OpusToast, useOpusToast } from '@/opus/ui';
-import { formatDateOnly } from '@/lib/utils';
+import { Badge, Find, OpusEmptyState, OpusPagination, OpusToast, fmtDateGB, plural, useOpusToast } from '@/opus/ui';
 import { useClientPagination } from '@/lib/usePagination';
 
 /**
  * Opus Warranty (F4, #450) — prototype action-led grouping over the real
- * alerts API: This month (≤30d) / Next three months (31–90d) / Already out
+ * alerts API: This month (within 30 days) / Next three months (31–90 days) / Already out
  * of cover (<0), computed from `days_left`. Glass parity kept reachable:
  * All/Expired/Ending within 90 days tabs (ARIA roving tabs), search,
  * 20-row client pagination, per-scope failure Retry panels, Open Assets.
@@ -62,15 +61,15 @@ function nearEol(asset: Asset | undefined): boolean {
 function eolNote(asset: Asset | undefined): string | null {
   if (!asset?.expected_eol) return null;
   const d = Math.ceil((new Date(asset.expected_eol).getTime() - Date.now()) / 86_400_000);
-  if (d < 0) return `Due for replacement (${formatDateOnly(asset.expected_eol)})`;
-  if (d < 180) return `Due for replacement in ${d}d`;
-  return `Good until ${formatDateOnly(asset.expected_eol)}`;
+  if (d < 0) return `Due for replacement (${fmtDateGB(asset.expected_eol)})`;
+  if (d < 180) return `Due for replacement in ${plural(d, 'day')}`;
+  return `Good until ${fmtDateGB(asset.expected_eol)}`;
 }
 
 function daysLabel(a: WarrantyAlert): string {
   if (a.days_left === null) return 'expiry unknown';
-  if (a.days_left < 0) return `${-a.days_left}d past`;
-  return `${a.days_left}d left`;
+  if (a.days_left < 0) return `${plural(-a.days_left, 'day')} past`;
+  return `${plural(a.days_left, 'day')} left`;
 }
 
 interface GroupSectionProps {
@@ -117,7 +116,7 @@ function GroupSection({ title, sub, items, assetById, isAdmin, extendingId, exte
                   </small>
                 </button>
                 <span className="op-warr-exp">
-                  {a.days_left !== null && a.days_left < 0 ? 'Ended' : 'Ends'} {formatDateOnly(a.warranty_expiry)}
+                  {a.days_left !== null && a.days_left < 0 ? 'Ended' : 'Ends'} {fmtDateGB(a.warranty_expiry)}
                   <small>
                     {daysLabel(a)}
                     {note ? ` · ${note}` : ''}

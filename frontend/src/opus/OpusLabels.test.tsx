@@ -70,7 +70,7 @@ describe('OpusLabels', () => {
     fireEvent.click(screen.getByLabelText('Select AST-0001'));
     expect(screen.getByRole('button', { name: 'Print labels (1)' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Print labels (1)' }));
-    const dialog = await screen.findByRole('dialog', { name: /Print labels — 1 assets/ });
+    const dialog = await screen.findByRole('dialog', { name: /Print labels — 1 asset/ });
     expect(dialog.textContent).toContain('Generating QR labels…');
     await waitFor(() => expect(document.querySelector('.print-area')).toBeTruthy());
     expect(document.querySelector('.print-area')?.textContent).toContain('AST-0001');

@@ -256,9 +256,9 @@ describe('OpusOnboarding', () => {
 
   it('create dialog validates name/email before submitting', async () => {
     renderOnboarding();
-    fireEvent.click(await screen.findByRole('button', { name: /New Joiner Event/ }));
-    const modal = await screen.findByRole('dialog', { name: 'New Joiner Event' });
-    fireEvent.click(within(modal).getByRole('button', { name: 'Create Event' }));
+    fireEvent.click(await screen.findByRole('button', { name: /New joiner event/ }));
+    const modal = await screen.findByRole('dialog', { name: 'New joiner event' });
+    fireEvent.click(within(modal).getByRole('button', { name: 'Create event' }));
     expect(await within(modal).findByText('Full name is required')).toBeTruthy();
     expect(h.createOnboardingEvent).not.toHaveBeenCalled();
   });
@@ -267,7 +267,7 @@ describe('OpusOnboarding', () => {
     localStorage.setItem('itms_user', JSON.stringify({ id: 'u-9', email: 'e@x.com', name: 'Emp', role: 'EMPLOYEE', department: 'IT' }));
     renderOnboarding();
     expect(await screen.findByText('Priya Sharma')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /New Joiner Event/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /New joiner event/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Open Priya Sharma onboarding event/ }));
     const drawer = await screen.findByRole('dialog', { name: 'Priya Sharma' });
     expect(within(drawer).getByLabelText('Mark Assign laptop done')).toBeTruthy();

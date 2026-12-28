@@ -167,6 +167,37 @@ const initialsOf = (name: string) =>
     .join('')
     .toUpperCase();
 
+/**
+ * Count + noun with the singular/plural handled in one place ("1 event",
+ * "2 events"). Audit #30: summaries used to hard-code the plural, so a
+ * single row read "1 events". `n.toLocaleString()` keeps the grouping the
+ * call sites already rendered. NOTE: OpusLicenses already has a local
+ * noun-only `plural(n, one, many)` (used as `${n} ${plural(n, 'seat')}`) —
+ * do not import this helper there; the bindings collide.
+ */
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+}
+
+const dateOnlyFmt = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+
+/**
+ * Day-first long date for India ("26 Dec 2026"), pinned to en-GB so a
+ * en-US browser never renders "Dec 26, 2026" (audit #30). Null/invalid
+ * mirrors lib/utils formatDateOnly semantics ('—' / raw value) so opus
+ * call sites can swap one-for-one without changing empty states.
+ */
+export function fmtDateGB(value: string | null | undefined): string {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return dateOnlyFmt.format(d);
+}
+
 export function Who({ name, bare }: { name?: string | null; bare?: boolean }) {
   return (
     <span className="op-who">
