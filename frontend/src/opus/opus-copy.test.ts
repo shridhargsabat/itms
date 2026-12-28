@@ -31,6 +31,33 @@ describe('plural / fmtDateGB helpers', () => {
     expect(fmtDateGB(null)).toBe('—');
     expect(fmtDateGB(undefined)).toBe('—');
     expect(fmtDateGB('not-a-date')).toBe('not-a-date');
+    expect(fmtDateGB('2026-13-99')).toBe('2026-13-99');
+  });
+
+  // Gate t_4f5901a2: date-only strings parse as UTC midnight, so formatting
+  // them in local time shifts the day back in negative-offset zones
+  // (TZ=America/New_York rendered "2026-12-26" as "25 Dec 2026"). These
+  // asserts must hold under TZ=America/New_York, TZ=Asia/Kolkata and TZ=UTC
+  // alike — run the suite with each TZ to prove it.
+  it('date-only values never shift day across timezones', () => {
+    expect(fmtDateGB('2026-12-26')).toBe('26 Dec 2026');
+    expect(fmtDateGB('2026-01-07')).toBe('7 Jan 2026');
+  });
+
+  it('datetime values keep local-time rendering (no UTC pin regression)', () => {
+    // 02:00Z is still the previous evening in America/New_York (25 Dec)
+    // but already morning in Asia/Kolkata (26 Dec) — a UTC-pinned datetime
+    // path would wrongly render "26 Dec 2026" under TZ=America/New_York.
+    const expectedLocal = new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    }).format(new Date('2026-12-26T02:00:00Z'));
+    expect(fmtDateGB('2026-12-26T02:00:00Z')).toBe(expectedLocal);
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz === 'America/New_York') {
+      expect(fmtDateGB('2026-12-26T02:00:00Z')).toBe('25 Dec 2026');
+    }
   });
 });
 
@@ -86,7 +113,15 @@ describe('opus copy guard (audit #30)', () => {
     for (const f of viewFiles) {
       if (f === 'ui.tsx') continue; // the plural() helper lives there
       const src = readFileSync(join(dir, f), 'utf8');
-      const re = /\{[a-zA-Z][\w.]*\} (events|licenses|requests|users|items|tickets|assets)\b/g;
+      // JSX `{count} <noun>` and the noun form `{count.toLocaleString()}
+      // <noun>` (gate t_4f5901a2 minor: 6 pre-change instances the plain
+      // form missed), plus the template-literal `${count} <noun>` shape.
+      // Legitimate uses don't match: `{n.toLocaleString()} {plural(...)}`,
+      // `{n.toLocaleString()} matching`, `{n.toLocaleString()} asset{…}`
+      // (singular + conditional suffix) and datetime toLocaleString() calls
+      // are never followed by a bare plural noun literal.
+      const re =
+        /\$?\{(?:[a-zA-Z][\w.]*|[a-zA-Z][\w.]*\.toLocaleString\([^)]*\))\} (events|licenses|requests|users|items|tickets|assets)\b/g;
       let m: RegExpExecArray | null;
       while ((m = re.exec(src)) !== null) {
         offenders.push(`${f}: "{…} ${m[1]}"`);
