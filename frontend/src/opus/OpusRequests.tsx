@@ -208,18 +208,20 @@ export default function OpusRequests() {
           <button type="button" className="op-btn" onClick={() => void requests.refetch()}>Retry</button>
         </div>
       ) : list.length === 0 ? (
-        <>
-          <OpusEmptyState
-            icon={tab === 'pending' ? ShieldCheck : ClipboardList}
-            title={tab === 'pending' ? 'No pending approvals' : 'No requests here yet'}
-            description={tab === 'pending' ? 'No requests are waiting for approval. New submissions will appear here.' : 'Raise your first structured request to get started.'}
-            action={
-              <button type="button" className="op-btn primary" onClick={() => setCreating(true)}>
-                <Plus className="h-5 w-5" aria-hidden="true" /> New request
-              </button>
-            }
-          />
-        </>
+        // Audit #7: only My Requests gets the create CTA (centred via the
+        // shared empty state). Approvals/All show no action — "New request"
+        // is the wrong task in an approvals queue and duplicates the header
+        // primary; each tab's copy says one thing once.
+        <OpusEmptyState
+          icon={tab === 'pending' ? ShieldCheck : ClipboardList}
+          title={tab === 'pending' ? 'Nothing waiting for your approval' : tab === 'all' ? 'No requests yet' : 'No requests here yet'}
+          description={tab === 'pending' ? 'New submissions will appear here.' : tab === 'all' ? 'Requests from the team will appear here.' : 'Raise your first structured request to get started.'}
+          action={tab === 'mine' ? (
+            <button type="button" className="op-btn primary" onClick={() => setCreating(true)}>
+              <Plus className="h-5 w-5" aria-hidden="true" /> New request
+            </button>
+          ) : undefined}
+        />
       ) : (
         <div className="op-req-list">
           {list.map((r) => (
