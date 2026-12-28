@@ -78,6 +78,38 @@ describe('OpusMenu portal placement', () => {
     expect(menu.style.left).toBe('700px');
   });
 
+  // F2 (QA t_6bf024ad): an off-viewport trigger (right edge past the
+  // viewport, e.g. mid-resize) must still clamp the menu's RIGHT edge
+  // inside: vw 1000, menu w 300 -> left 692, right 992 <= 1000-8. The old
+  // formula used maxLeft as a LEFT bound and parked the menu 8px past
+  // the edge (left 708, right 1008).
+  it('clamps the menu right edge inside the viewport for an off-viewport trigger', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+    try {
+      const { trigger, wrap } = renderMenu();
+      wrap.getBoundingClientRect = () =>
+        ({
+          x: 928,
+          y: 8,
+          top: 8,
+          left: 928,
+          bottom: 48,
+          right: 1008,
+          width: 80,
+          height: 40,
+          toJSON: () => ({}),
+        }) as DOMRect;
+      fireEvent.click(trigger);
+      const menu = screen.getByRole('menu', { name: 'More' });
+      expect(menu.style.left).toBe('692px');
+      const left = parseFloat(menu.style.left);
+      expect(left + 300).toBeLessThanOrEqual(1000 - 8);
+    } finally {
+      if (descriptor) Object.defineProperty(window, 'innerWidth', descriptor);
+    }
+  });
+
   it('row click closes the menu (mousedown inside the portaled menu does not pre-close it)', () => {
     const { trigger, onRow } = renderMenu();
     fireEvent.click(trigger);

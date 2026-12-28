@@ -282,9 +282,14 @@
    More render larger than its 15px sibling links). font-family inherits;
    size/weight come from .op-navlink above, same as the sibling links. */
 [data-family="opus"] button.op-navlink { border: 0; background: transparent; cursor: pointer; font-family: inherit; }
-/* The More trigger is the one nav item wrapped in .op-menu-wrap; snap the
-   wrapper (the actual flex item) as well as the link items. */
-[data-family="opus"] .op-nav > .op-menu-wrap { flex: 0 0 auto; scroll-snap-align: start; }
+/* Pinned More slot (F1, QA t_6bf024ad): the desktop More trigger lives
+   OUTSIDE the .op-nav scroller as a sibling in .op-topbar-inner, so at
+   scrolling-nav widths (~900-1000px) it stays visible and hit-testable
+   at rest instead of sitting clipped past the scroller's right edge.
+   .op-nav scrolls only the primary links; the divider marks the seam
+   where the strip's edge fade ends. Phone (≤640px) never renders this
+   slot — the .op-sheet bottom sheet is unchanged. */
+[data-family="opus"] .op-nav-more { flex: none; display: flex; align-items: center; border-left: 1px solid var(--op-line); padding-left: 12px; }
 [data-family="opus"] .op-navlink:hover { color: var(--op-ink); }
 [data-family="opus"] .op-navlink.on { color: var(--op-ink); background: var(--op-tint); }
 [data-family="opus"] .op-bar-end { display: flex; align-items: center; gap: 4px; flex: none; margin-left: auto; }

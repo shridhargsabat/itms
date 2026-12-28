@@ -566,7 +566,13 @@ export function OpusMenu({
     const maxTop = vh - inset.bottom - 8;
     const w = menu.offsetWidth || Math.min(300, Math.max(0, vw - 32 - inset.left - inset.right));
     const h = menu.offsetHeight;
-    const left = Math.max(minLeft, Math.min(r.right - w, Math.max(minLeft, maxLeft)));
+    // Clamp the menu's RIGHT edge inside the viewport (F2): maxLeft is a
+    // right-edge bound, so the left bound is maxLeft - w — using maxLeft
+    // itself as a left bound parked the menu past the edge whenever the
+    // trigger's right edge was itself off-viewport. Never below minLeft
+    // when w exceeds the available width.
+    const maxMenuLeft = Math.max(minLeft, maxLeft - w);
+    const left = Math.min(Math.max(minLeft, r.right - w), maxMenuLeft);
     let top = r.bottom + 8;
     if (h > 0 && top + h > maxTop) {
       const above = r.top - h - 8;
@@ -625,11 +631,12 @@ export function OpusMenu({
           'aria-haspopup': 'menu',
         })}
       </div>
-      {/* Portaled to <body>: the More trigger lives inside .op-nav, whose
-          overflow-x:auto computes overflow-y to auto (44px clip) — an
-          in-place absolute menu is clipped and un-hit-testable there.
-          position:fixed + the measured anchoring above puts it over the
-          page, clear of every scroll container / containing block. */}
+      {/* Portaled to <body>: a trigger rendered inside a horizontal
+          scroller (.op-nav's overflow-x:auto computes overflow-y to
+          auto, a 44px clip box) would clip an in-place absolute menu
+          and make it un-hit-testable. position:fixed + the measured
+          anchoring above puts it over the page, clear of every scroll
+          container / containing block. */}
       {open &&
         createPortal(
           <div
