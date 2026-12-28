@@ -12,7 +12,7 @@ import Select from '@/components/Select';
 import { useClientPagination } from '@/lib/usePagination';
 import { LabelPrinter, type LabelPrinterStage } from '@/components/LabelPrinter';
 import { OpusModal } from '@/opus/OpusDialog';
-import { Badge, OpusCheckbox, OpusEmptyState, OpusPagination } from '@/opus/ui';
+import { Badge, OpusCheckbox, OpusEmptyState, OpusPagination, plural } from '@/opus/ui';
 
 /**
  * Opus QR Labels (F10, #456) — port of views/Labels.tsx via the fixed
@@ -180,7 +180,7 @@ export default function OpusLabels() {
 
       {(assets.data?.total ?? 0) > allRows.length && (
         <p className="op-quiet op-lab-cap">
-          Showing first 500 of {assets.data!.total} assets — narrow the search or filters to reach the rest.
+          Showing first 500 of {plural(assets.data!.total, 'asset')} — narrow the search or filters to reach the rest.
         </p>
       )}
 
@@ -262,7 +262,7 @@ export default function OpusLabels() {
           page={page}
           totalPages={pages}
           onPageChange={(p) => setPage(p)}
-          summary={<>{allRows.length} assets · {selectedRows.length} selected</>}
+          summary={<>{plural(allRows.length, 'asset')} · {selectedRows.length} selected</>}
         />
         </>
       )}
@@ -308,7 +308,7 @@ export default function OpusLabels() {
       )}
 
       {printBatch && printBatch.length > 0 && (
-        <OpusModal label={`Print labels — ${printBatch.length} assets`} onClose={closeBatch}>
+        <OpusModal label={`Print labels — ${plural(printBatch.length, 'asset')}`} onClose={closeBatch}>
           <div className="op-lab-printbody">
             <LabelPrinter.Root stage={batchStage}>
               <LabelPrinter.Machine>

@@ -7,7 +7,7 @@ import DatePicker from '@/components/DatePicker';
 import { formatDate } from '@/lib/utils';
 import { formatAuditAction, formatEnumSentence } from '@/lib/formatEnum';
 import { useServerPagination } from '@/lib/usePagination';
-import { Badge, OpusEmptyState, OpusPagination } from '@/opus/ui';
+import { Badge, OpusEmptyState, OpusPagination, plural } from '@/opus/ui';
 
 /**
  * Opus Audit Log (F9a, #455) — behaviour ported from the fixed
@@ -326,7 +326,7 @@ export default function OpusAuditLog() {
             page={page}
             totalPages={totalPages}
             onPageChange={(p) => setPage(p)}
-            summary={<>Showing {showFrom}–{showTo} of {total} events</>}
+            summary={<>Showing {showFrom}–{showTo} of {plural(total, 'event')}</>}
             pageSize={pageSize}
             onPageSizeChange={setPageSize}
           />

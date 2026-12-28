@@ -20,7 +20,7 @@ import { SUBJECT_MAX_LENGTH, formatDateOnly } from '@/lib/utils';
 import { useOpenRequest } from '@/lib/useOpenRequest';
 import { isStaffUser } from '@/lib/roleLabel';
 import { OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, OpusEmptyState, OpusPagination, Who } from '@/opus/ui';
+import { Badge, Choice, OpusEmptyState, OpusPagination, Who, plural } from '@/opus/ui';
 
 /**
  * Opus Requests (F7, #453) — behaviour parity with glass/calm Requests:
@@ -135,7 +135,7 @@ export default function OpusRequests() {
           <p>Raise a structured IT request instead of a corridor / WhatsApp ask.</p>
         </div>
         <button type="button" className="op-btn primary" onClick={() => setCreating(true)}>
-          <Plus className="h-5 w-5" aria-hidden="true" /> New Request
+          <Plus className="h-5 w-5" aria-hidden="true" /> New request
         </button>
       </div>
 
@@ -215,7 +215,7 @@ export default function OpusRequests() {
             description={tab === 'pending' ? 'No requests are waiting for approval. New submissions will appear here.' : 'Raise your first structured request to get started.'}
             action={
               <button type="button" className="op-btn primary" onClick={() => setCreating(true)}>
-                <Plus className="h-5 w-5" aria-hidden="true" /> New Request
+                <Plus className="h-5 w-5" aria-hidden="true" /> New request
               </button>
             }
           />
@@ -236,7 +236,7 @@ export default function OpusRequests() {
             page={page}
             totalPages={pages}
             onPageChange={(p) => setPage(p)}
-            summary={<>{total.toLocaleString()} requests</>}
+            summary={<>{plural(total, 'request')}</>}
           />
         </div>
       )}
@@ -461,7 +461,7 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
   };
 
   return (
-    <OpusModal label="New Service Request" onClose={onClose} pending={create.isPending}>
+    <OpusModal label="New request" onClose={onClose} pending={create.isPending}>
       <form aria-label="New service request" onSubmit={submit} className="op-req-form" noValidate>
         <label className="op-field" htmlFor="opus-req-catalog">
           <span>Request type *</span>
@@ -544,7 +544,7 @@ function CreateRequestModal({ onClose, onCreated }: { onClose: () => void; onCre
         <div className="op-dialog-actions">
           <button type="button" className="op-btn" disabled={create.isPending} onClick={onClose}>Cancel</button>
           <button type="submit" className="op-btn primary" disabled={create.isPending}>
-            {create.isPending ? 'Submitting…' : 'Submit Request'}
+            {create.isPending ? 'Submitting…' : 'Submit request'}
           </button>
         </div>
       </form>

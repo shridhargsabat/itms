@@ -19,9 +19,8 @@ import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Find, Meter, OpusCheckbox, OpusEmptyState, OpusPagination, OpusToast, Who, useOpusToast } from '@/opus/ui';
+import { Badge, Find, Meter, OpusCheckbox, OpusEmptyState, OpusPagination, OpusToast, Who, fmtDateGB, useOpusToast } from '@/opus/ui';
 import { money } from '@/opus/money';
-import { formatDateOnly } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
 
 /**
@@ -350,7 +349,7 @@ export default function OpusLicenses() {
         </div>
         {isAdmin && (
           <button type="button" className="op-btn primary" onClick={() => setCreating(true)}>
-            <Plus aria-hidden="true" className="h-5 w-5" /> Register License
+            <Plus aria-hidden="true" className="h-5 w-5" /> Add license
           </button>
         )}
       </header>
@@ -380,7 +379,7 @@ export default function OpusLicenses() {
 
       {(summaryQ.data?.total ?? 0) > summaryItems.length && (
         <p className="op-quiet" style={{ fontSize: 13, marginTop: -8 }}>
-          Showing first 500 of {summaryQ.data!.total} licenses in the saving summary.
+          Showing first 500 of {summaryQ.data!.total} {plural(summaryQ.data!.total, 'license')} in the saving summary.
         </p>
       )}
 
@@ -389,7 +388,7 @@ export default function OpusLicenses() {
         <div className="op-choice" role="group" aria-label="License views">
           {([
             { id: 'all', label: `All Licenses${summaryQ.data ? ` (${summaryQ.data.total})` : ''}` },
-            { id: 'expiring', label: `Expiring ≤90d (${expiringCount})` },
+            { id: 'expiring', label: `Expiring within 90 days (${expiringCount})` },
             { id: 'expired', label: `Expired (${expiredCount})` },
           ] as { id: Tab; label: string }[]).map((t) => (
             <button
@@ -424,7 +423,7 @@ export default function OpusLicenses() {
         <OpusEmptyState
           icon={KeyRound}
           title={debouncedSearch ? `No licenses match “${debouncedSearch}”` : tab === 'expired' ? 'No expired licenses' : tab === 'expiring' ? 'Nothing expiring soon' : 'No licenses registered yet'}
-          description={debouncedSearch ? undefined : tab === 'expired' ? 'Every license is current — nothing has lapsed.' : tab === 'expiring' ? 'Nothing expires in the next 90 days. Renewals will surface here automatically.' : 'Register your first license to start tracking seats, cost, and renewals.'}
+          description={debouncedSearch ? undefined : tab === 'expired' ? 'Every license is current — nothing has lapsed.' : tab === 'expiring' ? 'Nothing expires in the next 90 days. Renewals will surface here automatically.' : 'Add your first license to start tracking seats, cost, and renewals.'}
           onClear={debouncedSearch ? () => setSearchInput('') : undefined}
         />
       ) : (
@@ -457,7 +456,7 @@ export default function OpusLicenses() {
             page={page}
             totalPages={pages}
             onPageChange={(p) => setPage(p)}
-            summary={<>{total.toLocaleString()} licenses</>}
+            summary={<>{total.toLocaleString()} {plural(total, 'license')}</>}
           />
         </>
       )}
@@ -566,8 +565,8 @@ function LicenseRow({
         : `${f.used} of ${f.total} seats assigned.`;
   const expiryText = l.expiry_date
     ? dl != null && dl < 0
-      ? `Expired ${formatDateOnly(l.expiry_date)}`
-      : `Expires ${formatDateOnly(l.expiry_date)}${dl != null ? ` (${dl}d left)` : ''}`
+      ? `Expired ${fmtDateGB(l.expiry_date)}`
+      : `Expires ${fmtDateGB(l.expiry_date)}${dl != null ? ` (${dl} ${plural(dl, 'day')} left)` : ''}`
     : 'No expiry recorded';
   const checkingSeats = !f.agingKnown && f.used > 0 && f.over === 0;
 
@@ -801,7 +800,7 @@ function LicenseDetailDrawer({
             <dt>Expires</dt>
             <dd>
               {fresh.expiry_date
-                ? `${formatDateOnly(fresh.expiry_date)}${dl != null ? ` (${dl < 0 ? `${-dl}d ago` : `${dl}d left`})` : ''}`
+                ? `${fmtDateGB(fresh.expiry_date)}${dl != null ? ` (${dl < 0 ? `${-dl} ${plural(-dl, 'day')} ago` : `${dl} ${plural(dl, 'day')} left`})` : ''}`
                 : '—'}
             </dd>
           </div>
@@ -897,7 +896,7 @@ function LicenseDetailDrawer({
                     <Who name={a.user_name ?? undefined} />
                     <small>
                       {a.user_email ?? ''}
-                      {a.assigned_at ? ` · Assigned ${formatDateOnly(a.assigned_at)}` : ''}
+                      {a.assigned_at ? ` · Assigned ${fmtDateGB(a.assigned_at)}` : ''}
                     </small>
                     {isAgingSeat(a) && (
                       <small className="op-lic-aging">Assigned 60+ days ago</small>
@@ -1096,7 +1095,7 @@ function ReclaimDialog({
                 <b>{a.user_name ?? a.user_email ?? 'Unknown user'}</b>
                 <small className="op-lic-checksub">
                   {a.user_email ? `${a.user_email} · ` : ''}Assigned{' '}
-                  {formatDateOnly(a.assigned_at)} (60+ days ago)
+                  {fmtDateGB(a.assigned_at)} (60+ days ago)
                 </small>
               </span>
             </label>
@@ -1206,7 +1205,7 @@ function LicenseFormModal({
   const pending = save.isPending;
 
   return (
-    <OpusModal label={license ? 'Edit License' : 'Register License'} onClose={onClose} pending={pending}>
+    <OpusModal label={license ? 'Edit license' : 'Add license'} onClose={onClose} pending={pending}>
       <div className="op-lic-form">
         <label className="op-field" htmlFor="license-name">
           <span>Software name *</span>
@@ -1306,7 +1305,7 @@ function LicenseFormModal({
             Cancel
           </button>
           <button type="button" className="op-btn primary" disabled={pending} onClick={submit}>
-            {pending ? 'Saving…' : license ? 'Save changes' : 'Register'}
+            {pending ? 'Saving…' : license ? 'Save changes' : 'Add license'}
           </button>
         </div>
       </div>

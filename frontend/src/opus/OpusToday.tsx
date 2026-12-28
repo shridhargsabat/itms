@@ -36,7 +36,7 @@ function savingsLine(item: TodayItem): string | null {
 function fmtDate(iso: string): string {
   const d = new Date(`${iso}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString(undefined, {
+  return d.toLocaleDateString('en-GB', {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -118,7 +118,7 @@ export default function OpusToday() {
       <div className="op-today">
         <header>
           <p className="op-quiet" style={{ margin: 0 }}>
-            {new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
+            {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
           <h1>
             {n === 0

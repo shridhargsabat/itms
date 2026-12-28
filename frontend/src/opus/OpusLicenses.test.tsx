@@ -347,7 +347,7 @@ describe('OpusLicenses', () => {
     fireEvent.change(screen.getByLabelText('Search licenses'), { target: { value: '' } });
     await screen.findByRole('button', { name: /Figma,/ });
 
-    fireEvent.click(screen.getByRole('button', { name: /Expiring ≤90d \(1\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Expiring within 90 days \(1\)/ }));
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: /Notion,/ })).toBeNull();
     });
@@ -364,11 +364,11 @@ describe('OpusLicenses', () => {
   it('validates the register form (name required) without calling the API', async () => {
     renderLicenses();
     await screen.findByRole('button', { name: /Figma,/ });
-    fireEvent.click(screen.getByRole('button', { name: /Register License/ }));
-    const dialog = await screen.findByRole('dialog', { name: 'Register License' });
+    fireEvent.click(screen.getByRole('button', { name: /Add license/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add license' });
     const nameInput = within(dialog).getByLabelText(/Software name/);
     fireEvent.change(nameInput, { target: { value: '' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Register' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add license' }));
     expect(await within(dialog).findByText('Software name is required')).toBeTruthy();
     expect(mockCreate).not.toHaveBeenCalled();
   });
@@ -377,7 +377,7 @@ describe('OpusLicenses', () => {
     setUser('EMPLOYEE');
     renderLicenses();
     await screen.findByRole('button', { name: /Slack,/ });
-    expect(screen.queryByRole('button', { name: /Register License/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Add license/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Add 2 seats to Slack/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Reclaim 2 seats/ })).toBeNull();
     expect(screen.getByText('Over limit')).toBeTruthy();
@@ -388,12 +388,12 @@ describe('OpusLicenses', () => {
     renderLicenses();
     expect(await screen.findByText(/No licenses registered yet/)).toBeTruthy();
     // Audit #16: shared page title, collapsed savings band (no ₹0 hero), and
-    // exactly ONE Register License CTA (the page-head one).
+    // exactly ONE Add license CTA (the page-head one).
     expect(screen.getByRole('heading', { level: 1, name: 'Licenses' })).toBeTruthy();
     expect(screen.getByText(/No savings found yet/)).toBeTruthy();
     expect(document.body.textContent).not.toContain('₹0');
     expect(document.body.textContent).not.toContain('You could save');
-    expect(screen.getAllByRole('button', { name: /Register License/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /Add license/ })).toHaveLength(1);
   });
 
   it('collapses the savings band to one line when licenses exist but nothing is saveable', async () => {
@@ -405,10 +405,10 @@ describe('OpusLicenses', () => {
     expect(screen.queryByText(/You could save/)).toBeNull();
   });
 
-  it('renders exactly one Register License CTA on a populated register (audit #16)', async () => {
+  it('renders exactly one Add license CTA on a populated register (audit #16)', async () => {
     renderLicenses();
     await screen.findByRole('button', { name: /Figma,/ });
-    expect(screen.getAllByRole('button', { name: /Register License/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /Add license/ })).toHaveLength(1);
   });
 
   it('shows an error panel with retry when the list fails', async () => {

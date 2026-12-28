@@ -27,8 +27,7 @@ import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Find, Meter, OpusCheckbox, OpusEmptyState, OpusPagination, OpusToast, useOpusToast } from '@/opus/ui';
-import { formatDateOnly } from '@/lib/utils';
+import { Badge, Choice, Find, Meter, OpusCheckbox, OpusEmptyState, OpusPagination, OpusToast, fmtDateGB, plural, useOpusToast } from '@/opus/ui';
 import { formatEnumSentence } from '@/lib/formatEnum';
 import { useServerPagination } from '@/lib/usePagination';
 
@@ -99,7 +98,7 @@ function dateLine(ev: OnboardingEvent): string {
   const past = daysFromToday(ev.start_date) < 0;
   const verb =
     ev.event_type === 'OFFBOARDING' ? (past ? 'Left' : 'Leaves') : past ? 'Started' : 'Starts';
-  return `${verb} ${formatDateOnly(ev.start_date)}, ${relativeDay(ev.start_date)}`;
+  return `${verb} ${fmtDateGB(ev.start_date)}, ${relativeDay(ev.start_date)}`;
 }
 
 function doneText(ev: OnboardingEvent): string {
@@ -248,7 +247,7 @@ export default function OpusOnboarding() {
   const newButton = isAdmin ? (
     <button type="button" className="op-btn primary" onClick={() => setCreating(true)}>
       <Plus className="h-5 w-5" aria-hidden="true" />
-      New {tab === 'OFFBOARDING' ? 'Leaver' : 'Joiner'} Event
+      New {tab === 'OFFBOARDING' ? 'leaver' : 'joiner'} event
     </button>
   ) : null;
 
@@ -352,7 +351,7 @@ export default function OpusOnboarding() {
         page={page}
         totalPages={pages}
         onPageChange={(p) => setPage(p)}
-        summary={<>{total.toLocaleString()} events</>}
+        summary={<>{plural(total, 'event')}</>}
       />
 
       {listAlert && (
@@ -623,10 +622,10 @@ function EventDetailDrawer(props: {
                         <span className="op-ppl-task-meta">
                           {t.due_date && (
                             <span className={overdue ? 'op-ppl-overdue' : undefined}>
-                              Due {formatDateOnly(t.due_date)}{overdue && ' · OVERDUE'}
+                              Due {fmtDateGB(t.due_date)}{overdue && ' · OVERDUE'}
                             </span>
                           )}
-                          {t.completed_at && <span>Done {formatDateOnly(t.completed_at)}</span>}
+                          {t.completed_at && <span>Done {fmtDateGB(t.completed_at)}</span>}
                           {t.note && <span style={{ overflowWrap: 'anywhere' }}>{t.note}</span>}
                         </span>
                         {isAdmin && editingLinksId === t.id && (
@@ -857,7 +856,7 @@ function CreateEventModal({ type, onClose, onCreated }: {
   };
 
   return (
-    <OpusModal label={`New ${type === 'ONBOARDING' ? 'Joiner' : 'Leaver'} Event`} onClose={onClose} pending={pending}>
+    <OpusModal label={`New ${type === 'ONBOARDING' ? 'joiner' : 'leaver'} event`} onClose={onClose} pending={pending}>
       <div className="op-lic-form">
         <div className="op-lic-formgrid">
           <label className="op-field" htmlFor="op-ppl-name">
@@ -947,7 +946,7 @@ function CreateEventModal({ type, onClose, onCreated }: {
         <div className="op-dialog-actions">
           <button type="button" className="op-btn" onClick={onClose} disabled={pending}>Cancel</button>
           <button type="button" className="op-btn primary" onClick={submit} disabled={pending}>
-            {pending ? 'Creating…' : 'Create Event'}
+            {pending ? 'Creating…' : 'Create event'}
           </button>
         </div>
       </div>

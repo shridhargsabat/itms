@@ -42,7 +42,7 @@ import Select from '@/components/Select';
 import { SlaBar, formatSla } from '@/components/SlaChip';
 import { OpusDrawer, OpusModal, OpusSheet } from '@/opus/OpusDialog';
 import { coverOf } from '@/opus/OpusAssets';
-import { Badge, Choice, Find, OpusEmptyState, OpusPagination, Who } from '@/opus/ui';
+import { Badge, Choice, Find, OpusEmptyState, OpusPagination, Who, plural } from '@/opus/ui';
 import { formatDate } from '@/lib/utils';
 import { formatEnumSentence } from '@/lib/formatEnum';
 import { useServerPagination } from '@/lib/usePagination';
@@ -127,7 +127,7 @@ export function formatRelative(value: string | null): string {
   const h = Math.floor(m / 60);
   if (h < 24) return `${h}h ago`;
   const d = Math.floor(h / 24);
-  if (d < 30) return `${d}d ago`;
+  if (d < 30) return `${plural(d, 'day')} ago`;
   return formatDate(value);
 }
 
@@ -652,8 +652,8 @@ export default function OpusTickets() {
               ? 'Loading tickets…'
               : boardTruncated
                 ? sort
-                  ? `Showing ${rows.length} of ${data?.total} tickets`
-                  : `Showing newest ${rows.length} of ${data?.total} tickets`
+                  ? `Showing ${rows.length} of ${plural(data?.total ?? rows.length, 'ticket')}`
+                  : `Showing newest ${rows.length} of ${plural(data?.total ?? rows.length, 'ticket')}`
                 : `${matchCount} ticket${matchCount === 1 ? '' : 's'} matching filters`}
           </p>
         </div>
@@ -899,7 +899,7 @@ export default function OpusTickets() {
               page={page}
               totalPages={totalPages}
               onPageChange={handlePageChange}
-              summary={<>Showing {showFrom}–{showTo} of {matchCount} tickets</>}
+              summary={<>Showing {showFrom}–{showTo} of {plural(matchCount, 'ticket')}</>}
               pageSize={pageSize}
               onPageSizeChange={handlePageSizeChange}
             />
@@ -934,7 +934,7 @@ export default function OpusTickets() {
                     <section key={st} className={`op-tkt-lane${st === mobileLane ? ' shown' : ''}`} aria-labelledby={headingId}>
                       <h2 id={headingId}>
                         {formatEnumSentence(st)}
-                        <small title={boardTruncated ? `${items.length} of newest ${rows.length} loaded` : `${items.length} tickets`}>
+                        <small title={boardTruncated ? `${items.length} of newest ${rows.length} loaded` : `${plural(items.length, 'ticket')}`}>
                           {boardTruncated ? `${items.length} of newest ${rows.length}` : items.length}
                         </small>
                       </h2>
@@ -1278,7 +1278,7 @@ function OpusTicketSheet({
                 ]}
               />
               {users.data && users.data.total > users.data.items.length && (
-                <span className="op-quiet">Showing first 200 of {users.data.total} users</span>
+                <span className="op-quiet">Showing first 200 of {plural(users.data.total, 'user')}</span>
               )}
             </label>
           </div>
@@ -1376,7 +1376,7 @@ function OpusTicketSheet({
             />
             {assets.isError && <PickerLoadError label="assets" error={assets.error} onRetry={() => void assets.refetch()} />}
             {assets.data && assets.data.total > assets.data.items.length && (
-              <span className="op-quiet">Showing first {assets.data.items.length} of {assets.data.total} assets</span>
+              <span className="op-quiet">Showing first {assets.data.items.length} of {plural(assets.data.total, 'asset')}</span>
             )}
           </label>
         )}

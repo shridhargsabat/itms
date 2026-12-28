@@ -24,7 +24,7 @@ import type {
 } from '@/api/types';
 import { TICKET_TYPES } from '@/api/types';
 import { OpusDrawer, OpusModal } from './OpusDialog';
-import { Badge, OpusCheckbox, OpusPagination } from './ui';
+import { Badge, OpusCheckbox, OpusPagination, plural } from './ui';
 
 /** Opus Masters (F9b, #455 part 2) — full parity with glass views/Masters.tsx:
  *  Users, Roles, Vendors (+claims/coverage), Locations, the 5 lookup families,
@@ -333,7 +333,7 @@ function UsersTab() {
           page={page}
           totalPages={pages}
           onPageChange={(p) => setPage(p)}
-          summary={<>{total.toLocaleString()} users</>}
+          summary={<>{plural(total, 'user')}</>}
         />
         </>
       )}
@@ -878,7 +878,7 @@ function VendorsTab() {
     if (!v.amc_expiry) return null;
     const days = Math.round((new Date(v.amc_expiry).getTime() - Date.now()) / 86400000);
     const tone = days < 0 ? 'danger' : days <= 60 ? 'warning' : 'success';
-    return <Badge tone={tone}>{days < 0 ? `AMC expired ${-days}d ago` : `AMC ${days}d`}</Badge>;
+    return <Badge tone={tone}>{days < 0 ? `AMC expired ${plural(-days, 'day')} ago` : `AMC ${plural(days, 'day')}`}</Badge>;
   };
   const startEdit = (v: Vendor) => {
     setEditing(v);
