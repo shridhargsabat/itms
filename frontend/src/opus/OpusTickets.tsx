@@ -802,9 +802,11 @@ export default function OpusTickets() {
             description={search ? 'Try a different search or clear the filters.' : 'Adjust the filters or create a new ticket.'}
             onClear={activeFilterCount > 0 ? clearFilters : undefined}
             action={
-              <button type="button" className="op-btn primary" onClick={() => setNewOpen(true)}>
-                <Plus className="h-4 w-4" aria-hidden="true" /> New ticket
-              </button>
+              activeFilterCount > 0 ? undefined : (
+                <button type="button" className="op-btn primary" onClick={() => setNewOpen(true)}>
+                  <Plus className="h-4 w-4" aria-hidden="true" /> New ticket
+                </button>
+              )
             }
           />
         ) : view === 'list' ? (
@@ -886,7 +888,7 @@ export default function OpusTickets() {
                     </tr>
                   ))}
                   {rows.length === 0 && !isLoading && (
-                    <tr><td colSpan={9}><OpusEmptyState compact icon={TicketIcon} title="No tickets match the current filters" /></td></tr>
+                    <tr><td colSpan={9}><OpusEmptyState compact icon={TicketIcon} title="No tickets match the current filters" description="Adjust the filters or create a new ticket." /></td></tr>
                   )}
                 </tbody>
               </table>

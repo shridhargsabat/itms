@@ -564,7 +564,21 @@ describe('OpusTickets states + new ticket', () => {
   it('shows the empty state with a New ticket action when the server returns zero', async () => {
     installListMock([]);
     renderTickets();
-    expect(await screen.findByText(/No tickets match the current filters/)).toBeInTheDocument();
+    const title = await screen.findByText(/No tickets match the current filters/);
+    expect(title).toBeInTheDocument();
+    // Genuinely empty (no filters): the single CTA is New ticket, no Clear filters.
+    const empty = title.closest('.op-empty') as HTMLElement;
+    expect(within(empty).getByRole('button', { name: /New ticket/ })).toBeInTheDocument();
+    expect(within(empty).queryByRole('button', { name: 'Clear filters' })).toBeNull();
+  });
+
+  it('filtered-to-zero empty state shows only Clear filters (no New ticket CTA)', async () => {
+    installListMock([]);
+    renderTickets('/tickets?search=nomatch-xyz');
+    const title = await screen.findByText(/No tickets match “nomatch-xyz”/);
+    const empty = title.closest('.op-empty') as HTMLElement;
+    expect(within(empty).getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+    expect(within(empty).queryByRole('button', { name: /New ticket/ })).toBeNull();
   });
 
   it('shows error + Retry instead of an empty list when the fetch fails', async () => {

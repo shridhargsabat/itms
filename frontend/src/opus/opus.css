@@ -557,7 +557,7 @@
 [data-family="opus"] .op-empty.compact { padding: 20px 12px; }
 [data-family="opus"] .op-empty-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 999px; background: var(--op-tint); color: var(--op-accent-strong); margin-bottom: 6px; }
 [data-family="opus"] .op-empty.compact .op-empty-icon { width: 40px; height: 40px; margin-bottom: 2px; }
-[data-family="opus"] .op-empty-title { font-weight: 600; color: var(--op-ink); margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-empty-title { font-size: 16px; font-weight: 600; color: var(--op-ink); margin: 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-empty-line { margin: 0; color: var(--op-soft); max-width: 520px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-empty-action { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
 [data-family="opus"] .op-quiet { color: var(--op-soft); }

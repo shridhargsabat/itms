@@ -1157,6 +1157,7 @@ export default function OpusAssets() {
           <OpusEmptyState
             icon={Package}
             title="No assets in the registry yet"
+            description="Assets will appear here once IT registers them."
             action={
               isAdmin ? (
                 <button type="button" className="op-btn primary" onClick={() => setAddOpen(true)}>
@@ -1169,6 +1170,7 @@ export default function OpusAssets() {
           <OpusEmptyState
             icon={Package}
             title={hasActiveFilters || q ? `No person or device matches “${searchInput}”` : 'No assets found'}
+            description="Try a different search or clear the filters."
             onClear={clearFilters}
           />
         )
