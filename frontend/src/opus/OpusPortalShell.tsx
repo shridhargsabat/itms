@@ -182,6 +182,15 @@ export default function OpusPortalShell() {
     <div className="op-root op-portal">
       <UpdateToast />
       <header className="op-topbar op-p-bar">
+        <NavLink to="/portal" className="op-brand op-p-brand" aria-label="ITMS Self Service portal home">
+          <span className="op-logo op-p-logo" aria-hidden="true">
+            <img src="/favicon.svg" alt="" />
+          </span>
+          <span className="op-p-brand-text">
+            <span className="op-brand-name">ITMS</span>
+            <span className="op-p-brand-sub">Self Service</span>
+          </span>
+        </NavLink>
         {!phone && (
           <nav
             className={`op-nav${navFades.left ? ' op-nav-fade-left' : ''}${navFades.right ? ' op-nav-fade-right' : ''}`}

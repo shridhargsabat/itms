@@ -522,6 +522,36 @@ describe('opus.css portal block (F12, #458)', () => {
     expect(css).toMatch(/\.dark\[data-family="opus"\] \.op-portal\s*{[^}]*--op-accent:\s*#a5f0c9/s);
   });
 
+  it('intentional green exception is documented at the portal token block (audit #4)', () => {
+    expect(css).toContain('INTENTIONAL GREEN EXCEPTION');
+    expect(css).toContain('employee');
+  });
+
+  it('portal type parity with admin Opus: Instrument Sans body, Outfit headings, shared h1 scale', () => {
+    expect(css).toMatch(/\.op-portal\s*{[^}]*--t-font-body:\s*"Instrument Sans Variable"/s);
+    expect(css).toMatch(/\.op-portal\s*{[^}]*font-family:\s*"Instrument Sans Variable"/s);
+    expect(css).toMatch(/\.op-portal h1,\s*\[data-family="opus"\] \.op-portal h2,[^}]*"Outfit Variable"/s);
+    // Same h1 size token as the admin page head (.op-page-head h1).
+    expect(css).toMatch(/\.op-page-head h1\s*{[^}]*clamp\(30px, 4vw, 44px\)/s);
+    expect(css).toMatch(/\.op-p-head h1\s*{[^}]*clamp\(30px, 4vw, 44px\)/s);
+    // Portal body font is no longer Outfit.
+    expect(css).not.toMatch(/\.op-portal\s*{[^}]*--t-font-body:\s*"Outfit/s);
+  });
+
+  it('portal brand: Desk Agent tile + name visible on phone (outranks the ≤860px workspace hide)', () => {
+    expect(css).toMatch(/\.op-p-logo\s*{[^}]*overflow:\s*hidden/s);
+    expect(css).toMatch(/\.op-p-logo img\s*{[^}]*width:\s*100%/s);
+    expect(css).toMatch(/\.op-p-bar \.op-nav\s*{[^}]*gap:\s*2px/s);
+    expect(css).toMatch(/\.op-p-brand \.op-brand-name\s*{\s*display:\s*block/s);
+    expect(css).toMatch(/\.op-p-brand-sub\s*{[^}]*white-space:\s*nowrap/s);
+  });
+
+  it('portal --t surface/base/input alias the portal --op tokens (no one-off greens)', () => {
+    expect(css).toMatch(/\.op-portal\s*{[^}]*--t-surface:\s*var\(--op-surface\)/s);
+    expect(css).toMatch(/\.dark\[data-family="opus"\] \.op-portal\s*{[^}]*--t-surface:\s*var\(--op-surface\)/s);
+    expect(css).toMatch(/\.dark\[data-family="opus"\] \.op-portal\s*{[^}]*--op-surface:\s*#143026/s);
+  });
+
   it('body overscroll resolves portal --op-bg via the html :has override, workspace untouched', () => {
     // --op-bg must be re-declared on the [data-family="opus"] ancestor while
     // :has(.op-portal) matches: the .op-portal descendant's own --op-bg never

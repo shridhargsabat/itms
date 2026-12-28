@@ -85,7 +85,7 @@ export default function OpusPortalHome() {
               setQ(e.target.value);
               setTopic(null);
             }}
-            placeholder="Describe the problem, such as “VPN drops”"
+            placeholder="What's wrong?"
             aria-label="Describe the problem"
           />
         </label>

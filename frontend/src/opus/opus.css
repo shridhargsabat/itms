@@ -1779,9 +1779,20 @@
 [data-family="opus"] .op-center-cta { text-decoration: none; margin-top: 8px; }
 
 /* ── Opus portal (F12, #458): employee self-service pages ──────────────────
+   INTENTIONAL GREEN EXCEPTION (audit #4, decided by Shridhar): the portal
+   keeps its forest-green/mint identity on purpose — it is the employee
+   self-service world, deliberately distinct from the staff workspace's
+   peach/aubergine Opus palette above. Do NOT repaint this block to the
+   workspace tokens; the greens below are the portal's own design tokens
+   (light field #b9f2d3 / ink #0d3a2b, dark canvas #143026 / field #14503b)
+   and the dark canvas #143026 is pinned by opus-css.test.ts. The literals
+   in the html `:has(.op-portal)` blocks at lines ~562/~1636 mirror these
+   tokens on the ancestor because a descendant's custom properties never
+   inherit upward to <html>/body — keep the values in sync.
    Portal fidelity pass (t_ff6dc5af): the portal is its own visual world in
    the prototype (`:root[data-side='portal']`, styles/portal.css) — mint
-   field, forest ink, Outfit, 17px body, 23/28 radii. The `.op-portal`
+   field, forest ink, Outfit display, 23/28 radii (body type now follows
+   the admin Opus tokens — Instrument Sans — per audit #4). The `.op-portal`
    scope below redefines the `--op-*` (and shared `--t-*`) tokens ONLY
    inside the portal shell, light + dark following portal.css's
    light-dark() pairs; workspace opus pages keep the peach palette.
@@ -1820,11 +1831,11 @@
   --op-d2: #7fae99;
   --op-d3: #58c892;
   --op-d4: #7fdfb0;
-  --t-base: #ffffff;
-  --t-surface: #ffffff;
+  --t-base: var(--op-bg);
+  --t-surface: var(--op-surface);
   --t-elevated: #e6f6ed;
   --t-elevated2: #eef8f2;
-  --t-input: #ffffff;
+  --t-input: var(--op-surface);
   --t-edge: #dcebe3;
   --t-edge2: #8fb3a3;
   --t-primary: #0d3a2b;
@@ -1836,10 +1847,9 @@
   --t-glass-hi: #ffffff;
   --t-glass-edge: #dcebe3;
   --t-glass-shadow: rgb(13 58 43 / 0.12);
-  --t-font-display: "Outfit Variable", system-ui, sans-serif;
-  --t-font-body: "Outfit Variable", system-ui, sans-serif;
-  font-family: "Outfit Variable", system-ui, sans-serif;
-  font-size: 17px;
+  --t-font-display: "Outfit Variable", "Instrument Sans Variable", system-ui, sans-serif;
+  --t-font-body: "Instrument Sans Variable", system-ui, sans-serif;
+  font-family: "Instrument Sans Variable", system-ui, sans-serif;
 }
 .dark[data-family="opus"] .op-portal {
   --op-bg: #0c1f18;
@@ -1868,11 +1878,11 @@
   --op-d2: #6d9986;
   --op-d3: #3f9d73;
   --op-d4: #56b88a;
-  --t-base: #0c1f18;
-  --t-surface: #143026;
+  --t-base: var(--op-bg);
+  --t-surface: var(--op-surface);
   --t-elevated: #1c3d31;
   --t-elevated2: #1c3d31;
-  --t-input: #143026;
+  --t-input: var(--op-surface);
   --t-edge: #25473a;
   --t-edge2: #4d7a68;
   --t-primary: #e6f7ee;
@@ -1885,6 +1895,12 @@
   --t-glass-edge: #25473a;
   --t-glass-shadow: rgb(0 0 0 / 0.35);
 }
+/* Type parity with the admin Opus family (audit #4): portal body is the
+   same Instrument Sans as `.op-root`, headings keep the Outfit display
+   face (individual portal heading rules below also pin Outfit). */
+[data-family="opus"] .op-portal h1,
+[data-family="opus"] .op-portal h2,
+[data-family="opus"] .op-portal h3 { font-family: "Outfit Variable", "Instrument Sans Variable", system-ui, sans-serif; }
 /* Body overscroll takes the portal bg while a portal is mounted.
    Custom properties defined on the .op-portal descendant never inherit
    upward to body, so re-declare --op-bg on the [data-family="opus"]
@@ -1896,7 +1912,8 @@
 .dark[data-family="opus"]:has(.op-portal) { --op-bg: #0c1f18; }
 [data-family="opus"]:has(.op-portal) body { background: var(--op-bg); }
 
-/* — Portal bar (.p-bar): plain pill nav row, no brand, account chip right.
+/* — Portal bar (.p-bar): brand (.op-p-brand, Desk Agent artwork in the
+   shared .op-logo tile) + pill nav row, account chip right.
    The notifications bell stays as a quiet icon button (deliberate
    retention vs the prototype, which has no bell). — */
 [data-family="opus"] .op-portal .op-p-bar {
@@ -1904,7 +1921,14 @@
   padding: calc(12px + env(safe-area-inset-top)) var(--op-p-pad) 12px;
   border-bottom: 0;
 }
-[data-family="opus"] .op-portal .op-p-bar .op-nav { margin-inline-start: -14px; gap: 2px; }
+[data-family="opus"] .op-portal .op-p-logo { overflow: hidden; background: transparent; padding: 0; }
+[data-family="opus"] .op-portal .op-p-logo img { width: 100%; height: 100%; display: block; }
+[data-family="opus"] .op-portal .op-p-brand-text { display: grid; gap: 0; line-height: 1.15; min-width: 0; }
+[data-family="opus"] .op-portal .op-p-brand-sub { font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--op-soft); white-space: nowrap; }
+/* The workspace hides .op-brand-name ≤860px; the portal keeps its name +
+   sublabel on phone (audit #4: empty top-left) — outrank that rule. */
+[data-family="opus"] .op-portal .op-p-brand .op-brand-name { display: block; }
+[data-family="opus"] .op-portal .op-p-bar .op-nav { gap: 2px; }
 [data-family="opus"] .op-portal .op-p-bar .op-navlink {
   padding: 9px 14px; border-radius: 22px; color: var(--op-ink); min-height: var(--op-ctl);
 }
@@ -1924,7 +1948,7 @@
   [data-family="opus"] .op-portal .op-p-main { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
 }
 [data-family="opus"] .op-p-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 28px; min-width: 0; }
-[data-family="opus"] .op-p-head h1 { font-family: "Outfit Variable", sans-serif; font-size: clamp(32px, 4.2vw, 48px); font-weight: 550; letter-spacing: -0.02em; line-height: 1.05; margin: 0; color: var(--op-ink); overflow-wrap: anywhere; }
+[data-family="opus"] .op-p-head h1 { font-family: "Outfit Variable", sans-serif; font-size: clamp(30px, 4vw, 44px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.05; margin: 0; color: var(--op-ink); overflow-wrap: anywhere; }
 [data-family="opus"] .op-p-head p { margin: 6px 0 0; color: var(--op-soft); overflow-wrap: anywhere; }
 [data-family="opus"] .op-p-quiet { color: var(--op-soft); margin: 8px 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-p-subtitle { font-size: 21px; font-weight: 550; margin: 44px 0 14px; color: var(--op-ink); }

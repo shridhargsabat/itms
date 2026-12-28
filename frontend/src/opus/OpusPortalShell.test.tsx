@@ -138,11 +138,17 @@ describe('OpusPortalShell', () => {
     expect(await screen.findByText('portal assets')).toBeTruthy();
   });
 
-  it('portal bar: no brand logo, quiet bell kept, portal scope + flush home main', async () => {
+  it('portal bar: Desk Agent brand mark + ITMS/Self Service name, quiet bell kept, portal scope + flush home main', async () => {
     setUser('EMPLOYEE');
     const { container } = renderPortal('/portal');
     expect(await screen.findByText('portal home')).toBeTruthy();
-    expect(screen.queryByRole('link', { name: /ITMS portal home/i })).toBeNull();
+    const brand = screen.getByRole('link', { name: /ITMS Self Service portal home/i });
+    expect(brand.getAttribute('href')).toBe('/portal');
+    expect(brand.className).toContain('op-p-brand');
+    expect(brand.textContent).toContain('ITMS');
+    expect(brand.textContent).toContain('Self Service');
+    const mark = brand.querySelector('img');
+    expect(mark?.getAttribute('src')).toBe('/favicon.svg');
     expect(screen.getByRole('button', { name: /notifications/i })).toBeTruthy();
     const root = container.querySelector('.op-portal');
     expect(root).toBeTruthy();
@@ -188,6 +194,9 @@ describe('OpusPortalShell', () => {
       renderPortal();
       const nav = await screen.findByRole('navigation', { name: 'Primary' });
       expect(nav.className).toContain('op-tabbar');
+      // Audit #4: the phone top-left is no longer empty — brand renders
+      // alongside the tab bar (desktop nav strip stays unmounted).
+      expect(screen.getByRole('link', { name: /ITMS Self Service portal home/i })).toBeTruthy();
       expect(screen.getAllByRole('navigation', { name: 'Primary' })).toHaveLength(1);
       for (const label of ['Home', 'My requests', 'My devices', 'My software']) {
         expect(within(nav).getByRole('link', { name: label })).toBeTruthy();
