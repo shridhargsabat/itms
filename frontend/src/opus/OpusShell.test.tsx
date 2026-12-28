@@ -99,6 +99,32 @@ describe('OpusShell', () => {
     expect(inner?.closest('header.op-topbar')).toBeTruthy();
   });
 
+  // F1 (QA t_6bf024ad): at scrolling-nav widths (~900-1000px) the More
+  // trigger sat at the tail of the .op-nav scroller, clipped past its
+  // visible edge — invisible and un-hit-testable at rest, and the only
+  // entry to the secondary routes. The trigger now lives in a pinned
+  // slot OUTSIDE the scroller (sibling in .op-topbar-inner, before the
+  // bar-end), so it is always reachable; primary order/active state
+  // (#516) and the phone .op-sheet path are unchanged.
+  it('pins the desktop More trigger outside the .op-nav scroller (F1)', async () => {
+    setUser('ADMIN');
+    const { container } = renderShell();
+    await screen.findByRole('link', { name: 'Today' });
+    const trigger = screen.getByRole('button', { name: /more/i });
+    const nav = container.querySelector('nav.op-nav');
+    const inner = container.querySelector('.op-topbar-inner');
+    expect(nav).toBeTruthy();
+    expect(nav?.contains(trigger)).toBe(false);
+    expect(inner?.contains(trigger)).toBe(true);
+    expect(inner?.querySelector('.op-nav-more')?.contains(trigger)).toBe(true);
+    // DOM order preserved: primaries -> pinned More -> bell/account end.
+    const barEnd = inner?.querySelector('.op-bar-end');
+    expect(barEnd?.contains(trigger)).toBe(false);
+    expect(barEnd).toBeTruthy();
+    expect(trigger.compareDocumentPosition(barEnd!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nav!.contains(barEnd!)).toBe(false);
+  });
+
   it('renders prototype-order primaries for an admin and keeps every route reachable via More', async () => {
     setUser('ADMIN');
     renderShell();

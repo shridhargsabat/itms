@@ -213,10 +213,17 @@ describe('opus.css phone top-bar nav polish (QA sweep P3)', () => {
     expect(body).toContain('min-height: var(--op-ctl)');
   });
 
-  it('More trigger wrapper (the flex item) also snaps and does not shrink', () => {
-    const body = css.match(/\.op-nav > \.op-menu-wrap\s*{([^}]*)}/)?.[1] ?? '';
-    expect(body).toContain('flex: 0 0 auto');
-    expect(body).toContain('scroll-snap-align: start');
+  // F1 (QA t_6bf024ad): the More trigger wrapper used to be a flex item
+  // INSIDE the .op-nav scroller (snapped, unshrinkable) — at scrolling
+  // widths it sat clipped past the scroller's visible edge. It now lives
+  // in the pinned .op-nav-more slot outside the scroller: flex:none so
+  // the slot never shrinks, with a divider at the strip's right seam.
+  it('pinned More slot sits outside the scroller and never shrinks (F1)', () => {
+    const body = css.match(/\.op-nav-more\s*{([^}]*)}/)?.[1] ?? '';
+    expect(body).toContain('flex: none');
+    expect(body).toContain('border-left: 1px solid var(--op-line)');
+    expect(body).toContain('padding-left: 12px');
+    expect(css).not.toMatch(/\.op-nav\s*>\s*\.op-menu-wrap/);
   });
 
   // Top-nav More menu showed nothing: the menu rendered absolute inside

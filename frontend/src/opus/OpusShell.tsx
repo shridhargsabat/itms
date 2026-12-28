@@ -431,8 +431,15 @@ export default function OpusShell() {
         </NavLink>
 
         {/* Desktop/tablet primary strip — unmounted at ≤640px (tab bar
-            below takes over), so only one Primary nav exists at a time. */}
+            below takes over), so only one Primary nav exists at a time.
+            F1 (QA t_6bf024ad): the More trigger is NOT part of this
+            scroller — it sits in the pinned .op-nav-more slot after the
+            strip, so at ~900-1000px widths (where the strip scrolls) it
+            stays visible/hit-testable at rest instead of clipped past
+            the scroller's right edge. DOM order is unchanged (primaries,
+            then More, then bell/account); phone keeps its .op-sheet. */}
         {!phone && (
+        <>
         <nav
           className={`op-nav${navFades.left ? ' op-nav-fade-left' : ''}${navFades.right ? ' op-nav-fade-right' : ''}`}
           aria-label="Primary"
@@ -452,7 +459,9 @@ export default function OpusShell() {
               </NavLink>
             );
           })}
-          {rest.length > 0 && (
+        </nav>
+        {rest.length > 0 && (
+          <div className="op-nav-more">
             <OpusMenu
               label="More"
               trigger={(props) => (
@@ -489,8 +498,9 @@ export default function OpusShell() {
                 </>
               )}
             </OpusMenu>
-          )}
-        </nav>
+          </div>
+        )}
+        </>
         )}
 
         <div className="op-bar-end">
