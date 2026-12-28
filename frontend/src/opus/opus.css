@@ -719,11 +719,15 @@
   background: var(--op-field); border-radius: 24px; padding: 12px; margin-bottom: 40px;
 }
 [data-family="opus"] .op-figures button {
-  display: grid; gap: 4px; padding: 16px; border-radius: 14px; min-width: 0;
+  /* Audit #28: flex column + strong margin-top:auto anchors every value to
+     the tile bottom, so a label that wraps to two lines ("High-priority
+     tickets" on phones) no longer pushes its value out of line with the
+     tile beside it. */
+  display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 14px; min-width: 0;
   background: none; border: 0; color: inherit; font: inherit; text-align: start; cursor: pointer;
 }
 [data-family="opus"] .op-figures button:hover { background: rgb(255 255 255 / 0.22); }
-[data-family="opus"] .op-figures strong { font-size: clamp(26px, 2.7vw, 38px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+[data-family="opus"] .op-figures strong { margin-top: auto; font-size: clamp(26px, 2.7vw, 38px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
 [data-family="opus"] .op-chart-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px 44px; }
 [data-family="opus"] .op-chart-card { min-width: 0; }
 [data-family="opus"] .op-chart-card.wide { grid-column: span 2; }
@@ -803,6 +807,10 @@
 @media (max-width: 1100px) {
   [data-family="opus"] .op-chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   [data-family="opus"] .op-figures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Audit #28: 5 figures in 3 columns leaves a one-cell hole after the last
+     tile — span it across the remaining two cells. The ≤640px block below
+     (2 columns) overrides this with a full-width span. */
+  [data-family="opus"] .op-figures button:last-child { grid-column: span 2; }
 }
 @media (max-width: 720px) {
   [data-family="opus"] .op-col-area b { font-size: 11px; }
@@ -813,6 +821,17 @@
   [data-family="opus"] .op-chart-card.wide { grid-column: auto; }
   [data-family="opus"] .op-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   [data-family="opus"] .op-figures button { padding: 12px; }
+  /* Audit #28: the fifth figure spans the full row instead of leaving an
+     orphan tile + hole in the 2-column phone grid. */
+  [data-family="opus"] .op-figures button:last-child { grid-column: 1 / -1; }
+  /* Audit #28: keep the period control and "See reports" on one row on
+     phones (the .op-head-tools wrap sent See reports to a second row).
+     Scoped to the Dashboard's .op-dash-tools — other pages share
+     .op-head-tools and keep their wrap. The Choice row shrinks and
+     scrolls internally (overflow-x:auto) rather than wrapping. */
+  [data-family="opus"] .op-dash-tools { flex-wrap: nowrap; width: 100%; gap: 8px; }
+  [data-family="opus"] .op-dash-tools .op-choice { flex: 1 1 auto; min-width: 0; }
+  [data-family="opus"] .op-dash-tools .op-btn { flex: none; white-space: nowrap; }
 }
 
 /* — Tickets (F3, #449) — */
