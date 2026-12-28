@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Eye, EyeOff } from 'lucide-react';
 import { changePassword, getCachedUser, getRoles } from '@/api/client';
 import { roleLabel } from '@/lib/roleLabel';
+import { useWhatsNew } from '@/lib/whatsNew';
 import { FieldError, errProps } from '@/components/FieldError';
 
 /** Calm Account — parity with glass views/Account.tsx: cached-user card +
@@ -20,6 +21,7 @@ export default function CalmAccount() {
   const [ok, setOk] = useState(false);
   const [errors, setErrors] = useState<{ cur?: string; pw?: string; pw2?: string }>({});
   const user = getCachedUser();
+  const { build: whatsNewBuild, openManual } = useWhatsNew({ userId: user?.id ?? null });
   const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   useEffect(() => () => { setCur(''); setPw(''); setPw2(''); }, []);
   const mutation = useMutation({
@@ -91,6 +93,13 @@ export default function CalmAccount() {
           <p className="calm-mut" style={{ marginTop: 2, fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{roleLabel(user.role, roles.data)}</p>
         </section>
       )}
+      <section className="calm-panel" aria-label="What's new" style={{ padding: 16, marginBottom: 16, minWidth: 0 }}>
+        <p style={{ fontSize: 14, fontWeight: 650, margin: 0 }}>What&apos;s new</p>
+        <p className="calm-mut" style={{ marginTop: 2, fontSize: 12 }}>build {whatsNewBuild}</p>
+        <button type="button" className="calm-btn" onClick={() => void openManual()} style={{ marginTop: 8 }}>
+          What&apos;s new
+        </button>
+      </section>
       <form
         className="calm-panel"
         style={{ padding: 20, display: 'grid', gap: 16 }}

@@ -178,6 +178,12 @@ jobs:
     needs: [frontend-check, backend-check]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     steps:
+      - name: Checkout code (deploy-script copy source)
+        # The deploy job streams scripts/build-deploy.sh FROM this fresh
+        # checkout (at the pushed SHA) to a temp file on the VPS and runs
+        # the copy — see "Deploy to live via SSH" below.
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
       - name: Start SSH agent with deploy key
         uses: webfactory/ssh-agent@dc588b651fe13675774614f8e6a936a468676387 # v0.9.0
         with:
@@ -190,21 +196,57 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           echo "🚀 Deploying ITMS to $VPS_USER@$VPS_HOST ..."
+          # Upload THIS run's build-deploy.sh (from the runner checkout at
+          # the pushed SHA) to a temp file on the VPS. The script resets
+          # its own checkout mid-run; running the on-disk copy would let
+          # the shell keep reading the REPLACED file at stale offsets —
+          # on the first deploy carrying a script change it silently
+          # skips blocks added after the reset point. Running the uploaded
+          # copy makes the running code independent of the reset (the
+          # script's own self-copy guard covers manual on-disk runs).
+          # Upload failure falls back to the on-disk script (guarded).
+          DEPLOY_COPY=""
+          for attempt in 1 2 3; do
+            if CANDIDATE=$(ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
+                   "$VPS_USER@$VPS_HOST" 'mktemp /tmp/itms-build-deploy.XXXXXX' 2>/dev/null) \
+               && [ -n "$CANDIDATE" ] \
+               && ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
+                   "$VPS_USER@$VPS_HOST" "cat > '$CANDIDATE'" < scripts/build-deploy.sh; then
+              DEPLOY_COPY="$CANDIDATE"
+              break
+            fi
+            echo "⚠️ deploy-script upload attempt $attempt failed; retrying in 15s"
+            if [ "$attempt" != "3" ]; then sleep 15; fi
+          done
+          if [ -n "$DEPLOY_COPY" ]; then
+            echo "==> running uploaded deploy-script copy: $DEPLOY_COPY"
+          else
+            echo "⚠️ deploy-script upload failed — falling back to on-disk scripts/build-deploy.sh"
+          fi
           SCRIPT=$(mktemp)
           cat > "$SCRIPT" <<'EOF'
           set -eu
           # The deploy checkout lives at /root/itms with `origin` pointed at
           # GitHub; the script resets it to main, builds + pushes both images
-          # to GHCR, recreates the stack, and smoke-tests it.
+          # to GHCR, recreates the stack, and smoke-tests it. When the
+          # workflow uploaded a temp copy of the script ($DEPLOY_COPY), run
+          # that instead of the on-disk file so the mid-run reset cannot
+          # swap the code being read; _BUILD_DEPLOY_REEXEC=1 tells the copy
+          # it already IS the temp copy (its trap removes it on exit).
           cd /root/itms
-          CODE_DIR=/root/itms REGISTRY=ghcr.io PUSH_USER=shridhargsabat \
-            REGISTRY_TOKEN="$GHCR_TOKEN" sh scripts/build-deploy.sh
+          if [ -n "${DEPLOY_COPY:-}" ] && [ -f "$DEPLOY_COPY" ]; then
+            CODE_DIR=/root/itms REGISTRY=ghcr.io PUSH_USER=shridhargsabat \
+              REGISTRY_TOKEN="$GHCR_TOKEN" _BUILD_DEPLOY_REEXEC=1 sh "$DEPLOY_COPY"
+          else
+            CODE_DIR=/root/itms REGISTRY=ghcr.io PUSH_USER=shridhargsabat \
+              REGISTRY_TOKEN="$GHCR_TOKEN" sh scripts/build-deploy.sh
+          fi
           EOF
           ok=0
           for attempt in 1 2 3; do
             if ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
                    -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
-                   "$VPS_USER@$VPS_HOST" "GHCR_TOKEN='$GHCR_TOKEN' bash -s" < "$SCRIPT"; then
+                   "$VPS_USER@$VPS_HOST" "GHCR_TOKEN='$GHCR_TOKEN' DEPLOY_COPY='$DEPLOY_COPY' bash -s" < "$SCRIPT"; then
               ok=1; break
             fi
             echo "⚠️ deploy ssh attempt $attempt failed; retrying in 15s"

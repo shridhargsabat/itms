@@ -5,6 +5,7 @@ import { changePassword, getCachedUser, getRoles } from '@/api/client';
 import { roleLabel } from '@/lib/roleLabel';
 import { inputCls, labelCls } from '@/lib/utils';
 import { Button } from '@/components/Button';
+import { useWhatsNew } from '@/lib/whatsNew';
 import { FieldError, errProps } from '@/components/FieldError';
 import PageHeader from '@/components/PageHeader';
 
@@ -20,6 +21,7 @@ export default function Account() {
   const [ok, setOk] = useState(false);
   const [errors, setErrors] = useState<{ cur?: string; pw?: string; pw2?: string }>({});
   const user = getCachedUser();
+  const { build: whatsNewBuild, openManual } = useWhatsNew({ userId: user?.id ?? null });
   const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   // Wave 2-C: onSuccess already clears all three fields; the unmount cleanup
   // pins it for every exit path (navigation mid-typing, etc.).
@@ -58,6 +60,15 @@ export default function Account() {
           <p className="mt-0.5 text-[11px] uppercase tracking-wide text-muted">{roleLabel(user.role, roles.data)}</p>
         </div>
       )}
+      <div className="mb-4 flex items-center justify-between gap-3 rounded-xl glass-card p-4">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-primary">What&apos;s new</p>
+          <p className="mt-0.5 text-xs text-secondary">build {whatsNewBuild}</p>
+        </div>
+        <Button variant="secondary" size="sm" onClick={() => void openManual()}>
+          What&apos;s new
+        </Button>
+      </div>
       <form
         className="space-y-4 rounded-xl glass-card p-6"
         onSubmit={(e) => {

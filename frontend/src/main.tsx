@@ -23,6 +23,7 @@ import ConsoleShell from '@/console/ConsoleShell';
 import NeuShell from '@/neu/NeuShell';
 import OpusShell from '@/opus/OpusShell';
 import OfflineBanner from '@/components/OfflineBanner';
+import { WhatsNewHost } from '@/components/WhatsNewSheet';
 import RouteErrorBoundary from '@/components/RouteErrorBoundary';
 import { RequireAuth } from '@/components/RequireAuth';
 import { initGlobalErrorReporting } from '@/lib/errorBeacon';
@@ -115,6 +116,7 @@ createRoot(document.getElementById('root')!).render(
           check still pending or failed) must still render it immediately. */}
       <OfflineBanner />
       <BrowserRouter>
+        <WhatsNewHost />
         <Suspense fallback={<RouteFallback />}>
           <RouteErrorBoundary>
             <Routes>

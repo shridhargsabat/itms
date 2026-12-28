@@ -616,6 +616,16 @@
 [data-family="opus"] .op-dialog-error { color: var(--op-bad); font-size: 14px; }
 [data-family="opus"] .op-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 
+/* — What's new sheet (WhatsNewSheet) — */
+[data-family="opus"] .op-wn-build { margin: 0; font-size: 12px; color: var(--op-muted); }
+[data-family="opus"] .op-wn-empty { margin: 0; font-size: 14px; color: var(--op-ink-2, var(--op-muted)); }
+[data-family="opus"] .op-wn-list { display: grid; gap: 16px; max-height: min(58dvh, 520px); overflow-y: auto; padding-right: 4px; }
+[data-family="opus"] .op-wn-date { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--op-muted); }
+[data-family="opus"] .op-wn-items { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+[data-family="opus"] .op-wn-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 14px; line-height: 1.45; color: var(--op-ink); }
+[data-family="opus"] .op-wn-chip { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--op-tint); color: var(--op-ink); border: 1px solid var(--op-line, var(--op-tint)); }
+[data-family="opus"] .op-wn-pr { font-size: 12px; color: var(--op-muted); }
+
 /* — Today (landing) — */
 [data-family="opus"] .op-today { display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; }
 [data-family="opus"] .op-today > header {

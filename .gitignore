@@ -10,6 +10,9 @@ scripts/demo/node_modules/
 frontend/dev-dist/
 dev-dist/
 
+# Deploy-time "What's new" manifest (scripts/whats-new.mjs) — never commit
+frontend/public/whats-new.json
+
 # Env & secrets
 .env*
 !.env.example
