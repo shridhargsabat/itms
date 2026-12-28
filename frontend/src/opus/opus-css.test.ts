@@ -856,6 +856,21 @@ describe('opus.css audit log rows (audit #27)', () => {
     expect(src).toContain('op-iconbtn op-audit-copybtn');
   });
 
+  it('audit table cells never wrap: nowrap on td, diff cell carved back to normal (t_2aa5c398)', () => {
+    // At 390 the 720px-min-width table scrolls inside its wrap, but the plain
+    // Actor text ("IT Admin") wrapped onto a second line inside the 47px row.
+    // Removing `white-space: nowrap` from the td rule must fail here. The
+    // carve-out pins the expanded diff cell back to normal (its <pre> wraps)
+    // with a selector that outranks the td rule.
+    expect(css).toMatch(/\[data-family="opus"\] \.op-audit \.op-tkt-table td\s*{[^}]*white-space:\s*nowrap/s);
+    expect(css).toMatch(
+      /\[data-family="opus"\] \.op-audit \.op-tkt-table td\.op-audit-diffcell\s*{[^}]*white-space:\s*normal/s,
+    );
+    // Scoped to the audit table only — the shared dense-table td rule is untouched.
+    const sharedTd = css.match(/\[data-family="opus"\] \.op-tkt-table td\s*{([^}]*)}/)?.[1] ?? '';
+    expect(sharedTd, 'shared .op-tkt-table td rule').not.toContain('white-space');
+  });
+
   it('Actor filter label stays metrically identical to its sibling labels', () => {
     // Actor/From/To labels are `.op-field > span`; Action/Target type are
     // `.op-audit-fld > label`. The audit shot had Actor sitting ~2px above
