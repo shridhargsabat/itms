@@ -465,7 +465,7 @@ export default function Select({
             onChange={onComboChange}
             onClick={onComboClick}
             onKeyDown={onComboKeyDown}
-            className={cn(inputCls, 'select-combo py-2.5 pr-9', triggerClassName)}
+            className={cn(inputCls, 'select-trigger select-combo py-2.5 pr-9', triggerClassName)}
           />
           <ChevronDown
             className={cn(
