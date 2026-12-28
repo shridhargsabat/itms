@@ -477,6 +477,41 @@
   height: var(--op-ctl); min-height: var(--op-ctl); border-radius: var(--op-radius);
 }
 [data-family="opus"] .op-login-google { border-radius: var(--op-radius) !important; }
+/* Audit #29: login theme trigger + menu on opus — the shared menu's fixed
+   black chip read as a dev tool against the peach/aubergine palette, so on
+   opus it is the small icon-only button in opus tokens (the ThemeToggle
+   shape: 44px control, surface fill, strong-line border) and the panel
+   matches. Other families keep the zinc chip (selectors are opus-scoped).
+   The item icons/heading carry zinc utilities in JSX; the rules below
+   outrank them (attribute+class specificity) while the menu is opus. */
+[data-family="opus"] .op-login-theme-btn {
+  display: grid; place-items: center; width: var(--op-ctl); height: var(--op-ctl);
+  min-width: var(--op-ctl); min-height: var(--op-ctl); padding: 0;
+  border-radius: var(--op-radius); border: 1px solid var(--op-line-strong);
+  background: var(--op-surface); color: var(--op-ink); cursor: pointer;
+  font-family: inherit; box-shadow: 0 1px 2px rgb(51 22 47 / 0.08);
+}
+[data-family="opus"] .op-login-theme-btn:hover { background: var(--op-hover); }
+[data-family="opus"] .op-login-theme-menu {
+  background: var(--op-surface); border: 1px solid var(--op-line);
+  border-radius: var(--op-radius); color: var(--op-ink);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18);
+}
+[data-family="opus"] .op-login-theme-menu p { color: var(--op-soft); }
+[data-family="opus"] .op-login-theme-item { color: var(--op-soft); background: transparent; }
+[data-family="opus"] .op-login-theme-item:hover { background: var(--op-hover); color: var(--op-ink); }
+[data-family="opus"] .op-login-theme-item.on { background: var(--op-tint); color: var(--op-ink); font-weight: 600; }
+[data-family="opus"] .op-login-theme-menu svg { color: var(--op-soft); }
+[data-family="opus"] .op-login-theme-item.on svg { color: var(--op-accent); }
+/* Audit #29: in opus-dark the shared Google button's solid white fill
+   outshone the peach primary — use Google's filled dark variant
+   (bg #131314, text #e3e3e3, border #8e918f, colour G) there. The shared
+   button carries its colours inline, so the override needs !important
+   (same reason the radius above does). Opus-light keeps the white button. */
+.dark[data-family="opus"] .op-login-google {
+  background: #131314 !important; color: #e3e3e3 !important; border-color: #8e918f !important;
+}
+.dark[data-family="opus"] .op-login-google:hover { background: #1f1f1f !important; }
 [data-family="opus"] .op-badge { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-weight: 600; font-size: 13px; line-height: 1.25; border-radius: 999px; padding: 3px 10px; max-width: 100%; flex: none; }
 [data-family="opus"] .op-badge.neutral { color: var(--op-badge-neutral-fg); background: var(--op-badge-neutral-bg); }
 [data-family="opus"] .op-badge.info { color: var(--op-badge-info-fg); background: var(--op-badge-info-bg); }
@@ -522,7 +557,7 @@
 [data-family="opus"] .op-empty.compact { padding: 20px 12px; }
 [data-family="opus"] .op-empty-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 999px; background: var(--op-tint); color: var(--op-accent-strong); margin-bottom: 6px; }
 [data-family="opus"] .op-empty.compact .op-empty-icon { width: 40px; height: 40px; margin-bottom: 2px; }
-[data-family="opus"] .op-empty-title { font-weight: 600; color: var(--op-ink); margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-empty-title { font-size: 16px; font-weight: 600; color: var(--op-ink); margin: 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-empty-line { margin: 0; color: var(--op-soft); max-width: 520px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-empty-action { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
 [data-family="opus"] .op-quiet { color: var(--op-soft); }
@@ -580,6 +615,16 @@
 }
 [data-family="opus"] .op-dialog-error { color: var(--op-bad); font-size: 14px; }
 [data-family="opus"] .op-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
+/* — What's new sheet (WhatsNewSheet) — */
+[data-family="opus"] .op-wn-build { margin: 0; font-size: 12px; color: var(--op-muted); }
+[data-family="opus"] .op-wn-empty { margin: 0; font-size: 14px; color: var(--op-ink-2, var(--op-muted)); }
+[data-family="opus"] .op-wn-list { display: grid; gap: 16px; max-height: min(58dvh, 520px); overflow-y: auto; padding-right: 4px; }
+[data-family="opus"] .op-wn-date { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--op-muted); }
+[data-family="opus"] .op-wn-items { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+[data-family="opus"] .op-wn-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 14px; line-height: 1.45; color: var(--op-ink); }
+[data-family="opus"] .op-wn-chip { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--op-tint); color: var(--op-ink); border: 1px solid var(--op-line, var(--op-tint)); }
+[data-family="opus"] .op-wn-pr { font-size: 12px; color: var(--op-muted); }
 
 /* — Today (landing) — */
 [data-family="opus"] .op-today { display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; }
@@ -719,11 +764,15 @@
   background: var(--op-field); border-radius: 24px; padding: 12px; margin-bottom: 40px;
 }
 [data-family="opus"] .op-figures button {
-  display: grid; gap: 4px; padding: 16px; border-radius: 14px; min-width: 0;
+  /* Audit #28: flex column + strong margin-top:auto anchors every value to
+     the tile bottom, so a label that wraps to two lines ("High-priority
+     tickets" on phones) no longer pushes its value out of line with the
+     tile beside it. */
+  display: flex; flex-direction: column; gap: 4px; padding: 16px; border-radius: 14px; min-width: 0;
   background: none; border: 0; color: inherit; font: inherit; text-align: start; cursor: pointer;
 }
 [data-family="opus"] .op-figures button:hover { background: rgb(255 255 255 / 0.22); }
-[data-family="opus"] .op-figures strong { font-size: clamp(26px, 2.7vw, 38px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+[data-family="opus"] .op-figures strong { margin-top: auto; font-size: clamp(26px, 2.7vw, 38px); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
 [data-family="opus"] .op-chart-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 48px 44px; }
 [data-family="opus"] .op-chart-card { min-width: 0; }
 [data-family="opus"] .op-chart-card.wide { grid-column: span 2; }
@@ -803,6 +852,10 @@
 @media (max-width: 1100px) {
   [data-family="opus"] .op-chart-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   [data-family="opus"] .op-figures { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Audit #28: 5 figures in 3 columns leaves a one-cell hole after the last
+     tile — span it across the remaining two cells. The ≤640px block below
+     (2 columns) overrides this with a full-width span. */
+  [data-family="opus"] .op-figures button:last-child { grid-column: span 2; }
 }
 @media (max-width: 720px) {
   [data-family="opus"] .op-col-area b { font-size: 11px; }
@@ -813,6 +866,17 @@
   [data-family="opus"] .op-chart-card.wide { grid-column: auto; }
   [data-family="opus"] .op-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   [data-family="opus"] .op-figures button { padding: 12px; }
+  /* Audit #28: the fifth figure spans the full row instead of leaving an
+     orphan tile + hole in the 2-column phone grid. */
+  [data-family="opus"] .op-figures button:last-child { grid-column: 1 / -1; }
+  /* Audit #28: keep the period control and "See reports" on one row on
+     phones (the .op-head-tools wrap sent See reports to a second row).
+     Scoped to the Dashboard's .op-dash-tools — other pages share
+     .op-head-tools and keep their wrap. The Choice row shrinks and
+     scrolls internally (overflow-x:auto) rather than wrapping. */
+  [data-family="opus"] .op-dash-tools { flex-wrap: nowrap; width: 100%; gap: 8px; }
+  [data-family="opus"] .op-dash-tools .op-choice { flex: 1 1 auto; min-width: 0; }
+  [data-family="opus"] .op-dash-tools .op-btn { flex: none; white-space: nowrap; }
 }
 
 /* — Tickets (F3, #449) — */
@@ -1947,3 +2011,21 @@
 [data-family="opus"] .op-p-thread p { margin: 0; line-height: 1.55; overflow-wrap: anywhere; }
 [data-family="opus"] .op-p-reply { display: grid; gap: 10px; margin-top: 8px; min-width: 0; }
 [data-family="opus"] .op-p-tabbar .op-tab span { font-size: 10px; line-height: 1.2; }
+
+/* — AI writing assistant (AiWriteAssist, inline panel) — */
+/* Inline (below the trigger, in-flow) rather than a top-layer popover: the
+   panel can never be clipped by a drawer/modal scroll container and avoids
+   the iOS top-layer focus/keyboard traps #532/#538 fixed for Select.
+   Surfaces are opaque tokens, so no reduced-transparency mirror is needed. */
+[data-family="opus"] .op-ai-panel { background: var(--op-surface); border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); color: var(--op-ink); min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-ai-panel:focus-visible { outline: 2px solid var(--op-focus); outline-offset: 2px; }
+[data-family="opus"] .op-ai-chip { border-color: var(--op-line-strong); color: var(--op-soft); background: var(--op-surface); min-height: var(--op-ctl-compact); }
+[data-family="opus"] .op-ai-chip:hover { background: var(--op-hover); color: var(--op-ink); }
+[data-family="opus"] .op-ai-chip[aria-pressed="true"] { background: var(--op-accent); border-color: var(--op-accent); color: var(--op-on-accent); }
+[data-family="opus"] .op-ai-suggestion { background: var(--op-tint); color: var(--op-ink); overflow-wrap: anywhere; }
+[data-family="opus"] .op-ai-quiet { color: var(--op-soft); }
+[data-family="opus"] .op-ai-skel { background: var(--op-track); }
+[data-family="opus"] .op-ai-close:hover { background: var(--op-hover); }
+@media (prefers-reduced-motion: reduce) {
+  [data-family="opus"] .op-ai-skel { animation: none; }
+}

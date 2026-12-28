@@ -108,6 +108,7 @@ describe('OpusAuditLog', () => {
     await screen.findByText('Asset created');
     fireEvent.change(screen.getByLabelText('Actor'), { target: { value: 'nobody-matches-this' } });
     expect(await screen.findByText('No matches among the 500 most recent events', {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByText('Try different filters to see other events in the recent window.')).toBeTruthy();
     // #278: the 500-event filter window is surfaced, not implied global.
     expect(screen.getByText(/filters search only the 500 most recent events/i)).toBeTruthy();
   });

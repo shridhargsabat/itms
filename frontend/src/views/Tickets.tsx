@@ -43,6 +43,7 @@ import type { Priority, Ticket, TicketAttachment, TicketStatus, UpdateTicketInpu
 import DataTable, { type Column } from '@/components/DataTable';
 import EmptyState from '@/components/EmptyState';
 import { FieldError, errProps } from '@/components/FieldError';
+import AiWriteAssist from '@/components/AiWriteAssist';
 import FilterBar from '@/components/FilterBar';
 import Modal from '@/components/Modal';
 import NewTicketForm from '@/components/NewTicketForm';
@@ -359,7 +360,7 @@ export default function Tickets() {
     const onKey = (e: KeyboardEvent) => {
       // FE-02: an open Modal is topmost — it owns Escape (and stopPropagates),
       // so the drawer must not close underneath it.
-      if (e.key === 'Escape' && !e.defaultPrevented && !saveDetailsPendingRef.current && !document.querySelector('[role="listbox"]') && !document.querySelector('[data-modal]')) selectTicket(null);
+      if (e.key === 'Escape' && !e.defaultPrevented && !saveDetailsPendingRef.current && !document.querySelector('[role="listbox"]') && !document.querySelector('[data-modal]') && !document.querySelector('[data-ai-panel-open]')) selectTicket(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -1241,6 +1242,13 @@ export default function Tickets() {
                     disabled={saveDetails.isPending}
                     onChange={(e) => setDetailsDraft((d) => ({ ...d, description: e.target.value }))}
                   />
+                  <AiWriteAssist
+                    value={detailsDraft.description}
+                    onApply={(suggestion) => setDetailsDraft((d) => ({ ...d, description: suggestion }))}
+                    field="ticket_description"
+                    textareaId="ticket-edit-description"
+                    disabled={saveDetails.isPending}
+                  />
                   {/* UX-37 (#211): visible count against the 4000 cap. */}
                   <p className="mt-1 text-right text-xs text-muted">{detailsDraft.description.length}/4000</p>
                 </div>
@@ -1839,6 +1847,7 @@ function TicketThread({ ticketId, isAdmin, readOnly = false }: { ticketId: strin
       <div className="flex min-w-0 flex-col gap-2">
         <CannedPicker disabled={readOnly} onPick={(t) => setDraft((d) => (d ? d + '\n\n' + t : t))} />
         <textarea name="comment"
+          id="ticket-reply"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Add a comment…"
@@ -1847,6 +1856,13 @@ function TicketThread({ ticketId, isAdmin, readOnly = false }: { ticketId: strin
           maxLength={4000}
           disabled={post.isPending || readOnly}
           className={cn(inputCls, 'min-h-[60px] resize-y text-xs')}
+        />
+        <AiWriteAssist
+          value={draft}
+          onApply={setDraft}
+          field="ticket_reply"
+          textareaId="ticket-reply"
+          disabled={post.isPending || readOnly}
         />
         {/* UX-37 (#211): visible count against the 4000 cap. */}
         <p className="text-right text-xs text-muted">{draft.length}/4000</p>

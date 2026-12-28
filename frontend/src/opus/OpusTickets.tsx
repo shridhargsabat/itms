@@ -36,6 +36,7 @@ import {
 import { ALLOWED_TICKET_TRANSITIONS, PRIORITIES, TICKET_STATUSES, TICKET_TYPES } from '@/api/types';
 import type { Priority, Ticket, TicketAttachment, TicketStatus, UpdateTicketInput } from '@/api/types';
 import { FieldError, errProps } from '@/components/FieldError';
+import AiWriteAssist from '@/components/AiWriteAssist';
 import NewTicketForm from '@/components/NewTicketForm';
 import Select from '@/components/Select';
 import { SlaBar, formatSla } from '@/components/SlaChip';
@@ -802,9 +803,11 @@ export default function OpusTickets() {
             description={search ? 'Try a different search or clear the filters.' : 'Adjust the filters or create a new ticket.'}
             onClear={activeFilterCount > 0 ? clearFilters : undefined}
             action={
-              <button type="button" className="op-btn primary" onClick={() => setNewOpen(true)}>
-                <Plus className="h-4 w-4" aria-hidden="true" /> New ticket
-              </button>
+              activeFilterCount > 0 ? undefined : (
+                <button type="button" className="op-btn primary" onClick={() => setNewOpen(true)}>
+                  <Plus className="h-4 w-4" aria-hidden="true" /> New ticket
+                </button>
+              )
             }
           />
         ) : view === 'list' ? (
@@ -886,7 +889,7 @@ export default function OpusTickets() {
                     </tr>
                   ))}
                   {rows.length === 0 && !isLoading && (
-                    <tr><td colSpan={9}><OpusEmptyState compact icon={TicketIcon} title="No tickets match the current filters" /></td></tr>
+                    <tr><td colSpan={9}><OpusEmptyState compact icon={TicketIcon} title="No tickets match the current filters" description="Adjust the filters or create a new ticket." /></td></tr>
                   )}
                 </tbody>
               </table>
@@ -1441,6 +1444,13 @@ function OpusTicketSheet({
                 onChange={(e) => setDetailsDraft((d) => ({ ...d, description: e.target.value }))}
               />
             </label>
+            <AiWriteAssist
+              value={detailsDraft.description}
+              onApply={(suggestion) => setDetailsDraft((d) => ({ ...d, description: suggestion }))}
+              field="ticket_description"
+              textareaId={`op-ticket-edit-description-${selected.id}`}
+              disabled={saveDetails.isPending}
+            />
             <p className="op-quiet op-tkt-count">{detailsDraft.description.length}/4000</p>
             {saveDetails.isError && (
               <FieldError id="op-ticket-details-error" error={errText(saveDetails.error, 'Failed to save changes.')} />
@@ -1722,6 +1732,7 @@ function TicketThread({
           <label className="op-field">
             <span>Reply to {firstName}</span>
             <textarea
+              id="op-ticket-reply"
               name="comment"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
@@ -1732,6 +1743,13 @@ function TicketThread({
               disabled={post.isPending}
             />
           </label>
+          <AiWriteAssist
+            value={draft}
+            onApply={setDraft}
+            field="ticket_reply"
+            textareaId="op-ticket-reply"
+            disabled={post.isPending}
+          />
           <p className="op-quiet op-tkt-count">{draft.length}/4000</p>
           {post.isError && (
             <FieldError id="op-ticket-comment-error" error={errText(post.error, 'Failed to post comment.')} />

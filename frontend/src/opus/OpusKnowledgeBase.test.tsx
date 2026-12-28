@@ -14,7 +14,7 @@ window.HTMLElement.prototype.scrollIntoView = vi.fn();
 const h = vi.hoisted(() => ({
   listKbArticles: vi.fn(), getKbArticle: vi.fn(), listCanned: vi.fn(), getRoles: vi.fn(),
   createKbArticle: vi.fn(), updateKbArticle: vi.fn(), createCanned: vi.fn(),
-  deleteKbArticle: vi.fn(), deleteCanned: vi.fn(),
+  deleteKbArticle: vi.fn(), deleteCanned: vi.fn(), aiTextAssist: vi.fn(),
 }));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
@@ -272,6 +272,27 @@ describe('OpusKnowledgeBase canned responses', () => {
     await waitFor(() => expect(h.createCanned).toHaveBeenCalled());
     expect(h.createCanned.mock.calls[0][0]).toEqual({ title: 'Password reset steps', body: 'Use the self-service portal.' });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New canned response' })).toBeNull());
+  });
+
+  it('writing assistant on the canned body requests kb_body and applies into the template body', async () => {
+    h.aiTextAssist.mockResolvedValue({ suggestion: 'Use the self-service portal to reset your password.', mode: 'proofread', model: 'mimo-v2.5' });
+    renderKb();
+    await screen.findByText('VPN reset steps');
+    fireEvent.click(screen.getByRole('button', { name: /Canned responses/ }));
+    expect(await screen.findByText('No canned responses yet')).toBeTruthy();
+    fireEvent.click((await screen.findAllByRole('button', { name: /New canned response/ }))[0]);
+    const dialog = await screen.findByRole('dialog', { name: 'New canned response' });
+    const body = within(dialog).getByLabelText(/^Body/) as HTMLTextAreaElement;
+    fireEvent.change(body, { target: { value: 'use self-servise portal to reset pasword' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Improve writing' }));
+    await waitFor(() => expect(h.aiTextAssist).toHaveBeenCalled());
+    expect(h.aiTextAssist.mock.calls[0][0]).toEqual({
+      mode: 'proofread',
+      text: 'use self-servise portal to reset pasword',
+      field: 'kb_body',
+    });
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'Use suggestion' }));
+    await waitFor(() => expect(body).toHaveValue('Use the self-service portal to reset your password.'));
   });
 
   it('shows a role=status loading skeleton while canned responses load', async () => {

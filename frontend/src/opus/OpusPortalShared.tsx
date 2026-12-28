@@ -11,6 +11,7 @@ import {
 import type { Priority, Ticket, TicketStatus, TicketType } from '@/api/types';
 import { PRIORITIES, TICKET_TYPES } from '@/api/types';
 import Select from '@/components/Select';
+import AiWriteAssist from '@/components/AiWriteAssist';
 import { OpusDrawer, OpusModal } from './OpusDialog';
 import { Who } from './ui';
 
@@ -258,8 +259,15 @@ export function AskItDialog({ preset, onClose }: { preset: AskPreset; onClose: (
         )}
         <label className="op-field">
           <span>Details (optional)</span>
-          <textarea rows={4} value={details} disabled={pending} onChange={(e) => setDetails(e.target.value)} />
+          <textarea id="ask-it-details" rows={4} value={details} disabled={pending} onChange={(e) => setDetails(e.target.value)} />
         </label>
+        <AiWriteAssist
+          value={details}
+          onApply={setDetails}
+          field="portal_request"
+          textareaId="ask-it-details"
+          disabled={pending}
+        />
         <div className="op-p-formrow">
           <label className="op-field">
             <span>Category</span>
@@ -391,8 +399,15 @@ export function ConversationSheet({ ticket, onClose }: { ticket: Ticket; onClose
           <form className="op-p-reply" onSubmit={submitReply}>
             <label className="op-field">
               <span>Your reply</span>
-              <textarea rows={3} value={reply} disabled={pending} onChange={(e) => setReply(e.target.value)} />
+              <textarea id="portal-reply-text" rows={3} value={reply} disabled={pending} onChange={(e) => setReply(e.target.value)} />
             </label>
+            <AiWriteAssist
+              value={reply}
+              onApply={setReply}
+              field="portal_request"
+              textareaId="portal-reply-text"
+              disabled={pending}
+            />
             {ticket.status === 'OPEN' && (
               <p className="op-p-quiet">IT will mark this solved when the work is done — or reply if anything changes.</p>
             )}

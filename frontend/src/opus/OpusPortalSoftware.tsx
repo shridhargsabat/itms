@@ -65,7 +65,7 @@ export default function OpusPortalSoftware() {
                 </button>
               </li>
             ))}
-            {!mine.length && <li><OpusEmptyState compact icon={KeyRound} title="No software yet" /></li>}
+            {!mine.length && <li><OpusEmptyState compact icon={KeyRound} title="No software yet" description="Software IT has assigned to you will appear here." /></li>}
           </ul>
 
           {catalogue.length > 0 && (

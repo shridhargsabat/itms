@@ -77,7 +77,7 @@ export default function Modal({ title, onClose, children, zIndex = 60, preventCl
         e.preventDefault();
         return;
       }
-      if (suppressCancelRef.current || document.querySelector('[role="listbox"]')) {
+      if (suppressCancelRef.current || document.querySelector('[role="listbox"]') || document.querySelector('[data-ai-panel-open]')) {
         suppressCancelRef.current = false;
         e.preventDefault();
         return;
@@ -116,7 +116,8 @@ export default function Modal({ title, onClose, children, zIndex = 60, preventCl
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      suppressCancelRef.current = document.querySelector('[role="listbox"]') !== null;
+      suppressCancelRef.current =
+        document.querySelector('[role="listbox"]') !== null || document.querySelector('[data-ai-panel-open]') !== null;
       if (suppressCancelRef.current) return;
       e.stopPropagation();
     };

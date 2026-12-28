@@ -1129,6 +1129,27 @@ describe('opus.css control heights (audit #22)', () => {
     expect(readSrc('OpusPasswordFlow.tsx')).toContain('op-auth-submit');
   });
 
+  it('audit #29: opus login theme button/menu use opus tokens; dark Google is Google filled-dark', () => {
+    const themeBtn = css.match(/\.op-login-theme-btn\s*{([^}]*)}/)?.[1] ?? '';
+    expect(themeBtn, 'opus login theme button rule').toContain('background: var(--op-surface)');
+    expect(themeBtn).toContain('color: var(--op-ink)');
+    expect(themeBtn).toContain('width: var(--op-ctl)');
+    expect(themeBtn).toContain('height: var(--op-ctl)');
+    expect(css).toMatch(/\.op-login-theme-menu\s*{[^}]*background:\s*var\(--op-surface\)/);
+    expect(css).toMatch(/\.op-login-theme-item\.on\s*{[^}]*background:\s*var\(--op-tint\)/);
+    // Google filled-dark variant (bg/text/border per Google branding),
+    // scoped to opus-dark only so opus-light keeps the white button.
+    const darkGoogle = css.match(/\.dark\[data-family="opus"\] \.op-login-google\s*{([^}]*)}/)?.[1] ?? '';
+    expect(darkGoogle, 'opus-dark Google rule').toContain('background: #131314 !important');
+    expect(darkGoogle).toContain('color: #e3e3e3 !important');
+    expect(darkGoogle).toContain('border-color: #8e918f !important');
+    // The shared menu only takes the opus branch on the opus family.
+    const menuSrc = readFileSync(resolve(dir3, '../components/LoginThemeMenu.tsx'), 'utf8');
+    expect(menuSrc).toContain("info.family === 'opus'");
+    expect(menuSrc).toContain('op-login-theme-btn');
+    expect(menuSrc).toContain('op-login-theme-menu');
+  });
+
   it('no opus view reintroduces inline 32/36px button heights (compact class instead)', () => {
     for (const f of ['OpusMasters.tsx', 'OpusKnowledgeBase.tsx', 'OpusRequests.tsx', 'OpusOnboarding.tsx']) {
       expect(readSrc(f), f).not.toMatch(/minHeight:\s*3[26]/);
@@ -1162,5 +1183,40 @@ describe('opus.css control heights (audit #22)', () => {
     const secHead = css.match(/\.op-p-sec-head\s*{([^}]*)}/)?.[1] ?? '';
     expect(secHead, '.op-p-sec-head rule').toContain('min-height: var(--op-ctl)');
     expect(secHead, '.op-p-sec-head rule').not.toContain('46px');
+  });
+});
+
+describe('opus.css dashboard KPI tiles + header row (audit #28)', () => {
+  it('figure tiles are a flex column with the value anchored to the tile bottom', () => {
+    const tile = css.match(/\.op-figures button\s*{([^}]*)}/)?.[1] ?? '';
+    expect(tile, '.op-figures button rule').toContain('display: flex');
+    expect(tile, '.op-figures button rule').toContain('flex-direction: column');
+    const value = css.match(/\.op-figures strong\s*{([^}]*)}/)?.[1] ?? '';
+    expect(value, '.op-figures strong rule').toContain('margin-top: auto');
+  });
+
+  it('last figure spans the remainder at ≤1100px (3-col) and full width at ≤640px (2-col)', () => {
+    const i1100 = css.indexOf('.op-figures { grid-template-columns: repeat(3');
+    expect(i1100).toBeGreaterThan(-1);
+    const seg1100 = css.slice(css.lastIndexOf('@media (max-width: 1100px)', i1100), css.indexOf('\n}', i1100));
+    expect(seg1100).toContain('.op-figures button:last-child { grid-column: span 2; }');
+
+    const i640 = css.indexOf('.op-figures { grid-template-columns: repeat(2');
+    expect(i640).toBeGreaterThan(-1);
+    const seg640 = css.slice(css.lastIndexOf('@media (max-width: 640px)', i640), css.indexOf('\n}', i640));
+    expect(seg640).toContain('.op-figures button:last-child { grid-column: 1 / -1; }');
+  });
+
+  it('phone header keeps period control + See reports on one nowrap row (dashboard-scoped)', () => {
+    const i640 = css.indexOf('.op-figures { grid-template-columns: repeat(2');
+    const seg640 = css.slice(css.lastIndexOf('@media (max-width: 640px)', i640), css.indexOf('\n}', i640));
+    expect(seg640).toContain('.op-dash-tools { flex-wrap: nowrap; width: 100%; gap: 8px; }');
+    expect(seg640).toContain('.op-dash-tools .op-choice { flex: 1 1 auto; min-width: 0; }');
+    expect(seg640).toContain('.op-dash-tools .op-btn { flex: none; white-space: nowrap; }');
+    // The nowrap row is scoped to the Dashboard header — the shared
+    // .op-head-tools wrap (tickets/assets/…) must stay untouched.
+    const dashSrc = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'OpusDashboard.tsx'), 'utf8');
+    expect(dashSrc).toContain('op-head-tools op-dash-tools');
+    expect(seg640).not.toContain('.op-head-tools { flex-wrap: nowrap');
   });
 });

@@ -164,7 +164,7 @@ export default function OpusDashboard() {
     <div>
       <header className="op-page-head">
         <h1>Dashboard</h1>
-        <div className="op-head-tools">
+        <div className="op-head-tools op-dash-tools">
           <Choice
             label="Ticket period"
             options={Object.keys(PERIODS) as Period[]}

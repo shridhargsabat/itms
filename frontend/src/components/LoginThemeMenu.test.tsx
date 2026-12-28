@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import LoginThemeMenu from './LoginThemeMenu';
 import Login from '@/views/Login';
+import { setThemeModeLocal } from '@/lib/theme';
 // RTL auto-cleanup needs globals (off in this repo), so clean up explicitly:
 // with several tests per file one render would otherwise leak into the next.
 afterEach(cleanup);
@@ -58,7 +59,10 @@ describe('login theme menu', () => {
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
-  it('chip is theme-agnostic and fixed to the corner', () => {
+  it('chip is theme-agnostic and fixed to the corner (non-opus families)', () => {
+    // Audit #29: opus is the one exception (icon-only opus-token button,
+    // pinned below); every other family keeps the fixed dark chip.
+    setThemeModeLocal('calm-light');
     render(<LoginThemeMenu />);
     const trigger = screen.getByRole('button', { name: /login theme/i });
     // Fixed corner placement…
@@ -70,6 +74,28 @@ describe('login theme menu', () => {
     expect(trigger.className).toContain('text-zinc-100');
     expect(trigger.className).not.toContain('bg-surface');
     expect(trigger.className).not.toContain('text-primary');
+  });
+  it('opus modes render the icon-only opus-token trigger, not the black chip (audit #29)', () => {
+    setThemeModeLocal('opus-dark');
+    render(<LoginThemeMenu />);
+    const trigger = screen.getByRole('button', { name: /login theme: opus dark/i });
+    // Icon-only button in opus tokens: no text label, no zinc chip colours.
+    expect(trigger).toHaveClass('op-login-theme-btn');
+    expect(trigger.className).not.toContain('bg-zinc-900');
+    expect(trigger.textContent.trim()).toBe('');
+    expect(trigger.querySelector('svg')).not.toBeNull();
+    // The open panel matches (opus surface, opus items, checked marked).
+    fireEvent.click(trigger);
+    const menu = screen.getByRole('menu');
+    expect(menu).toHaveClass('op-login-theme-menu');
+    expect(menu.className).not.toContain('bg-zinc-900');
+    const onItem = screen.getByRole('menuitemradio', { name: /opus dark/i });
+    expect(onItem).toHaveClass('op-login-theme-item');
+    expect(onItem).toHaveClass('on');
+    // Picking a non-opus family restores the agnostic dark chip.
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Calm' }));
+    expect(localStorage.getItem('itms_theme')).toBe('calm-light');
+    expect(screen.getByRole('button', { name: /login theme/i })).toHaveClass('bg-zinc-900');
   });
   it('selecting a theme re-routes the login skin', async () => {
     render(

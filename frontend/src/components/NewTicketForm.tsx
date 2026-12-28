@@ -12,9 +12,10 @@ import {
 import { PRIORITIES, TICKET_TYPES } from '@/api/types';
 import type { CreateTicketInput, TicketTemplate } from '@/api/types';
 import { Button } from '@/components/Button';
+import AiWriteAssist from '@/components/AiWriteAssist';
 import { FieldError, errProps } from '@/components/FieldError';
 import Select from '@/components/Select';
-import { inputCls, labelCls } from '@/lib/utils';
+import { cn, inputCls, labelCls } from '@/lib/utils';
 
 // CT-06: backend title cap is 255 — the UI must allow the same.
 const TITLE_MAX = 255;
@@ -169,9 +170,19 @@ export default function NewTicketForm({
         <FieldError id="new-ticket-title-error" error={titleError} />
       </div>
       <div>
-        <label className={labelCls} htmlFor="new-ticket-description">
-          Description
-        </label>
+        <div className="flex items-start justify-between gap-2">
+          <label className={cn(labelCls, 'mb-0 shrink-0 pt-2')} htmlFor="new-ticket-description">
+            Description
+          </label>
+          <AiWriteAssist
+            value={form.description ?? ''}
+            onApply={(suggestion) => set('description', suggestion)}
+            field="ticket_description"
+            textareaId="new-ticket-description"
+            disabled={mutation.isPending}
+            className="min-w-0 flex-1"
+          />
+        </div>
         <textarea
           id="new-ticket-description"
           name="description"

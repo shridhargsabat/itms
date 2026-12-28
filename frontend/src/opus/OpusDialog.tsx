@@ -57,6 +57,8 @@ function useOpusDialogTrap(
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        // An open AiWriteAssist panel owns Escape (closes only itself).
+        if (document.querySelector('[data-ai-panel-open]')) return;
         if (!pendingRef.current) onCloseRef.current();
         return;
       }

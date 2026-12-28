@@ -256,7 +256,7 @@ export default function OpusAuditLog() {
             compact
             icon={ScrollText}
             title={hasFilters ? `No matches among the ${FILTER_WINDOW} most recent events` : 'No audit entries yet'}
-            description={hasFilters ? undefined : 'Events will appear here as users make changes across the workspace.'}
+            description={hasFilters ? 'Try different filters to see other events in the recent window.' : 'Events will appear here as users make changes across the workspace.'}
           />
         </div>
       ) : (

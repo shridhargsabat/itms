@@ -249,7 +249,7 @@ export default function OpusCMDB() {
                       </tr>
                     ))}
                     {pageRows.length === 0 && (
-                      <tr><td colSpan={4}><OpusEmptyState compact icon={Network} title={query.trim() ? `No configuration items match "${query.trim()}"` : 'No configuration items found'} /></td></tr>
+                      <tr><td colSpan={4}><OpusEmptyState compact icon={Network} title={query.trim() ? `No configuration items match "${query.trim()}"` : 'No configuration items found'} description={query.trim() ? 'Try a different search.' : 'No configuration items found in the topology yet.'} /></td></tr>
                     )}
                   </tbody>
                 </table>
@@ -268,7 +268,9 @@ export default function OpusCMDB() {
         <div className="op-cmdb-side">
           {/* Audit #26: one header for the selected configuration item —
               identity shown once, Link action beside it, impact below. */}
-          {(selected || root) && (
+          {/* Blank the detail pane when the search matches nothing — the
+              previously selected CI would otherwise linger beside an empty list. */}
+          {(filtered.length > 0 && (selected || root)) && (
             <section data-testid="ci-detail" className="op-cmdb-panel" aria-label="Selected configuration item">
               <div className="op-cmdb-impacthead">
                 <span className="op-cmdb-tag">{selected?.asset_tag ?? root?.asset_tag ?? impact.data?.root_asset_id}</span>
