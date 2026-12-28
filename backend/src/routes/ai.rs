@@ -9,7 +9,7 @@
 //! Contract (pinned with the frontend card):
 //!   req  `{"mode":"proofread|reframe|concise|formal","text":"…",
 //!          "field":"ticket_description|ticket_reply|kb_body|portal_request"}`
-//!   200  `{"suggestion":"…","mode":"proofread","model":"mimo-v2.5"}`
+//!   200  `{"suggestion":"…","mode":"proofread","model":"mimo-v2.6-flash"}`
 //!   401 unauthenticated · 422 invalid mode / empty / >6000 chars ·
 //!   429 per-user rate limit · 503 API key unset · 502/504 provider failure.
 //!
@@ -704,7 +704,7 @@ mod tests {
     fn mock_config(endpoint: String, timeout_ms: u64) -> LlmConfig {
         LlmConfig {
             endpoint,
-            model: "mimo-v2.5".to_string(),
+            model: crate::llm::DEFAULT_MODEL.to_string(),
             timeout: Duration::from_millis(timeout_ms),
             max_retries: 0,
         }
@@ -753,7 +753,7 @@ mod tests {
         .unwrap();
         assert_eq!(out.suggestion, "Please fix INC-1001.");
         assert_eq!(out.mode, "proofread");
-        assert_eq!(out.model, "mimo-v2.5");
+        assert_eq!(out.model, "mimo-v2.6-flash");
     }
 
     #[tokio::test]
@@ -1010,7 +1010,7 @@ mod tests {
             diff["output_chars"],
             "SECRET-SUGGESTION-TEXT".chars().count() as u64
         );
-        assert_eq!(diff["model"], "mimo-v2.5");
+        assert_eq!(diff["model"], "mimo-v2.6-flash");
         let diff_text = diff.to_string();
         assert!(
             !diff_text.contains("SECRET-INPUT"),

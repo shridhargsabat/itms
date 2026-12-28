@@ -2,7 +2,7 @@
 # #90: base images pinned by DIGEST (no mutable tags); runtime runs as
 # unprivileged user 10001 with a chown'd /app/uploads (volume-mounted).
 # invoice-parse feature: poppler-utils added for pdftoppm (scanned-PDF -> PNG
-# rasterization before mimo-v2.5 OCR).
+# rasterization before mimo-v2.6-flash OCR).
 # CRITICAL (glibc match): the BUILDER must be a bookworm-based Rust image so the
 # compiled `server` binary links against glibc 2.36 — the runtime stage is
 # debian:bookworm-slim (glibc 2.36). A trixie-based builder (rust:1.97-slim

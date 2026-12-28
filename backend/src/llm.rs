@@ -16,7 +16,14 @@ use serde_json::{json, Value};
 /// Default OpenCode Go chat-completions endpoint.
 pub const DEFAULT_ENDPOINT: &str = "https://opencode.ai/zen/go/v1/chat/completions";
 /// Default model when `LLM_MODEL` is unset/blank.
-pub const DEFAULT_MODEL: &str = "mimo-v2.5";
+pub const DEFAULT_MODEL: &str = "mimo-v2.6-flash";
+/// Header the OpenCode Go relay requires on every request for routing
+/// affinity: without `x-opencode-session` it answers
+/// `400 MissingSessionID` instead of routing the call.
+pub const SESSION_HEADER: &str = "x-opencode-session";
+/// Opaque per-service session value for [`SESSION_HEADER`]. Routing
+/// affinity only — carries no prompt text, user data, or secret.
+pub const SESSION_VALUE: &str = "itms-backend-llm";
 /// Per-request timeout for a single provider call.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 /// Bounded retries for transport-level failures (never for HTTP 4xx/5xx
@@ -53,7 +60,7 @@ pub fn endpoint() -> String {
     non_blank_env("LLM_ENDPOINT").unwrap_or_else(|| DEFAULT_ENDPOINT.to_string())
 }
 
-/// Model name: `LLM_MODEL` override, else `mimo-v2.5`. Blank counts as unset.
+/// Model name: `LLM_MODEL` override, else `mimo-v2.6-flash`. Blank counts as unset.
 pub fn model() -> String {
     non_blank_env("LLM_MODEL").unwrap_or_else(|| DEFAULT_MODEL.to_string())
 }
@@ -151,6 +158,7 @@ pub async fn chat_completion(
         let send = client
             .post(&config.endpoint)
             .bearer_auth(api_key)
+            .header(SESSION_HEADER, SESSION_VALUE)
             .json(&body)
             .send()
             .await;
@@ -229,12 +237,94 @@ mod tests {
 
     #[test]
     fn default_model_and_endpoint_are_the_pinned_contract() {
-        assert_eq!(DEFAULT_MODEL, "mimo-v2.5");
+        assert_eq!(DEFAULT_MODEL, "mimo-v2.6-flash");
+        assert_eq!(SESSION_HEADER, "x-opencode-session");
+        assert!(!SESSION_VALUE.trim().is_empty());
         assert_eq!(
             DEFAULT_ENDPOINT,
             "https://opencode.ai/zen/go/v1/chat/completions"
         );
         assert_eq!(DEFAULT_TIMEOUT, Duration::from_secs(30));
+    }
+
+    /// Read one HTTP request (headers + Content-Length body) off the mock socket.
+    async fn read_http_request(sock: &mut tokio::net::TcpStream) -> String {
+        use tokio::io::AsyncReadExt;
+        let mut buf: Vec<u8> = Vec::new();
+        let mut chunk = [0u8; 8192];
+        loop {
+            match sock.read(&mut chunk).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            }
+            let text = String::from_utf8_lossy(&buf);
+            if let Some(pos) = text.find("\r\n\r\n") {
+                let content_length: usize = text[..pos]
+                    .lines()
+                    .find_map(|l| {
+                        let (name, value) = l.split_once(':')?;
+                        name.trim()
+                            .eq_ignore_ascii_case("content-length")
+                            .then(|| value.trim().parse().ok())
+                            .flatten()
+                    })
+                    .unwrap_or(0);
+                if buf.len() >= pos + 4 + content_length {
+                    break;
+                }
+            }
+        }
+        String::from_utf8_lossy(&buf).into_owned()
+    }
+
+    #[tokio::test]
+    async fn chat_completion_sends_session_header_and_default_model() {
+        use std::sync::{Arc, Mutex};
+        use tokio::io::AsyncWriteExt;
+
+        let captured: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+        let captured_writer = captured.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let request = read_http_request(&mut sock).await;
+                *captured_writer.lock().unwrap() = Some(request);
+                let body = json!({"choices": [{"message": {"content": "fixed text"}}]}).to_string();
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.flush().await;
+            }
+        });
+
+        let cfg = LlmConfig {
+            endpoint: format!("http://127.0.0.1:{port}/v1/chat/completions"),
+            model: DEFAULT_MODEL.to_string(),
+            timeout: Duration::from_secs(5),
+            max_retries: 0,
+        };
+        let out = chat_completion(&cfg, "sk-test", "system prompt", "user prompt")
+            .await
+            .unwrap();
+        assert_eq!(out, "fixed text");
+
+        let request = captured
+            .lock()
+            .unwrap()
+            .clone()
+            .expect("mock captured request");
+        let lowered = request.to_lowercase();
+        assert!(
+            lowered.contains(&format!("{SESSION_HEADER}: {SESSION_VALUE}")),
+            "missing session header in request: {request}"
+        );
+        assert!(
+            request.contains("\"model\":\"mimo-v2.6-flash\""),
+            "wrong model in request body: {request}"
+        );
     }
 
     #[tokio::test]

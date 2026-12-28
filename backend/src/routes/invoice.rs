@@ -3,7 +3,7 @@
 //! Pipeline (Task 2-6):
 //!   1. `extract_text` — free text-layer extraction via `pdf-extract`.
 //!   2. `ocr_pdf` — if the text layer is effectively empty (scanned PDF),
-//!      rasterize each page with `pdftoppm` and OCR it with `mimo-v2.5`
+//!      rasterize each page with `pdftoppm` and OCR it with `mimo-v2.6-flash`
 //!      (OpenCode Go) using the OpenAI `image_url` OBJECT envelope
 //!      (live-verified 2026-08-20 — the content-string form garbles numbers).
 //!   3. `extract_items` — PURE-LLM line-split + per-field extraction into strict
@@ -95,7 +95,7 @@ fn normalize(s: &str) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// Task 3: OCR scanned PDFs with mimo-v2.5
+// Task 3: OCR scanned PDFs with mimo-v2.6-flash
 // ---------------------------------------------------------------------------
 
 /// Rasterize every page of a PDF to PNGs in a temp dir; returns page paths.
@@ -153,8 +153,12 @@ fn configured_opencode_key(state: &AppState) -> Option<&str> {
         .filter(|k| !k.trim().is_empty())
 }
 
-/// OCR one rasterized page with mimo-v2.5 (OpenAI image_url object envelope).
-async fn ocr_page(state: &AppState, png_path: &std::path::Path) -> Result<String, AppError> {
+/// OCR one rasterized page with mimo-v2.6-flash (OpenAI image_url object envelope).
+async fn ocr_page(
+    state: &AppState,
+    png_path: &std::path::Path,
+    endpoint: &str,
+) -> Result<String, AppError> {
     let key = configured_opencode_key(state).ok_or_else(|| {
         AppError::new(StatusCode::SERVICE_UNAVAILABLE, "OCR not configured: OPENCODE_GO_API_KEY is not set")
     })?;
@@ -168,7 +172,7 @@ async fn ocr_page(state: &AppState, png_path: &std::path::Path) -> Result<String
         .map_err(|e| AppError::new(StatusCode::INTERNAL_SERVER_ERROR, format!("http client: {e}")))?;
 
     let body = json!({
-        "model": "mimo-v2.5",
+        "model": crate::llm::DEFAULT_MODEL,
         "messages": [{
             "role": "user",
             "content": [
@@ -181,8 +185,9 @@ async fn ocr_page(state: &AppState, png_path: &std::path::Path) -> Result<String
     });
 
     let resp = client
-        .post(OPENCODE_GO_URL)
+        .post(endpoint)
         .bearer_auth(key)
+        .header(crate::llm::SESSION_HEADER, crate::llm::SESSION_VALUE)
         .json(&body)
         .send()
         .await
@@ -225,7 +230,7 @@ async fn ocr_pdf(state: &AppState, pdf_path: &std::path::Path) -> Result<String,
     let mut parts = Vec::new();
     let mut outcome = Ok(());
     for p in &pages {
-        match ocr_page(state, p).await {
+        match ocr_page(state, p, OPENCODE_GO_URL).await {
             Ok(text) => parts.push(text),
             Err(e) => {
                 outcome = Err(e);
@@ -245,10 +250,14 @@ async fn ocr_pdf(state: &AppState, pdf_path: &std::path::Path) -> Result<String,
 // Task 4: pure-LLM line-split + field extraction
 // ---------------------------------------------------------------------------
 
-/// Ask mimo-v2.5 to split the invoice text into line items and extract fields
+/// Ask mimo-v2.6-flash to split the invoice text into line items and extract fields
 /// as strict JSON. Runs at most 2 attempts (initial + one retry); on persistent
 /// failure returns the `parse_error` message, never a regex guess.
-async fn extract_items(state: &AppState, text: &str) -> Result<Vec<InvoiceDraft>, AppError> {
+async fn extract_items(
+    state: &AppState,
+    text: &str,
+    endpoint: &str,
+) -> Result<Vec<InvoiceDraft>, AppError> {
     let key = configured_opencode_key(state).ok_or_else(|| {
         AppError::new(StatusCode::SERVICE_UNAVAILABLE, "invoice parsing not configured: OPENCODE_GO_API_KEY is not set")
     })?;
@@ -271,7 +280,7 @@ async fn extract_items(state: &AppState, text: &str) -> Result<Vec<InvoiceDraft>
     let attempts = vec![system.to_string(), format!("{system} AGAIN: output ONLY the raw JSON array. No text around it.")];
     for instruction in attempts {
         let body = json!({
-            "model": "mimo-v2.5",
+            "model": crate::llm::DEFAULT_MODEL,
             "messages": [
                 {"role": "system", "content": instruction},
                 {"role": "user", "content": text}
@@ -280,8 +289,9 @@ async fn extract_items(state: &AppState, text: &str) -> Result<Vec<InvoiceDraft>
             "temperature": 0.0
         });
         let resp = client
-            .post(OPENCODE_GO_URL)
+            .post(endpoint)
             .bearer_auth(key)
+            .header(crate::llm::SESSION_HEADER, crate::llm::SESSION_VALUE)
             .json(&body)
             .send()
             .await
@@ -411,7 +421,7 @@ pub async fn parse_invoice(
         }));
     }
 
-    match extract_items(&state, &final_text).await {
+    match extract_items(&state, &final_text, OPENCODE_GO_URL).await {
         Ok(drafts) => Ok(Json(InvoiceParseResponse {
             drafts,
             source,
@@ -723,8 +733,140 @@ mod tests {
     #[tokio::test]
     async fn empty_key_gates_at_503_without_upstream_call() {
         let state = state_with_key(Some(String::new()));
-        let err = extract_items(&state, "invoice text").await.unwrap_err();
+        let err = extract_items(&state, "invoice text", OPENCODE_GO_URL)
+            .await
+            .unwrap_err();
         assert_eq!(err.status, StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    // ── mock provider capturing the outgoing request ────────────────────
+
+    async fn read_http_request(sock: &mut tokio::net::TcpStream) -> String {
+        use tokio::io::AsyncReadExt;
+        let mut buf: Vec<u8> = Vec::new();
+        let mut chunk = [0u8; 8192];
+        loop {
+            match sock.read(&mut chunk).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => buf.extend_from_slice(&chunk[..n]),
+            }
+            let text = String::from_utf8_lossy(&buf);
+            if let Some(pos) = text.find("\r\n\r\n") {
+                let content_length: usize = text[..pos]
+                    .lines()
+                    .find_map(|l| {
+                        let (name, value) = l.split_once(':')?;
+                        name.trim()
+                            .eq_ignore_ascii_case("content-length")
+                            .then(|| value.trim().parse().ok())
+                            .flatten()
+                    })
+                    .unwrap_or(0);
+                if buf.len() >= pos + 4 + content_length {
+                    break;
+                }
+            }
+        }
+        String::from_utf8_lossy(&buf).into_owned()
+    }
+
+    /// One-shot-per-connection mock returning `content` as the completion;
+    /// every captured request lands in the returned vector.
+    async fn spawn_capturing_mock(
+        content: &str,
+    ) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use tokio::io::AsyncWriteExt;
+        let captured = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let writer = captured.clone();
+        let content = content.to_string();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    break;
+                };
+                let writer = writer.clone();
+                let content = content.clone();
+                tokio::spawn(async move {
+                    let request = read_http_request(&mut sock).await;
+                    writer.lock().unwrap().push(request);
+                    let body = json!({"choices": [{"message": {"content": content}}]}).to_string();
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                    let _ = sock.flush().await;
+                });
+            }
+        });
+        (
+            format!("http://127.0.0.1:{port}/v1/chat/completions"),
+            captured,
+        )
+    }
+
+    fn assert_session_header_and_model(requests: &[String]) {
+        assert_eq!(
+            requests.len(),
+            1,
+            "expected one provider call: {requests:?}"
+        );
+        let request = &requests[0];
+        let lowered = request.to_lowercase();
+        assert!(
+            lowered.contains(&format!(
+                "{}: {}",
+                crate::llm::SESSION_HEADER,
+                crate::llm::SESSION_VALUE
+            )),
+            "missing session header in request: {request}"
+        );
+        assert!(
+            request.contains("\"model\":\"mimo-v2.6-flash\""),
+            "wrong model in request body: {request}"
+        );
+    }
+
+    #[tokio::test]
+    async fn ocr_page_sends_session_header_and_default_model() {
+        let (endpoint, captured) = spawn_capturing_mock("Serial:  SN-1").await;
+        let png = std::env::temp_dir().join(format!("llm_ocr_probe_{}.png", Uuid::new_v4()));
+        std::fs::write(&png, b"fake png bytes").unwrap();
+        let state = state_with_key(Some("sk-test".to_string()));
+        let result = ocr_page(&state, &png, &endpoint).await;
+        let _ = std::fs::remove_file(&png);
+        let out = result.unwrap();
+        assert_eq!(out, "Serial: SN-1");
+        let requests = captured.lock().unwrap().clone();
+        assert_session_header_and_model(&requests);
+        // OCR envelope unchanged: max_tokens 4000 / temperature 0.1.
+        assert!(
+            requests[0].contains("\"max_tokens\":4000"),
+            "{}",
+            requests[0]
+        );
+        assert!(
+            requests[0].contains("\"temperature\":0.1"),
+            "{}",
+            requests[0]
+        );
+    }
+
+    #[tokio::test]
+    async fn extract_items_sends_session_header_and_default_model() {
+        let content = r#"[{"name":"Dell Latitude 5440","serialNumber":"SN-X","category":"LAPTOP","unitCost":125000,"purchaseDate":"2026-01-15","warrantyExpiry":null,"vendorGuess":null,"confidence":{"name":1.0}}]"#;
+        let (endpoint, captured) = spawn_capturing_mock(content).await;
+        let state = state_with_key(Some("sk-test".to_string()));
+        let drafts = extract_items(&state, "invoice text", &endpoint)
+            .await
+            .unwrap();
+        assert_eq!(drafts.len(), 1);
+        assert_eq!(drafts[0].name.as_deref(), Some("Dell Latitude 5440"));
+        let requests = captured.lock().unwrap().clone();
+        assert_session_header_and_model(&requests);
+        assert!(requests[0].contains("\"temperature\":0"), "{}", requests[0]);
     }
 
     /// R3-OPS-29 (#292): a failed rasterize/OCR leaves no itms_ocr_* temp
