@@ -219,6 +219,21 @@ describe('opus.css phone top-bar nav polish (QA sweep P3)', () => {
     expect(body).toContain('scroll-snap-align: start');
   });
 
+  // Top-nav More menu showed nothing: the menu rendered absolute inside
+  // .op-nav (overflow-x:auto ⇒ overflow-y computes to auto, 44px clip), so
+  // it was clipped and un-hit-testable. OpusMenu now portals it to <body>
+  // as position:fixed — pin that contract in CSS: fixed (never absolute),
+  // z-index above the sticky top bar (40), viewport-capped height.
+  it('op-menu is fixed at z>=60 with a viewport-capped height (portal escape from .op-nav clip)', () => {
+    const body = css.match(/\.op-menu\s*{([^}]*)}/)?.[1] ?? '';
+    expect(body).toMatch(/position:\s*fixed/);
+    expect(body).not.toMatch(/position:\s*absolute/);
+    const z = Number(body.match(/z-index:\s*(\d+)/)?.[1] ?? 0);
+    expect(z).toBeGreaterThanOrEqual(60);
+    expect(body).toContain('max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom))');
+    expect(body).toContain('overflow-y: auto');
+  });
+
   // Audit #5 jitter: the active pill must not change font weight (bolding
   // widened the link ~2px and shifted its neighbours), and the desktop
   // More <button> must take size/weight from .op-navlink like its sibling
