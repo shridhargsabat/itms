@@ -320,9 +320,16 @@
 [data-family="opus"] .op-account:hover { background: var(--op-hover); }
 [data-family="opus"] .op-account .op-face { width: 32px; height: 32px; font-size: 13px; background: var(--op-ink); color: var(--op-bg); border-radius: 50%; }
 [data-family="opus"] .op-menu-wrap { position: relative; flex: none; }
+/* Rendered via createPortal to <body> (OpusMenu in ui.tsx) with fixed
+   coordinates anchored to the trigger: an in-place absolute menu inside
+   .op-nav (overflow-x:auto => overflow-y computes to auto, 44px clip box)
+   was clipped invisible and un-hit-testable. z-index 60 sits above the
+   sticky top bar (z-40). max-height + internal scroll keep a tall menu
+   inside a short viewport; placement clamping lives in OpusMenu.place(). */
 [data-family="opus"] .op-menu {
-  position: absolute; top: calc(100% + 8px); right: 0; z-index: 60;
-  width: min(300px, calc(100dvw - 32px)); max-width: calc(100dvw - 32px);
+  position: fixed; z-index: 60;
+  width: min(300px, calc(100dvw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right))); max-width: calc(100dvw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right));
+  max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto; box-sizing: border-box;
   padding: 18px; border: 1px solid var(--op-line-strong); border-radius: 18px;
   background: var(--op-surface); color: var(--op-ink);
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.22);

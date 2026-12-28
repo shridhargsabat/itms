@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEventHandler, type MouseEventHandler, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEventHandler, type MouseEventHandler, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { clearSession, getRoles, logout } from '@/api/client';
@@ -523,11 +524,62 @@ export function OpusMenu({
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
 
   const close = () => {
     setOpen(false);
+    setPos(null);
     onClose?.();
   };
+
+  // Anchor the portaled (position:fixed) menu to the trigger: below it,
+  // right-aligned to the trigger's right edge, clamped inside the viewport
+  // (flipping above when there is no room below). Measured in a layout
+  // effect after the portal mounts — before paint — so the first frame is
+  // already in place; the provisional 0,0/hidden style never shows.
+  // Clamp margins include the device safe-area insets (measured via a
+  // throwaway probe — env() insets are not directly readable in JS), so a
+  // landscape-notch viewport never parks the menu under the notch.
+  const place = useCallback(() => {
+    const wrap = wrapRef.current;
+    const menu = menuRef.current;
+    if (!wrap || !menu) return;
+    const r = wrap.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const probe = document.createElement('div');
+    probe.style.cssText =
+      'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    document.body.appendChild(probe);
+    const pcs = getComputedStyle(probe);
+    const inset = {
+      top: parseFloat(pcs.paddingTop) || 0,
+      right: parseFloat(pcs.paddingRight) || 0,
+      bottom: parseFloat(pcs.paddingBottom) || 0,
+      left: parseFloat(pcs.paddingLeft) || 0,
+    };
+    probe.remove();
+    const minLeft = 8 + inset.left;
+    const minTop = 8 + inset.top;
+    const maxLeft = vw - inset.right - 8;
+    const maxTop = vh - inset.bottom - 8;
+    const w = menu.offsetWidth || Math.min(300, Math.max(0, vw - 32 - inset.left - inset.right));
+    const h = menu.offsetHeight;
+    const left = Math.max(minLeft, Math.min(r.right - w, Math.max(minLeft, maxLeft)));
+    let top = r.bottom + 8;
+    if (h > 0 && top + h > maxTop) {
+      const above = r.top - h - 8;
+      top = above >= minTop ? above : Math.max(minTop, maxTop - h);
+    }
+    setPos((prev) =>
+      prev && Math.abs(prev.top - top) < 0.5 && Math.abs(prev.left - left) < 0.5 ? prev : { top, left },
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    if (open) place();
+  }, [open, place]);
 
   useEffect(() => {
     if (!open) return;
@@ -538,17 +590,31 @@ export function OpusMenu({
       }
     };
     const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) close();
+      // The menu is portaled to <body>, OUTSIDE the trigger wrapper — a
+      // wrap-only check would close (unmount) the menu on mousedown inside
+      // it, swallowing the row's click (Sign out, theme). Ignore targets
+      // inside either subtree.
+      const t = e.target as Node;
+      if (wrapRef.current?.contains(t) || menuRef.current?.contains(t)) return;
+      close();
     };
+    // Follow the trigger when the nav strip scrolls horizontally (capture
+    // phase catches inner scrollers too) or the window resizes, instead of
+    // detaching from it.
+    const onReposition = () => place();
     document.addEventListener('keydown', onKey);
     document.addEventListener('mousedown', onDown);
+    window.addEventListener('resize', onReposition);
+    document.addEventListener('scroll', onReposition, true);
     return () => {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('resize', onReposition);
+      document.removeEventListener('scroll', onReposition, true);
     };
     // close is stable enough for this mount-once-per-open wiring
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, place]);
 
   return (
     <div className="op-menu-wrap" ref={wrapRef}>
@@ -559,11 +625,28 @@ export function OpusMenu({
           'aria-haspopup': 'menu',
         })}
       </div>
-      {open && (
-        <div className="op-menu" role="menu" aria-label={label}>
-          {children(close)}
-        </div>
-      )}
+      {/* Portaled to <body>: the More trigger lives inside .op-nav, whose
+          overflow-x:auto computes overflow-y to auto (44px clip) — an
+          in-place absolute menu is clipped and un-hit-testable there.
+          position:fixed + the measured anchoring above puts it over the
+          page, clear of every scroll container / containing block. */}
+      {open &&
+        createPortal(
+          <div
+            className="op-menu"
+            role="menu"
+            aria-label={label}
+            ref={menuRef}
+            style={{
+              top: pos?.top ?? 0,
+              left: pos?.left ?? 0,
+              visibility: pos ? undefined : 'hidden',
+            }}
+          >
+            {children(close)}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
