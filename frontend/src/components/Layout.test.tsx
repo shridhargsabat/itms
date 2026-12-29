@@ -125,3 +125,27 @@ describe('Layout profile popover (Task 16, MWG wave C)', () => {
     expect(screen.queryByRole('menu', { name: 'Profile' })).not.toBeInTheDocument();
   });
 });
+
+describe('Layout shell motion (C13)', () => {
+  it('sidebar and main carry no layout transition (no width/margin animation, plan M16)', () => {
+    renderLayout();
+    const aside = document.querySelector('aside');
+    const main = document.querySelector('main');
+    expect(aside).not.toBeNull();
+    expect(main).not.toBeNull();
+    expect(aside?.className).not.toContain('transition-all');
+    expect(main?.className).not.toContain('transition-all');
+    // Collapse state still swaps width instantly via w-60/w-16 classes.
+    expect(aside?.className).toMatch(/w-(60|16)/);
+  });
+
+  it('route outlet renders through PageTransition (data-mo-page)', () => {
+    renderLayout();
+    expect(document.querySelector('[data-mo-page]')).not.toBeNull();
+  });
+
+  it('profile popover surface carries the shared mo-menu entrance', () => {
+    const { menu } = openProfile();
+    expect(menu.className).toContain('mo-menu');
+  });
+});

@@ -10,6 +10,7 @@ import BottomNav from '@/components/BottomNav';
 import NotificationsBell from '@/components/NotificationsBell';
 import ThemeToggle from '@/components/ThemeToggle';
 import UpdateToast from '@/components/UpdateToast';
+import { PageTransition } from '@/motion/PageTransition';
 
 /** Counts shown beside Assets/Tickets in the calm nav (metrics query is shared/cached). */
 function useNavCounts(): Record<string, number> {
@@ -125,9 +126,20 @@ export default function CalmShell() {
       </aside>
 
       <main className="calm-main">
-        <div key={location.pathname}>
+        {/* Opacity-only route entrance at calm tempo (.mo-page tokens);
+            scroll-to-top effect above stays the navigation contract. */}
+        <PageTransition
+          routeKey={location.pathname}
+          skeleton={
+            <div role="status" aria-label="Loading page" style={{ display: 'grid', gap: 12 }}>
+              <div className="calm-skel" style={{ width: '40%' }} />
+              <div className="calm-skel" />
+              <div className="calm-skel" style={{ width: '75%' }} />
+            </div>
+          }
+        >
           <Outlet />
-        </div>
+        </PageTransition>
       </main>
     </div>
   );
