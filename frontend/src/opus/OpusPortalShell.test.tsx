@@ -117,11 +117,12 @@ describe('shouldRedirectToPortal (AppShell requester guard)', () => {
     expect(shouldRedirectToPortal({ ...base, signedIn: false })).toBe(false);
     expect(shouldRedirectToPortal({ ...base, rolesFetched: false })).toBe(false);
   });
-  it('exempts portal/account/notifications/offline (no loop)', () => {
-    for (const p of ['/portal', '/portal/tickets', '/account', '/notifications', '/offline']) {
+  it('exempts portal/account/notifications/offline/changelog (no loop)', () => {
+    for (const p of ['/portal', '/portal/tickets', '/account', '/notifications', '/offline', '/changelog']) {
       expect(shouldRedirectToPortal({ ...base, pathname: p })).toBe(false);
     }
     expect(shouldRedirectToPortal({ ...base, pathname: '/portalish' })).toBe(true);
+    expect(shouldRedirectToPortal({ ...base, pathname: '/changelogx' })).toBe(true);
   });
 });
 

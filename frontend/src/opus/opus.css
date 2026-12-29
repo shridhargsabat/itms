@@ -2073,3 +2073,43 @@
 @media (prefers-reduced-motion: reduce) {
   [data-family="opus"] .op-ai-skel { animation: none; }
 }
+
+/* — Changelog history (/changelog, OpusChangelog) — */
+/* Hairline rows on no card background, like .op-p-rows; long titles wrap
+   anywhere so a 390px phone never gains a horizontal scrollbar. Kind
+   filter chips sit on the opus 36px compact tier for fine pointers and
+   step up to the 44px default tier under coarse pointers. */
+[data-family="opus"] .op-changelog { min-width: 0; box-sizing: border-box; }
+[data-family="opus"] .op-changelog-meta { font-size: 12px; margin-top: 2px; }
+[data-family="opus"] .op-changelog-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; min-width: 0; }
+[data-family="opus"] .op-changelog-chip {
+  min-height: var(--op-ctl-compact); min-width: var(--op-ctl-compact); padding: 4px 14px;
+  border-radius: 999px; border: 1px solid var(--op-line-strong); background: var(--op-surface);
+  color: var(--op-ink); font: inherit; font-size: 14px; font-weight: 550; cursor: pointer;
+}
+[data-family="opus"] .op-changelog-chip:hover { background: var(--op-hover); }
+[data-family="opus"] .op-changelog-chip[aria-pressed="true"] { background: var(--op-accent); border-color: var(--op-accent); color: var(--op-on-accent); }
+[data-family="opus"] .op-changelog-chip:focus-visible { outline: 2px solid var(--op-focus); outline-offset: 2px; }
+@media (pointer: coarse) {
+  [data-family="opus"] .op-changelog-chip { min-height: var(--op-ctl); }
+}
+[data-family="opus"] .op-changelog-groups { display: grid; gap: 28px; min-width: 0; }
+[data-family="opus"] .op-changelog-date {
+  margin: 0 0 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--op-soft);
+}
+[data-family="opus"] .op-changelog-items { list-style: none; margin: 0; padding: 0; min-width: 0; }
+[data-family="opus"] .op-changelog-item {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px;
+  padding: 12px 0; border-top: 1px solid var(--op-line); min-width: 0; box-sizing: border-box;
+  font-size: 15px; line-height: 1.45; color: var(--op-ink);
+}
+[data-family="opus"] .op-changelog-label { min-width: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-changelog-kindchip {
+  font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+  background: var(--op-tint); color: var(--op-ink); border: 1px solid var(--op-line, var(--op-tint));
+  flex: none;
+}
+[data-family="opus"] .op-changelog-pr { font-size: 12px; color: var(--op-soft); flex: none; }
+[data-family="opus"] .op-changelog-loading,
+[data-family="opus"] .op-changelog-empty { color: var(--op-soft); font-size: 14px; margin: 0; }

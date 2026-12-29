@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { changePassword, getCachedUser, getRoles } from '@/api/client';
 import { roleLabel } from '@/lib/roleLabel';
@@ -110,6 +111,9 @@ export default function OpusAccount() {
         <button type="button" className="op-btn" onClick={() => void openManual()} style={{ marginTop: 8 }}>
           What&apos;s new
         </button>
+        <Link to="/changelog" className="op-btn" style={{ marginTop: 8, marginLeft: 8 }}>
+          View full changelog
+        </Link>
       </section>
       <form
         className="op-acct-panel op-acct-form"

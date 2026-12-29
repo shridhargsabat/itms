@@ -37,6 +37,9 @@ describe('WhatsNewSheet', () => {
     expect(screen.getByText('Dec 25, 2026')).toBeTruthy();
     expect(screen.queryByText('2026-12-26')).toBeNull();
     expect(screen.queryByText('2026-12-25')).toBeNull();
+    // Escape hatch to the full-history page.
+    const all = screen.getByRole('link', { name: 'See all changes' });
+    expect(all.getAttribute('href')).toBe('/changelog');
 
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
     expect(onClose).toHaveBeenCalledTimes(1);

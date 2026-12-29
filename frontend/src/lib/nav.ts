@@ -15,6 +15,7 @@ import {
   UserRoundCheck,
   Settings as SettingsIcon,
   Headset,
+  History,
   ScanLine,
   TrendingUp,
   Lock,
@@ -110,6 +111,14 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/settings', label: 'Settings', icon: SettingsIcon, admin: true },
     ],
   },
+  {
+    // Appended last (existing group order is frozen): the full-history
+    // changelog, visible to every signed-in user (no admin/staff gate).
+    id: 'about',
+    label: 'About',
+    icon: History,
+    children: [{ to: '/changelog', label: 'Changelog', icon: History }],
+  },
 ];
 
 /**
@@ -133,6 +142,7 @@ export const MOBILE_LEAF_ORDER: string[] = [
   '/labels',
   '/masters',
   '/settings',
+  '/changelog',
 ];
 
 type MaybeUser = Pick<AuthUser, 'role'> | null | undefined;

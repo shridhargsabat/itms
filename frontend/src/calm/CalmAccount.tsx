@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { changePassword, getCachedUser, getRoles } from '@/api/client';
 import { roleLabel } from '@/lib/roleLabel';
@@ -99,6 +100,9 @@ export default function CalmAccount() {
         <button type="button" className="calm-btn" onClick={() => void openManual()} style={{ marginTop: 8 }}>
           What&apos;s new
         </button>
+        <Link to="/changelog" className="calm-btn" style={{ marginTop: 8, marginLeft: 8, display: 'inline-flex', alignItems: 'center' }}>
+          View full changelog
+        </Link>
       </section>
       <form
         className="calm-panel"

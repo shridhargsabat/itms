@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { changePassword, getCachedUser, getRoles } from '@/api/client';
 import { roleLabel } from '@/lib/roleLabel';
@@ -64,6 +65,9 @@ export default function Account() {
         <div className="min-w-0">
           <p className="text-sm font-semibold text-primary">What&apos;s new</p>
           <p className="mt-0.5 text-xs text-secondary">build {whatsNewBuild}</p>
+          <Link to="/changelog" className="mt-1 inline-block text-xs font-medium text-accent underline-offset-2 hover:underline">
+            View full changelog
+          </Link>
         </div>
         <Button variant="secondary" size="sm" onClick={() => void openManual()}>
           What&apos;s new

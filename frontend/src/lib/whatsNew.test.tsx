@@ -1,7 +1,9 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  filterWhatsNewByKind,
   formatWhatsNewDate,
+  groupWhatsNewByDate,
   humaniseWhatsNewTitle,
   resetWhatsNewForTests,
   seenKeyFor,
@@ -96,6 +98,28 @@ describe('formatWhatsNewDate', () => {
   it('unparseable/empty dates fall back to the raw string', () => {
     expect(formatWhatsNewDate('not-a-date')).toBe('not-a-date');
     expect(formatWhatsNewDate('')).toBe('');
+  });
+});
+
+describe('groupWhatsNewByDate + filterWhatsNewByKind (changelog page)', () => {
+  const items = [
+    { sha: 'b2', pr: 2, title: 'feat: older feature', date: '2026-12-26' },
+    { sha: 'a1', pr: 1, title: 'fix: newer fix', date: '2026-12-28' },
+    { sha: 'c3', pr: null, title: 'plain tidy', date: '2026-12-28' },
+    { sha: 'd4', pr: 4, title: 'polish: shine', date: '' },
+  ];
+
+  it('groups by displayed date, newest first, undated last, preserving same-day order', () => {
+    const groups = groupWhatsNewByDate(items);
+    expect(groups.map((g) => g.label)).toEqual(['Dec 28, 2026', 'Dec 26, 2026', '']);
+    expect(groups[0].items.map((i) => i.sha)).toEqual(['a1', 'c3']);
+  });
+
+  it('filters by humanised kind; unknown kinds appear only under All', () => {
+    expect(filterWhatsNewByKind(items, 'All')).toHaveLength(4);
+    expect(filterWhatsNewByKind(items, 'Fix').map((i) => i.sha)).toEqual(['a1']);
+    expect(filterWhatsNewByKind(items, 'Feature').map((i) => i.sha)).toEqual(['b2']);
+    expect(filterWhatsNewByKind(items, 'Polish').map((i) => i.sha)).toEqual(['d4']);
   });
 });
 

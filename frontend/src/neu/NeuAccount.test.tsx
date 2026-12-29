@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import NeuAccount from './NeuAccount';
 import * as api from '@/api/client';
@@ -29,7 +30,7 @@ beforeEach(() => {
 function renderAccount() {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <NeuAccount />
+      <MemoryRouter><NeuAccount /></MemoryRouter>
     </QueryClientProvider>,
   );
 }

@@ -35,8 +35,10 @@ export const PORTAL_ROUTES: Array<{ key: string; path: string; label: string; ic
   { key: 'PORTAL_APPS', path: '/portal/apps', label: 'Can I use it?', icon: LayoutGrid },
 ];
 
-/** Paths reachable by a non-staff opus user without the portal redirect. */
-export const PORTAL_EXEMPT = /^\/(portal|account|notifications|offline)(\/|$)/;
+/** Paths reachable by a non-staff opus user without the portal redirect.
+ *  `/changelog` is exempt: the history page is readable by every
+ *  signed-in user (staff + portal), like /account. */
+export const PORTAL_EXEMPT = /^\/(portal|account|notifications|offline|changelog)(\/|$)/;
 
 /**
  * Requester-landing guard predicate (F12 brief §1.4): opus + signed-in +

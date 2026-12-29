@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusAccount from './OpusAccount';
 import * as api from '@/api/client';
@@ -28,7 +29,7 @@ beforeEach(() => {
 function renderAccount() {
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <OpusAccount />
+      <MemoryRouter><OpusAccount /></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -40,6 +41,12 @@ function setInput(id: string, value: string) {
 }
 
 describe('OpusAccount', () => {
+  it('links to the full changelog from the What\'s new panel', () => {
+    renderAccount();
+    const link = screen.getByRole('link', { name: 'View full changelog' });
+    expect(link.getAttribute('href')).toBe('/changelog');
+  });
+
   it('shows the cached profile with the role display name and per-field errors with focus-first-invalid on empty submit', async () => {
     renderAccount();
     expect(screen.getByText('Emp Name')).toBeTruthy();
