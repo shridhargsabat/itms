@@ -677,6 +677,31 @@ describe('OpusShell phone bottom tab bar (#485)', () => {
   });
 });
 
+describe('OpusShell html canvas paint attribute', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('data-opus-shell');
+  });
+
+  it('sets data-opus-shell="workspace" on <html> while mounted, removes it on unmount', async () => {
+    setUser('ADMIN');
+    const { unmount } = renderShell();
+    await screen.findByRole('link', { name: 'Today' });
+    expect(document.documentElement.getAttribute('data-opus-shell')).toBe('workspace');
+    unmount();
+    expect(document.documentElement.getAttribute('data-opus-shell')).toBeNull();
+  });
+
+  it('restores the previous data-opus-shell value on unmount', async () => {
+    document.documentElement.setAttribute('data-opus-shell', 'portal');
+    setUser('ADMIN');
+    const { unmount } = renderShell();
+    await screen.findByRole('link', { name: 'Today' });
+    expect(document.documentElement.getAttribute('data-opus-shell')).toBe('workspace');
+    unmount();
+    expect(document.documentElement.getAttribute('data-opus-shell')).toBe('portal');
+  });
+});
+
 describe('navEdgeFades', () => {
   it('fades right only at rest, both mid-scroll, left only at the end', () => {
     expect(navEdgeFades(0, 200, 600)).toEqual({ left: false, right: true });

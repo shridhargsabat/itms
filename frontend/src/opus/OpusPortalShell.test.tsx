@@ -288,3 +288,28 @@ describe('OpusPortalShell', () => {
     }
   });
 });
+
+describe('OpusPortalShell html canvas paint attribute', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('data-opus-shell');
+  });
+
+  it('sets data-opus-shell="portal" on <html> while mounted, removes it on unmount', async () => {
+    setUser('EMPLOYEE');
+    const { unmount } = renderPortal();
+    await screen.findByText('portal home');
+    expect(document.documentElement.getAttribute('data-opus-shell')).toBe('portal');
+    unmount();
+    expect(document.documentElement.getAttribute('data-opus-shell')).toBeNull();
+  });
+
+  it('restores the previous data-opus-shell value on unmount', async () => {
+    document.documentElement.setAttribute('data-opus-shell', 'workspace');
+    setUser('EMPLOYEE');
+    const { unmount } = renderPortal();
+    await screen.findByText('portal home');
+    expect(document.documentElement.getAttribute('data-opus-shell')).toBe('portal');
+    unmount();
+    expect(document.documentElement.getAttribute('data-opus-shell')).toBe('workspace');
+  });
+});
