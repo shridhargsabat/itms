@@ -721,6 +721,10 @@ describe('OpusTickets motion adoption (C6)', () => {
     mockGetTicket.mockImplementation(async (id: string) => current.find((t) => t.id === id) ?? Promise.reject(new Error('not found')));
     renderTickets('/tickets?view=kanban');
     const card = await screen.findByRole('button', { name: /INC-1001: Printer on fire/ });
+    // ul > li > button — AnimatedList owns the li wrapper in both paths
+    // (this test runs in the default plain/off mode).
+    expect(card.parentElement?.tagName).toBe('LI');
+    expect(card.closest('ul')).not.toBeNull();
     const openLane = screen.getByRole('heading', { name: /Open/ }).closest('section')!;
     expect(within(openLane).getByRole('button', { name: /INC-1001/ })).toBe(card);
     // In-board rerender (lane picker) keeps the same DOM node — no remount.
@@ -829,6 +833,11 @@ describe('OpusTickets motion adoption (C6)', () => {
     expect(card).toBeInTheDocument();
     expect(document.querySelector('[data-mo-item]')).toBeNull();
     expect(document.querySelector('[data-mo-list="animated"]')).toBeNull();
+    // Plain path keeps ul > li > button semantics (base parity).
+    expect(card.parentElement?.tagName).toBe('LI');
+    const laneList = card.closest('ul');
+    expect(laneList).not.toBeNull();
+    expect([...laneList!.children].every((el) => el.tagName === 'LI')).toBe(true);
     fireEvent.click(card);
     const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
     expect(dialog.querySelector('.op-tkt-tags .op-badge')?.textContent).toBe('Open');
