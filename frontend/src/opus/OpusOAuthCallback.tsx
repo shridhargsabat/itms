@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { LoaderCircle } from 'lucide-react';
 import { clearSession, exchangeOAuthCode, me, setSession } from '@/api/client';
 import { syncThemeAfterLogin } from '@/lib/theme';
+import { Reveal } from '@/motion';
 
 /**
  * Opus SSO callback — handling parity with views/OAuthCallback.tsx (via the
@@ -13,6 +14,9 @@ import { syncThemeAfterLogin } from '@/lib/theme';
  * then overwrites the cached user with an authoritative GET /auth/me and
  * syncs the theme BEFORE navigating to '/'. Missing code or a failed
  * exchange clears the session and bounces to /login?error=sso_failed.
+ * Motion (C9): the status card reveals via the shared Reveal; the spinner
+ * is essential loading feedback (data-mo-essential: spins in full mode,
+ * slow opacity pulse in reduced, static in off).
  */
 export default function OpusOAuthCallback() {
   const navigate = useNavigate();
@@ -51,10 +55,12 @@ export default function OpusOAuthCallback() {
 
   return (
     <div className="op-root op-authshell">
-      <div className="op-authcard op-authcenter" role="status">
-        <LoaderCircle className="op-spin" aria-hidden="true" />
-        <p className="op-auth-sub">Signing you in…</p>
-      </div>
+      <Reveal>
+        <div className="op-authcard op-authcenter" role="status">
+          <LoaderCircle className="op-spin" data-mo-essential="" aria-hidden="true" />
+          <p className="op-auth-sub">Signing you in…</p>
+        </div>
+      </Reveal>
     </div>
   );
 }

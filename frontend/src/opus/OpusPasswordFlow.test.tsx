@@ -4,12 +4,14 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import OpusPasswordFlow from './OpusPasswordFlow';
 import * as api from '@/api/client';
+import { setMotionMode } from '@/motion/testing';
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
   vi.useRealTimers();
+  setMotionMode('off');
 });
 
 vi.mock('@/api/client', async (importOriginal) => {
@@ -81,6 +83,8 @@ describe('OpusPasswordFlow forgot-password (glass parity)', () => {
     fireEvent.click(screen.getByRole('button', { name: /send reset link/i }));
 
     expect(await screen.findByText('Check your notifications')).toBeInTheDocument();
+    // C9: success carries the shared drawn tick beside the text.
+    expect(document.querySelector('svg[data-mo-check]')).not.toBeNull();
     expect(screen.getByText('priya@example.com')).toBeInTheDocument();
     expect(screen.getByText(/If an account exists for/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /back to sign in/i })).toHaveAttribute('href', '/login');
@@ -136,6 +140,8 @@ describe('OpusPasswordFlow reset-password (glass parity)', () => {
       new_password: 'password1234',
     });
     expect(await screen.findByText('Password updated')).toBeInTheDocument();
+    // C9: success carries the shared drawn tick beside the text.
+    expect(document.querySelector('svg[data-mo-check]')).not.toBeNull();
     expect(screen.getByText('Signing you in shortly…')).toBeInTheDocument();
   });
 
@@ -195,5 +201,40 @@ describe('OpusPasswordFlow reset-password (glass parity)', () => {
     expect(pw).toBeDisabled();
     expect(pw2).toBeDisabled();
     expect(screen.getByRole('button', { name: /update password/i })).toBeDisabled();
+  });
+});
+
+describe('OpusPasswordFlow motion (C9)', () => {
+  it('reduced mode renders the card statically (data-mo-state=static) with all fields present', async () => {
+    setMotionMode('reduced');
+    const { container } = renderAt('/forgot-password');
+    expect(await screen.findByLabelText(/email/i)).toBeInTheDocument();
+    const reveal = container.querySelector('[data-mo-reveal]');
+    expect(reveal).not.toBeNull();
+    expect(reveal).toHaveAttribute('data-mo-state', 'static');
+    expect(screen.getByRole('heading', { name: 'Reset your password' })).toBeInTheDocument();
+  });
+
+  it('full mode marks the card reveal pending until the shared observer fires', async () => {
+    setMotionMode('full');
+    // Never-firing observer: the card sits at the fade floor, still in the
+    // DOM with its fields findable (content never depends on the animation).
+    const OriginalIO = window.IntersectionObserver;
+    window.IntersectionObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() { return []; }
+    } as unknown as typeof IntersectionObserver;
+    try {
+      const { container } = renderAt('/reset-password?token=tok123');
+      expect(await screen.findByLabelText(/^new password/i)).toBeInTheDocument();
+      const reveal = container.querySelector('[data-mo-reveal]');
+      expect(reveal).not.toBeNull();
+      expect(reveal!).toHaveAttribute('data-mo-state', 'pending');
+      expect(reveal!.className).toContain('op-authcard');
+    } finally {
+      window.IntersectionObserver = OriginalIO;
+    }
   });
 });
