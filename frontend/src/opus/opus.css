@@ -1763,7 +1763,6 @@
 [data-family="opus"] .op-secret-eye { position: absolute; top: 0; right: 0; height: 100%; width: 44px; min-width: 44px; display: flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 0 var(--op-radius) var(--op-radius) 0; color: var(--op-soft); cursor: pointer; }
 [data-family="opus"] .op-secret-eye:disabled { opacity: 0.5; cursor: not-allowed; }
 [data-family="opus"] .op-spin { width: 28px; height: 28px; color: var(--op-accent); animation: op-spin-kf 1s linear infinite; }
-@keyframes op-spin-kf { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { [data-family="opus"] .op-spin { animation: none; } }
 [data-family="opus"] .op-login-wordmark { margin: 0 0 16px; text-align: center; font-family: "Outfit Variable", sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.2em; color: var(--op-soft); }
 [data-family="opus"] .op-login-alert { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }

@@ -498,7 +498,7 @@ export default function Select({
           />
           <ChevronDown
             className={cn(
-              'pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted transition-transform duration-150',
+              'pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted transition-transform duration-[var(--mo-fast)]',
               open && 'rotate-180',
             )}
           />
@@ -522,7 +522,7 @@ export default function Select({
         </span>
         <ChevronDown
           className={cn(
-            'h-4 w-4 shrink-0 text-muted transition-transform duration-150',
+            'h-4 w-4 shrink-0 text-muted transition-transform duration-[var(--mo-fast)]',
             open && 'rotate-180',
           )}
         />

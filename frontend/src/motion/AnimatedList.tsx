@@ -54,7 +54,7 @@ export function AnimatedList<T>({
   const Item = as === 'div' ? m.div : m.li;
   const transition = { type: SPRING.gentle.type, stiffness: SPRING.gentle.stiffness, damping: SPRING.gentle.damping } as never;
   return (
-    <LazyMotion features={domAnimation}>
+    <LazyMotion features={domAnimation} strict>
       <Container className={className} style={style} data-mo-list="animated">
         <AnimatePresence initial={false}>
           {items.map((item, i) => (

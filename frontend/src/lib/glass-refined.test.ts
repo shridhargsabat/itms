@@ -56,7 +56,7 @@ describe('P4-A refined glass scope', () => {
     expect(block).toContain(`${LIGHT_GUARD} .glass-refined .glass-card`);
     expect(block).toContain(`${DARK_GUARD} .glass-refined .glass-card`);
     expect(block).toContain(`${LIGHT_GUARD} .glass-refined-shell aside.glass-chrome`);
-    expect(block).toContain(`${DARK_GUARD} .modal-panel.animate-slide-in-right`);
+    expect(block).toContain(`${DARK_GUARD} .modal-panel.mo-drawer`);
   });
 
   it('uses one blur material, 20px panels and a solid drawer panel', () => {
@@ -87,7 +87,7 @@ describe('P4-A refined glass scope', () => {
       '.glass-refined .glass-chrome',
       '.glass-refined .liquid-glass-panel',
       '.glass-refined .liquid-glass-subcard',
-      '.modal-panel.animate-slide-in-right',
+      '.modal-panel.mo-drawer',
     ];
     for (const suffix of suffixes) {
       expect(mirror, suffix).toContain(`${LIGHT_GUARD} ${suffix}`);
@@ -256,7 +256,7 @@ describe('P4-C refined glass — Settings, Account, Notifications, Onboarding, A
       '.glass-refined .glass-chrome',
       '.glass-refined .liquid-glass-panel',
       '.glass-refined .liquid-glass-subcard',
-      '.modal-panel.animate-slide-in-right',
+      '.modal-panel.mo-drawer',
       '.glass-refined .glass-dense',
       '.glass-refined .kb-readable-panel',
       '.glass-refined .notif-unread',

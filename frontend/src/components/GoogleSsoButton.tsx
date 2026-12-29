@@ -23,7 +23,6 @@ const base: CSSProperties = {
   letterSpacing: '0.01em',
   boxShadow: '0 1px 2px rgba(16, 24, 40, 0.06)',
   textDecoration: 'none',
-  transition: 'background-color 120ms ease, box-shadow 120ms ease, transform 120ms ease',
 };
 
 /**
