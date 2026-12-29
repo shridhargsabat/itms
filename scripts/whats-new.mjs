@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // whats-new.mjs — deploy-time "What's new" manifest generator.
 //
-// Emits frontend/public/whats-new.json from recent first-parent merge
-// commits on main: for each `Merge pull request #N ...` the PR number and
-// the PR head commit subject (merge^2), newest first. Wired into
+// Emits frontend/public/whats-new.json from the first-parent merge
+// commits on main — the FULL history by default: for each
+// `Merge pull request #N ...` the PR number and the PR head commit
+// subject (merge^2), newest first. Wired into
 // scripts/build-deploy.sh BEFORE the frontend docker build so the file is
 // baked into the image; never committed (see .gitignore).
 //
@@ -12,6 +13,8 @@
 // falls back to "No change notes for this build."
 //
 // Usage: node scripts/whats-new.mjs [--out <path>] [--limit <n>]
+// --limit omitted or 0 = full history (no -N cap on git log); a positive
+// n keeps the old capped behaviour (tests / local previews).
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -21,10 +24,13 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 
 const args = process.argv.slice(2);
 let out = path.join(repoRoot, 'frontend', 'public', 'whats-new.json');
-let limit = 30;
+let limit = 0;
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--out' && args[i + 1]) out = path.resolve(args[++i]);
-  else if (args[i] === '--limit' && args[i + 1]) limit = Math.max(1, Number.parseInt(args[++i], 10) || 30);
+  else if (args[i] === '--limit' && args[i + 1]) {
+    const n = Number.parseInt(args[++i], 10);
+    limit = Number.isNaN(n) ? 0 : Math.max(0, n);
+  }
 }
 
 function git(...gitArgs) {
@@ -35,7 +41,10 @@ const NOISE = /(dependabot|bump\s|version\s*bump|release\s+v?\d|chore\(release\)
 const MERGE_RE = /^Merge pull request #(\d+)\b/;
 
 function buildItems() {
-  const log = git('log', '--first-parent', `-${limit}`, '--format=%H%x1f%h%x1f%s%x1f%ad', '--date=short');
+  const logArgs = ['log', '--first-parent'];
+  if (limit > 0) logArgs.push(`-${limit}`);
+  logArgs.push('--format=%H%x1f%h%x1f%s%x1f%ad', '--date=short');
+  const log = git(...logArgs);
   const items = [];
   const seenPr = new Set();
   for (const line of log.split('\n').filter(Boolean)) {

@@ -9,7 +9,7 @@ const ROUTES = Object.keys(GLASS_VIEWS) as RouteKey[];
 
 describe('family view registry', () => {
   it('registers every routed view exactly once', () => {
-    expect(ROUTES).toHaveLength(23);
+    expect(ROUTES).toHaveLength(24);
     expect(new Set(ROUTES).size).toBe(ROUTES.length);
     expect(ROUTES).toContain('DASHBOARD');
     expect(ROUTES).toContain('ANALYTICS');
@@ -17,6 +17,7 @@ describe('family view registry', () => {
     expect(ROUTES).toContain('TICKETS');
     expect(ROUTES).toContain('NOT_FOUND');
     expect(ROUTES).toContain('LOGIN');
+    expect(ROUTES).toContain('CHANGELOG');
   });
 
   it('glass family resolves to the glass view for every route', () => {
@@ -53,29 +54,40 @@ describe('family view registry', () => {
     });
   });
 
-  it('neu family is complete: every RouteKey except LOGIN (N7)', () => {
+  it('neu family is complete: every RouteKey except LOGIN and CHANGELOG (glass fallback)', () => {
     // Derived from GLASS_VIEWS keys, not a hardcoded list: adding a new
     // RouteKey without a neu override fails here (and in the calm-parity
     // assertion below), so the neu family can never silently fall behind.
-    const expected = ROUTES.filter((r) => r !== 'LOGIN');
+    // CHANGELOG is the deliberate exception: it has no calm/console/neu
+    // override (glass fallback renders it), only the opus override below.
+    const expected = ROUTES.filter((r) => r !== 'LOGIN' && r !== 'CHANGELOG');
     expect(Object.keys(FAMILY_VIEWS.neu).sort()).toEqual([...expected].sort());
     expect(Object.keys(FAMILY_VIEWS.neu).sort()).toEqual(Object.keys(FAMILY_VIEWS.calm).sort());
     expect(Object.keys(FAMILY_VIEWS.neu)).not.toContain('LOGIN');
     expect(resolveFamilyView('LOGIN', 'neu')).toBe(GLASS_VIEWS.LOGIN);
   });
 
-  it('opus family is complete: registry keys ≡ calm keys ≡ every RouteKey except LOGIN (F13, #459)', () => {
+  it('opus family is complete: registry keys ≡ calm keys + CHANGELOG ≡ every RouteKey except LOGIN (F13, #459)', () => {
     // Real set comparison (F13 rewrites the old hardcoded opus list pin):
     // the expected set is DERIVED from GLASS_VIEWS — adding a RouteKey
     // without an opus override fails here, and deleting any single opus
     // override fails the equality below (red-checked by hand, see card).
+    // CHANGELOG is the one deliberate asymmetry: opus overrides it, while
+    // calm/console/neu fall back to the glass view (which is why the calm
+    // reference set excludes it instead of silently shrinking).
     const expected = ROUTES.filter((r) => r !== 'LOGIN');
     const calmKeys = Object.keys(FAMILY_VIEWS.calm).sort();
     // Calm is the reference set — sanity-pin it against the derived set so
     // the comparison can never silently shrink with the registry.
-    expect(calmKeys).toEqual([...expected].sort());
-    expect(Object.keys(FAMILY_VIEWS.opus).sort()).toEqual(calmKeys);
+    expect(calmKeys).toEqual([...expected.filter((r) => r !== 'CHANGELOG')].sort());
+    expect(Object.keys(FAMILY_VIEWS.opus).sort()).toEqual(calmKeys.concat('CHANGELOG').sort());
     expect(Object.keys(FAMILY_VIEWS.opus)).not.toContain('LOGIN');
+    // CHANGELOG resolves to the opus view under opus and the glass view
+    // (identical component) under every other family.
+    expect(resolveFamilyView('CHANGELOG', 'opus')).not.toBe(GLASS_VIEWS.CHANGELOG);
+    for (const fam of ['calm', 'console', 'neu', 'glass'] as const) {
+      expect(resolveFamilyView('CHANGELOG', fam)).toBe(GLASS_VIEWS.CHANGELOG);
+    }
     ROUTES.forEach((r) => {
       if (r === 'LOGIN') {
         // LOGIN is a skin (skinForTheme), never a registry override — same
@@ -118,6 +130,7 @@ describe('family view registry', () => {
       'utf8',
     );
     expect(mainTsx).toContain('<Route path="/apps" element={<OpusAppsGate />} />');
+    expect(mainTsx).toContain('<Route path="/changelog" element={<FamilyView name="CHANGELOG" />} />');
     expect(mainTsx).toContain('<OpusPortalGate />');
     expect(mainTsx).toContain('shouldRedirectToPortal({');
     expect(mainTsx).toContain("return <Navigate to=\"/portal\" replace />;");

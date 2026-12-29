@@ -36,6 +36,7 @@ export type RouteKey =
   | 'REPORTS'
   | 'SCAN'
   | 'LABELS'
+  | 'CHANGELOG'
   | 'NOT_FOUND'
   | 'LOGIN'
   | 'PASSWORD_FLOW'
@@ -67,6 +68,7 @@ export const GLASS_VIEWS: Record<RouteKey, ViewComponent> = {
   REPORTS: lazy(() => import('@/views/Reports')),
   SCAN: lazy(() => import('@/views/Scan')),
   LABELS: lazy(() => import('@/views/Labels')),
+  CHANGELOG: lazy(() => import('@/views/Changelog')),
   NOT_FOUND: lazy(() => import('@/views/NotFound')),
   LOGIN: lazy(() => import('@/views/Login')),
   PASSWORD_FLOW: lazy(() => import('@/views/PasswordFlow')),
@@ -171,6 +173,7 @@ export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<
     NOTIFICATIONS: lazy(() => import('@/opus/OpusNotifications')),
     ACCOUNT: lazy(() => import('@/opus/OpusAccount')),
     LABELS: lazy(() => import('@/opus/OpusLabels')),
+    CHANGELOG: lazy(() => import('@/opus/OpusChangelog')),
     SCAN: lazy(() => import('@/opus/OpusScan')),
     // F11 (#457): auth/leaf views. LOGIN stays glass-resolved (the Opus
     // login is a skin selected via skinForTheme, not a registry override).

@@ -170,6 +170,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="/reports" element={<FamilyView name="REPORTS" />} />
                 <Route path="/scan" element={<FamilyView name="SCAN" />} />
                 <Route path="/labels" element={<FamilyView name="LABELS" />} />
+                <Route path="/changelog" element={<FamilyView name="CHANGELOG" />} />
                 <Route path="*" element={<FamilyView name="NOT_FOUND" />} />
               </Route>
             </Routes>

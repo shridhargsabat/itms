@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { primaryNav, restGroups, visibleNavGroups } from './nav';
+import { MOBILE_LEAF_ORDER, primaryNav, restGroups, visibleNavGroups } from './nav';
 import { isStaffRole } from './roleLabel';
 import type { Role } from '@/api/types';
 
@@ -49,5 +49,30 @@ describe('Audit Log nav visibility (#277)', () => {
     expect(isStaffRole('AGENT')).toBe(true);
     expect(isStaffRole('EMPLOYEE')).toBe(false);
     expect(isStaffRole(undefined)).toBe(false);
+  });
+});
+
+// /changelog: full-history page reachable by every signed-in user.
+describe('Changelog nav entry', () => {
+  it('is visible to every signed-in user (employee, agent, admin, anonymous-shell user)', () => {
+    for (const user of [{ role: 'EMPLOYEE' }, { role: 'AGENT' }, { role: 'ADMIN' }, null]) {
+      expect(paths(user)).toContain('/changelog');
+    }
+  });
+
+  it('appends /changelog at the END of MOBILE_LEAF_ORDER (existing order frozen)', () => {
+    expect(MOBILE_LEAF_ORDER[MOBILE_LEAF_ORDER.length - 1]).toBe('/changelog');
+    expect(MOBILE_LEAF_ORDER.slice(0, -1)).toEqual([
+      '/', '/assets', '/tickets', '/licenses', '/warranty', '/onboarding',
+      '/requests', '/cmdb', '/audit', '/kb', '/reports', '/scan', '/labels',
+      '/masters', '/settings',
+    ]);
+  });
+
+  it('appears in rest groups (More menu / phone sheet) and never in primaries', () => {
+    const employee = { role: 'EMPLOYEE' };
+    expect(primaryNav(employee).map((c) => c.to)).not.toContain('/changelog');
+    const rest = restGroups(employee).flatMap((g) => g.children.map((c) => c.to));
+    expect(rest).toContain('/changelog');
   });
 });

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Account from './Account';
 import * as api from '@/api/client';
@@ -41,7 +42,7 @@ function setRoleUser(role: string) {
 function renderAccount() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <Account />
+      <MemoryRouter><Account /></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -53,6 +54,12 @@ function setInput(id: string, value: string) {
 }
 
 describe('Account role display name', () => {
+  it('links to the full changelog from the What\'s new card', () => {
+    renderAccount();
+    const link = screen.getByRole('link', { name: 'View full changelog' });
+    expect(link.getAttribute('href')).toBe('/changelog');
+  });
+
   it('shows the API role name (IT Support Engineer) for an AGENT user, not the raw code', async () => {
     setRoleUser('AGENT');
     renderAccount();

@@ -37,4 +37,27 @@ describe('scripts/whats-new.mjs generator', () => {
     const dates = manifest.items.map((i) => i.date);
     expect(dates).toEqual([...dates].sort().reverse());
   }, 30_000);
+
+  it('default (no --limit) emits the FULL merge history, far beyond the old 30 cap', () => {
+    const out = path.join(mkdtempSync(path.join(tmpdir(), 'whatsnew-full-')), 'whats-new.json');
+    execFileSync('node', [SCRIPT, '--out', out], { stdio: 'pipe' });
+    const shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], {
+      cwd: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..'),
+      encoding: 'utf8',
+    }).trim() === 'true';
+    if (shallow) return; // CI shallow checkout: no history to assert on.
+    const manifest = JSON.parse(readFileSync(out, 'utf8')) as {
+      items: Array<{ date: string; pr: number | null }>;
+    };
+    // Full history on main is >100 merges (128 at the time of writing);
+    // the old default capped the manifest at 30 items.
+    expect(manifest.items.length).toBeGreaterThan(30);
+    const dates = manifest.items.map((i) => i.date);
+    expect(dates).toEqual([...dates].sort().reverse());
+    // --limit 0 is the explicit spelling of the same default.
+    const out0 = path.join(mkdtempSync(path.join(tmpdir(), 'whatsnew-zero-')), 'whats-new.json');
+    execFileSync('node', [SCRIPT, '--out', out0, '--limit', '0'], { stdio: 'pipe' });
+    const manifest0 = JSON.parse(readFileSync(out0, 'utf8')) as { items: unknown[] };
+    expect(manifest0.items.length).toBe(manifest.items.length);
+  }, 60_000);
 });

@@ -80,12 +80,18 @@ export default function WhatsNewSheet({ open, build, items, onClose }: WhatsNewS
       )}
       {isOpus ? (
         <div className="op-dialog-actions">
+          <a href="/changelog" className="op-btn" onClick={onClose}>
+            See all changes
+          </a>
           <button type="button" className="op-btn primary" onClick={onClose}>
             Got it
           </button>
         </div>
       ) : (
-        <div className="flex justify-end">
+        <div className="flex items-center justify-end gap-3">
+          <a href="/changelog" className="text-sm font-medium text-accent underline-offset-2 hover:underline" onClick={onClose}>
+            See all changes
+          </a>
           <Button variant="primary" onClick={onClose}>
             Got it
           </Button>

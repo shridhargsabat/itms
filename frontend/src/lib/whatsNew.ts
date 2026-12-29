@@ -79,6 +79,48 @@ export function humaniseWhatsNewTitle(raw: string): { label: string; kind?: What
   return { label, kind: type ? KIND_BY_PREFIX[type] : undefined };
 }
 
+export type ChangelogKindFilter = 'All' | WhatsNewKind;
+
+/** Changelog kind filter: 'All' keeps every item; a kind keeps only items
+ * whose humanised kind matches (unknown-kind items show under All only). */
+export function filterWhatsNewByKind(
+  items: readonly WhatsNewItem[],
+  filter: ChangelogKindFilter,
+): WhatsNewItem[] {
+  if (filter === 'All') return [...items];
+  return items.filter((item) => humaniseWhatsNewTitle(item.title).kind === filter);
+}
+
+export interface WhatsNewDateGroup {
+  /** Displayed date via formatWhatsNewDate (the grouping key). */
+  label: string;
+  items: WhatsNewItem[];
+}
+
+/**
+ * Group manifest items by DISPLAYED date, newest first. The manifest is
+ * already newest-first, but sort a copy by the raw ISO date descending
+ * (stable, so same-day order is preserved) so the page stays honest even
+ * if a manifest arrives unsorted; undated items sort last and group
+ * under their raw (empty) label.
+ */
+export function groupWhatsNewByDate(items: readonly WhatsNewItem[]): WhatsNewDateGroup[] {
+  const sorted = [...items].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const groups: WhatsNewDateGroup[] = [];
+  const byLabel = new Map<string, WhatsNewDateGroup>();
+  for (const item of sorted) {
+    const label = formatWhatsNewDate(item.date);
+    const existing = byLabel.get(label);
+    if (existing) existing.items.push(item);
+    else {
+      const group: WhatsNewDateGroup = { label, items: [item] };
+      byLabel.set(label, group);
+      groups.push(group);
+    }
+  }
+  return groups;
+}
+
 export function seenKeyFor(userId: string | null | undefined): string {
   return userId ? `itms:whats-new-seen:${userId}` : 'itms:whats-new-seen';
 }

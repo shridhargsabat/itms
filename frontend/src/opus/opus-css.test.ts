@@ -1293,4 +1293,33 @@ describe('opus.css dashboard KPI tiles + header row (audit #28)', () => {
     expect(dashSrc).toContain('op-head-tools op-dash-tools');
     expect(seg640).not.toContain('.op-head-tools { flex-wrap: nowrap');
   });
+
+  it('changelog page carries scoped .op-changelog-* rules (36px chips, 44px coarse, wrap-anywhere titles)', () => {
+    for (const cls of [
+      '.op-changelog {',
+      '.op-changelog-filters {',
+      '.op-changelog-chip {',
+      '.op-changelog-chip[aria-pressed="true"] {',
+      '.op-changelog-chip:focus-visible {',
+      '.op-changelog-groups {',
+      '.op-changelog-date {',
+      '.op-changelog-items {',
+      '.op-changelog-item {',
+      '.op-changelog-label {',
+      '.op-changelog-kindchip {',
+      '.op-changelog-pr {',
+    ]) {
+      expect(css, cls).toContain(`[data-family="opus"] ${cls}`);
+    }
+    // Fine-pointer chips ride the 36px compact tier; coarse pointers step
+    // up to the 44px default tier. Removing either rule must fail here.
+    const chipBody = css.match(/\[data-family="opus"\] \.op-changelog-chip\s*{([^}]*)}/)?.[1] ?? '';
+    expect(chipBody).toContain('min-height: var(--op-ctl-compact)');
+    const coarse = css.slice(css.indexOf('@media (pointer: coarse)'));
+    expect(coarse).toContain('[data-family="opus"] .op-changelog-chip { min-height: var(--op-ctl); }');
+    // Long titles wrap instead of forcing horizontal overflow at 390px.
+    const labelBody = css.match(/\[data-family="opus"\] \.op-changelog-label\s*{([^}]*)}/)?.[1] ?? '';
+    expect(labelBody).toContain('overflow-wrap: anywhere');
+    expect(labelBody).toContain('min-width: 0');
+  });
 });
