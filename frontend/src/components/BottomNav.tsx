@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { primaryNav, restGroups } from '@/lib/nav';
 import { getCachedUser, getRoles } from '@/api/client';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/Button';
+import { useExitGhost } from '@/motion/useExitGhost';
 
 /**
  * Mobile-only bottom navigation — SAPL-style: 4 primary tabs + a "More" sheet
@@ -22,6 +23,7 @@ export default function BottomNav() {
   const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
   const [more, setMore] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
 
   // R4 review (#314): every non-navigation dismissal (Escape, scrim) must
@@ -101,9 +103,10 @@ export default function BottomNav() {
     <>
       {/* "More" sheet — every remaining section, grouped like the sidebar */}
       {more && groups.length > 0 && (
-        <div className="lg:hidden fixed inset-0 z-[55]">
+        <div ref={wrapRef} className="lg:hidden fixed inset-0 z-[55]">
+          <SheetExitGhost targetRef={wrapRef} />
           <div
-            className="animate-fade-in absolute inset-0 bg-black/60 backdrop-blur-sm"
+            className="mo-scrim absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={closeMore}
           />
           {/* intentional literal shadow (no shadow-color token exists; task-14 sweep) */}
@@ -113,7 +116,7 @@ export default function BottomNav() {
             aria-modal="true"
             aria-label="All sections"
             tabIndex={-1}
-            className="animate-sheet-up absolute inset-x-4 bottom-4 max-h-[80vh] overflow-y-auto rounded-[26px] glass-chrome pb-[env(safe-area-inset-bottom)] shadow-[0_-18px_44px_rgba(0,0,0,0.35)] outline-none"
+            className="mo-sheet absolute inset-x-4 bottom-4 max-h-[80vh] overflow-y-auto rounded-[26px] glass-chrome pb-[env(safe-area-inset-bottom)] shadow-[0_-18px_44px_rgba(0,0,0,0.35)] outline-none"
           >
             <div className="flex justify-center pb-1 pt-3">
               <span className="h-1 w-10 rounded-full bg-edge" />
@@ -210,4 +213,34 @@ export default function BottomNav() {
       </nav>
     </>
   );
+}
+
+/**
+ * Exit-ghost anchor for the More sheet (C13), rendered INSIDE the wrap it
+ * ghosts so useExitGhost's cleanup runs when the sheet unmounts
+ * (`{more && …}`) — a hook in BottomNav itself would only fire when the
+ * whole bar unmounts. Mirrors the OpusShell pattern: the ghost targets the
+ * fixed wrap (the positioned ancestor; a clone of the absolute panel alone
+ * would misplace). The scrim lives INSIDE that wrap, so the single wrap
+ * ghost already carries exactly one scrim copy on exit — a separate scrim
+ * ghost would double-composite it.
+ */
+function SheetExitGhost({ targetRef }: { targetRef: RefObject<HTMLDivElement | null> }) {
+  useExitGhost(useGhostNodeRef(targetRef), 'sheet');
+  return null;
+}
+
+/**
+ * The shell's sheet ref is detached by React during the same commit
+ * that removes the surface, so reading it in the ghost cleanup can race
+ * the null. This mirrors the node into an anchor-owned ref (assigned in
+ * a passive effect, before any unmount cleanup reads the mirror) and
+ * ghosts from that.
+ */
+function useGhostNodeRef(targetRef: RefObject<HTMLDivElement | null>): RefObject<HTMLDivElement | null> {
+  const nodeRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    nodeRef.current = targetRef.current;
+  }, [targetRef]);
+  return nodeRef;
 }

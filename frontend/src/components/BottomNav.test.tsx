@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BottomNav from './BottomNav';
+import { flushGhosts, setMotionMode } from '@/motion/testing';
 
 const { mockRoles } = vi.hoisted(() => ({ mockRoles: vi.fn() }));
 vi.mock('@/api/client', async (importOriginal) => {
@@ -139,5 +140,66 @@ describe('BottomNav Audit Log nav wiring (#277)', () => {
     fireEvent.click(more);
     const dialog = screen.getByRole('dialog', { name: 'All sections' });
     expect(within(dialog).queryByRole('link', { name: /Audit Log/ })).toBeNull();
+  });
+});
+
+describe('BottomNav More sheet motion (C13)', () => {
+  afterEach(() => {
+    flushGhosts();
+    setMotionMode('off');
+    vi.useRealTimers();
+  });
+
+  const flushMicro = () => act(async () => {});
+
+  it('full mode: mo-sheet/mo-scrim entrance, inert ghost on close, focus back on trigger, ghost gone within 1s', async () => {
+    setMotionMode('full');
+    setUser();
+    renderBottomNav('/tickets');
+    const more = await screen.findByRole('button', { name: 'More sections' });
+    await vi.waitFor(() => expect(mockRoles).toHaveBeenCalled());
+    more.focus();
+    fireEvent.click(more);
+    await flushMicro();
+    const dialog = screen.getByRole('dialog', { name: 'All sections' });
+    expect(dialog.className).toContain('mo-sheet');
+    expect(document.querySelector('.mo-scrim')).not.toBeNull();
+    // Fake timers only around the close: the ghost guarantee timer must be
+    // fake-controlled, but earlier async finds need real timers.
+    vi.useFakeTimers();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'All sections' })).toBeNull();
+    expect(document.querySelector('.mo-ghost')).not.toBeNull();
+    // Exactly one ghost, carrying exactly one scrim copy: the wrap ghost
+    // already contains the scrim, so a standalone scrim ghost would
+    // double-composite it (gate t_c0223b17 finding). useExitGhost strips
+    // the mo-scrim entrance class from clones, so count scrim copies by
+    // their surviving backdrop-blur-sm class (root or descendant).
+    expect(document.querySelectorAll('.mo-ghost')).toHaveLength(1);
+    expect(
+      document.querySelectorAll('.mo-ghost.backdrop-blur-sm, .mo-ghost .backdrop-blur-sm'),
+    ).toHaveLength(1);
+    expect(document.activeElement).toBe(more);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(document.querySelector('.mo-ghost')).toBeNull();
+  });
+
+  it('reduced mode: sheet at final state, no ghost on close', async () => {
+    setMotionMode('reduced');
+    setUser();
+    renderBottomNav('/tickets');
+    const more = await screen.findByRole('button', { name: 'More sections' });
+    await vi.waitFor(() => expect(mockRoles).toHaveBeenCalled());
+    fireEvent.click(more);
+    const dialog = await screen.findByRole('dialog', { name: 'All sections' });
+    expect(dialog.className).toContain('mo-sheet');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'All sections' })).toBeNull();
+    expect(document.querySelectorAll('.mo-ghost')).toHaveLength(0);
+    expect(
+      document.querySelectorAll('.mo-ghost.backdrop-blur-sm, .mo-ghost .backdrop-blur-sm'),
+    ).toHaveLength(0);
   });
 });

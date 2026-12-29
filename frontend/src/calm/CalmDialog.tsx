@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useExitGhost } from '@/motion/useExitGhost';
 
 /** Mirror of the P1 drawer focus-trap selector (CalmAssets). */
 const FOCUSABLE_SELECTOR =
@@ -79,11 +80,16 @@ interface CalmDialogProps {
 /** Right slide-over drawer (P1 asset drawer pattern), portalled to body. */
 export function CalmDrawer({ label, onClose, pending = false, closeLabel, children }: CalmDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  // Shared overlay motion (C13): mo-drawer/mo-scrim entrances at calm tempo
+  // (motion.css tokens) + inert exit ghosts; focus/role contract unchanged.
+  useExitGhost(ref, 'drawer');
+  useExitGhost(scrimRef, 'scrim');
   const { tryClose } = useCalmDialogTrap(ref, onClose, pending);
   return createPortal(
     <>
-      <div className="calm-drawer-scrim" onClick={tryClose} aria-hidden="true" />
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} className="calm-drawer">
+      <div ref={scrimRef} className="calm-drawer-scrim mo-scrim" onClick={tryClose} aria-hidden="true" />
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} className="calm-drawer mo-drawer">
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button
             type="button"
@@ -105,13 +111,19 @@ export function CalmDrawer({ label, onClose, pending = false, closeLabel, childr
 /** Centered modal (forms/confirms/print), portalled to body. */
 export function CalmModal({ label, onClose, pending = false, closeLabel, children }: CalmDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  // Ghost the positioned wrap, not the static inner modal (clone of the
+  // inner card would land below the fold) — mirrors OpusModal.
+  useExitGhost(wrapRef, 'modal');
+  useExitGhost(scrimRef, 'scrim');
   const { tryClose } = useCalmDialogTrap(ref, onClose, pending);
   const titleId = useId();
   return createPortal(
     <>
-      <div className="calm-modal-scrim" onClick={tryClose} aria-hidden="true" />
-      <div className="calm-modal-wrap">
-        <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className="calm-modal">
+      <div ref={scrimRef} className="calm-modal-scrim mo-scrim" onClick={tryClose} aria-hidden="true" />
+      <div className="calm-modal-wrap" ref={wrapRef}>
+        <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className="calm-modal mo-modal">
           <div className="calm-modal-head">
             <h2 id={titleId} style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.01em', margin: 0, minWidth: 0 }}>{label}</h2>
             <button

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useExitGhost } from '@/motion/useExitGhost';
 
 /** Mirror of the P1 drawer focus-trap selector (ConsoleAssets). */
 const FOCUSABLE_SELECTOR =
@@ -77,11 +78,17 @@ interface ConsoleDialogProps {
 /** Right slide-over drawer (asset drawer pattern), portalled to body. */
 export function ConsoleDrawer({ label, onClose, pending = false, closeLabel, children }: ConsoleDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  // Shared overlay motion (C13): mo-drawer/mo-scrim entrances at console
+  // tempo (fast/terse via the console --mo-tempo token, no press scale)
+  // + inert exit ghosts; focus/role contract unchanged.
+  useExitGhost(ref, 'drawer');
+  useExitGhost(scrimRef, 'scrim');
   const { tryClose } = useConsoleDialogTrap(ref, onClose, pending);
   return createPortal(
     <>
-      <div className="con-drawer-scrim" onClick={tryClose} aria-hidden="true" />
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} className="con-drawer">
+      <div ref={scrimRef} className="con-drawer-scrim mo-scrim" onClick={tryClose} aria-hidden="true" />
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} className="con-drawer mo-drawer">
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button
             type="button"
@@ -103,13 +110,18 @@ export function ConsoleDrawer({ label, onClose, pending = false, closeLabel, chi
 /** Centered modal (forms/confirms/print), portalled to body. */
 export function ConsoleModal({ label, onClose, pending = false, closeLabel, children }: ConsoleDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  // Ghost the positioned wrap, not the static inner modal (see OpusModal).
+  useExitGhost(wrapRef, 'modal');
+  useExitGhost(scrimRef, 'scrim');
   const { tryClose } = useConsoleDialogTrap(ref, onClose, pending);
   const titleId = useId();
   return createPortal(
     <>
-      <div className="con-modal-scrim" onClick={tryClose} aria-hidden="true" />
-      <div className="con-modal-wrap">
-        <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className="con-modal">
+      <div ref={scrimRef} className="con-modal-scrim mo-scrim" onClick={tryClose} aria-hidden="true" />
+      <div className="con-modal-wrap" ref={wrapRef}>
+        <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className="con-modal mo-modal">
           <div className="con-modal-head">
             <h2 id={titleId} style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.01em', margin: 0, minWidth: 0 }}>{label}</h2>
             <button

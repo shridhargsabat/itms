@@ -3,8 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CalmShell from './CalmShell';
+import { setMotionMode } from '@/motion/testing';
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); setMotionMode('off'); vi.restoreAllMocks(); });
 
 const { mockMetrics, mockRoles } = vi.hoisted(() => ({ mockMetrics: vi.fn(), mockRoles: vi.fn() }));
 vi.mock('@/api/client', async (importOriginal) => {
@@ -102,5 +103,15 @@ describe('CalmShell', () => {
     renderShell();
     expect(await screen.findByText(/Helpdesk/)).toBeTruthy();
     expect(screen.queryByRole('link', { name: /Audit Log/ })).toBeNull();
+  });
+
+  it('routes render through PageTransition (data-mo-page) at final state in reduced mode (C13)', async () => {
+    setMotionMode('reduced');
+    renderShell('/assets');
+    const page = await screen.findByText('assets page');
+    const wrapper = document.querySelector('[data-mo-page]');
+    expect(wrapper).not.toBeNull();
+    expect(wrapper?.contains(page)).toBe(true);
+    expect(document.documentElement.dataset.motion).toBe('reduced');
   });
 });

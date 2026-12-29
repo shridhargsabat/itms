@@ -1,8 +1,15 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConsoleModal } from './ConsoleDialog';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConsoleDrawer, ConsoleModal } from './ConsoleDialog';
+import { flushGhosts, setMotionMode } from '@/motion/testing';
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); flushGhosts(); setMotionMode('off'); vi.useRealTimers(); vi.restoreAllMocks(); });
+
+beforeEach(() => {
+  vi.useRealTimers();
+  setMotionMode('off');
+});
 
 function Harness({ pending = false, onClose }: { pending?: boolean; onClose: () => void }) {
   return (
@@ -57,5 +64,102 @@ describe('ConsoleModal dialog contract', () => {
     unmount();
     expect(document.activeElement).toBe(opener);
     opener.remove();
+  });
+});
+
+/**
+ * C13 family-dialog motion: console modal/drawer take the shared mo-*
+ * entrances (console tempo — fast/terse tokens, no press scale) and
+ * close through inert exit ghosts in full mode; reduced mode renders
+ * the final state with no ghost.
+ */
+const flushMicro = () => act(async () => {});
+
+function expectGhostsGone() {
+  act(() => {
+    vi.advanceTimersByTime(1000);
+  });
+  expect(document.querySelector('.mo-ghost')).toBeNull();
+}
+
+function MotionModalHarness() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open console modal
+      </button>
+      {open && (
+        <ConsoleModal label="Console motion modal" onClose={() => setOpen(false)}>
+          <button type="button" onClick={() => setOpen(false)}>
+            Done
+          </button>
+        </ConsoleModal>
+      )}
+    </>
+  );
+}
+
+function MotionDrawerHarness() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open console drawer
+      </button>
+      {open && (
+        <ConsoleDrawer label="Console motion drawer" onClose={() => setOpen(false)}>
+          <button type="button" onClick={() => setOpen(false)}>
+            Done
+          </button>
+        </ConsoleDrawer>
+      )}
+    </>
+  );
+}
+
+describe('ConsoleDialog motion (C13)', () => {
+  it('modal: mo-modal/mo-scrim entrance, ghost without dialog role on close, removed within 1s', async () => {
+    vi.useFakeTimers();
+    setMotionMode('full');
+    render(<MotionModalHarness />);
+    const opener = screen.getByRole('button', { name: 'Open console modal' });
+    opener.focus();
+    fireEvent.click(opener);
+    await flushMicro();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.className).toContain('mo-modal');
+    expect(dialog.className).toContain('con-modal');
+    expect(document.querySelector('.con-modal-scrim.mo-scrim')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.querySelector('.mo-ghost')).not.toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expectGhostsGone();
+  });
+
+  it('drawer: mo-drawer/mo-scrim entrance and ghost exit', async () => {
+    vi.useFakeTimers();
+    setMotionMode('full');
+    render(<MotionDrawerHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open console drawer' }));
+    await flushMicro();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.className).toContain('mo-drawer');
+    expect(document.querySelector('.con-drawer-scrim.mo-scrim')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expectGhostsGone();
+  });
+
+  it('reduced mode: dialog at final state, no ghost on close', async () => {
+    setMotionMode('reduced');
+    render(<MotionModalHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open console modal' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.className).toContain('mo-modal');
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.querySelector('.mo-ghost')).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
+import { useExitGhost } from '@/motion/useExitGhost';
 
 /** Mirror of the P1 drawer focus-trap selector (CalmAssets). */
 const FOCUSABLE_SELECTOR =
@@ -81,12 +82,17 @@ interface NeuDialogProps {
 /** Right slide-over drawer (asset drawer pattern), portalled to body. */
 export function NeuDrawer({ label, onClose, pending = false, preventClose = false, closeLabel, children }: NeuDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  // Shared overlay motion (C13): mo-drawer/mo-scrim entrances at neu tempo
+  // (slower overlays via the neu --mo-tempo token) + inert exit ghosts.
+  useExitGhost(ref, 'drawer');
+  useExitGhost(scrimRef, 'scrim');
   const locked = pending || preventClose;
   const { tryClose } = useNeuDialogTrap(ref, onClose, locked);
   return createPortal(
     <>
-      <div className="neu-drawer-scrim" onClick={tryClose} aria-hidden="true" />
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} className="neu-drawer">
+      <div ref={scrimRef} className="neu-drawer-scrim mo-scrim" onClick={tryClose} aria-hidden="true" />
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} className="neu-drawer mo-drawer">
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button
             type="button"
@@ -108,14 +114,19 @@ export function NeuDrawer({ label, onClose, pending = false, preventClose = fals
 /** Centered modal (forms/confirms), portalled to body. */
 export function NeuModal({ label, onClose, pending = false, preventClose = false, closeLabel, children }: NeuDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  // Ghost the positioned wrap, not the static inner modal (see OpusModal).
+  useExitGhost(wrapRef, 'modal');
+  useExitGhost(scrimRef, 'scrim');
   const locked = pending || preventClose;
   const { tryClose } = useNeuDialogTrap(ref, onClose, locked);
   const titleId = useId();
   return createPortal(
     <>
-      <div className="neu-modal-scrim" onClick={tryClose} aria-hidden="true" />
-      <div className="neu-modal-wrap">
-        <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className="neu-modal">
+      <div ref={scrimRef} className="neu-modal-scrim mo-scrim" onClick={tryClose} aria-hidden="true" />
+      <div className="neu-modal-wrap" ref={wrapRef}>
+        <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className="neu-modal mo-modal">
           <div className="neu-modal-head">
             <h2 id={titleId} style={{ fontSize: 16, fontWeight: 700, letterSpacing: '-0.01em', margin: 0, minWidth: 0 }}>{label}</h2>
             <button
