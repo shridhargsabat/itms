@@ -1,12 +1,56 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusToday from './OpusToday';
+import { mockIntersectionObserver, setMotionMode } from '@/motion/testing';
 import type { TodayResponse } from '@/api/types';
+
+let restoreIO: (() => void) | null = null;
+let restoreRaf: (() => void) | null = null;
+
+/**
+ * Deterministic rAF for AnimatedNumber tests: jsdom frame timestamps lag
+ * performance.now() under load, which makes count-up frames transiently
+ * overshoot negative and the wait for final text load-sensitive. Capture
+ * callbacks instead and flush one frame past the duration on demand.
+ */
+function stubRaf(): { flush: () => void } {
+  const origR = window.requestAnimationFrame;
+  const origC = window.cancelAnimationFrame;
+  const pending = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  window.requestAnimationFrame = (cb) => {
+    const i = ++id;
+    pending.set(i, cb);
+    return i;
+  };
+  window.cancelAnimationFrame = (i) => {
+    pending.delete(i);
+  };
+  restoreRaf = () => {
+    window.requestAnimationFrame = origR;
+    window.cancelAnimationFrame = origC;
+  };
+  return {
+    flush() {
+      const cbs = [...pending.values()];
+      pending.clear();
+      const ts = performance.now() + 5000;
+      for (const cb of cbs) cb(ts);
+    },
+  };
+}
 
 afterEach(() => {
   cleanup();
+  setMotionMode('off');
+  restoreIO?.();
+  restoreIO = null;
+  restoreRaf?.();
+  restoreRaf = null;
   vi.restoreAllMocks();
 });
 
@@ -127,5 +171,105 @@ describe('OpusToday', () => {
     expect(alert.textContent).toMatch(/couldn’t load/i);
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(await screen.findByRole('heading', { name: '3 things need you today' })).toBeTruthy();
+  });
+
+  it('full motion: hero PageReveal, AnimatedNumber ends on the exact API count, to-dos stagger', async () => {
+    setMotionMode('full');
+    restoreIO = mockIntersectionObserver();
+    const raf = stubRaf();
+    renderToday();
+    const heading = await screen.findByRole('heading', { name: '3 things need you today' });
+    expect(heading.closest('[data-mo-page-reveal]')).not.toBeNull();
+    // React renders the final text; one flushed final frame proves the
+    // count-up lands exactly on the API value (no rounding drift).
+    raf.flush();
+    expect(document.querySelector('[data-mo-number]')?.textContent).toBe('3');
+    const items = [...document.querySelectorAll('[data-mo-item]')];
+    expect(items).toHaveLength(3);
+    expect(items.map((el) => (el as HTMLElement).style.getPropertyValue('--mo-i'))).toEqual(['0', '1', '2']);
+  });
+
+  it('full motion: stagger caps animated items at 12 for a 15-item list', async () => {
+    setMotionMode('full');
+    restoreIO = mockIntersectionObserver();
+    mockToday.mockResolvedValue({
+      savings_basis: 'assigned',
+      items: Array.from({ length: 15 }, (_, i) => ({
+        key: `k${i}`,
+        topic: 'TICKETS',
+        title: `Item ${i}`,
+        why: 'why',
+        action: 'Open',
+        link: '/tickets',
+      })),
+      upcoming: [],
+    });
+    renderToday();
+    expect(await screen.findByText('Item 14')).toBeTruthy();
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(12);
+  });
+
+  it('full motion: Coming up panel collapses and reopens via Collapsible (default open)', async () => {
+    setMotionMode('full');
+    restoreIO = mockIntersectionObserver();
+    renderToday();
+    await screen.findByText('Printer on floor 3 is down');
+    const panel = document.getElementById('op-today-upcoming');
+    expect(panel?.getAttribute('data-open')).toBe('true');
+    const toggle = screen.getByRole('button', { name: 'Hide upcoming' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.getAttribute('aria-controls')).toBe('op-today-upcoming');
+    fireEvent.click(toggle);
+    expect(panel?.getAttribute('data-open')).toBe('false');
+    expect(panel?.hasAttribute('inert')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Show upcoming' }).getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Show upcoming' }));
+    expect(panel?.getAttribute('data-open')).toBe('true');
+    expect(panel?.hasAttribute('inert')).toBe(false);
+  });
+
+  it('full motion: all-caught-up empty state carries the drawn tick inside EmptyReveal', async () => {
+    setMotionMode('full');
+    restoreIO = mockIntersectionObserver();
+    mockToday.mockResolvedValue({ savings_basis: 'assigned', items: [], upcoming: [] });
+    renderToday();
+    expect(await screen.findByText('You are all caught up')).toBeTruthy();
+    const check = document.querySelector('[data-mo-check]');
+    expect(check).not.toBeNull();
+    expect(check?.querySelector('path.mo-draw-path')).not.toBeNull();
+    expect(check?.closest('[data-mo-empty]')).not.toBeNull();
+  });
+
+  it('reduced motion: no stagger items, exact count text, content present, tick static-by-CSS', async () => {
+    setMotionMode('reduced');
+    restoreIO = mockIntersectionObserver();
+    renderToday();
+    expect(await screen.findByRole('heading', { name: '3 things need you today' })).toBeTruthy();
+    expect(document.querySelector('[data-mo-number]')?.textContent).toBe('3');
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
+    expect(screen.getByText('Printer on floor 3 is down')).toBeTruthy();
+    // Panel still toggles in reduced mode (layout exception, not an entrance).
+    fireEvent.click(screen.getByRole('button', { name: 'Hide upcoming' }));
+    expect(document.getElementById('op-today-upcoming')?.getAttribute('data-open')).toBe('false');
+  });
+
+  it('reduced motion: empty state shows the tick and copy with no entrance items', async () => {
+    setMotionMode('reduced');
+    mockToday.mockResolvedValue({ savings_basis: 'assigned', items: [], upcoming: [] });
+    renderToday();
+    expect(await screen.findByText('You are all caught up')).toBeTruthy();
+    expect(document.querySelector('[data-mo-check] path')).not.toBeNull();
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
+    expect(document.querySelector('[data-mo-number]')).toBeNull();
+  });
+
+  it('source pin: no motion/react import, bespoke keyframes, transitions or raw ms in the view', () => {
+    const src = readFileSync(resolve(process.cwd(), 'src/opus/OpusToday.tsx'), 'utf8');
+    expect(src).not.toMatch(/motion\/react/);
+    expect(src).not.toMatch(/@keyframes/);
+    expect(src).not.toMatch(/animate-\[/);
+    expect(src).not.toMatch(/transition:/);
+    expect(src).not.toMatch(/\b\d+ms\b/);
+    expect(src).toContain("from '@/motion'");
   });
 });

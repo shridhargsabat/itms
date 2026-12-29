@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getInsightsToday } from '@/api/client';
 import type { TodayItem, UpcomingItem } from '@/api/types';
-import { Choice } from '@/opus/ui';
+import { AnimatedNumber, Collapsible, EmptyReveal, PageReveal, Stagger } from '@/motion';
+import { AnimatedCheck, Choice } from '@/opus/ui';
 import { money } from '@/opus/money';
 
 /**
@@ -70,6 +71,10 @@ function groupUpcoming(upcoming: UpcomingItem[]): Array<{ date: string; rows: Up
 export default function OpusToday() {
   const navigate = useNavigate();
   const [topic, setTopic] = useState<'All' | string>('All');
+  // The one user-triggered panel on this page (Collapsible): the API
+  // carries no "completed" subset of items, so none is fabricated here —
+  // the Coming up list is the panel, open by default.
+  const [aheadOpen, setAheadOpen] = useState(true);
   const q = useQuery({ queryKey: ['insights-today'], queryFn: getInsightsToday });
 
   const items = useMemo(() => q.data?.items ?? [], [q.data]);
@@ -116,16 +121,21 @@ export default function OpusToday() {
   return (
     <>
       <div className="op-today">
-        <header>
+        <PageReveal as="header">
           <p className="op-quiet" style={{ margin: 0 }}>
             {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
           <h1>
-            {n === 0
-              ? 'Nothing needs you right now'
-              : n === 1
-                ? '1 thing needs you today'
-                : `${n} things need you today`}
+            {n === 0 ? (
+              'Nothing needs you right now'
+            ) : (
+              <>
+                {/* Final text is the API count exactly (String format: no
+                    grouping drift); the effect only rewrites it per frame. */}
+                <AnimatedNumber value={n} format={String} />{' '}
+                {n === 1 ? 'thing needs you today' : 'things need you today'}
+              </>
+            )}
           </h1>
           {n > 0 && (
             <Choice
@@ -137,8 +147,11 @@ export default function OpusToday() {
               optionLabels={{ All: 'All', ...Object.fromEntries(topics.map((t) => [t, topicLabel(t)])) }}
             />
           )}
-        </header>
-        <ul className="op-todo">
+        </PageReveal>
+        {/* No replayKey: a background refetch keeps the same nodes, so the
+            cascade never replays (plan B5 rule 6). Stagger caps animated
+            items at 12 with the index capped at 8 steps. */}
+        <Stagger as="ul" className="op-todo">
           {shown.map((i) => (
             <li key={i.key}>
               <div>
@@ -158,38 +171,63 @@ export default function OpusToday() {
           ))}
           {n === 0 && (
             <li>
-              <div>
+              <EmptyReveal>
+                <AnimatedCheck />
                 <b>You are all caught up</b>
                 <p>Overdue tickets, leavers, renewals and risky apps will appear here.</p>
-              </div>
+              </EmptyReveal>
             </li>
           )}
-        </ul>
+        </Stagger>
       </div>
 
       {groups.length > 0 && (
         <section className="op-ahead">
           <h2>Coming up in the next two weeks</h2>
-          <ol>
-            {groups.map((g) => (
-              <li key={g.date}>
-                <time dateTime={g.date}>
-                  <b>{fmtDate(g.date)}</b>
-                  <small className="op-quiet">{relativeDay(g.date)}</small>
-                </time>
-                <ul>
-                  {g.rows.map((u, idx) => (
-                    <li key={`${u.kind}-${u.text}-${idx}`}>
-                      <button type="button" className="op-text-btn" onClick={() => navigate(u.link)}>
-                        {u.text}
-                      </button>
-                      <small className="op-quiet">{topicLabel(u.kind)}</small>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ol>
+          <button
+            type="button"
+            className="op-text-btn"
+            style={{ minHeight: 44 }}
+            aria-expanded={aheadOpen}
+            aria-controls="op-today-upcoming"
+            onClick={() => setAheadOpen((o) => !o)}
+          >
+            {aheadOpen ? 'Hide upcoming' : 'Show upcoming'}
+          </button>
+          <Collapsible open={aheadOpen} id="op-today-upcoming">
+            {/* Inline styles replicate opus.css `.op-ahead > ol` / `> li`
+                (direct-child selectors the Collapsible wrapper breaks;
+                opus.css is outside this card's owned files). */}
+            <ol
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+                gap: '28px 24px',
+                listStyle: 'none',
+                margin: 0,
+                padding: 0,
+              }}
+            >
+              {groups.map((g) => (
+                <li key={g.date} style={{ borderTop: '2px solid var(--op-ink)', paddingTop: 10, minWidth: 0 }}>
+                  <time dateTime={g.date}>
+                    <b>{fmtDate(g.date)}</b>
+                    <small className="op-quiet">{relativeDay(g.date)}</small>
+                  </time>
+                  <ul>
+                    {g.rows.map((u, idx) => (
+                      <li key={`${u.kind}-${u.text}-${idx}`}>
+                        <button type="button" className="op-text-btn" onClick={() => navigate(u.link)}>
+                          {u.text}
+                        </button>
+                        <small className="op-quiet">{topicLabel(u.kind)}</small>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ol>
+          </Collapsible>
         </section>
       )}
     </>
