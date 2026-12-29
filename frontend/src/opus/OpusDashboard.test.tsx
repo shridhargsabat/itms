@@ -325,6 +325,62 @@ describe('OpusDashboard', () => {
     expect(group.querySelector('[data-mo-indicator]')).not.toBeNull();
   });
 
+  it('full motion: fractional software-cost total settles on the exact API text (₹16,000.5, never ₹16,001)', async () => {
+    setMotionMode('full');
+    restoreIO = mockIntersectionObserver();
+    const raf = stubRaf();
+    mockOverview.mockResolvedValue({
+      ...OVERVIEW_28,
+      software_by_department: [
+        { department: 'IT', yearly_cost: 12400.5 },
+        { department: 'Finance', yearly_cost: 3600 },
+      ],
+    });
+    renderDash();
+    expect(await screen.findByText('Open tickets')).toBeTruthy();
+    raf.flush();
+    const numberTexts = [...document.querySelectorAll('[data-mo-number]')].map((el) => el.textContent);
+    expect(numberTexts).toEqual(['7', '8', '3', '5', '₹16,000.5']);
+    expect(screen.queryByText('₹16,001')).toBeNull();
+  });
+
+  it('full motion: hero mounts once — pending→success keeps the same PageReveal node (no entrance replay on first data paint)', async () => {
+    setMotionMode('full');
+    restoreIO = mockIntersectionObserver();
+    const raf = stubRaf();
+    let resolveOverview!: (v: InsightsOverviewResponse) => void;
+    mockOverview.mockImplementationOnce(
+      () =>
+        new Promise<InsightsOverviewResponse>((resolve) => {
+          resolveOverview = resolve;
+        }),
+    );
+    renderDash();
+    // Cold pending paint: the hero is already mounted under the skeleton text.
+    const headPending = document.querySelector('[data-mo-page-reveal]');
+    expect(headPending).not.toBeNull();
+    expect(screen.getByText(/Loading the dashboard/)).toBeTruthy();
+    resolveOverview(OVERVIEW_28);
+    expect(await screen.findByText('Open tickets')).toBeTruthy();
+    // Same DOM node across the pending→success transition: React did not
+    // remount PageReveal, so its CSS entrance cannot replay on data arrival.
+    expect(document.querySelector('[data-mo-page-reveal]')).toBe(headPending);
+    // …and the See-reports tool joins the same (non-remounted) header.
+    expect(screen.getByRole('button', { name: /See reports/ })).toBeTruthy();
+    // Period change likewise keeps the node (no replay); count still updates.
+    fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    expect(await screen.findByText('4 opened')).toBeTruthy();
+    expect(document.querySelector('[data-mo-page-reveal]')).toBe(headPending);
+    raf.flush();
+    expect([...document.querySelectorAll('[data-mo-number]')].map((el) => el.textContent)).toEqual([
+      '7',
+      '2',
+      '3',
+      '5',
+      '₹16,000',
+    ]);
+  });
+
   it('full motion: changing period does not replay the page entrance (same nodes, still revealed)', async () => {
     setMotionMode('full');
     restoreIO = mockIntersectionObserver();

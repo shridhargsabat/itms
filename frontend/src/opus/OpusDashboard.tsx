@@ -63,17 +63,37 @@ function ChartCard({
   );
 }
 
-function PageHead({ period, onPeriod }: { period: Period; onPeriod: (p: Period) => void }) {
+// ONE hero for every branch (pending / error / success): rendered at the
+// same position with the same component type, so React keeps the
+// PageReveal DOM node mounted across pending→success and its CSS entrance
+// plays only on the shell's first mount — never replayed when data lands.
+// The success-only "See reports" tool joins the mounted header as a plain
+// child addition (no remount).
+function PageHead({
+  period,
+  onPeriod,
+  onSeeReports,
+}: {
+  period: Period;
+  onPeriod: (p: Period) => void;
+  onSeeReports?: () => void;
+}) {
   return (
     <PageReveal as="header" className="op-page-head">
       <h1>Dashboard</h1>
-      <div className="op-head-tools">
+      <div className={onSeeReports ? 'op-head-tools op-dash-tools' : 'op-head-tools'}>
         <Choice
           label="Ticket period"
           options={Object.keys(PERIODS) as Period[]}
           value={period}
           onChange={onPeriod}
         />
+        {onSeeReports && (
+          <button type="button" className="op-btn" onClick={onSeeReports}>
+            See reports
+            <ArrowRight className="h-[1.15em] w-[1.15em]" aria-hidden="true" />
+          </button>
+        )}
       </div>
     </PageReveal>
   );
@@ -177,21 +197,7 @@ export default function OpusDashboard() {
           with placeholderData and keeps these nodes, so the page entrance
           (PageReveal/Stagger/Reveal) never replays (plan B5 rule 6). The
           Choice pill glide is wired inside Choice (useSlidingIndicator). */}
-      <PageReveal as="header" className="op-page-head">
-        <h1>Dashboard</h1>
-        <div className="op-head-tools op-dash-tools">
-          <Choice
-            label="Ticket period"
-            options={Object.keys(PERIODS) as Period[]}
-            value={period}
-            onChange={setPeriod}
-          />
-          <button type="button" className="op-btn" onClick={() => navigate('/reports')}>
-            See reports
-            <ArrowRight className="h-[1.15em] w-[1.15em]" aria-hidden="true" />
-          </button>
-        </div>
-      </PageReveal>
+      <PageHead period={period} onPeriod={setPeriod} onSeeReports={() => navigate('/reports')} />
 
       {isEmpty ? (
         <OpusEmptyState icon={LayoutDashboard} title="No dashboard data yet" description="Tickets, devices and software costs will appear here once there is activity." />

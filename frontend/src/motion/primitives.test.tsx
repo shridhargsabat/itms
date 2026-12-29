@@ -294,6 +294,45 @@ describe('data primitives', () => {
     expect(screen.getByText('12,34,567')).toBeTruthy();
   });
 
+  it('AnimatedNumber full mode settles on the exact caller-formatted fractional target, not the rounded final frame', () => {
+    setMotionMode('full');
+    const cbs: FrameRequestCallback[] = [];
+    const origR = window.requestAnimationFrame;
+    const origC = window.cancelAnimationFrame;
+    window.requestAnimationFrame = ((cb: FrameRequestCallback) => {
+      cbs.push(cb);
+      return cbs.length;
+    }) as typeof window.requestAnimationFrame;
+    window.cancelAnimationFrame = (() => {}) as typeof window.cancelAnimationFrame;
+    try {
+      const fmt = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+      const { unmount } = render(<AnimatedNumber value={16000.5} format={fmt} />);
+      // Flush one frame past the duration: the final frame must emit
+      // fmt(16000.5) verbatim (₹16,000.5), never fmt(round(16000.5)).
+      cbs[cbs.length - 1](performance.now() + 10000);
+      expect(screen.getByText('₹16,000.5')).toBeTruthy();
+      expect(screen.queryByText('₹16,001')).toBeNull();
+      unmount();
+      // Large ints settle on the exact target string too.
+      render(<AnimatedNumber value={9876543210} format={String} />);
+      cbs[cbs.length - 1](performance.now() + 10000);
+      expect(screen.getByText('9876543210')).toBeTruthy();
+    } finally {
+      window.requestAnimationFrame = origR;
+      window.cancelAnimationFrame = origC;
+    }
+  });
+
+  it('AnimatedNumber fractional value is exact in reduced and off modes (same final text as full)', () => {
+    const fmt = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    for (const mode of ['reduced', 'off'] as const) {
+      setMotionMode(mode);
+      const { unmount } = render(<AnimatedNumber value={16000.5} format={fmt} />);
+      expect(screen.getByText('₹16,000.5')).toBeTruthy();
+      unmount();
+    }
+  });
+
   it('GrowBar carries final scale + ratio var; url-free style', () => {
     setMotionMode('full');
     render(<div style={{ width: 100 }}><GrowBar ratio={0.5} /></div>);

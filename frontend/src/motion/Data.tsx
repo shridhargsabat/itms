@@ -38,9 +38,17 @@ export function AnimatedNumber({
     let raf = 0;
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / DUR.data);
+      if (t >= 1) {
+        // Final frame: caller-formatted exact target verbatim — never a
+        // re-format of the rounded interpolation (16000.5 must not settle
+        // at 16001). Reduced/off take the formatRef branch above and end
+        // on this same string, so all modes settle identically.
+        el.textContent = formatRef.current(value);
+        return;
+      }
       const eased = 1 - Math.pow(1 - t, 3);
       el.textContent = formatRef.current(Math.round(from + (value - from) * eased));
-      if (t < 1) raf = window.requestAnimationFrame(tick);
+      raf = window.requestAnimationFrame(tick);
     };
     raf = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(raf);
