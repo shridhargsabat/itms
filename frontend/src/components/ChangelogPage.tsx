@@ -82,6 +82,7 @@ export default function ChangelogPage() {
   const [revealedGroups, setRevealedGroups] = useState<ReadonlySet<string>>(new Set());
   const revealedRef = useRef<ReadonlySet<string>>(new Set());
   const groupElsRef = useRef(new Map<string, HTMLElement>());
+  const groupRefCallbacksRef = useRef(new Map<string, (el: HTMLElement | null) => void>());
   const activeRevealsRef = useRef(0);
   const revealQueueRef = useRef<string[]>([]);
   const revealTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -140,9 +141,30 @@ export default function ChangelogPage() {
     };
   }, [motionMode, groups, pumpReveals]);
 
-  const registerGroupEl = (gid: string) => (el: HTMLElement | null) => {
-    if (el) groupElsRef.current.set(gid, el);
-    else groupElsRef.current.delete(gid);
+  // Stable per-group ref callbacks: React calls a ref with null ONLY on a
+  // real unmount (the identity never changes across re-renders), so
+  // forgetting the revealed state here means a group that mounts again
+  // after a filter round-trip re-enters through the pending pump under the
+  // 12-node cap instead of mounting already carrying mo-reveal outside it.
+  const registerGroupEl = (gid: string) => {
+    let cb = groupRefCallbacksRef.current.get(gid);
+    if (!cb) {
+      cb = (el: HTMLElement | null) => {
+        if (el) {
+          groupElsRef.current.set(gid, el);
+          return;
+        }
+        groupElsRef.current.delete(gid);
+        if (!revealedRef.current.has(gid)) return;
+        const next = new Set(revealedRef.current);
+        next.delete(gid);
+        revealedRef.current = next;
+        revealQueueRef.current = revealQueueRef.current.filter((q) => q !== gid);
+        setRevealedGroups(next);
+      };
+      groupRefCallbacksRef.current.set(gid, cb);
+    }
+    return cb;
   };
 
   const renderItem = (item: WhatsNewItem, i: number) => {

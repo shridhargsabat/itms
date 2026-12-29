@@ -189,6 +189,84 @@ describe('ChangelogPage group reveal cap', () => {
     vi.useRealTimers();
   });
 
+  it('round-tripping Fix→All re-enters remounted groups through the 12-cap pump (≤12 fresh reveals)', async () => {
+    setMotionMode('full');
+    // 30 date groups: the first 15 carry a Fix item (their section persists
+    // across the Fix filter), the last 15 are Feature-only (their section
+    // unmounts under Fix and remounts on the way back to All).
+    const items = Array.from({ length: 30 }, (_, i) => {
+      const date = `2026-11-${String(i + 1).padStart(2, '0')}`;
+      const list = [{ sha: `sha-feat-${i}`, pr: 200 + i, title: `feat: feature change ${i}`, date }];
+      if (i < 15) list.unshift({ sha: `sha-fix-${i}`, pr: 300 + i, title: `fix: mixed change ${i}`, date });
+      return list;
+    }).flat();
+    stubFetch({ build: 'itms-test', generatedAt: '2026-12-28T00:00:00.000Z', items });
+
+    const ioCallbacks: IntersectionObserverCallback[] = [];
+    class CaptureIO {
+      constructor(cb: IntersectionObserverCallback) {
+        ioCallbacks.push(cb);
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    }
+    vi.stubGlobal('IntersectionObserver', CaptureIO);
+    const fireIntersecting = (els: Element[]) => {
+      const cb = ioCallbacks[ioCallbacks.length - 1];
+      expect(cb).toBeTruthy();
+      act(() => {
+        cb?.(els.map((el) => ({ isIntersecting: true, target: el }) as IntersectionObserverEntry), {} as IntersectionObserver);
+      });
+    };
+
+    const { container } = render(<ChangelogPage />);
+    expect(await screen.findByText('Mixed change 0')).toBeTruthy();
+    expect(container.querySelectorAll('[data-changelog-group]')).toHaveLength(30);
+
+    vi.useFakeTimers();
+    const allSections = () => Array.from(container.querySelectorAll('[data-changelog-group]'));
+    fireIntersecting(allSections());
+    act(() => {
+      vi.advanceTimersByTime(340);
+      vi.advanceTimersByTime(340);
+    });
+    expect(container.querySelectorAll('[data-mo-state="revealed"]')).toHaveLength(30);
+
+    // Fix→All round-trip: Feature-only groups unmount under Fix, then remount.
+    fireEvent.click(screen.getByRole('button', { name: 'Fix' }));
+    expect(allSections()).toHaveLength(15);
+    const persisting = new Set<Element>(allSections());
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    const afterAll = allSections();
+    expect(afterAll).toHaveLength(30);
+    const fresh = afterAll.filter((el) => !persisting.has(el));
+    expect(fresh).toHaveLength(15);
+    // Remounted groups must NOT mount already carrying mo-reveal: they are
+    // forgotten at unmount, so before the observer fires zero fresh reveals
+    // animate — and in any case never more than the 12-node pump cap.
+    const freshRevealed = () =>
+      fresh.filter((el) => el.getAttribute('data-mo-state') === 'revealed' || el.classList.contains('mo-reveal'));
+    expect(freshRevealed().length).toBeLessThanOrEqual(12);
+    expect(freshRevealed()).toHaveLength(0);
+    expect(fresh.filter((el) => el.getAttribute('data-mo-state') === 'pending')).toHaveLength(15);
+
+    // Re-entering through the pump: one intersecting batch admits ≤12, the
+    // rest release as the first window finishes (one DUR.slow each).
+    fireIntersecting(afterAll);
+    expect(freshRevealed()).toHaveLength(12);
+    expect(fresh.filter((el) => el.getAttribute('data-mo-state') === 'pending')).toHaveLength(3);
+    act(() => {
+      vi.advanceTimersByTime(340);
+    });
+    expect(freshRevealed()).toHaveLength(15);
+    expect(container.querySelectorAll('[data-mo-state="revealed"]')).toHaveLength(30);
+    vi.useRealTimers();
+  });
+
   it('renders plain static groups with no observer in reduced mode', async () => {
     setMotionMode('reduced');
     stubFetch(manifestWithGroups(3));
