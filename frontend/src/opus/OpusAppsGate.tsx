@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Navigate } from 'react-router-dom';
+import { Skeleton } from '@/motion/Skeleton';
 import { useThemeFamily } from '@/views/familyRegistry';
 
 /**
@@ -15,7 +16,13 @@ export default function OpusAppsGate() {
   const family = useThemeFamily();
   if (family !== 'opus') return <Navigate to="/" replace />;
   return (
-    <Suspense fallback={<p role="status" className="op-quiet">Loading…</p>}>
+    <Suspense
+      fallback={
+        <div role="status" aria-label="Loading page" className="op-route-skeleton">
+          <Skeleton shape="card" count={3} />
+        </div>
+      }
+    >
       <OpusApps />
     </Suspense>
   );

@@ -11,7 +11,7 @@ import { isThemeFamily, type ThemeFamily } from '@/lib/theme-registry';
  * With no overrides registered yet, every family renders the glass views —
  * byte-identical behaviour. P1+ registers a family view by adding one entry:
  *
- *   calm: { DASHBOARD: lazy(() => import('@/views/calm/Dashboard')) }
+ *   calm: { DASHBOARD: lazyView(() => import('@/views/calm/Dashboard')) }
  *
  * Static maps only (no dynamic require): the type checker proves every key
  * and every registered override exists.
@@ -45,34 +45,49 @@ export type RouteKey =
 /** All routed views take no props (see views/*.tsx default exports). */
 export type ViewComponent = LazyExoticComponent<ComponentType<object>>;
 
+/**
+ * Loader registry behind every lazy view below: `lazyView` is `lazy` plus
+ * remembering the factory, so a shell can warm a route chunk on
+ * pointer-down (`preloadViewChunkForPath`) and the subsequent navigation
+ * never suspends. Calling the factory early is safe — Vite/React cache
+ * the module, and the real lazy component reuses it.
+ */
+const VIEW_LOADERS = new WeakMap<object, () => Promise<unknown>>();
+
+function lazyView(loader: () => Promise<{ default: ComponentType<object> }>): ViewComponent {
+  const component = lazy(loader);
+  VIEW_LOADERS.set(component, loader as () => Promise<unknown>);
+  return component;
+}
+
 /** Today's views — the fallback for every family and route. */
 export const GLASS_VIEWS: Record<RouteKey, ViewComponent> = {
-  DASHBOARD: lazy(() => import('@/views/Dashboard')),
+  DASHBOARD: lazyView(() => import('@/views/Dashboard')),
   // F2 (#448): `/analytics` aliases the glass Dashboard for glass and as the
   // fallback for families without their own analytics view.
-  ANALYTICS: lazy(() => import('@/views/Dashboard')),
-  ASSETS: lazy(() => import('@/views/Assets')),
-  WARRANTY: lazy(() => import('@/views/Warranty')),
-  ONBOARDING: lazy(() => import('@/views/Onboarding')),
-  NOTIFICATIONS: lazy(() => import('@/views/Notifications')),
-  REQUESTS: lazy(() => import('@/views/Requests')),
-  LICENSES: lazy(() => import('@/views/Licenses')),
-  TICKETS: lazy(() => import('@/views/Tickets')),
-  CMDB: lazy(() => import('@/views/CMDB')),
-  AUDIT: lazy(() => import('@/views/AuditLog')),
-  MASTERS: lazy(() => import('@/views/Masters')),
-  SETTINGS: lazy(() => import('@/views/Settings')),
-  OFFLINE: lazy(() => import('@/views/Offline')),
-  ACCOUNT: lazy(() => import('@/views/Account')),
-  KB: lazy(() => import('@/views/KnowledgeBase')),
-  REPORTS: lazy(() => import('@/views/Reports')),
-  SCAN: lazy(() => import('@/views/Scan')),
-  LABELS: lazy(() => import('@/views/Labels')),
-  CHANGELOG: lazy(() => import('@/views/Changelog')),
-  NOT_FOUND: lazy(() => import('@/views/NotFound')),
-  LOGIN: lazy(() => import('@/views/Login')),
-  PASSWORD_FLOW: lazy(() => import('@/views/PasswordFlow')),
-  OAUTH_CALLBACK: lazy(() => import('@/views/OAuthCallback')),
+  ANALYTICS: lazyView(() => import('@/views/Dashboard')),
+  ASSETS: lazyView(() => import('@/views/Assets')),
+  WARRANTY: lazyView(() => import('@/views/Warranty')),
+  ONBOARDING: lazyView(() => import('@/views/Onboarding')),
+  NOTIFICATIONS: lazyView(() => import('@/views/Notifications')),
+  REQUESTS: lazyView(() => import('@/views/Requests')),
+  LICENSES: lazyView(() => import('@/views/Licenses')),
+  TICKETS: lazyView(() => import('@/views/Tickets')),
+  CMDB: lazyView(() => import('@/views/CMDB')),
+  AUDIT: lazyView(() => import('@/views/AuditLog')),
+  MASTERS: lazyView(() => import('@/views/Masters')),
+  SETTINGS: lazyView(() => import('@/views/Settings')),
+  OFFLINE: lazyView(() => import('@/views/Offline')),
+  ACCOUNT: lazyView(() => import('@/views/Account')),
+  KB: lazyView(() => import('@/views/KnowledgeBase')),
+  REPORTS: lazyView(() => import('@/views/Reports')),
+  SCAN: lazyView(() => import('@/views/Scan')),
+  LABELS: lazyView(() => import('@/views/Labels')),
+  CHANGELOG: lazyView(() => import('@/views/Changelog')),
+  NOT_FOUND: lazyView(() => import('@/views/NotFound')),
+  LOGIN: lazyView(() => import('@/views/Login')),
+  PASSWORD_FLOW: lazyView(() => import('@/views/PasswordFlow')),
+  OAUTH_CALLBACK: lazyView(() => import('@/views/OAuthCallback')),
 };
 
 /**
@@ -81,106 +96,106 @@ export const GLASS_VIEWS: Record<RouteKey, ViewComponent> = {
  */
 export const FAMILY_VIEWS: Record<Exclude<ThemeFamily, 'glass'>, Partial<Record<RouteKey, ViewComponent>>> = {
   calm: {
-    DASHBOARD: lazy(() => import('@/calm/CalmDashboard')),
-    ANALYTICS: lazy(() => import('@/calm/CalmDashboard')),
-    ASSETS: lazy(() => import('@/calm/CalmAssets')),
-    TICKETS: lazy(() => import('@/calm/CalmTickets')),
-    LICENSES: lazy(() => import('@/calm/CalmLicenses')),
-    WARRANTY: lazy(() => import('@/calm/CalmWarranty')),
-    LABELS: lazy(() => import('@/calm/CalmLabels')),
-    REQUESTS: lazy(() => import('@/calm/CalmRequests')),
-    CMDB: lazy(() => import('@/calm/CalmCMDB')),
-    MASTERS: lazy(() => import('@/calm/CalmMasters')),
-    SETTINGS: lazy(() => import('@/calm/CalmSettings')),
-    ACCOUNT: lazy(() => import('@/calm/CalmAccount')),
-    NOTIFICATIONS: lazy(() => import('@/calm/CalmNotifications')),
-    ONBOARDING: lazy(() => import('@/calm/CalmOnboarding')),
-    AUDIT: lazy(() => import('@/calm/CalmAuditLog')),
-    KB: lazy(() => import('@/calm/CalmKnowledgeBase')),
-    REPORTS: lazy(() => import('@/calm/CalmReports')),
-    SCAN: lazy(() => import('@/calm/CalmScan')),
-    PASSWORD_FLOW: lazy(() => import('@/calm/CalmPasswordFlow')),
-    OAUTH_CALLBACK: lazy(() => import('@/calm/CalmOAuthCallback')),
-    OFFLINE: lazy(() => import('@/calm/CalmOffline')),
-    NOT_FOUND: lazy(() => import('@/calm/CalmNotFound')),
+    DASHBOARD: lazyView(() => import('@/calm/CalmDashboard')),
+    ANALYTICS: lazyView(() => import('@/calm/CalmDashboard')),
+    ASSETS: lazyView(() => import('@/calm/CalmAssets')),
+    TICKETS: lazyView(() => import('@/calm/CalmTickets')),
+    LICENSES: lazyView(() => import('@/calm/CalmLicenses')),
+    WARRANTY: lazyView(() => import('@/calm/CalmWarranty')),
+    LABELS: lazyView(() => import('@/calm/CalmLabels')),
+    REQUESTS: lazyView(() => import('@/calm/CalmRequests')),
+    CMDB: lazyView(() => import('@/calm/CalmCMDB')),
+    MASTERS: lazyView(() => import('@/calm/CalmMasters')),
+    SETTINGS: lazyView(() => import('@/calm/CalmSettings')),
+    ACCOUNT: lazyView(() => import('@/calm/CalmAccount')),
+    NOTIFICATIONS: lazyView(() => import('@/calm/CalmNotifications')),
+    ONBOARDING: lazyView(() => import('@/calm/CalmOnboarding')),
+    AUDIT: lazyView(() => import('@/calm/CalmAuditLog')),
+    KB: lazyView(() => import('@/calm/CalmKnowledgeBase')),
+    REPORTS: lazyView(() => import('@/calm/CalmReports')),
+    SCAN: lazyView(() => import('@/calm/CalmScan')),
+    PASSWORD_FLOW: lazyView(() => import('@/calm/CalmPasswordFlow')),
+    OAUTH_CALLBACK: lazyView(() => import('@/calm/CalmOAuthCallback')),
+    OFFLINE: lazyView(() => import('@/calm/CalmOffline')),
+    NOT_FOUND: lazyView(() => import('@/calm/CalmNotFound')),
   },
   console: {
-    DASHBOARD: lazy(() => import('@/console/ConsoleDashboard')),
-    ANALYTICS: lazy(() => import('@/console/ConsoleDashboard')),
-    ASSETS: lazy(() => import('@/console/ConsoleAssets')),
-    TICKETS: lazy(() => import('@/console/ConsoleTickets')),
-    LICENSES: lazy(() => import('@/console/ConsoleLicenses')),
-    WARRANTY: lazy(() => import('@/console/ConsoleWarranty')),
-    LABELS: lazy(() => import('@/console/ConsoleLabels')),
-    REQUESTS: lazy(() => import('@/console/ConsoleRequests')),
-    CMDB: lazy(() => import('@/console/ConsoleCMDB')),
-    MASTERS: lazy(() => import('@/console/ConsoleMasters')),
-    SETTINGS: lazy(() => import('@/console/ConsoleSettings')),
-    ACCOUNT: lazy(() => import('@/console/ConsoleAccount')),
-    NOTIFICATIONS: lazy(() => import('@/console/ConsoleNotifications')),
-    ONBOARDING: lazy(() => import('@/console/ConsoleOnboarding')),
-    AUDIT: lazy(() => import('@/console/ConsoleAuditLog')),
-    KB: lazy(() => import('@/console/ConsoleKnowledgeBase')),
-    REPORTS: lazy(() => import('@/console/ConsoleReports')),
-    SCAN: lazy(() => import('@/console/ConsoleScan')),
-    PASSWORD_FLOW: lazy(() => import('@/console/ConsolePasswordFlow')),
-    OAUTH_CALLBACK: lazy(() => import('@/console/ConsoleOAuthCallback')),
-    OFFLINE: lazy(() => import('@/console/ConsoleOffline')),
-    NOT_FOUND: lazy(() => import('@/console/ConsoleNotFound')),
+    DASHBOARD: lazyView(() => import('@/console/ConsoleDashboard')),
+    ANALYTICS: lazyView(() => import('@/console/ConsoleDashboard')),
+    ASSETS: lazyView(() => import('@/console/ConsoleAssets')),
+    TICKETS: lazyView(() => import('@/console/ConsoleTickets')),
+    LICENSES: lazyView(() => import('@/console/ConsoleLicenses')),
+    WARRANTY: lazyView(() => import('@/console/ConsoleWarranty')),
+    LABELS: lazyView(() => import('@/console/ConsoleLabels')),
+    REQUESTS: lazyView(() => import('@/console/ConsoleRequests')),
+    CMDB: lazyView(() => import('@/console/ConsoleCMDB')),
+    MASTERS: lazyView(() => import('@/console/ConsoleMasters')),
+    SETTINGS: lazyView(() => import('@/console/ConsoleSettings')),
+    ACCOUNT: lazyView(() => import('@/console/ConsoleAccount')),
+    NOTIFICATIONS: lazyView(() => import('@/console/ConsoleNotifications')),
+    ONBOARDING: lazyView(() => import('@/console/ConsoleOnboarding')),
+    AUDIT: lazyView(() => import('@/console/ConsoleAuditLog')),
+    KB: lazyView(() => import('@/console/ConsoleKnowledgeBase')),
+    REPORTS: lazyView(() => import('@/console/ConsoleReports')),
+    SCAN: lazyView(() => import('@/console/ConsoleScan')),
+    PASSWORD_FLOW: lazyView(() => import('@/console/ConsolePasswordFlow')),
+    OAUTH_CALLBACK: lazyView(() => import('@/console/ConsoleOAuthCallback')),
+    OFFLINE: lazyView(() => import('@/console/ConsoleOffline')),
+    NOT_FOUND: lazyView(() => import('@/console/ConsoleNotFound')),
   },
   neu: {
-    DASHBOARD: lazy(() => import('@/neu/NeuDashboard')),
-    ANALYTICS: lazy(() => import('@/neu/NeuDashboard')),
-    ASSETS: lazy(() => import('@/neu/NeuAssets')),
-    TICKETS: lazy(() => import('@/neu/NeuTickets')),
-    LICENSES: lazy(() => import('@/neu/NeuLicenses')),
-    WARRANTY: lazy(() => import('@/neu/NeuWarranty')),
-    LABELS: lazy(() => import('@/neu/NeuLabels')),
-    REQUESTS: lazy(() => import('@/neu/NeuRequests')),
-    CMDB: lazy(() => import('@/neu/NeuCMDB')),
-    MASTERS: lazy(() => import('@/neu/NeuMasters')),
-    SETTINGS: lazy(() => import('@/neu/NeuSettings')),
-    ACCOUNT: lazy(() => import('@/neu/NeuAccount')),
-    NOTIFICATIONS: lazy(() => import('@/neu/NeuNotifications')),
-    ONBOARDING: lazy(() => import('@/neu/NeuOnboarding')),
-    AUDIT: lazy(() => import('@/neu/NeuAuditLog')),
-    KB: lazy(() => import('@/neu/NeuKnowledgeBase')),
-    REPORTS: lazy(() => import('@/neu/NeuReports')),
-    SCAN: lazy(() => import('@/neu/NeuScan')),
-    PASSWORD_FLOW: lazy(() => import('@/neu/NeuPasswordFlow')),
-    OAUTH_CALLBACK: lazy(() => import('@/neu/NeuOAuthCallback')),
-    OFFLINE: lazy(() => import('@/neu/NeuOffline')),
-    NOT_FOUND: lazy(() => import('@/neu/NeuNotFound')),
+    DASHBOARD: lazyView(() => import('@/neu/NeuDashboard')),
+    ANALYTICS: lazyView(() => import('@/neu/NeuDashboard')),
+    ASSETS: lazyView(() => import('@/neu/NeuAssets')),
+    TICKETS: lazyView(() => import('@/neu/NeuTickets')),
+    LICENSES: lazyView(() => import('@/neu/NeuLicenses')),
+    WARRANTY: lazyView(() => import('@/neu/NeuWarranty')),
+    LABELS: lazyView(() => import('@/neu/NeuLabels')),
+    REQUESTS: lazyView(() => import('@/neu/NeuRequests')),
+    CMDB: lazyView(() => import('@/neu/NeuCMDB')),
+    MASTERS: lazyView(() => import('@/neu/NeuMasters')),
+    SETTINGS: lazyView(() => import('@/neu/NeuSettings')),
+    ACCOUNT: lazyView(() => import('@/neu/NeuAccount')),
+    NOTIFICATIONS: lazyView(() => import('@/neu/NeuNotifications')),
+    ONBOARDING: lazyView(() => import('@/neu/NeuOnboarding')),
+    AUDIT: lazyView(() => import('@/neu/NeuAuditLog')),
+    KB: lazyView(() => import('@/neu/NeuKnowledgeBase')),
+    REPORTS: lazyView(() => import('@/neu/NeuReports')),
+    SCAN: lazyView(() => import('@/neu/NeuScan')),
+    PASSWORD_FLOW: lazyView(() => import('@/neu/NeuPasswordFlow')),
+    OAUTH_CALLBACK: lazyView(() => import('@/neu/NeuOAuthCallback')),
+    OFFLINE: lazyView(() => import('@/neu/NeuOffline')),
+    NOT_FOUND: lazyView(() => import('@/neu/NeuNotFound')),
   },
   // Opus (F1 #447, F2 #448): Today at `/`, Dashboard at `/analytics`; every
   // other route falls back to the glass view inside OpusShell until its
   // slice lands.
   opus: {
-    DASHBOARD: lazy(() => import('@/opus/OpusToday')),
-    ANALYTICS: lazy(() => import('@/opus/OpusDashboard')),
-    TICKETS: lazy(() => import('@/opus/OpusTickets')),
-    ASSETS: lazy(() => import('@/opus/OpusAssets')),
-    WARRANTY: lazy(() => import('@/opus/OpusWarranty')),
-    LICENSES: lazy(() => import('@/opus/OpusLicenses')),
-    ONBOARDING: lazy(() => import('@/opus/OpusOnboarding')),
-    REQUESTS: lazy(() => import('@/opus/OpusRequests')),
-    KB: lazy(() => import('@/opus/OpusKnowledgeBase')),
-    REPORTS: lazy(() => import('@/opus/OpusReports')),
-    CMDB: lazy(() => import('@/opus/OpusCMDB')),
-    AUDIT: lazy(() => import('@/opus/OpusAuditLog')),
-    MASTERS: lazy(() => import('@/opus/OpusMasters')),
-    SETTINGS: lazy(() => import('@/opus/OpusSettings')),
-    NOTIFICATIONS: lazy(() => import('@/opus/OpusNotifications')),
-    ACCOUNT: lazy(() => import('@/opus/OpusAccount')),
-    LABELS: lazy(() => import('@/opus/OpusLabels')),
-    CHANGELOG: lazy(() => import('@/opus/OpusChangelog')),
-    SCAN: lazy(() => import('@/opus/OpusScan')),
+    DASHBOARD: lazyView(() => import('@/opus/OpusToday')),
+    ANALYTICS: lazyView(() => import('@/opus/OpusDashboard')),
+    TICKETS: lazyView(() => import('@/opus/OpusTickets')),
+    ASSETS: lazyView(() => import('@/opus/OpusAssets')),
+    WARRANTY: lazyView(() => import('@/opus/OpusWarranty')),
+    LICENSES: lazyView(() => import('@/opus/OpusLicenses')),
+    ONBOARDING: lazyView(() => import('@/opus/OpusOnboarding')),
+    REQUESTS: lazyView(() => import('@/opus/OpusRequests')),
+    KB: lazyView(() => import('@/opus/OpusKnowledgeBase')),
+    REPORTS: lazyView(() => import('@/opus/OpusReports')),
+    CMDB: lazyView(() => import('@/opus/OpusCMDB')),
+    AUDIT: lazyView(() => import('@/opus/OpusAuditLog')),
+    MASTERS: lazyView(() => import('@/opus/OpusMasters')),
+    SETTINGS: lazyView(() => import('@/opus/OpusSettings')),
+    NOTIFICATIONS: lazyView(() => import('@/opus/OpusNotifications')),
+    ACCOUNT: lazyView(() => import('@/opus/OpusAccount')),
+    LABELS: lazyView(() => import('@/opus/OpusLabels')),
+    CHANGELOG: lazyView(() => import('@/opus/OpusChangelog')),
+    SCAN: lazyView(() => import('@/opus/OpusScan')),
     // F11 (#457): auth/leaf views. LOGIN stays glass-resolved (the Opus
     // login is a skin selected via skinForTheme, not a registry override).
-    PASSWORD_FLOW: lazy(() => import('@/opus/OpusPasswordFlow')),
-    OAUTH_CALLBACK: lazy(() => import('@/opus/OpusOAuthCallback')),
-    OFFLINE: lazy(() => import('@/opus/OpusOffline')),
-    NOT_FOUND: lazy(() => import('@/opus/OpusNotFound')),
+    PASSWORD_FLOW: lazyView(() => import('@/opus/OpusPasswordFlow')),
+    OAUTH_CALLBACK: lazyView(() => import('@/opus/OpusOAuthCallback')),
+    OFFLINE: lazyView(() => import('@/opus/OpusOffline')),
+    NOT_FOUND: lazyView(() => import('@/opus/OpusNotFound')),
   },
 };
 
@@ -195,6 +210,51 @@ export function resolveFamilyView(name: RouteKey, family: unknown): ViewComponen
     return FAMILY_VIEWS[fam][name] ?? GLASS_VIEWS[name];
   }
   return GLASS_VIEWS[name];
+}
+
+/** Workspace path -> registry key (main.tsx route table). `/apps` has no
+ *  RouteKey (opus-only gate in OpusAppsGate) and is handled separately. */
+export const PATH_ROUTE_KEYS: Record<string, RouteKey> = {
+  '/': 'DASHBOARD',
+  '/analytics': 'ANALYTICS',
+  '/assets': 'ASSETS',
+  '/warranty': 'WARRANTY',
+  '/onboarding': 'ONBOARDING',
+  '/notifications': 'NOTIFICATIONS',
+  '/requests': 'REQUESTS',
+  '/licenses': 'LICENSES',
+  '/tickets': 'TICKETS',
+  '/cmdb': 'CMDB',
+  '/audit': 'AUDIT',
+  '/masters': 'MASTERS',
+  '/settings': 'SETTINGS',
+  '/offline': 'OFFLINE',
+  '/account': 'ACCOUNT',
+  '/kb': 'KB',
+  '/reports': 'REPORTS',
+  '/scan': 'SCAN',
+  '/labels': 'LABELS',
+  '/changelog': 'CHANGELOG',
+};
+
+/**
+ * Warm the lazy chunk for `path` in `family` (shells call this on
+ * pointer-down, before the click navigates). Best-effort: a failed
+ * preload is swallowed — the real lazy import retries on navigation.
+ */
+export function preloadViewChunkForPath(path: string, family: unknown): void {
+  try {
+    if (path === '/apps') {
+      void import('@/opus/OpusApps').catch(() => {});
+      return;
+    }
+    const name = PATH_ROUTE_KEYS[path];
+    if (!name) return;
+    const loader = VIEW_LOADERS.get(resolveFamilyView(name, family));
+    void loader?.().catch(() => {});
+  } catch {
+    // Preload is an optimisation only; navigation imports lazily anyway.
+  }
 }
 
 /** Current family, kept in sync with theme changes from anywhere. */

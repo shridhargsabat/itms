@@ -89,7 +89,22 @@ export function useExitGhost(ref: RefObject<HTMLElement | null>, kind: GhostKind
           return;
         }
         try {
-          const anim = clone.animate(EXIT_KEYFRAMES[kind], {
+          // Start from the clone's inline transform when present (e.g. a
+          // drag-dismissed sheet at translateY(120px)) so WAAPI does not
+          // snap the surface back to rest before playing the exit — the
+          // exit continues from the finger position (plan M7).
+          const startTransform = clone.style.transform || 'none';
+          const keyframes = EXIT_KEYFRAMES[kind].map((frame, i) => {
+            if (i === 0 && 'transform' in frame) return { ...frame, transform: startTransform };
+            // A sheet dragged past the stock 24px exit travel must keep
+            // moving down from the finger, not ease back up to 24px.
+            const dragY = startTransform.match(/translateY\(([\d.]+)px\)/)?.[1];
+            if (kind === 'sheet' && dragY !== undefined && 'transform' in frame) {
+              return { ...frame, transform: `translateY(${Number(dragY) + 24}px)` };
+            }
+            return frame;
+          });
+          const anim = clone.animate(keyframes, {
             duration,
             easing: 'cubic-bezier(.4, 0, 1, 1)',
             fill: 'forwards',
