@@ -1,12 +1,13 @@
 /* Opus family (F1, #447) — scoped under [data-family="opus"] so glass/calm/
    console/neu are untouched. Port of the Opus prototype workspace tokens
-   (styles/workspace.css + base.css structure): warm peach field, aubergine
-   ink, magenta accent, rose tint, 12/20 radii, 44px controls, opaque
+   (styles/workspace.css + base.css structure): white canvas (D2 revert —
+   prototype-parity DECISION-D1-D4, was warm peach #fff6f1), aubergine ink,
+   magenta accent, rose tint, 12/20 radii, 44px controls, opaque
    surfaces only (no backdrop-filter, so no reduced-transparency mirror).
    Instrument Sans body + Outfit display. */
 
 [data-family="opus"] {
-  --op-bg: #fff6f1;
+  --op-bg: #ffffff;
   --op-surface: #ffffff;
   --op-ink: #33162f;
   --op-body-ink: #33162f;
@@ -15,7 +16,7 @@
   --op-line-strong: #cbb3c5;
   --op-hover: #fbf3f7;
   --op-tint: #f8e9ee;
-  --op-table-head: #fbeae4;
+  --op-table-head: transparent;
   --op-accent: #5b1f52;
   --op-accent-strong: #7a2f6e;
   --op-on-accent: #ffffff;
@@ -32,8 +33,9 @@
   --op-warn: #8a4b00;
   --op-bad: #b3201f;
   /* Semantic badge pairs (audit #9/#10) — fg on bg ≥4.5:1, measured:
-     neutral 6.04, info 9.61, success 6.11, warning 5.97, danger 5.49. */
-  --op-badge-neutral-bg: #f8e9ee;
+     info 9.61, success 6.11, warning 5.97, danger 5.49. D3 (DECISION-D1-D4):
+     neutral is unfilled (transparent bg, fg 7.09:1 on #ffffff surface). */
+  --op-badge-neutral-bg: transparent;
   --op-badge-neutral-fg: #6d4f66;
   --op-badge-info-bg: #f3e2f0;
   --op-badge-info-fg: #5b1f52;
@@ -56,7 +58,7 @@
   /* Same --t-* mapping as the html blocks below, repeated here so a nested
      data-family="opus" wrapper (ThemeManager's live preview card) resolves
      the opus palette too — direct declarations beat inherited root tokens. */
-  --t-base: #fff6f1;
+  --t-base: #ffffff;
   --t-surface: #ffffff;
   --t-elevated: #f8e9ee;
   --t-elevated2: #f0e1eb;
@@ -88,7 +90,7 @@
   --op-line-strong: #6a4d70;
   --op-hover: #322138;
   --op-tint: #3a2640;
-  --op-table-head: #32203a;
+  --op-table-head: transparent;
   --op-accent: #ffc2b0;
   --op-accent-strong: #f0b8e2;
   --op-on-accent: #33162f;
@@ -107,9 +109,10 @@
   --op-good: #5fcb6f;
   --op-warn: #f2b04a;
   --op-bad: #ff8b84;
-  /* Dark badge pairs — fg on bg ≥4.5:1, measured: neutral 6.20, info 7.71,
+  /* Dark badge pairs — fg on bg ≥4.5:1, measured: neutral unfilled (D3,
+     fg 7.61:1 on #26182b surface), info 7.71,
      success 6.07, warning 6.11, danger 6.55. */
-  --op-badge-neutral-bg: #3a2640;
+  --op-badge-neutral-bg: transparent;
   --op-badge-neutral-fg: #c3a6bb;
   --op-badge-info-bg: #43284a;
   --op-badge-info-fg: #f0b8e2;
@@ -145,15 +148,16 @@
    index.css's guard chains verbatim and append [data-family="opus"] so they
    outrank the glass token blocks (see adding-a-design-family.md). The
    --color-accent aliases are re-declared here because @theme substitutes
-   var(--t-accent) at :root. Contrast (light, on --t-base #fff6f1): primary
-   #33162f ≈ 14:1, secondary #5d3a57 ≈ 8:1, muted #6d4f66 ≈ 6.6:1
+   var(--t-accent) at :root. Contrast (light, on --t-base #ffffff, D2
+   white-canvas revert): primary #33162f ≈ 16.2:1, secondary #5d3a57 ≈ 9.5:1,
+   muted #6d4f66 ≈ 7.1:1
    (≈5:1 on the peach --op-field hero band — QA baseline D1, was 4.44:1
    at #75566f),
    on-accent #fff on #5b1f52 ≈ 11.9:1. Dark (on #1c1120): primary ≈ 15.7:1,
    secondary #e8d5e5 ≈ 12:1, muted #c3a6bb ≈ 8.3:1, on-accent #33162f on
    #ffc2b0 ≈ 10.5:1 — all AA. */
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light)[data-family="opus"] {
-  --t-base: #fff6f1;
+  --t-base: #ffffff;
   --t-surface: #ffffff;
   --t-elevated: #f8e9ee;
   --t-elevated2: #f0e1eb;
@@ -528,11 +532,15 @@
 }
 .dark[data-family="opus"] .op-login-google:hover { background: #1f1f1f !important; }
 [data-family="opus"] .op-badge { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-weight: 600; font-size: 13px; line-height: 1.25; border-radius: 999px; padding: 3px 10px; max-width: 100%; flex: none; }
-[data-family="opus"] .op-badge.neutral { color: var(--op-badge-neutral-fg); background: var(--op-badge-neutral-bg); }
+[data-family="opus"] .op-badge.neutral { color: var(--op-badge-neutral-fg); background: var(--op-badge-neutral-bg); font-weight: 500; }
 [data-family="opus"] .op-badge.info { color: var(--op-badge-info-fg); background: var(--op-badge-info-bg); }
 [data-family="opus"] .op-badge.success { color: var(--op-badge-success-fg); background: var(--op-badge-success-bg); }
 [data-family="opus"] .op-badge.warning { color: var(--op-badge-warning-fg); background: var(--op-badge-warning-bg); }
 [data-family="opus"] .op-badge.danger { color: var(--op-badge-danger-fg); background: var(--op-badge-danger-bg); }
+/* D33 (DECISION-D1-D4): info badges keep their tint on plain surfaces but
+   sit on --op-surface where the row/card itself is tinted/selected, so
+   they stay legible instead of tint-on-tint. */
+[data-family="opus"] .op-tkt-row.on .op-badge.info, [data-family="opus"] .op-tkt-card .op-badge.info, [data-family="opus"] .op-ppl-move .op-badge.info { background: var(--op-surface); }
 [data-family="opus"] .op-who { display: inline-flex; align-items: center; gap: 8px; }
 [data-family="opus"] .op-face {
   display: grid; place-items: center; width: 24px; height: 24px; flex: none;
@@ -732,7 +740,7 @@
      — deliberately NOT the has() pseudo: WebKit's dynamic has()
      invalidation is unreliable at first paint, so the old has()-keyed html rules left
      the canvas transparent on first iPhone PWA launch and the band
-     under the tab bar took the body --op-bg cream. The ::before above
+     under the tab bar took the body --op-bg (now white, D2). The ::before above
      stays as a harmless backup (it paints outside the shortened
      viewport, so it cannot carry first launch on its own).
      Portal shell: its own --op-surface scale (#ffffff light / #143026
@@ -944,13 +952,14 @@
    prototype palette on every opus table: navy header + blue rows in dark,
    cold blue-white header in light. Replicate both guard chains verbatim +
    [data-family="opus"] (same trick as the --t-* token blocks above) so the
-   Clarity tokens win: tinted --op-table-head band, transparent tbody so
+   Clarity tokens win: transparent --op-table-head (D4 — card frame without
+   a header band; the strong hairline separates the header), transparent tbody so
    rows sit on the card surface token (or the page field for Reports, which
    has no card), --op-line separators, --op-hover row hover. */
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light)[data-family="opus"] table thead,
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light)[data-family="opus"] table thead th {
   background-color: var(--op-table-head);
-  border-color: var(--op-line);
+  border-color: var(--op-line-strong);
 }
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light)[data-family="opus"] table tbody {
   background-color: transparent;
@@ -964,7 +973,7 @@
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark)[data-family="opus"] table thead,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark)[data-family="opus"] table thead th {
   background-color: var(--op-table-head);
-  border-color: var(--op-line);
+  border-color: var(--op-line-strong);
 }
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark)[data-family="opus"] table tbody {
   background-color: transparent;
@@ -979,7 +988,7 @@
 /* Dense list table */
 [data-family="opus"] .op-tkt-tablewrap { overflow-x: auto; border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); }
 [data-family="opus"] .op-tkt-table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 14px; }
-[data-family="opus"] .op-tkt-table th { text-align: start; font-size: 13px; font-weight: 600; color: var(--op-soft); padding: 10px 12px; border-bottom: 1px solid var(--op-line); white-space: nowrap; }
+[data-family="opus"] .op-tkt-table th { text-align: start; font-size: 13px; font-weight: 600; color: var(--op-soft); padding: 10px 12px; height: 44px; padding-block: 4px; border-bottom: 1px solid var(--op-line); white-space: nowrap; }
 [data-family="opus"] .op-tkt-table td { padding: 10px 12px; border-bottom: 1px solid var(--op-line); vertical-align: middle; }
 [data-family="opus"] .op-tkt-table tbody tr:last-child td { border-bottom: 0; }
 [data-family="opus"] .op-tkt-sortbtn { background: none; border: 0; color: inherit; font: inherit; font-weight: inherit; cursor: pointer; padding: 4px 2px; min-height: var(--op-ctl-compact); }
@@ -1106,7 +1115,7 @@
 /* F4 (#450): Assets "Who has what" + Warranty groups. */
 [data-family="opus"] .op-holders { columns: 3 300px; column-gap: 40px; }
 [data-family="opus"] .op-holder { break-inside: avoid; padding-bottom: 28px; min-width: 0; }
-[data-family="opus"] .op-holder > h2 { font-family: "Outfit Variable", sans-serif; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 2px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
+[data-family="opus"] .op-holder > h2 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 2px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-width: 0; }
 [data-family="opus"] .op-holder > h2 small { color: var(--op-soft); font-size: 13px; font-weight: 500; font-family: inherit; }
 [data-family="opus"] .op-holder > ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 2px; }
 [data-family="opus"] .op-asset-row { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 9px 8px; border-radius: 10px; cursor: pointer; min-width: 0; }
@@ -1149,7 +1158,7 @@
 [data-family="opus"] .op-asset-fact dt { color: var(--op-soft); font-size: 14px; flex: none; }
 [data-family="opus"] .op-asset-fact dd { margin: 0; text-align: end; min-width: 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-asset-part { display: grid; gap: 8px; min-width: 0; }
-[data-family="opus"] .op-asset-part h3 { font-size: 15px; font-weight: 600; margin: 6px 0 0; font-family: "Outfit Variable", sans-serif; }
+[data-family="opus"] .op-asset-part h3 { font-size: 15px; font-weight: 600; margin: 6px 0 0; }
 [data-family="opus"] .op-asset-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 [data-family="opus"] .op-asset-list li { display: flex; align-items: baseline; gap: 10px; padding: 7px 8px; border-radius: 8px; min-width: 0; }
 [data-family="opus"] .op-asset-list li:hover { background: var(--op-hover); }
@@ -1176,7 +1185,7 @@
 [data-family="opus"] .op-warr-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 20px; }
 [data-family="opus"] .op-warr-toolbar .op-find { flex: 1 1 220px; min-width: 0; }
 [data-family="opus"] .op-warr-group { margin-bottom: 28px; min-width: 0; }
-[data-family="opus"] .op-warr-group-head h2 { font-family: "Outfit Variable", sans-serif; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+[data-family="opus"] .op-warr-group-head h2 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 [data-family="opus"] .op-warr-group-head h2 small { color: var(--op-soft); font-size: 14px; font-weight: 500; }
 [data-family="opus"] .op-warr-group-head p { color: var(--op-soft); margin: 2px 0 10px; }
 [data-family="opus"] .op-warr-rows { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -1232,7 +1241,7 @@
 [data-family="opus"] .op-ppl-moves { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; min-width: 0; }
 [data-family="opus"] .op-ppl-move { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); padding: 18px 20px; background: var(--op-surface); min-width: 0; }
 [data-family="opus"] .op-ppl-move-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; min-width: 0; }
-[data-family="opus"] .op-ppl-name { font-family: "Outfit Variable", sans-serif; font-size: 20px; font-weight: 600; padding: 0; min-height: 0; }
+[data-family="opus"] .op-ppl-name { font-size: 20px; font-weight: 600; padding: 0; min-height: 0; }
 [data-family="opus"] .op-ppl-dateline { margin: 4px 0 0; color: var(--op-soft); font-size: 14px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-ppl-badges { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; max-width: 100%; }
 [data-family="opus"] .op-ppl-meterrow { display: flex; align-items: center; gap: 12px; margin-top: 12px; min-width: 0; }
@@ -1265,11 +1274,11 @@
 [data-family="opus"] .op-apps-decide { list-style: none; margin: 0 0 28px; padding: 0; display: grid; min-width: 0; }
 [data-family="opus"] .op-apps-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 16px 8px; border-bottom: 1px solid var(--op-line); min-width: 0; }
 [data-family="opus"] .op-apps-main { flex: 1 1 280px; min-width: 0; display: grid; gap: 6px; }
-[data-family="opus"] .op-apps-name { font-family: "Outfit Variable", sans-serif; font-size: 19px; font-weight: 600; padding: 0; min-height: 0; }
+[data-family="opus"] .op-apps-name { font-size: 19px; font-weight: 600; padding: 0; min-height: 0; }
 [data-family="opus"] .op-apps-purpose { margin: 0; color: var(--op-soft); font-size: 14px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-apps-riskline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font-size: 13px; color: var(--op-soft); min-width: 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-apps-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
-[data-family="opus"] .op-apps-group h2 { font-family: "Outfit Variable", sans-serif; font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+[data-family="opus"] .op-apps-group h2 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
 [data-family="opus"] .op-apps-decided { list-style: none; margin: 0; padding: 0; display: grid; min-width: 0; }
 [data-family="opus"] .op-apps-decidedrow { display: flex; align-items: center; gap: 12px; padding: 12px 8px; border-bottom: 1px solid var(--op-line); min-width: 0; }
 [data-family="opus"] .op-apps-decidedmain { flex: 1; min-width: 0; display: grid; padding: 0; }
@@ -1331,7 +1340,7 @@
 [data-family="opus"] .op-kb-card-open { cursor: default; border-color: var(--op-accent); margin-bottom: 14px; }
 [data-family="opus"] .op-kb-card-head { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
 [data-family="opus"] .op-kb-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
-[data-family="opus"] .op-kb-card-title { font-family: "Outfit Variable", sans-serif; font-size: 19px; font-weight: 600; line-height: 1.3; margin: 0; overflow-wrap: anywhere; min-width: 0; }
+[data-family="opus"] .op-kb-card-title { font-size: 19px; font-weight: 600; line-height: 1.3; margin: 0; overflow-wrap: anywhere; min-width: 0; }
 [data-family="opus"] .op-kb-body { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 [data-family="opus"] .op-kb-preview { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--op-soft); font-size: 14px; margin: 6px 0 0; }
 [data-family="opus"] .op-kb-meta { font-size: 12px; margin: 6px 0 0; }
@@ -1384,7 +1393,7 @@
 [data-family="opus"] .op-reports-alert-text p { margin: 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-reports-alert-title { font-weight: 600; }
 [data-family="opus"] .op-reports-panel { border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); padding: 20px; display: grid; gap: 8px; justify-items: start; margin-bottom: 16px; min-width: 0; color: var(--op-bad); }
-[data-family="opus"] .op-reports-panel h2 { font-family: "Outfit Variable", sans-serif; font-size: 22px; margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-reports-panel h2 { font-size: 22px; margin: 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-reports-panel p { margin: 0; color: var(--op-ink); overflow-wrap: anywhere; }
 [data-family="opus"] .op-reports-skelbox { display: grid; gap: 10px; }
 [data-family="opus"] .op-reports-skel { height: 56px; border-radius: var(--op-radius); background: var(--op-tint); }
@@ -1475,7 +1484,7 @@
 [data-family="opus"] .op-cmdb-name { font-weight: 550; color: var(--op-ink); overflow-wrap: anywhere; }
 [data-family="opus"] .op-cmdb-impacthead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 [data-family="opus"] .op-cmdb-headright { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-[data-family="opus"] .op-cmdb-roottitle { font-family: "Outfit Variable", sans-serif; font-size: 18px; font-weight: 600; margin: 6px 0 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-cmdb-roottitle { font-size: 18px; font-weight: 600; margin: 6px 0 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-cmdb-rootcat { font-size: 12px; text-transform: uppercase; margin: 2px 0 0; }
 [data-family="opus"] .op-cmdb-impactlist { margin-top: 12px; display: grid; min-width: 0; }
 [data-family="opus"] .op-cmdb-impactrow { display: flex; align-items: center; gap: 8px; padding: 8px 0 8px 10px; border-bottom: 1px solid var(--op-line); min-width: 0; }
@@ -1537,7 +1546,7 @@
 [data-family="opus"] .op-mst-tblwrap { overflow: hidden; border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); min-width: 0; box-sizing: border-box; }
 [data-family="opus"] .op-mst-tblscroll { overflow-x: auto; min-width: 0; }
 [data-family="opus"] .op-mst-tbl { border-collapse: collapse; width: 100%; font-size: 14px; }
-[data-family="opus"] .op-mst-tbl th { text-align: start; font-size: 13px; font-weight: 600; color: var(--op-soft); padding: 10px 12px; border-bottom: 1px solid var(--op-line); white-space: nowrap; }
+[data-family="opus"] .op-mst-tbl th { text-align: start; font-size: 13px; font-weight: 600; color: var(--op-soft); padding: 10px 12px; height: 44px; padding-block: 4px; border-bottom: 1px solid var(--op-line); white-space: nowrap; }
 [data-family="opus"] .op-mst-tbl td { padding: 10px 12px; border-bottom: 1px solid var(--op-line); vertical-align: middle; overflow-wrap: anywhere; }
 [data-family="opus"] .op-mst-tbl tbody tr:last-child td { border-bottom: 0; }
 [data-family="opus"] .op-mst-tbl tbody tr[data-opus-row]:hover td { background: var(--op-hover); }
@@ -1907,7 +1916,7 @@
    upward to body, so re-declare --op-bg on the [data-family="opus"]
    ancestor (html) itself while :has(.op-portal) matches — the guard-chain
    body rules near the top of this file then resolve the portal value.
-   No portal mounted → the workspace peach/aubergine --op-bg from the top
+   No portal mounted → the workspace white/aubergine --op-bg from the top
    token blocks still applies. */
 [data-family="opus"]:has(.op-portal) { --op-bg: #ffffff; }
 .dark[data-family="opus"]:has(.op-portal) { --op-bg: #0c1f18; }
