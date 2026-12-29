@@ -207,8 +207,8 @@ describe('OpusAuditLog', () => {
     expect(chevron.getAttribute('data-mo-chevron')).toBe('closed');
     expect(chevron.style.transform).toBe('');
     // The shared transform transition must be bound in full mode, or the
-    // rotate below snaps instead of rotating (.mo-pressable in motion.css
-    // carries `transition: transform var(--mo-instant) …`).
+    // rotate below snaps instead of rotating (the .mo-pressable binding
+    // in motion.css transitions transform on the --mo-instant token).
     expect(chevron.getAttribute('class')).toContain('mo-pressable');
     fireEvent.keyDown(row, { key: 'Enter' });
     const diff = await screen.findByText(/ASSET_CREATED/);
