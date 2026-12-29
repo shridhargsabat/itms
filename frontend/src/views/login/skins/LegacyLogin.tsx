@@ -5,6 +5,7 @@ import { ArrowRight, CircleAlert, Eye, EyeOff, LoaderCircle, Network } from 'luc
 import AnimatedBackground from '@/components/AnimatedBackground';
 import { LiquidGlassFilterBank, LiquidGlassSurface } from '@/components/LiquidGlass';
 import { useLogin } from '../useLogin';
+import { Reveal } from '@/motion';
 
 /**
  * Real auth login (backend + DB). Seeded users work locally with the seed
@@ -38,7 +39,7 @@ export default function LegacyLogin() {
       <LiquidGlassFilterBank />
 
       {/* glass card */}
-      <div className="animate-fade-up relative w-full max-w-md">
+      <Reveal className="relative w-full max-w-md">
         <div className="animate-pulse-ring rounded-2xl p-px">
           <LiquidGlassSurface variant="card" elastic interactive className="rounded-2xl p-8">
             <div className="mb-7 flex flex-col items-center gap-3">
@@ -173,7 +174,7 @@ export default function LegacyLogin() {
             )}
           </LiquidGlassSurface>
         </div>
-      </div>
+      </Reveal>
     </div>
   );
 }

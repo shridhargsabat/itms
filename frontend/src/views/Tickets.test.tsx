@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Tickets from './Tickets';
+import { setMotionMode } from '@/motion/testing';
 import * as api from '@/api/client';
 
 // RTL auto-cleanup needs globals (off in this repo), so clean up explicitly.
@@ -10,6 +11,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
+  setMotionMode('off');
 });
 
 // jsdom lacks ResizeObserver; ScrollX mounts one.
@@ -67,5 +69,28 @@ describe('Tickets loading skeletons (task 13)', () => {
     fireEvent.click(screen.getByRole('button', { name: /kanban/i }));
     expect(await screen.findByText('No tickets found')).toBeInTheDocument();
     expect(screen.getByText(/0 tickets matching/)).toBeInTheDocument();
+  });
+});
+
+describe('Tickets glass motion (C14)', () => {
+  it('reduced mode: kanban cards render plain — no stagger item, no legacy list entrance', async () => {
+    setMotionMode('reduced');
+    vi.mocked(api.listTickets).mockResolvedValue({
+      items: [{
+        id: 't-1', ticket_number: 'INC-1', title: 'Printer down', description: '', status: 'OPEN',
+        priority: 'HIGH', category: 'HARDWARE', assignee_id: null, assignee_name: null, requester_id: 'u1',
+        requester_name: 'Priya', team_id: null, due_at: null, sla_due_at: null, resolved_at: null,
+        created_at: '2026-12-22T09:00:00Z', updated_at: '2026-12-22T09:00:00Z', tags: [], comments_count: 0,
+      }],
+      total: 1,
+    } as never);
+    const { container } = renderTickets();
+    fireEvent.click(screen.getByRole('button', { name: /kanban/i }));
+    expect(await screen.findByText('Printer down')).toBeInTheDocument();
+    expect(container.querySelector('.animate-list-in')).toBeNull();
+    for (const el of Array.from(container.querySelectorAll('[data-mo-item]'))) {
+      expect(el).not.toHaveStyle({ animationDelay: expect.anything() });
+    }
+    expect(screen.getByText('Printer down').closest('[data-mo-item]')).toBeNull();
   });
 });

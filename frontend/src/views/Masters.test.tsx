@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Masters from './Masters';
+import { setMotionMode } from '@/motion/testing';
 import * as api from '@/api/client';
 import type { TicketTemplate } from '@/api/types';
 
@@ -11,6 +12,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
+  setMotionMode('off');
 });
 
 // jsdom lacks ResizeObserver; ScrollX mounts one.
@@ -442,5 +444,22 @@ describe('Masters shared MasterToolbar standardization', () => {
     renderMasters();
     expect(await screen.findByRole('searchbox', { name: /search users/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /new user/i })).toBeInTheDocument();
+  });
+});
+
+describe('Masters glass motion (C14)', () => {
+  it('reduced mode: option rows render plain — no stagger item, no legacy list entrance', async () => {
+    setMotionMode('reduced');
+    vi.mocked(api.getMasters).mockResolvedValue({
+      department: [
+        { id: 'o1', family: 'department', code: 'ENG', label: 'Engineering', sort_order: 1, active: true, created_at: '' },
+      ],
+      asset_category: [], ticket_type: [], ticket_priority: [], ticket_status: [],
+    } as never);
+    const { container } = renderMasters();
+    fireEvent.click(await screen.findByRole('tab', { name: /departments/i }));
+    expect(await screen.findByDisplayValue('Engineering')).toBeInTheDocument();
+    expect(container.querySelector('.animate-list-in')).toBeNull();
+    expect(container.querySelector('tr[data-mo-item]')).toBeNull();
   });
 });

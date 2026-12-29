@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Dashboard from './Dashboard';
 import { ApiError } from '@/api/client';
 import { setThemeMode } from '@/lib/theme';
+import { setMotionMode } from '@/motion/testing';
 
 // RTL auto-cleanup needs globals (off in this repo), so clean up explicitly:
 // with several tests per file one render would otherwise leak into the next.
@@ -12,10 +13,12 @@ afterEach(cleanup);
 afterEach(() => {
   localStorage.clear();
   vi.restoreAllMocks();
+  setMotionMode('off');
 });
 
-// CountUp animates via requestAnimationFrame; take the reduced-motion path so
-// KPI values settle synchronously instead of needing rAF frames.
+// KPI numbers render their final text synchronously under the shared motion
+// test mode (off by default); the matchMedia stub below mirrors the OS
+// reduced-motion path for any remaining media-query readers.
 window.matchMedia = ((query: string): MediaQueryList => ({
   matches: query.includes('prefers-reduced-motion'),
   media: query,
@@ -286,5 +289,58 @@ describe('Dashboard activity/SLA load failures (R3-FE-28)', () => {
     await waitFor(() => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('Dashboard glass motion (C14)', () => {
+  it('reduced mode: KPI final text immediate via shared AnimatedNumber, activity card static with no delayed entrance (M13)', async () => {
+    setMotionMode('reduced');
+    setUser('ADMIN');
+    const { container } = renderDashboard();
+    const section = await screen.findByTestId('kpi-lenses');
+    // Final formatted values render synchronously in reduced mode.
+    expect(await within(section).findByText('42')).toBeInTheDocument();
+    expect(section.querySelectorAll('[data-mo-number]')).toHaveLength(4);
+    for (const link of within(section).getAllByRole('link')) {
+      expect(link).not.toHaveAttribute('data-mo-item');
+    }
+    // M13: the delayed fade-up entrance is gone; the activity card sits in a
+    // shared Reveal that is static (final state, no entrance) when reduced.
+    expect(container.querySelector('.animate-fade-up')).toBeNull();
+    const activity = screen.getByTestId('bento-activity');
+    expect(activity.style.animationDelay).toBe('');
+    const reveal = activity.closest('[data-mo-reveal]');
+    expect(reveal).not.toBeNull();
+    expect(reveal).toHaveAttribute('data-mo-state', 'static');
+  });
+
+  it('full mode: KPI lenses carry shared stagger items, numbers settle on the exact API values', async () => {
+    // This file stubs matchMedia to always report OS reduce, which wins over
+    // a forced 'full' in currentMotionMode — lift the stub for this test.
+    const originalMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string): MediaQueryList => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as unknown as typeof window.matchMedia;
+    try {
+      setMotionMode('full');
+      setUser('ADMIN');
+      const { container } = renderDashboard();
+      const section = await screen.findByTestId('kpi-lenses');
+      expect(await within(section).findByText('42')).toBeInTheDocument();
+      for (const link of within(section).getAllByRole('link')) {
+        expect(link).toHaveAttribute('data-mo-item');
+      }
+      expect(container.querySelector('.animate-fade-up')).toBeNull();
+      expect(screen.getByTestId('bento-activity').closest('[data-mo-reveal]')).not.toBeNull();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });

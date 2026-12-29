@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { ClipboardList, Database, MapPin, Pencil, Plus, Save, ShieldAlert, Trash2, UserPlus, Users } from 'lucide-react';
 import { cn, inputCls, labelCls } from '@/lib/utils';
+import { staggerProps } from '@/motion';
 import { useServerPagination } from '@/lib/usePagination';
 import { TABLE_SPEC } from '@/components/tableSpec';
 import DataTable, { type Column } from '@/components/DataTable';
@@ -655,11 +656,11 @@ function LookupTab({
             </tr>
           </thead>
           <tbody className={TABLE_SPEC.tbody}>
-            {filtered.map((o) => {
+            {filtered.map((o, oi) => {
               const d = drafts[o.id] ?? { label: o.label, sort_order: o.sort_order };
               const dirty = d.label !== o.label || d.sort_order !== o.sort_order;
               return (
-                <tr key={o.id} className="animate-list-in">
+                <tr key={o.id} {...staggerProps(oi)}>
                   <td className={TABLE_SPEC.td}>
                     <input name="option-label"
                       className={cn(inputCls, 'h-9')}
