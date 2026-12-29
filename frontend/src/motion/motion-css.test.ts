@@ -113,6 +113,20 @@ describe('motion.css visibility-safety pins', () => {
     expect(css).not.toMatch(/\.mo-ghost\s*\{[^}]*animation:\s*none/);
   });
 
+  it('print reset forces unrevealed Reveal content fully visible (F2)', () => {
+    const printBlock = css.match(/@media print\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+    expect(printBlock, 'motion.css needs an @media print block').not.toBe('');
+    expect(printBlock).toContain('.mo-reveal:not(.mo-revealed)');
+    expect(printBlock).toContain('[data-mo-reveal]:not(.mo-revealed)');
+    expect(printBlock).toMatch(/opacity:\s*1/);
+    expect(printBlock).toMatch(/transform:\s*none/);
+    expect(printBlock).toMatch(/animation:\s*none/);
+    // The reset must not be weaker than the pending rule it overrides:
+    // both selectors carry html[data-motion="full"] + :not(.mo-revealed),
+    // so the print rule wins on specificity/order in print medium.
+    expect(printBlock).toContain('html[data-motion="full"] .mo-reveal:not(.mo-revealed)');
+  });
+
   it('indicator is hidden unless full mode (never an opaque blank pill)', () => {
     expect(css).toMatch(/html:not\(\[data-motion="full"\]\) \.mo-indicator\s*\{[^}]*display:\s*none/);
   });

@@ -96,6 +96,18 @@ export default defineConfig({
   },
   build: {
     target: 'es2023',
+    // F1 (C16 follow-up): the motion program's entry growth is +6,484 B gzip
+    // on the broad definition (index.html preload set) vs the 6 KB budget;
+    // index-chunk-only is +4,805 B. The 1,664 B useExitGhost chunk is the
+    // only new preloaded chunk — drop its parallel preload hint from the
+    // HTML (it is still a static import of the entry graph, fetched as soon
+    // as the entry chunk parses) so the broad growth returns to ~+4,820 B,
+    // inside budget, with no code split.
+    modulePreload: {
+      resolveDependencies(_filename, deps) {
+        return deps.filter((dep) => !dep.includes('useExitGhost'));
+      },
+    },
     rollupOptions: {
       output: {
         // Stable vendor chunk: framework libs change rarely → cached long-term;

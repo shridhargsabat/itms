@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import NewTicketForm from './NewTicketForm';
+import { setMotionMode } from '@/motion/testing';
 import { aiTextAssist, createTicket, listAssets, listTemplates, listUsers, suggestArticles } from '@/api/client';
 import type { TicketTemplate, UserRecord } from '@/api/types';
 
@@ -11,6 +12,7 @@ afterEach(cleanup);
 afterEach(() => {
   localStorage.clear();
   vi.resetAllMocks();
+  setMotionMode('off');
   delete (window as unknown as Record<string, unknown>).matchMedia;
 });
 
@@ -585,5 +587,29 @@ describe('NewTicketForm motion adoption (C6)', () => {
 
     resolveCreate({ id: 't-new' });
     await waitFor(() => expect(vi.mocked(createTicket)).toHaveBeenCalledTimes(1));
+  });
+
+  it('C6/F3: KB suggestions still expand via Collapsible in reduced mode', async () => {
+    setMotionMode('reduced');
+    setUser('EMPLOYEE');
+    vi.mocked(suggestArticles).mockResolvedValue([
+      {
+        id: 'kb1', ticket_type: 'INCIDENT', title: 'VPN fixes', body: 'Restart it',
+        source_ticket_id: null, created_by: null, updated_by: null,
+        created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+      },
+    ]);
+    renderForm();
+    expect(document.documentElement.dataset.motion).toBe('reduced');
+    const panel = document.querySelector('[data-mo-collapsible]')!;
+    expect(panel).not.toBeNull();
+    expect(panel).toHaveAttribute('data-open', 'false');
+
+    fireEvent.change(await screen.findByPlaceholderText("What's the issue?"), { target: { value: 'vpn broken again' } });
+    const link = await screen.findByRole('link', { name: /VPN fixes/ }, { timeout: 3000 });
+    expect(link).toBeInTheDocument();
+    expect(panel).toHaveAttribute('data-open', 'true');
+    // Form controls stay live in reduced mode (no animation gating).
+    expect(screen.getByRole('button', { name: 'Create Ticket' })).not.toBeDisabled();
   });
 });
