@@ -45,6 +45,13 @@
   z-index: 1;
 }
 [data-family="opus"] .op-nav.mo-ind-on .op-navlink.on,
+/* Portal mirror of the competing opus.css .on rule
+   ([data-family] .op-portal .op-p-bar .op-navlink.on = (0,5,0)): the
+   workspace selector above is also (0,5,0) and loses the tie on cascade
+   order (motion.css imports before opus.css), leaving the portal link
+   opaque over the pill. This (0,7,0) portal selector wins in any order;
+   colour stays portal .on (--op-bg on the ink pill), only bg drops. */
+[data-family="opus"] .op-portal .op-p-bar .op-nav.mo-ind-on .op-navlink.on,
 [data-family="opus"] .op-tabbar.mo-ind-on .op-tab.on {
   background: transparent;
 }
