@@ -7,7 +7,7 @@ import type { RepeatIncident, ReportCell, ReportColumn, ReportGroup } from '@/ap
 import Select from '@/components/Select';
 import { Badge, Choice, Find, OpusEmptyState, fmtDateGB } from '@/opus/ui';
 import { money } from '@/opus/money';
-import { Reveal, Stagger, staggerProps } from '@/motion';
+import { Stagger, StaggerItem, staggerProps } from '@/motion';
 
 /**
  * Opus Reports (F8, #454) — the B3 7-report suite plus the legacy
@@ -29,11 +29,14 @@ import { Reveal, Stagger, staggerProps } from '@/motion';
  *   employee renders the in-surface staff panel on 403 (via ApiError
  *   status, never message matching). Repeat-incidents is not staff-gated
  *   server-side, so its branch keeps working if reached.
- * - Motion (C10): summary/body panel swap via shared `Reveal` (keyed by
- *   report+period so filter/refetch never replays it), rows via shared
- *   `staggerProps` (≤12). All entrances are finite backwards-only
- *   transform/opacity animations — at rest (incl. print) elements carry
- *   their own styles, so `@media print` output is unchanged.
+ * - Motion (C10): summary/body panel swap via shared `StaggerItem`
+ *   (immediate finite animation, keyed by report+period so filter/refetch
+ *   never replays it), rows via shared `staggerProps` (≤12). Deliberately
+ *   NOT `Reveal`: its pending state statically applies opacity/transform
+ *   with no `@media print` reset, which would print a tall/unrevealed
+ *   panel faded+offset. StaggerItem has no pending state — at rest
+ *   (incl. print) elements carry their own styles, so `@media print`
+ *   output is unchanged.
  */
 
 interface ReportEntry {
@@ -332,8 +335,8 @@ export default function OpusReports() {
               </div>
             </div>
 
-            {/* Panel-swap entrance on report pick (shared Reveal). */}
-            <Reveal key={id}>
+            {/* Panel-swap entrance on report pick (shared StaggerItem). */}
+            <StaggerItem key={id} index={0}>
             {repeat.isError ? (
               <div role="alert" className="op-reports-alert">
                 <div className="op-reports-alert-text">
@@ -391,7 +394,7 @@ export default function OpusReports() {
                 </p>
               </>
             )}
-            </Reveal>
+            </StaggerItem>
           </>
         ) : (
           <>
@@ -413,9 +416,9 @@ export default function OpusReports() {
             ) : (
               <>
                 {data && (
-                  <Reveal as="p" className="op-reports-finding">
+                  <StaggerItem as="p" index={0} className="op-reports-finding">
                     {data.summary}
-                  </Reveal>
+                  </StaggerItem>
                 )}
 
                 <div className="op-reports-tools">
@@ -476,7 +479,7 @@ export default function OpusReports() {
                 {/* Panel-swap entrance: keyed by report+period so picking a
                     new report (or period) replays it, while typing in the
                     client-side Find filter or a background refetch does not. */}
-                <Reveal key={`${id}-${period}`}>
+                <StaggerItem key={`${id}-${period}`} index={0}>
                 {suite.isError ? (
                   <div role="alert" className="op-reports-alert">
                     <div className="op-reports-alert-text">
@@ -539,7 +542,7 @@ export default function OpusReports() {
                 ) : (
                   <OpusEmptyState compact icon={FileSearch} title="Nothing to report" />
                 )}
-                </Reveal>
+                </StaggerItem>
 
                 {data && (
                   <p className="op-reports-foot">

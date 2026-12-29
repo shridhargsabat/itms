@@ -479,9 +479,11 @@ describe('OpusReports motion adoption (C10)', () => {
     });
     renderReports();
     expect(await screen.findByText('12 solved, 83% on time.')).toBeTruthy();
-    expect(document.querySelector('[data-mo-reveal].op-reports-finding')).not.toBeNull();
-    // Panel-swap Reveal wraps the table body.
-    expect(document.querySelector('.op-reports-article [data-mo-reveal] .op-reports-scroll')).not.toBeNull();
+    // Summary rides the immediate-animation StaggerItem (no Reveal pending state).
+    expect(document.querySelector('.op-reports-finding')).toHaveAttribute('data-mo-item');
+    // Panel-swap StaggerItem wraps the table body.
+    expect(document.querySelector('.op-reports-scroll')?.closest('[data-mo-item]')).not.toBeNull();
+    expect(document.querySelector('[data-mo-reveal]')).toBeNull();
     const rows = document.querySelectorAll('.op-reports tbody tr');
     expect(rows).toHaveLength(15);
     rows.forEach((r, i) => {
@@ -496,9 +498,7 @@ describe('OpusReports motion adoption (C10)', () => {
     expect(await screen.findByText('12 solved, 83% on time.')).toBeTruthy();
     expect(await screen.findByText('Ada Agent')).toBeTruthy();
     expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
-    document
-      .querySelectorAll('[data-mo-reveal]')
-      .forEach((el) => expect(el).toHaveAttribute('data-mo-state', 'static'));
+    expect(document.querySelector('[data-mo-reveal]')).toBeNull();
   });
 
   it('C10: report print output is unchanged — print block intact, entrances finite backwards-only', () => {
@@ -513,10 +513,18 @@ describe('OpusReports motion adoption (C10)', () => {
     expect(printBlock).toContain('background: none');
     // No entrance opacity/transform is applied by the print rules themselves.
     expect(printBlock).not.toMatch(/opacity|transform/);
+    // Reports must not use Reveal: its pending state (.mo-reveal:not(.mo-revealed))
+    // statically applies opacity/transform with no @media print reset anywhere,
+    // so a tall/unrevealed panel would print faded+offset. StaggerItem is an
+    // immediate finite animation with no pending state.
+    const reportsSrc = readFileSync(resolve(here, 'OpusReports.tsx'), 'utf8');
+    expect(reportsSrc).not.toContain('<Reveal');
+    expect(reportsSrc).not.toMatch(/import \{[^}]*\bReveal\b/);
+    expect(reportsSrc).toContain('<StaggerItem');
     // The shared entrances Reports uses are finite backwards-only: at rest
     // (incl. print) elements carry their own styles — no forwards fill.
     const motionCss = readFileSync(resolve(here, '../motion/motion.css'), 'utf8');
-    expect(motionCss).toContain('.mo-reveal { animation: mo-rise var(--mo-slow) var(--mo-ease-enter) backwards; }');
+    expect(motionCss).toMatch(/\.mo-stagger-item,[\s\S]*?animation: mo-rise-sm var\(--mo-base\) var\(--mo-ease-enter\) backwards;/);
     expect(motionCss).not.toMatch(/animation:[^;]*(forwards|both)/);
   });
 });
