@@ -284,10 +284,24 @@ describe('opus.css phone bottom tab bar (#485)', () => {
     // Canvas paint carries both fixed bottom surfaces to the physical
     // bottom. Workspace-scoped; the portal shell gets its OWN surface
     // scale redeclared on html (#ffffff / #143026 dark) — never the
-    // workspace surface.
-    expect(media640).toContain('[data-family="opus"]:has(.op-root:not(.op-portal))');
-    expect(media640).toMatch(/\[data-family="opus"\]:has\(\.op-portal\)\s*{[^}]*--op-surface:\s*#ffffff[^}]*background:\s*var\(--op-surface\)/s);
-    expect(media640).toMatch(/\.dark\[data-family="opus"\]:has\(\.op-portal\)\s*{[^}]*--op-surface:\s*#143026/s);
+    // workspace surface. Keyed off the STATIC data-opus-shell attribute
+    // the shells set on <html> at mount (workspace/portal), never
+    // :has(): WebKit's dynamic :has() invalidation is unreliable at
+    // first paint, so the :has()-keyed html paint left the canvas
+    // transparent and the band under the tab bar took the body --op-bg.
+    expect(media640).toMatch(/\[data-family="opus"\]\[data-opus-shell\]\s*{[^}]*background:\s*var\(--op-surface\)/s);
+    expect(media640).toMatch(/\[data-family="opus"\]\[data-opus-shell="portal"\]\s*{[^}]*--op-surface:\s*#ffffff[^}]*background:\s*var\(--op-surface\)/s);
+    expect(media640).toMatch(/\.dark\[data-family="opus"\]\[data-opus-shell="portal"\]\s*{[^}]*--op-surface:\s*#143026/s);
+    // Nothing needed at first paint inside the ≤640px block may rely on
+    // :has() — the old html :has rules are GONE from this block (the
+    // --op-bg body-overscroll :has pair further down the file is a
+    // separate, non-first-paint surface and stays pinned below).
+    const phoneBlock = css.slice(
+      css.indexOf('@media (max-width: 640px)'),
+      css.indexOf('@media (prefers-reduced-motion: reduce)', css.indexOf('@media (max-width: 640px)')),
+    );
+    expect(phoneBlock).not.toContain(':has(');
+    expect(phoneBlock).toContain('[data-opus-shell="portal"]');
     // NO .op-sheet::before: the sheet scrolls (overflow-y:auto), which
     // clips a below-box pseudo — round-1's sheet extension painted
     // nothing and added dead scrollable overflow (pixel-proved scrim

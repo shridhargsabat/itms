@@ -17,7 +17,7 @@ import { applyTheme, watchSystemTheme } from '@/lib/theme';
 import NotificationsBell from '@/components/NotificationsBell';
 import UpdateToast from '@/components/UpdateToast';
 import { useThemeFamily } from '@/views/familyRegistry';
-import { navEdgeFades, usePhoneNavWidth, useSheetDrag } from './OpusShell';
+import { navEdgeFades, useOpusShellChrome, usePhoneNavWidth, useSheetDrag } from './OpusShell';
 import { OpusAccountMenu } from './ui';
 
 /**
@@ -84,6 +84,7 @@ export function OpusPortalGate() {
 const TAB_PATHS = ['/portal', '/portal/tickets', '/portal/assets', '/portal/licenses'];
 
 export default function OpusPortalShell() {
+  useOpusShellChrome('portal');
   const location = useLocation();
   const navRef = useRef<HTMLElement>(null);
   const [navFades, setNavFades] = useState({ left: false, right: false });

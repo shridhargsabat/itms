@@ -21,6 +21,7 @@ import { useMe } from '@/lib/useMe';
 import { isStaffUser } from '@/lib/roleLabel';
 import { visibleNavGroups, type NavChild } from '@/lib/nav';
 import { applyTheme, watchSystemTheme } from '@/lib/theme';
+import { startIosViewportSettle } from '@/lib/iosViewport';
 import NotificationsBell from '@/components/NotificationsBell';
 import UpdateToast from '@/components/UpdateToast';
 import { OpusAccountMenu, OpusMenu } from './ui';
@@ -110,6 +111,30 @@ export function usePhoneNavWidth(): boolean {
 
 // /portal routes landed in F12 (#458); the staff portal link is live.
 export const OPUS_PORTAL_AVAILABLE = true;
+
+/**
+ * Static html canvas paint + iOS viewport settle for opus shells.
+ * Sets `data-opus-shell="workspace"|"portal"` on <html> for the mounted
+ * lifetime (restoring any previous value on unmount) so the phone
+ * ≤640px canvas rules in opus.css key off a plain attribute — never
+ * `:has()`, whose dynamic invalidation WebKit misses at first paint
+ * (the cream band under the tab bar on first iPhone PWA launch).
+ * Also starts the guarded iOS standalone viewport-settle nudge.
+ */
+export function useOpusShellChrome(kind: 'workspace' | 'portal'): void {
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const el = document.documentElement;
+    const prev = el.getAttribute('data-opus-shell');
+    el.setAttribute('data-opus-shell', kind);
+    return () => {
+      if (prev === null) el.removeAttribute('data-opus-shell');
+      else el.setAttribute('data-opus-shell', prev);
+    };
+  }, [kind]);
+
+  useEffect(() => startIosViewportSettle(), []);
+}
 
 /**
  * Which edges of the scrollable phone nav actually overflow and should
@@ -261,6 +286,7 @@ export function useSheetDrag(
 }
 
 export default function OpusShell() {
+  useOpusShellChrome('workspace');
   const location = useLocation();
   const navRef = useRef<HTMLElement>(null);
   const [navFades, setNavFades] = useState({ left: false, right: false });
