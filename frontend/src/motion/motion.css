@@ -72,6 +72,13 @@ html[data-motion="reduced"] .mo-page { animation: mo-fade 120ms var(--mo-ease-st
 
 html[data-motion="full"] .mo-reveal { animation: mo-rise var(--mo-slow) var(--mo-ease-enter) backwards; }
 html[data-motion="full"] .mo-reveal:not(.mo-revealed) { opacity: var(--mo-fade-floor); transform: translateY(var(--mo-rise)); }
+/* Print safety (F2, C16 follow-up): a below-fold Reveal that never
+   intersected must not print faded/offset. Same-or-higher specificity
+   than the pending rule above, so print always wins the cascade. */
+@media print {
+  html[data-motion="full"] .mo-reveal:not(.mo-revealed),
+  html[data-motion="full"] [data-mo-reveal]:not(.mo-revealed) { opacity: 1; transform: none; animation: none; }
+}
 html[data-motion="full"] .mo-reveal-sm { animation: mo-rise-sm var(--mo-base) var(--mo-ease-enter) backwards; }
 
 html[data-motion="full"] .mo-page-reveal > * { animation: mo-rise var(--mo-slow) var(--mo-ease-enter) backwards; }

@@ -4,11 +4,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Layout from './Layout';
 import * as api from '@/api/client';
+import { setMotionMode } from '@/motion/testing';
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
+  setMotionMode('off');
 });
 
 vi.mock('@/api/client', async (importOriginal) => {
@@ -142,6 +144,19 @@ describe('Layout shell motion (C13)', () => {
   it('route outlet renders through PageTransition (data-mo-page)', () => {
     renderLayout();
     expect(document.querySelector('[data-mo-page]')).not.toBeNull();
+  });
+
+  it('renders the shell and route outlet immediately in reduced mode (F3)', () => {
+    setMotionMode('reduced');
+    renderLayout();
+    expect(document.documentElement.dataset.motion).toBe('reduced');
+    // PageTransition still wraps the outlet (its entrance is CSS-gated:
+    // opacity fade in reduced, pinned in motion-css); shell chrome and
+    // the outlet content are present with no animation gating.
+    expect(document.querySelector('[data-mo-page]')).not.toBeNull();
+    expect(document.querySelector('aside')).not.toBeNull();
+    expect(document.querySelector('main')).not.toBeNull();
+    expect(screen.getByRole('button', { name: /profile: aarav gupta/i })).toBeInTheDocument();
   });
 
   it('profile popover surface carries the shared mo-menu entrance', () => {
