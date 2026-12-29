@@ -1,9 +1,48 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusDashboard from './OpusDashboard';
+import { mockIntersectionObserver, setMotionMode } from '@/motion/testing';
 import type { DashboardMetrics, InsightsOverviewResponse } from '@/api/types';
+
+let restoreIO: (() => void) | null = null;
+let restoreRaf: (() => void) | null = null;
+
+/**
+ * Deterministic rAF for AnimatedNumber tests: jsdom frame timestamps lag
+ * performance.now() under load, which makes count-up frames transiently
+ * overshoot negative and the wait for final text load-sensitive. Capture
+ * callbacks instead and flush one frame past the duration on demand.
+ */
+function stubRaf(): { flush: () => void } {
+  const origR = window.requestAnimationFrame;
+  const origC = window.cancelAnimationFrame;
+  const pending = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  window.requestAnimationFrame = (cb) => {
+    const i = ++id;
+    pending.set(i, cb);
+    return i;
+  };
+  window.cancelAnimationFrame = (i) => {
+    pending.delete(i);
+  };
+  restoreRaf = () => {
+    window.requestAnimationFrame = origR;
+    window.cancelAnimationFrame = origC;
+  };
+  return {
+    flush() {
+      const cbs = [...pending.values()];
+      pending.clear();
+      const ts = performance.now() + 5000;
+      for (const cb of cbs) cb(ts);
+    },
+  };
+}
 
 // jsdom lacks ResizeObserver; the Lines chart measures its plot with one.
 if (!window.ResizeObserver) {
@@ -22,6 +61,11 @@ if (!window.ResizeObserver) {
 
 afterEach(() => {
   cleanup();
+  setMotionMode('off');
+  restoreIO?.();
+  restoreIO = null;
+  restoreRaf?.();
+  restoreRaf = null;
   vi.restoreAllMocks();
 });
 
@@ -249,5 +293,153 @@ describe('OpusDashboard', () => {
     expect(screen.getByText('Nothing to plan for in the next 12 months yet.')).toBeTruthy();
     expect(screen.queryByRole('group', { name: 'Costs by month' })).toBeNull();
     expect(screen.getByRole('heading', { name: '₹0 to plan for over 12 months' })).toBeTruthy();
+  });
+
+  it('full motion: KPI count-up ends on exact API text, tiles lift via Pressable, cards reveal on scroll', async () => {
+    setMotionMode('full');
+    restoreIO = mockIntersectionObserver();
+    const raf = stubRaf();
+    renderDash();
+    expect(await screen.findByText('Open tickets')).toBeTruthy();
+    raf.flush();
+    const numberTexts = () => [...document.querySelectorAll('[data-mo-number]')].map((el) => el.textContent);
+    expect(numberTexts()).toEqual(['7', '8', '3', '5', '₹16,000']);
+    // AnimatedNumber covers solved=8 (1+4+2+1) and money formatted ₹16,000.
+    const tiles = [...document.querySelectorAll('[data-mo-press]')];
+    expect(tiles).toHaveLength(5);
+    expect(tiles.every((t) => t.hasAttribute('data-mo-lift'))).toBe(true);
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(5);
+    // Six chart cards reveal via the shared observer (mocked intersecting).
+    const cards = [...document.querySelectorAll('[data-mo-reveal]')];
+    expect(cards).toHaveLength(6);
+    await waitFor(() =>
+      expect(cards.every((c) => c.getAttribute('data-mo-state') === 'revealed')).toBe(true),
+    );
+    // Drawn paths stay within the 6-path cap: Lines 2 series + Donut 3 segments.
+    const drawn =
+      document.querySelectorAll('.mo-draw-path').length + document.querySelectorAll('.mo-ring-seg').length;
+    expect(drawn).toBe(5);
+    expect(drawn).toBeLessThanOrEqual(6);
+    // Period Choice carries the sliding pill (wired in Choice via useSlidingIndicator).
+    const group = screen.getByRole('group', { name: 'Ticket period' });
+    expect(group.querySelector('[data-mo-indicator]')).not.toBeNull();
+  });
+
+  it('full motion: fractional software-cost total settles on the exact API text (₹16,000.5, never ₹16,001)', async () => {
+    setMotionMode('full');
+    restoreIO = mockIntersectionObserver();
+    const raf = stubRaf();
+    mockOverview.mockResolvedValue({
+      ...OVERVIEW_28,
+      software_by_department: [
+        { department: 'IT', yearly_cost: 12400.5 },
+        { department: 'Finance', yearly_cost: 3600 },
+      ],
+    });
+    renderDash();
+    expect(await screen.findByText('Open tickets')).toBeTruthy();
+    raf.flush();
+    const numberTexts = [...document.querySelectorAll('[data-mo-number]')].map((el) => el.textContent);
+    expect(numberTexts).toEqual(['7', '8', '3', '5', '₹16,000.5']);
+    expect(screen.queryByText('₹16,001')).toBeNull();
+  });
+
+  it('full motion: hero mounts once — pending→success keeps the same PageReveal node (no entrance replay on first data paint)', async () => {
+    setMotionMode('full');
+    restoreIO = mockIntersectionObserver();
+    const raf = stubRaf();
+    let resolveOverview!: (v: InsightsOverviewResponse) => void;
+    mockOverview.mockImplementationOnce(
+      () =>
+        new Promise<InsightsOverviewResponse>((resolve) => {
+          resolveOverview = resolve;
+        }),
+    );
+    renderDash();
+    // Cold pending paint: the hero is already mounted under the skeleton text.
+    const headPending = document.querySelector('[data-mo-page-reveal]');
+    expect(headPending).not.toBeNull();
+    expect(screen.getByText(/Loading the dashboard/)).toBeTruthy();
+    resolveOverview(OVERVIEW_28);
+    expect(await screen.findByText('Open tickets')).toBeTruthy();
+    // Same DOM node across the pending→success transition: React did not
+    // remount PageReveal, so its CSS entrance cannot replay on data arrival.
+    expect(document.querySelector('[data-mo-page-reveal]')).toBe(headPending);
+    // …and the See-reports tool joins the same (non-remounted) header.
+    expect(screen.getByRole('button', { name: /See reports/ })).toBeTruthy();
+    // Period change likewise keeps the node (no replay); count still updates.
+    fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    expect(await screen.findByText('4 opened')).toBeTruthy();
+    expect(document.querySelector('[data-mo-page-reveal]')).toBe(headPending);
+    raf.flush();
+    expect([...document.querySelectorAll('[data-mo-number]')].map((el) => el.textContent)).toEqual([
+      '7',
+      '2',
+      '3',
+      '5',
+      '₹16,000',
+    ]);
+  });
+
+  it('full motion: changing period does not replay the page entrance (same nodes, still revealed)', async () => {
+    setMotionMode('full');
+    restoreIO = mockIntersectionObserver();
+    const raf = stubRaf();
+    renderDash();
+    expect(await screen.findByText('11 opened')).toBeTruthy();
+    const headBefore = document.querySelector('[data-mo-page-reveal]');
+    const figuresBefore = document.querySelector('.op-figures');
+    const cardBefore = document.querySelector('[data-mo-reveal]');
+    const numberBefore = document.querySelector('[data-mo-number]');
+    await waitFor(() => expect(cardBefore?.getAttribute('data-mo-state')).toBe('revealed'));
+    fireEvent.click(screen.getByRole('button', { name: 'Last 7 days' }));
+    expect(await screen.findByText('4 opened')).toBeTruthy();
+    // Same DOM nodes: no remount, so no entrance replay on refetch.
+    expect(document.querySelector('[data-mo-page-reveal]')).toBe(headBefore);
+    expect(document.querySelector('.op-figures')).toBe(figuresBefore);
+    expect(document.querySelector('[data-mo-reveal]')).toBe(cardBefore);
+    expect(cardBefore?.getAttribute('data-mo-state')).toBe('revealed');
+    expect(document.querySelector('[data-mo-number]')).toBe(numberBefore);
+    // …while the count itself updates to the new period's exact value.
+    raf.flush();
+    expect([...document.querySelectorAll('[data-mo-number]')].map((el) => el.textContent)).toEqual([
+      '7',
+      '2',
+      '3',
+      '5',
+      '₹16,000',
+    ]);
+  });
+
+  it('reduced motion: no stagger/reveal entrances, KPI text exact, content present', async () => {
+    setMotionMode('reduced');
+    restoreIO = mockIntersectionObserver();
+    renderDash();
+    expect(await screen.findByText('Open tickets')).toBeTruthy();
+    expect([...document.querySelectorAll('[data-mo-number]')].map((el) => el.textContent)).toEqual([
+      '7',
+      '8',
+      '3',
+      '5',
+      '₹16,000',
+    ]);
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
+    const cards = [...document.querySelectorAll('[data-mo-reveal]')];
+    expect(cards).toHaveLength(6);
+    expect(cards.every((c) => c.getAttribute('data-mo-state') === 'static')).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Tickets opened and solved' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeTruthy();
+  });
+
+  it('source pin: no motion/react import, bespoke keyframes, transitions or raw ms in the view', () => {
+    const src = readFileSync(resolve(process.cwd(), 'src/opus/OpusDashboard.tsx'), 'utf8');
+    expect(src).not.toMatch(/motion\/react/);
+    expect(src).not.toMatch(/@keyframes/);
+    expect(src).not.toMatch(/animate-\[/);
+    expect(src).not.toMatch(/transition:/);
+    expect(src).not.toMatch(/\b\d+ms\b/);
+    expect(src).toContain("from '@/motion'");
+    expect(src).not.toContain('key={period}');
+    expect(src).not.toContain('key={days}');
   });
 });
