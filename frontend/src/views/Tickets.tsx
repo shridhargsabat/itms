@@ -1101,13 +1101,13 @@ export default function Tickets() {
         {deepLinkPending &&
           createPortal(
             <div className="fixed inset-0 z-[70]">
-              <div aria-hidden="true" className="animate-fade-in absolute inset-0 bg-black/60 backdrop-blur-sm" />
+              <div aria-hidden="true" className="mo-scrim absolute inset-0 bg-black/60 backdrop-blur-sm" />
               <div
                 role="status"
                 aria-label="Loading ticket"
                 aria-busy="true"
                 data-testid="ticket-drawer-skeleton"
-                className="animate-slide-in-right absolute inset-y-0 right-0 flex w-full max-w-md flex-col liquid-glass-panel modal-panel px-5 py-6"
+                className="mo-drawer absolute inset-y-0 right-0 flex w-full max-w-md flex-col liquid-glass-panel modal-panel px-5 py-6"
               >
                 <div className="animate-pulse space-y-3">
                   <div className="h-4 w-24 rounded bg-elevated" />
@@ -1126,7 +1126,7 @@ export default function Tickets() {
             <div ref={drawerRef} className="fixed inset-0 z-[70]">
             <div
               aria-hidden="true"
-              className="animate-fade-in absolute inset-0 bg-black/60 backdrop-blur-sm"
+              className="mo-scrim absolute inset-0 bg-black/60 backdrop-blur-sm"
               onClick={saveDetails.isPending ? undefined : () => selectTicket(null)}
             />
             <div
@@ -1134,7 +1134,7 @@ export default function Tickets() {
               aria-modal="true"
               aria-label={`Ticket ${selected.ticket_number}`}
               tabIndex={-1}
-              className="animate-slide-in-right absolute inset-y-0 right-0 flex w-full max-w-md flex-col liquid-glass-panel modal-panel"
+              className="mo-drawer absolute inset-y-0 right-0 flex w-full max-w-md flex-col liquid-glass-panel modal-panel"
             >
               <div className="flex items-start justify-between border-b border-edge px-5 pb-4 pt-[calc(1rem+env(safe-area-inset-top))]">
                 <div>

@@ -415,7 +415,7 @@ export default function DatePicker({
           </span>
         </span>
         <ChevronDown
-          className={cn('h-4 w-4 shrink-0 text-muted transition-transform duration-150', open && 'rotate-180')}
+          className={cn('h-4 w-4 shrink-0 text-muted transition-transform duration-[var(--mo-fast)]', open && 'rotate-180')}
         />
       </button>
       {open && (

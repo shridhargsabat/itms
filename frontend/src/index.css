@@ -653,141 +653,11 @@
   }
 }
 
-@keyframes menu-in {
-  from {
-    transform: translateY(-6px) scale(0.98);
-  }
-  to {
-    transform: none;
-  }
-}
-.animate-menu-in {
-  /* TRANSFORM-ONLY, no fill-mode: iOS WebKit freezes CSS animations when
-     the app is backgrounded — an opacity-0 from-state pinned rows/sheets
-     invisible forever ("table body missing" bug). A frozen transform can
-     only shift content a few px; it can never hide it. */
-  animation: menu-in 0.14s ease-out;
-  transform-origin: top;
-}
-
-@keyframes list-in {
-  from {
-    transform: translateY(5px);
-  }
-  to {
-    transform: none;
-  }
-}
-.animate-list-in {
-  animation: list-in 0.24s ease-out;
-}
-
-/* ---------- UI animations (reduced-motion guarded below) ---------- */
-@keyframes fade-up {
-  from {
-    transform: translateY(10px);
-  }
-  to {
-    transform: none;
-  }
-}
-@keyframes fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@keyframes sheet-up {
-  from {
-    transform: translateY(56px);
-  }
-  to {
-    transform: none;
-  }
-}
-@keyframes slide-in-right {
-  from {
-    transform: translateX(24px);
-  }
-  to {
-    transform: none;
-  }
-}
-/* login page: aurora drift, rising particles, shimmer title, pulse ring */
-@keyframes aurora {
-  0%,
-  100% {
-    transform: translate(0, 0) scale(1);
-  }
-  33% {
-    transform: translate(36px, -28px) scale(1.08);
-  }
-  66% {
-    transform: translate(-24px, 22px) scale(0.95);
-  }
-}
-@keyframes particle {
-  0% {
-    transform: translateY(0);
-    opacity: 0;
-  }
-  10% {
-    opacity: 0.9;
-  }
-  90% {
-    opacity: 0.6;
-  }
-  100% {
-    transform: translateY(-105vh);
-    opacity: 0;
-  }
-}
-@keyframes shimmer {
-  to {
-    background-position: -200% center;
-  }
-}
-@keyframes ping-slow {
-  0% {
-    transform: scale(1);
-    opacity: 0.6;
-  }
-  80%,
-  100% {
-    transform: scale(1.45);
-    opacity: 0;
-  }
-}
-@keyframes pulse-ring {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgb(99 102 241 / 0.18);
-  }
-  50% {
-    box-shadow: 0 0 0 10px rgb(99 102 241 / 0);
-  }
-}
-
-.animate-fade-up {
-  /* NO fill-mode (iOS WebKit): a frozen 'both' animation pins content at
-     the from keyframe (opacity 0) — invisible titles/buttons on phones.
-     Natural state must stay visible; animation is pure enhancement. */
-  animation: fade-up 0.38s cubic-bezier(0.22, 0.68, 0.32, 1);
-}
-.animate-fade-in {
-  /* NO fill-mode: a filled opacity animation keeps a stacking context
-     alive on the route wrapper, capping portaled/child z-indexes below
-     the bottom nav (real bug: modal buttons behind nav on mobile). */
-  animation: fade-in 0.22s ease-out;
-}
-.animate-sheet-up {
-  animation: sheet-up 0.32s cubic-bezier(0.22, 0.68, 0.32, 1) both;
-}
-.animate-slide-in-right {
-  animation: slide-in-right 0.28s cubic-bezier(0.22, 0.68, 0.32, 1) both;
-}
+/* Legacy entrance keyframes (menu-in/list-in/fade-up/fade-in/sheet-up/
+   slide-in-right) removed by C15: zero usages remained after the C13/C14
+   migrations to the shared mo-* classes. Ambient login keyframes
+   (aurora/particle/shimmer/ping-slow/pulse-ring) moved verbatim to
+   src/motion/motion.css; their .animate-* utility classes stay below. */
 
 /* MWG wave-C dialog migration (mandatory per the dialog guide): without
    these, scrolling over the backdrop or inside the modal chains to the page
@@ -1422,8 +1292,7 @@ dialog.modal-dialog::backdrop {
    rendering byte-for-byte. Marker classes (added in Layout.tsx,
    Dashboard.tsx, Assets.tsx, Tickets.tsx) confine the view rules to
    those surfaces; the slide-over drawer rule keys on the
-   modal-panel + slide-in combo that only the asset and ticket
-   drawers carry (Modal.tsx uses a different entrance class).
+   modal-panel + mo-drawer combo that the asset and ticket drawers carry
    Tokens: ink #14213D on rgba(255,255,255,.68) glass measures
    13.2:1 over the darkest gradient stop composite (blue blob
    #9DBEEA); secondary #34445E 8.1:1, muted #3D4E68 7.0:1, accent
@@ -1511,41 +1380,41 @@ dialog.modal-dialog::backdrop {
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .text-primary,
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined-shell aside .text-primary,
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined-shell header .text-primary,
-:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.animate-slide-in-right .text-primary,
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.mo-drawer .text-primary,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .text-primary,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined-shell aside .text-primary,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined-shell header .text-primary,
-.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.animate-slide-in-right .text-primary {
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.mo-drawer .text-primary {
   color: var(--glass-refined-ink);
 }
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .text-secondary,
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined-shell aside .text-secondary,
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined-shell header .text-secondary,
-:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.animate-slide-in-right .text-secondary,
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.mo-drawer .text-secondary,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .text-secondary,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined-shell aside .text-secondary,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined-shell header .text-secondary,
-.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.animate-slide-in-right .text-secondary {
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.mo-drawer .text-secondary {
   color: var(--glass-refined-secondary);
 }
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .text-muted,
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined-shell aside .text-muted,
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined-shell header .text-muted,
-:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.animate-slide-in-right .text-muted,
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.mo-drawer .text-muted,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .text-muted,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined-shell aside .text-muted,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined-shell header .text-muted,
-.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.animate-slide-in-right .text-muted {
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.mo-drawer .text-muted {
   color: var(--glass-refined-muted);
 }
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .text-accent,
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined-shell aside .text-accent,
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined-shell header .text-accent,
-:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.animate-slide-in-right .text-accent,
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.mo-drawer .text-accent,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .text-accent,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined-shell aside .text-accent,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined-shell header .text-accent,
-.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.animate-slide-in-right .text-accent {
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.mo-drawer .text-accent {
   color: var(--glass-refined-accent);
 }
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .glass-card,
@@ -1563,8 +1432,8 @@ dialog.modal-dialog::backdrop {
   border-radius: 20px;
   box-shadow: var(--glass-refined-shadow);
 }
-:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.animate-slide-in-right,
-.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.animate-slide-in-right {
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.mo-drawer,
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.mo-drawer {
   background: var(--glass-refined-solid);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -1572,10 +1441,10 @@ dialog.modal-dialog::backdrop {
   box-shadow: var(--glass-refined-drawer-shadow);
   font-family: "Space Grotesk", var(--font-sans);
 }
-:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.animate-slide-in-right h1,
-:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.animate-slide-in-right h2,
-.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.animate-slide-in-right h1,
-.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.animate-slide-in-right h2 {
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.mo-drawer h1,
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.mo-drawer h2,
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.mo-drawer h1,
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.mo-drawer h2 {
   font-family: "Fraunces", Georgia, serif;
   letter-spacing: -0.02em;
 }
@@ -1585,16 +1454,16 @@ dialog.modal-dialog::backdrop {
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined-shell aside button:focus-visible,
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined-shell header a:focus-visible,
 :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined-shell header button:focus-visible,
-:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.animate-slide-in-right a:focus-visible,
-:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.animate-slide-in-right button:focus-visible,
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.mo-drawer a:focus-visible,
+:root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.mo-drawer button:focus-visible,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined a:focus-visible,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined button:focus-visible,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined-shell aside a:focus-visible,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined-shell aside button:focus-visible,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined-shell header a:focus-visible,
 .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined-shell header button:focus-visible,
-.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.animate-slide-in-right a:focus-visible,
-.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.animate-slide-in-right button:focus-visible {
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.mo-drawer a:focus-visible,
+.dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.mo-drawer button:focus-visible {
   outline: 2px solid var(--glass-refined-focus);
   outline-offset: 2px;
 }
@@ -1736,8 +1605,8 @@ dialog.modal-dialog::backdrop {
   .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .liquid-glass-panel,
   :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .liquid-glass-subcard,
   .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .liquid-glass-subcard,
-  :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.animate-slide-in-right,
-  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.animate-slide-in-right,
+  :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .modal-panel.mo-drawer,
+  .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .modal-panel.mo-drawer,
   :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .glass-dense,
   .dark:not(.theme-console):not(.theme-bold):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark) .glass-refined .glass-dense,
   :root:not(.dark):not(.theme-paper):not(.theme-console):not(.theme-bold):not(.theme-shell):not(.theme-terminal):not(.theme-clarity):not(.theme-clarity-dark):not(.ledgerly-dark):not(.ledgerly-light) .glass-refined .kb-readable-panel,
@@ -1753,6 +1622,7 @@ dialog.modal-dialog::backdrop {
 
 /* Shared Google SSO button (all login skins): inline style carries the look;
    hover background needs !important to beat the inline background. */
+.google-sso-btn { transition: background-color var(--mo-fast) ease, box-shadow var(--mo-fast) ease, transform var(--mo-instant) ease; }
 .google-sso-btn:hover { background: #f8f9fa !important; box-shadow: 0 2px 6px rgba(16, 24, 40, 0.10); }
 .google-sso-btn:active { transform: translateY(1px); }
 .google-sso-btn:focus-visible { outline: 2px solid var(--t-primary, #2563eb); outline-offset: 2px; }

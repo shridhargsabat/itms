@@ -80,14 +80,14 @@ export default function ScrollX({
       <div
         aria-hidden
         className={cn(
-          'pointer-events-none absolute inset-y-0 right-0 z-[5] w-10 bg-gradient-to-l from-edge2/60 to-transparent transition-opacity duration-200',
+          'pointer-events-none absolute inset-y-0 right-0 z-[5] w-10 bg-gradient-to-l from-edge2/60 to-transparent transition-opacity duration-[var(--mo-base)]',
           edges.right ? 'opacity-100' : 'opacity-0',
         )}
       />
       <div
         aria-hidden
         className={cn(
-          'pointer-events-none absolute inset-y-0 left-0 z-[5] w-10 bg-gradient-to-r from-edge2/60 to-transparent transition-opacity duration-200',
+          'pointer-events-none absolute inset-y-0 left-0 z-[5] w-10 bg-gradient-to-r from-edge2/60 to-transparent transition-opacity duration-[var(--mo-base)]',
           edges.left ? 'opacity-100' : 'opacity-0',
         )}
       />

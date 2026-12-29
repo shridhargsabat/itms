@@ -325,7 +325,7 @@ export function LiquidGlassSurface({
           aria-hidden="true"
           data-testid="liquid-glass-sheen"
           className={cn(
-            'pointer-events-none absolute inset-0 z-10 rounded-[inherit] transition-opacity duration-200',
+            'pointer-events-none absolute inset-0 z-10 rounded-[inherit] transition-opacity duration-[var(--mo-base)]',
             isDark ? 'mix-blend-overlay' : 'mix-blend-normal',
           )}
           style={{
