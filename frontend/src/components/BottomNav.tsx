@@ -24,7 +24,6 @@ export default function BottomNav() {
   const [more, setMore] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const scrimRef = useRef<HTMLDivElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
 
   // R4 review (#314): every non-navigation dismissal (Escape, scrim) must
@@ -107,12 +106,9 @@ export default function BottomNav() {
         <div ref={wrapRef} className="lg:hidden fixed inset-0 z-[55]">
           <SheetExitGhost targetRef={wrapRef} />
           <div
-            ref={scrimRef}
             className="mo-scrim absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={closeMore}
-          >
-            <ScrimExitGhost targetRef={scrimRef} />
-          </div>
+          />
           {/* intentional literal shadow (no shadow-color token exists; task-14 sweep) */}
           <div
             ref={sheetRef}
@@ -220,25 +216,22 @@ export default function BottomNav() {
 }
 
 /**
- * Exit-ghost anchors for the More sheet + scrim (C13), rendered INSIDE the
- * surfaces they ghost so useExitGhost's cleanup runs when the sheet
- * unmounts (`{more && …}`) — a hook in BottomNav itself would only fire
- * when the whole bar unmounts. Mirrors the OpusShell pattern: the ghost
- * targets the fixed wrap (the positioned ancestor; a clone of the
- * absolute panel alone would misplace).
+ * Exit-ghost anchor for the More sheet (C13), rendered INSIDE the wrap it
+ * ghosts so useExitGhost's cleanup runs when the sheet unmounts
+ * (`{more && …}`) — a hook in BottomNav itself would only fire when the
+ * whole bar unmounts. Mirrors the OpusShell pattern: the ghost targets the
+ * fixed wrap (the positioned ancestor; a clone of the absolute panel alone
+ * would misplace). The scrim lives INSIDE that wrap, so the single wrap
+ * ghost already carries exactly one scrim copy on exit — a separate scrim
+ * ghost would double-composite it.
  */
 function SheetExitGhost({ targetRef }: { targetRef: RefObject<HTMLDivElement | null> }) {
   useExitGhost(useGhostNodeRef(targetRef), 'sheet');
   return null;
 }
 
-function ScrimExitGhost({ targetRef }: { targetRef: RefObject<HTMLDivElement | null> }) {
-  useExitGhost(useGhostNodeRef(targetRef), 'scrim');
-  return null;
-}
-
 /**
- * The shell's sheet/scrim ref is detached by React during the same commit
+ * The shell's sheet ref is detached by React during the same commit
  * that removes the surface, so reading it in the ghost cleanup can race
  * the null. This mirrors the node into an anchor-owned ref (assigned in
  * a passive effect, before any unmount cleanup reads the mirror) and

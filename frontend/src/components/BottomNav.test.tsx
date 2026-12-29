@@ -170,6 +170,15 @@ describe('BottomNav More sheet motion (C13)', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'All sections' })).toBeNull();
     expect(document.querySelector('.mo-ghost')).not.toBeNull();
+    // Exactly one ghost, carrying exactly one scrim copy: the wrap ghost
+    // already contains the scrim, so a standalone scrim ghost would
+    // double-composite it (gate t_c0223b17 finding). useExitGhost strips
+    // the mo-scrim entrance class from clones, so count scrim copies by
+    // their surviving backdrop-blur-sm class (root or descendant).
+    expect(document.querySelectorAll('.mo-ghost')).toHaveLength(1);
+    expect(
+      document.querySelectorAll('.mo-ghost.backdrop-blur-sm, .mo-ghost .backdrop-blur-sm'),
+    ).toHaveLength(1);
     expect(document.activeElement).toBe(more);
     act(() => {
       vi.advanceTimersByTime(1000);
@@ -188,6 +197,9 @@ describe('BottomNav More sheet motion (C13)', () => {
     expect(dialog.className).toContain('mo-sheet');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'All sections' })).toBeNull();
-    expect(document.querySelector('.mo-ghost')).toBeNull();
+    expect(document.querySelectorAll('.mo-ghost')).toHaveLength(0);
+    expect(
+      document.querySelectorAll('.mo-ghost.backdrop-blur-sm, .mo-ghost .backdrop-blur-sm'),
+    ).toHaveLength(0);
   });
 });
