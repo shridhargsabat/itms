@@ -17,6 +17,8 @@ import {
   relative,
 } from './OpusPortalShared';
 import { moneyLabel } from './money';
+import { staggerProps } from '@/motion';
+import { AnimatedList } from '@/motion/AnimatedList';
 
 function mineLine(seat: PortalSeat): string {
   const used = seat.last_used_at ? `Last used ${relative(seat.last_used_at)}.` : `Given to you ${fmtShort(seat.assigned_at)}.`;
@@ -53,27 +55,45 @@ export default function OpusPortalSoftware() {
         <PortalError error={licenses.error} fallback="Could not load your software." onRetry={() => void licenses.refetch()} />
       ) : (
         <>
-          <ul className="op-p-rows">
-            {mine.map((s) => (
-              <li key={s.license_id}>
-                <div>
-                  <h2>{s.name}</h2>
-                  <p>{mineLine(s)}</p>
-                </div>
-                <button type="button" className="op-btn" aria-label={`Give back ${s.name}`} onClick={() => setReleasing(s)}>
-                  I don’t need this
-                </button>
-              </li>
-            ))}
-            {!mine.length && <li><OpusEmptyState compact icon={KeyRound} title="No software yet" description="Software IT has assigned to you will appear here." /></li>}
-          </ul>
+          {/* AnimatedList is the in-flow exit primitive for give-back: on
+              release the refetch drops the seat and the row leaves via its
+              exit animation in place. Nothing here moves focus — the
+              confirm modal unmounts first (focus restores to the row's
+              Give-back button), and when that button itself exits with
+              the row, focus falls back to <body> instead of being stolen.
+              renderItem returns a fragment: AnimatedList owns the <li>,
+              whose grid (.op-p-rows > li) places the title div and the
+              button exactly as before. The entrance cascade rides
+              staggerProps on the catalogue rows below (global index,
+              ≤12 shared cap). */}
+          {mine.length ? (
+            <AnimatedList
+              as="ul"
+              className="op-p-rows"
+              items={mine}
+              getKey={(s) => s.license_id}
+              renderItem={(s) => (
+                <>
+                  <div>
+                    <h2>{s.name}</h2>
+                    <p>{mineLine(s)}</p>
+                  </div>
+                  <button type="button" className="op-btn" aria-label={`Give back ${s.name}`} onClick={() => setReleasing(s)}>
+                    I don’t need this
+                  </button>
+                </>
+              )}
+            />
+          ) : (
+            <OpusEmptyState compact icon={KeyRound} title="No software yet" description="Software IT has assigned to you will appear here." />
+          )}
 
           {catalogue.length > 0 && (
             <>
               <h2 className="op-p-subtitle">You can ask for</h2>
               <ul className="op-p-rows">
-                {catalogue.map((l) => (
-                  <li key={l.id}>
+                {catalogue.map((l, i) => (
+                  <li key={l.id} {...staggerProps(mine.length + i)}>
                     <div>
                       <h2>{l.name}</h2>
                       <p>

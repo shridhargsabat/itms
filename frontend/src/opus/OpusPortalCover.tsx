@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getPortalAssets } from '@/api/client';
 import type { Asset } from '@/api/types';
 import { ShieldCheck } from 'lucide-react';
+import { staggerProps } from '@/motion';
 import { Badge, OpusEmptyState } from './ui';
 import {
   AskItDialog,
@@ -38,13 +39,13 @@ export default function OpusPortalCover() {
         <>
           {!assets.data?.length && <OpusEmptyState icon={ShieldCheck} title="No devices yet" description="Cover details for your devices will appear here once IT assigns one." />}
           <ul className="op-p-covers">
-            {assets.data?.map((a) => {
+            {assets.data?.map((a, i) => {
               const cover = coverOf(a.warranty_expiry);
               const eolDays = daysUntil(a.expected_eol);
               const replaceDue = eolDays != null && eolDays <= 180;
               const type = categoryLabel(a.category);
               return (
-                <li key={a.id}>
+                <li key={a.id} {...staggerProps(i)}>
                   <Badge v={cover === 'No cover date' ? 'No cover date' : cover} />
                   <div>
                     <h2>{a.name ?? a.asset_tag}</h2>
