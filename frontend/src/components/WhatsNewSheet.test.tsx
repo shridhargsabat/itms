@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import WhatsNewSheet from './WhatsNewSheet';
+import { setMotionMode } from '@/motion/testing';
 import type { WhatsNewItem } from '@/lib/whatsNew';
 
 // The sheet's "See all changes" is a router <Link> — always render inside
@@ -19,6 +20,7 @@ const ITEMS: WhatsNewItem[] = [
 
 afterEach(() => {
   cleanup();
+  setMotionMode('off');
   localStorage.clear();
   document.documentElement.removeAttribute('data-family');
 });
@@ -110,6 +112,28 @@ describe('WhatsNewSheet', () => {
     expect(screen.queryByText('Change number 31')).toBeNull();
     expect(screen.queryByText('Change number 45')).toBeNull();
     // The escape hatch to the full list stays.
+    expect(screen.getByRole('link', { name: 'See all changes' }).getAttribute('href')).toBe('/changelog');
+  });
+
+  it('glass path: items take stagger props in full motion mode, capped at the animated-items limit (C3)', () => {
+    // Force the glass family (stored theme 'light') so the shared Modal
+    // renders and the glass list takes staggerProps; the opus path is
+    // untouched by C3.
+    localStorage.setItem('itms_theme', 'light');
+    setMotionMode('full');
+    const many: WhatsNewItem[] = Array.from({ length: 15 }, (_, i) => ({
+      sha: `st${i}`,
+      pr: 2000 - i,
+      title: `staggered change ${i + 1}`,
+      date: '2026-12-26',
+    }));
+    renderSheet(<WhatsNewSheet open build="itms-x" items={many} onClose={vi.fn()} />);
+    const firstItem = screen.getByText('Staggered change 1').closest('li');
+    expect(firstItem?.hasAttribute('data-mo-item')).toBe(true);
+    // Past the 12-item animated cap items render plain (no stagger attrs).
+    const thirteenth = screen.getByText('Staggered change 13').closest('li');
+    expect(thirteenth?.hasAttribute('data-mo-item')).toBe(false);
+    // The 30-cap + /changelog behaviour is unchanged.
     expect(screen.getByRole('link', { name: 'See all changes' }).getAttribute('href')).toBe('/changelog');
   });
 });

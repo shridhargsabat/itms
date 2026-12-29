@@ -1,7 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type ComponentPropsWithoutRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { cn, inputCls } from '@/lib/utils';
 import { clampMenuTop, dismissSoftKeyboard, dismissedBySameGesture, hasCoarsePointer, hidePopoverEl, layoutViewportBox, menuShouldClose, subscribeVisualViewport, useNativePopover, viewportBox } from '@/lib/popover';
+import { useExitGhost } from '@/motion/useExitGhost';
 
 export interface SelectOption {
   value: string;
@@ -37,6 +38,34 @@ interface SelectProps {
   /** R4-FE-02 (#310): native disabled on the trigger — click/Enter/Space and
    *  arrow-open are inert and the control leaves the tab order. */
   disabled?: boolean;
+}
+
+/**
+ * The listbox surface as its own component so useExitGhost's cleanup runs
+ * when the menu unmounts (C3). The strip effect is declared BEFORE the
+ * ghost hook: on unmount it removes `popover` from the real node first, so
+ * the ghost clone is not `display:none` outside the top layer. Its setup
+ * re-asserts the attribute for StrictMode's simulated remount (child
+ * effects run before the parent's useNativePopover show). Placement,
+ * geometry and popover wiring stay in Select untouched.
+ */
+function SelectMenuSurface({
+  menuRef,
+  children,
+  ...rest
+}: { menuRef: RefObject<HTMLDivElement | null>; children: ReactNode } & ComponentPropsWithoutRef<'div'>) {
+  useLayoutEffect(() => {
+    menuRef.current?.setAttribute('popover', 'auto');
+    return () => {
+      menuRef.current?.removeAttribute('popover');
+    };
+  }, [menuRef]);
+  useExitGhost(menuRef, 'menu');
+  return (
+    <div ref={menuRef} popover="auto" {...rest}>
+      {children}
+    </div>
+  );
 }
 
 /**
@@ -500,10 +529,9 @@ export default function Select({
       </button>
       )}
       {open && (
-          <div
-            ref={menuRef}
+          <SelectMenuSurface
+            menuRef={menuRef}
             id={listId}
-            popover="auto"
             style={{
               position: 'fixed',
               // Override the UA popover stylesheet: `inset: 0` pins all four
@@ -531,7 +559,7 @@ export default function Select({
             tabIndex={-1}
             aria-activedescendant={visible.length ? optId(safeActive) : undefined}
             onKeyDown={onMenuKeyDown}
-            className="animate-menu-in z-[70] max-h-64 overflow-auto rounded-lg border border-edge bg-surface p-1 shadow-xl outline-none"
+            className="mo-menu z-[70] max-h-64 overflow-auto rounded-lg border border-edge bg-surface p-1 shadow-xl outline-none"
           >
             {searchable && !comboMode && (
               <div className="sticky -top-1 bg-surface pb-1 pt-1">
@@ -578,7 +606,7 @@ export default function Select({
               );
               }))
             }
-          </div>
+          </SelectMenuSurface>
         )}
     </div>
   );

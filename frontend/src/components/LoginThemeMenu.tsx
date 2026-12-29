@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode, type RefObject } from 'react';
 import {
   Check,
   FileText,
@@ -19,6 +19,7 @@ import {
 import { getThemeMode, markLoginThemeChoice, onThemeChanged, setThemeModeLocal, type ThemeMode } from '@/lib/theme';
 import { THEME_REGISTRY, type ThemeMeta as RegistryMeta } from '@/lib/theme-registry';
 import { dismissedBySameGesture, hidePopoverEl, useNativePopover } from '@/lib/popover';
+import { useExitGhost } from '@/motion/useExitGhost';
 import { cn } from '@/lib/utils';
 
 const MODE_ICONS: Record<ThemeMode, typeof Sun> = {
@@ -46,6 +47,32 @@ const GROUPS: Array<{ heading: 'Design' | 'New' | 'Classic'; modes: RegistryMeta
   { heading: 'New', modes: Object.values(THEME_REGISTRY).filter((m) => m.group === 'new') },
   { heading: 'Classic', modes: Object.values(THEME_REGISTRY).filter((m) => m.group === 'classic') },
 ];
+
+/**
+ * Menu surface as its own component so useExitGhost's cleanup runs on
+ * unmount (C3). Strip effect declared BEFORE the ghost hook: removes
+ * `popover` first so the clone is not `display:none` outside the top
+ * layer; setup re-asserts it for StrictMode remounts. Placement and
+ * popover wiring stay in LoginThemeMenu untouched.
+ */
+function LoginThemeMenuSurface({
+  menuRef,
+  children,
+  ...rest
+}: { menuRef: RefObject<HTMLDivElement | null>; children: ReactNode } & ComponentPropsWithoutRef<'div'>) {
+  useLayoutEffect(() => {
+    menuRef.current?.setAttribute('popover', 'auto');
+    return () => {
+      menuRef.current?.removeAttribute('popover');
+    };
+  }, [menuRef]);
+  useExitGhost(menuRef, 'menu');
+  return (
+    <div ref={menuRef} popover="auto" {...rest}>
+      {children}
+    </div>
+  );
+}
 
 /**
  * Pre-auth theme menu for /login.
@@ -135,17 +162,16 @@ export default function LoginThemeMenu() {
         // inset sides reset to auto + margin:0 to override the UA popover
         // stylesheet (`inset: 0` pins all four sides and `margin: auto`
         // centers; an over-constrained box ignores bottom/right).
-        <div
-          ref={menuRef}
+        <LoginThemeMenuSurface
+          menuRef={menuRef}
           role="menu"
           aria-label="Login theme"
-          popover="auto"
           onKeyDown={closeOnEscape}
-          style={{ margin: 0, top: 'auto', left: 'auto' }}
+          style={{ margin: 0, top: 'auto', left: 'auto', '--mo-origin': 'bottom right' } as React.CSSProperties}
           className={
             isOpus
-              ? 'op-login-theme-menu fixed bottom-16 right-4 z-50 max-h-80 w-52 overflow-auto p-1 pb-2'
-              : 'fixed bottom-16 right-4 z-50 max-h-80 w-52 overflow-auto rounded-xl border border-zinc-700 bg-zinc-900 p-1 pb-2 shadow-xl'
+              ? 'mo-menu op-login-theme-menu fixed bottom-16 right-4 z-50 max-h-80 w-52 overflow-auto p-1 pb-2'
+              : 'mo-menu fixed bottom-16 right-4 z-50 max-h-80 w-52 overflow-auto rounded-xl border border-zinc-700 bg-zinc-900 p-1 pb-2 shadow-xl'
           }
         >
           {GROUPS.map((g) => (
@@ -180,7 +206,7 @@ export default function LoginThemeMenu() {
               })}
             </div>
           ))}
-        </div>
+        </LoginThemeMenuSurface>
       )}
     </div>
   );
