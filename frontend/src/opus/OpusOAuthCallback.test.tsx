@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearSession, exchangeOAuthCode, me, setThemePref } from '@/api/client';
 import { getThemeMode, markLoginThemeChoice, setThemeModeLocal } from '@/lib/theme';
 import OpusOAuthCallback from './OpusOAuthCallback';
+import { setMotionMode } from '@/motion/testing';
 
 // RTL auto-cleanup needs globals (off in this repo), so clean up explicitly.
 afterEach(cleanup);
@@ -11,6 +12,7 @@ afterEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   document.documentElement.className = '';
+  setMotionMode('off');
 });
 
 vi.mock('@/api/client', () => ({
@@ -51,6 +53,23 @@ describe('OpusOAuthCallback', () => {
     const status = await screen.findByRole('status');
     expect(status).toHaveTextContent('Signing you in…');
     expect(status.className).toContain('op-authcard');
+    // C9: the spinner is essential feedback (data-mo-essential) inside the
+    // shared Reveal card.
+    const spinner = status.querySelector('svg[data-mo-essential]');
+    expect(spinner).not.toBeNull();
+    expect(spinner?.getAttribute('class') ?? '').toContain('op-spin');
+    expect(status.closest('[data-mo-reveal]')).not.toBeNull();
+  });
+
+  it('reduced mode keeps the essential spinner and status card present', async () => {
+    setMotionMode('reduced');
+    vi.mocked(exchangeOAuthCode).mockReturnValue(new Promise(() => {}));
+    renderAt('/oauth/callback?code=abc');
+
+    const status = await screen.findByRole('status');
+    expect(status).toHaveTextContent('Signing you in…');
+    expect(status.querySelector('svg[data-mo-essential]')).not.toBeNull();
+    expect(status.closest('[data-mo-reveal]')).toHaveAttribute('data-mo-state', 'static');
   });
 
   it('strips ?code= via replaceState, pushes the login choice, then mounts /', async () => {

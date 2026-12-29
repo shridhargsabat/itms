@@ -4,11 +4,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusAccount from './OpusAccount';
 import * as api from '@/api/client';
+import { setMotionMode } from '@/motion/testing';
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
+  setMotionMode('off');
 });
 
 vi.mock('@/api/client', async (importOriginal) => {
@@ -95,6 +97,8 @@ describe('OpusAccount', () => {
       new_password: 'password1234',
     });
     expect(await screen.findByText('Password updated.')).toBeTruthy();
+    // C9: the saved status carries the shared drawn tick beside the text.
+    expect(screen.getByText('Password updated.').querySelector('svg[data-mo-check]')).not.toBeNull();
     expect((document.getElementById('opus-account-new') as HTMLInputElement).value).toBe('');
     expect((document.getElementById('opus-account-current') as HTMLInputElement).value).toBe('');
   });
@@ -136,5 +140,26 @@ describe('OpusAccount', () => {
     const input = document.getElementById('opus-account-new') as HTMLInputElement;
     expect(input.type).toBe('text');
     expect(input.value).toBe('password1234');
+  });
+});
+
+describe('OpusAccount motion (C9)', () => {
+  it('full mode cascades header -> profile -> whats-new -> form (stagger indexes 0..3)', async () => {
+    setMotionMode('full');
+    const { container } = renderAccount();
+    await screen.findByRole('button', { name: /^change password$/i });
+    const items = container.querySelectorAll('[data-mo-item]');
+    expect(items.length).toBe(4);
+    const indexes = [...items].map((el) => (el as HTMLElement).style.getPropertyValue('--mo-i'));
+    expect(indexes).toEqual(['0', '1', '2', '3']);
+  });
+
+  it('reduced mode renders all panels statically with no stagger items', async () => {
+    setMotionMode('reduced');
+    const { container } = renderAccount();
+    await screen.findByRole('button', { name: /^change password$/i });
+    expect(container.querySelectorAll('[data-mo-item]').length).toBe(0);
+    expect(screen.getByText('Emp Name')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'View full changelog' })).toBeTruthy();
   });
 });

@@ -1,14 +1,16 @@
 import { WifiOff } from 'lucide-react';
 import { Button } from '@/components/Button';
+import { EmptyReveal } from '@/motion';
 
 /**
  * Opus offline page — parity with views/Offline.tsx: cached-shell copy and a
  * working reload retry. Renders inside OpusShell (`.op-main`), so no
- * pre-auth shell chrome here.
+ * pre-auth shell chrome here. Motion (C9): shared EmptyReveal sequence
+ * (icon pop, then copy and action rise; static in reduced/off).
  */
 export default function OpusOffline() {
   return (
-    <div className="op-center">
+    <EmptyReveal className="op-center">
       <span className="op-center-icon warn" aria-hidden="true">
         <WifiOff className="h-8 w-8" />
       </span>
@@ -24,6 +26,6 @@ export default function OpusOffline() {
       >
         Try again
       </Button>
-    </div>
+    </EmptyReveal>
   );
 }

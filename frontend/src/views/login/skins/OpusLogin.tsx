@@ -3,6 +3,7 @@ import { GoogleSsoButton } from '@/components/GoogleSsoButton';
 import { Link } from 'react-router-dom';
 import { CircleAlert, Eye, EyeOff } from 'lucide-react';
 import { Button } from '@/components/Button';
+import { staggerProps } from '@/motion';
 import { useLogin } from '../useLogin';
 
 /**
@@ -12,6 +13,13 @@ import { useLogin } from '../useLogin';
  * SSO button when configured, demo only when the server enables it, forgot
  * link, error and flash states. All auth behaviour comes from useLogin();
  * presentation only. Pending freezes cover inputs and the password eye.
+ *
+ * Motion (C9): wordmark -> card -> fields staged reveal via the shared
+ * staggerProps binding (opacity floor 0.4, transform only). The entrance
+ * never disables or covers inputs — the first field accepts typing while
+ * it runs. A failed sign-in replays the shared `mo-pop` nudge on the alert
+ * (full mode only in CSS; reduced/off render it statically). The submit
+ * spinner is the shared Button's `loading` morph.
  */
 export default function OpusLogin() {
   const {
@@ -34,23 +42,23 @@ export default function OpusLogin() {
   return (
     <div className="op-root op-authshell op-login">
       <div className="op-authwrap">
-        <p className="op-login-wordmark">ITMS</p>
+        <p className="op-login-wordmark" {...staggerProps(0)}>ITMS</p>
 
-        <div className="op-authcard">
+        <div className="op-authcard" {...staggerProps(1)}>
           <h1 className="op-auth-title">Sign in to ITMS</h1>
           <p className="op-auth-sub">
             Manage assets, tickets, and dependencies from one workspace.
           </p>
 
           {loginError && (
-            <div role="alert" className="op-alert op-login-alert">
+            <div key={loginError} role="alert" className="op-alert op-login-alert mo-pop" data-mo-nudge="">
               <CircleAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
               {loginError}
             </div>
           )}
 
           <form className="op-authform" onSubmit={submit}>
-            <label className="op-authfield" htmlFor="opus-login-email">
+            <label className="op-authfield" htmlFor="opus-login-email" {...staggerProps(2)}>
               Email
               <input
                 name="email"
@@ -65,7 +73,7 @@ export default function OpusLogin() {
                 className="op-authinput"
               />
             </label>
-            <label className="op-authfield" htmlFor="opus-login-password">
+            <label className="op-authfield" htmlFor="opus-login-password" {...staggerProps(3)}>
               Password
               <span className="op-login-pwwrap">
                 <input
