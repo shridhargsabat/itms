@@ -167,18 +167,24 @@ function parseManifest(data: unknown): WhatsNewManifest | null {
 
 let manifestPromise: Promise<WhatsNewManifest | null> | null = null;
 
-/** Load (once, cached) /whats-new.json network-first. Never rejects. */
+/** Load (once, cached) /whats-new.json network-first. Never rejects.
+ * A FAILED load (network error, non-OK, unparseable) is NOT cached: the
+ * cached promise is cleared so the next call retries instead of pinning
+ * the failure for the whole session. */
 export function loadWhatsNewManifest(): Promise<WhatsNewManifest | null> {
   if (!manifestPromise) {
     manifestPromise = (async () => {
+      let result: WhatsNewManifest | null = null;
       try {
-        if (typeof fetch !== 'function') return null;
-        const res = await fetch('/whats-new.json', { cache: 'no-store' });
-        if (!res.ok) return null;
-        return parseManifest(await res.json());
+        if (typeof fetch === 'function') {
+          const res = await fetch('/whats-new.json', { cache: 'no-store' });
+          if (res.ok) result = parseManifest(await res.json());
+        }
       } catch {
-        return null;
+        result = null;
       }
+      if (!result) manifestPromise = null;
+      return result;
     })();
   }
   return manifestPromise;

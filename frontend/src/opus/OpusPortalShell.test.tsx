@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OpusPortalGate, PORTAL_ROUTES, shouldRedirectToPortal } from './OpusPortalShell';
+import { OpusPortalGate, PORTAL_CHANGELOG_ROUTE, PORTAL_ROUTES, shouldRedirectToPortal } from './OpusPortalShell';
 
 afterEach(() => {
   cleanup();
@@ -84,6 +84,14 @@ describe('PORTAL_ROUTES', () => {
       ['PORTAL_LICENSES', '/portal/licenses', 'My software'],
       ['PORTAL_TEAM', '/portal/team', 'My team'],
       ['PORTAL_APPS', '/portal/apps', 'Can I use it?'],
+    ]);
+    // Changelog is sheet-only (PORTAL_CHANGELOG_ROUTE), NOT a portal route:
+    // the pinned table + desktop nav stay portal-scoped.
+    expect(PORTAL_ROUTES.map((r) => r.path)).not.toContain('/changelog');
+    expect([PORTAL_CHANGELOG_ROUTE.key, PORTAL_CHANGELOG_ROUTE.path, PORTAL_CHANGELOG_ROUTE.label]).toEqual([
+      'CHANGELOG',
+      '/changelog',
+      'Changelog',
     ]);
   });
 });
@@ -207,6 +215,10 @@ describe('OpusPortalShell', () => {
       expect(within(sheet).getByRole('link', { name: /Repairs and cover/ })).toBeTruthy();
       expect(within(sheet).getByRole('link', { name: /My team/ })).toBeTruthy();
       expect(within(sheet).getByRole('link', { name: /Can I use it/ })).toBeTruthy();
+      // Portal users reach the (exempt) changelog from the More sheet.
+      const changelogTile = within(sheet).getByRole('link', { name: /Changelog/ });
+      expect(changelogTile.getAttribute('href')).toBe('/changelog');
+      expect(changelogTile.className).toContain('op-sheet-tile');
       expect(within(sheet).getByRole('link', { name: /Repairs and cover/ }).className).toContain('op-sheet-tile');
       expect(sheet.querySelectorAll('.op-sheet-grid')).toHaveLength(1);
       expect(sheet.querySelectorAll('.op-sheet-row')).toHaveLength(0);

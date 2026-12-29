@@ -61,7 +61,7 @@ describe('Changelog (glass fallback view)', () => {
     // Header + meta.
     expect(screen.getByRole('heading', { level: 1, name: 'Changelog' })).toBeTruthy();
     expect(screen.getByText(/Every change shipped to ITMS/)).toBeTruthy();
-    expect(screen.getByText(/4 changes · build itms-abcdef12/)).toBeTruthy();
+    expect(screen.getByText(/4 of 4 changes · build itms-abcdef12/)).toBeTruthy();
   });
 
   it('kind filter chips toggle with aria-pressed and filter client-side', async () => {
@@ -79,6 +79,9 @@ describe('Changelog (glass fallback view)', () => {
     expect(screen.getByText('Stop iOS dropdown self-close on keyboard pan')).toBeTruthy();
     expect(screen.queryByText('Shared pagination component')).toBeNull();
     expect(screen.queryByText('Tidy the settings copy')).toBeNull();
+    // The persistent status count tracks the filter: "1 of 4 changes".
+    expect(screen.getByText(/1 of 4 changes/)).toBeTruthy();
+    expect(screen.getAllByRole('status').some((el) => el.textContent?.includes('1 of 4 changes'))).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: 'Polish' }));
     expect(screen.queryByText('Stop iOS dropdown self-close on keyboard pan')).toBeNull();
@@ -95,10 +98,47 @@ describe('Changelog (glass fallback view)', () => {
     expect(screen.queryByRole('button', { name: 'Fix' })).toBeNull();
   });
 
-  it('shows the honest empty state when the manifest fetch 404s (never crashes)', async () => {
+  it('shows a DISTINCT error state with Retry when the manifest fetch fails (not the empty copy)', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 404, json: async () => ({}) })));
     render(<Changelog />);
-    expect(await screen.findByText('No change notes yet.')).toBeTruthy();
+    expect(await screen.findByText(/Couldn.t load change notes/)).toBeTruthy();
+    expect(screen.queryByText('No change notes yet.')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
+  it('Retry re-fetches after a failed load and renders the manifest (failure is not cached)', async () => {
+    let calls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        calls += 1;
+        return calls === 1
+          ? { ok: false, status: 503, json: async () => ({}) }
+          : { ok: true, status: 200, json: async () => MANIFEST };
+      }),
+    );
+    render(<Changelog />);
+    expect(await screen.findByText(/Couldn.t load change notes/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Stop iOS dropdown self-close on keyboard pan')).toBeTruthy();
+    expect(calls).toBe(2);
+  });
+
+  it('hides kind filter chips with zero matches (Polish absent when no polish titles)', async () => {
+    stubFetchOk({
+      build: 'itms-abcdef12',
+      generatedAt: '',
+      items: [
+        { sha: 'abc1234', pr: 532, title: 'fix(opus): stop iOS dropdown self-close on keyboard pan', date: '2026-12-28' },
+        { sha: 'def5678', pr: 530, title: 'feat: shared pagination component', date: '2026-12-26' },
+      ],
+    });
+    render(<Changelog />);
+    await screen.findByText('Stop iOS dropdown self-close on keyboard pan');
+    expect(screen.getByRole('button', { name: 'All' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Feature' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Fix' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Polish' })).toBeNull();
   });
 
   it('shows a loading status while the manifest is in flight', () => {

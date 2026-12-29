@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import PageHeader from '@/components/PageHeader';
+import { Button } from '@/components/Button';
 import { useThemeFamily } from '@/views/familyRegistry';
 import {
   filterWhatsNewByKind,
@@ -30,6 +31,8 @@ export default function ChangelogPage() {
   const isOpus = family === 'opus';
   const [manifest, setManifest] = useState<WhatsNewManifest | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [filter, setFilter] = useState<ChangelogKindFilter>('All');
 
   useEffect(() => {
@@ -37,16 +40,37 @@ export default function ChangelogPage() {
     void loadWhatsNewManifest().then((m) => {
       if (!live) return;
       setManifest(m);
+      // A null manifest means the load FAILED (the loader no longer caches
+      // failures, so Retry below re-fetches) — distinct from a genuinely
+      // empty manifest, which loads fine with zero items.
+      setLoadFailed(m === null);
       setLoaded(true);
     });
     return () => {
       live = false;
     };
-  }, []);
+  }, [retryNonce]);
+
+  const retryLoad = () => {
+    setManifest(null);
+    setLoadFailed(false);
+    setLoaded(false);
+    setRetryNonce((n) => n + 1);
+  };
 
   const items = useMemo(() => manifest?.items ?? [], [manifest]);
   const visible = useMemo(() => filterWhatsNewByKind(items, filter), [items, filter]);
   const groups = useMemo(() => groupWhatsNewByDate(visible), [visible]);
+  // Kind filters with zero matches are hidden (e.g. Polish on a manifest
+  // with no polish-prefixed titles) instead of rendering an empty result.
+  const visibleFilters = useMemo(
+    () =>
+      FILTERS.filter(
+        (f) => f === 'All' || items.some((item) => humaniseWhatsNewTitle(item.title).kind === f),
+      ),
+    [items],
+  );
+  const countText = `${visible.length.toLocaleString('en-US')} of ${items.length.toLocaleString('en-US')} change${items.length === 1 ? '' : 's'}${manifest?.build ? ` · build ${manifest.build}` : ''}`;
 
   const renderItem = (item: WhatsNewItem, i: number) => {
     const { label, kind } = humaniseWhatsNewTitle(item.title);
@@ -86,6 +110,24 @@ export default function ChangelogPage() {
         </p>
       );
     }
+    if (loadFailed) {
+      return (
+        <div role="alert" className={isOpus ? 'op-changelog-empty' : 'grid gap-3 text-sm text-secondary'}>
+          <p>Couldn&apos;t load change notes. Check your connection and try again.</p>
+          {isOpus ? (
+            <button type="button" className="op-btn" onClick={retryLoad}>
+              Retry
+            </button>
+          ) : (
+            <div>
+              <Button variant="secondary" size="sm" onClick={retryLoad}>
+                Retry
+              </Button>
+            </div>
+          )}
+        </div>
+      );
+    }
     if (items.length === 0) {
       return (
         <p className={isOpus ? 'op-changelog-empty' : 'text-sm text-secondary'}>No change notes yet.</p>
@@ -101,7 +143,7 @@ export default function ChangelogPage() {
     return (
       <div className={isOpus ? 'op-changelog-groups' : 'grid gap-6'}>
         {groups.map((group) => (
-          <section key={group.label || 'undated'} aria-label={group.label || undefined}>
+          <section key={group.label || 'undated'}>
             <h2
               className={
                 isOpus
@@ -132,7 +174,7 @@ export default function ChangelogPage() {
       role="group"
       aria-label="Filter changes by type"
     >
-      {FILTERS.map((f) => {
+      {visibleFilters.map((f) => {
         const active = filter === f;
         return (
           <button
@@ -163,9 +205,8 @@ export default function ChangelogPage() {
             <h1>Changelog</h1>
             <p>Every change shipped to ITMS</p>
             {loaded && items.length > 0 && (
-              <p className="op-changelog-meta">
-                {items.length.toLocaleString('en-US')} change{items.length === 1 ? '' : 's'}
-                {manifest?.build ? ` · build ${manifest.build}` : ''}
+              <p className="op-changelog-meta" role="status">
+                {countText}
               </p>
             )}
           </div>
@@ -180,9 +221,8 @@ export default function ChangelogPage() {
     <div className="glass-refined mx-auto w-full max-w-3xl">
       <PageHeader title="Changelog" description="Every change shipped to ITMS" />
       {loaded && items.length > 0 && (
-        <p className="mb-4 text-xs text-muted">
-          {items.length.toLocaleString('en-US')} change{items.length === 1 ? '' : 's'}
-          {manifest?.build ? ` · build ${manifest.build}` : ''}
+        <p className="mb-4 text-xs text-muted" role="status">
+          {countText}
         </p>
       )}
       {filterRow}

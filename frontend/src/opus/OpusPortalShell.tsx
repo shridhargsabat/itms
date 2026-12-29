@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom';
 import {
   Ellipsis,
+  History,
   House,
   KeyRound,
   LayoutGrid,
@@ -34,6 +35,17 @@ export const PORTAL_ROUTES: Array<{ key: string; path: string; label: string; ic
   { key: 'PORTAL_TEAM', path: '/portal/team', label: 'My team', icon: Users },
   { key: 'PORTAL_APPS', path: '/portal/apps', label: 'Can I use it?', icon: LayoutGrid },
 ];
+
+/** Changelog entry for the portal More sheet. Deliberately NOT part of
+ * PORTAL_ROUTES (pinned route table + desktop nav stay portal-only):
+ * /changelog is an exempt workspace page (see PORTAL_EXEMPT), surfaced
+ * as a sheet-only tile so portal users can reach it from More. */
+export const PORTAL_CHANGELOG_ROUTE: { key: string; path: string; label: string; icon: LucideIcon } = {
+  key: 'CHANGELOG',
+  path: '/changelog',
+  label: 'Changelog',
+  icon: History,
+};
 
 /** Paths reachable by a non-staff opus user without the portal redirect.
  *  `/changelog` is exempt: the history page is readable by every
@@ -83,7 +95,7 @@ export default function OpusPortalShell() {
   const tabRoutes = TAB_PATHS.map((to) => PORTAL_ROUTES.find((r) => r.path === to)).filter(
     (r): r is (typeof PORTAL_ROUTES)[number] => Boolean(r),
   );
-  const sheetRoutes = PORTAL_ROUTES.filter((r) => !TAB_PATHS.includes(r.path));
+  const sheetRoutes = [...PORTAL_ROUTES.filter((r) => !TAB_PATHS.includes(r.path)), PORTAL_CHANGELOG_ROUTE];
 
   const pathMatches = (to: string) =>
     to === '/portal' ? location.pathname === to : location.pathname === to || location.pathname.startsWith(`${to}/`);

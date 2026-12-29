@@ -1,7 +1,15 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import WhatsNewSheet from './WhatsNewSheet';
 import type { WhatsNewItem } from '@/lib/whatsNew';
+
+// The sheet's "See all changes" is a router <Link> — always render inside
+// a router so navigation is client-side (no full reload).
+function renderSheet(ui: ReactElement) {
+  return render(<MemoryRouter>{ui}</MemoryRouter>);
+}
 
 const ITEMS: WhatsNewItem[] = [
   { sha: 'abc1234', pr: 532, title: 'fix(opus): stop iOS dropdown self-close on keyboard pan', date: '2026-12-26' },
@@ -18,7 +26,7 @@ afterEach(() => {
 describe('WhatsNewSheet', () => {
   it('renders humanised items with PR numbers, type chips, the build line and Got it', () => {
     const onClose = vi.fn();
-    render(<WhatsNewSheet open build="itms-abcdef12" items={ITEMS} onClose={onClose} />);
+    renderSheet(<WhatsNewSheet open build="itms-abcdef12" items={ITEMS} onClose={onClose} />);
     const dialog = screen.getByRole('dialog', { name: /what's new/i });
     expect(dialog.getAttribute('aria-modal')).toBe('true');
 
@@ -51,7 +59,7 @@ describe('WhatsNewSheet', () => {
       { sha: 'bb2', pr: 2, title: 'second change', date: '2026-12-26T09:15:00.000Z' },
       { sha: 'cc3', pr: 3, title: 'older change', date: '2026-12-24' },
     ];
-    render(<WhatsNewSheet open build="itms-x" items={mixed} onClose={vi.fn()} />);
+    renderSheet(<WhatsNewSheet open build="itms-x" items={mixed} onClose={vi.fn()} />);
     expect(screen.getAllByText('Dec 26, 2026')).toHaveLength(1);
     expect(screen.getByText('Dec 24, 2026')).toBeTruthy();
     expect(screen.getByText('First change')).toBeTruthy();
@@ -59,7 +67,7 @@ describe('WhatsNewSheet', () => {
   });
 
   it('empty manifest shows the graceful fallback copy', () => {
-    render(<WhatsNewSheet open build="itms-abcdef12" items={[]} onClose={vi.fn()} />);
+    renderSheet(<WhatsNewSheet open build="itms-abcdef12" items={[]} onClose={vi.fn()} />);
     expect(screen.getByRole('dialog', { name: /what's new/i })).toBeTruthy();
     expect(screen.getByText('No change notes for this build.')).toBeTruthy();
   });
@@ -70,7 +78,7 @@ describe('WhatsNewSheet', () => {
     opener.textContent = 'opener';
     document.body.appendChild(opener);
     opener.focus();
-    const { unmount } = render(<WhatsNewSheet open build="itms-x" items={ITEMS} onClose={onClose} />);
+    const { unmount } = renderSheet(<WhatsNewSheet open build="itms-x" items={ITEMS} onClose={onClose} />);
     const dialog = screen.getByRole('dialog') as HTMLDialogElement;
     // OpusModal owns Escape via window keydown; the glass Modal via the
     // native dialog `cancel`. Fire both — exactly one routes to onClose.
@@ -83,7 +91,25 @@ describe('WhatsNewSheet', () => {
   });
 
   it('not rendered when closed', () => {
-    render(<WhatsNewSheet open={false} build="itms-x" items={ITEMS} onClose={vi.fn()} />);
+    renderSheet(<WhatsNewSheet open={false} build="itms-x" items={ITEMS} onClose={vi.fn()} />);
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('caps the popup at the 30 most recent items (full history lives on /changelog)', () => {
+    const many: WhatsNewItem[] = Array.from({ length: 45 }, (_, i) => ({
+      sha: `sha${i}`,
+      pr: 1000 - i,
+      title: `change number ${i + 1}`,
+      date: '2026-12-26',
+    }));
+    renderSheet(<WhatsNewSheet open build="itms-x" items={many} onClose={vi.fn()} />);
+    // First 30 render (humanised: capitalised)...
+    expect(screen.getByText('Change number 1')).toBeTruthy();
+    expect(screen.getByText('Change number 30')).toBeTruthy();
+    // ...the 31st onward do not — the popup never renders the full history.
+    expect(screen.queryByText('Change number 31')).toBeNull();
+    expect(screen.queryByText('Change number 45')).toBeNull();
+    // The escape hatch to the full list stays.
+    expect(screen.getByRole('link', { name: 'See all changes' }).getAttribute('href')).toBe('/changelog');
   });
 });
