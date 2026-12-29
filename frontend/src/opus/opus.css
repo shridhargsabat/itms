@@ -773,12 +773,6 @@
   [data-family="opus"] .op-nav { gap: 2px; }
   [data-family="opus"] .op-navlink { padding: 10px; }
 }
-@media (prefers-reduced-motion: no-preference) {
-  [data-family="opus"] .op-toast { animation: op-rise 0.18s ease-out; }
-  [data-family="opus"] .op-drawer { animation: op-slide 0.2s ease-out; }
-  @keyframes op-rise { from { transform: translateY(12px); opacity: 0; } }
-  @keyframes op-slide { from { transform: translateX(40px); opacity: 0; } }
-}
 
 /* — Dashboard (F2, #448) + charts (charts.tsx) — */
 [data-family="opus"] .op-head-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -1552,10 +1546,10 @@
 [data-family="opus"] .op-mst-skel { height: 24px; border-radius: 8px; background: var(--op-tint); }
 [data-family="opus"] .op-mst-switchwrap { background: none; border: 0; padding: 4px; cursor: pointer; min-width: 44px; min-height: 44px; display: grid; place-items: center; }
 [data-family="opus"] .op-mst-switchwrap:disabled { opacity: 0.5; cursor: not-allowed; }
-[data-family="opus"] .op-mst-switch { width: 44px; height: 24px; border-radius: 999px; border: 1px solid var(--op-line-strong); background: var(--op-track); display: inline-block; position: relative; flex: none; }
+[data-family="opus"] .op-mst-switch { width: 44px; height: 24px; border-radius: 999px; border: 1px solid var(--op-line-strong); background: var(--op-track); display: inline-block; position: relative; flex: none; transition: background-color var(--mo-fast) var(--mo-ease-standard), border-color var(--mo-fast) var(--mo-ease-standard); }
 [data-family="opus"] .op-mst-switch.on { background: var(--op-accent); border-color: var(--op-accent); }
-[data-family="opus"] .op-mst-switch-knob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--op-surface); }
-[data-family="opus"] .op-mst-switch.on .op-mst-switch-knob { left: calc(100% - 20px); }
+[data-family="opus"] .op-mst-switch-knob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--op-surface); transition: transform var(--mo-base) var(--mo-ease-emphasized); }
+[data-family="opus"] .op-mst-switch.on .op-mst-switch-knob { transform: translateX(22px); }
 [data-family="opus"] .op-mst-tbl th { vertical-align: middle; }
 [data-family="opus"] .op-mst-claimrow { display: flex; justify-content: space-between; gap: 10px; background: var(--op-tint); border-radius: 8px; padding: 8px 12px; min-width: 0; }
 
@@ -1579,10 +1573,10 @@
 [data-family="opus"] .op-set-sub { font-size: 13px; margin: 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-set-switchwrap { position: relative; display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; justify-content: center; cursor: pointer; flex: none; }
 [data-family="opus"] .op-set-switchwrap:has(.op-set-switchinput:disabled) { opacity: 0.5; cursor: not-allowed; }
-[data-family="opus"] .op-set-switch { width: 44px; height: 24px; border-radius: 999px; border: 1px solid var(--op-line-strong); background: var(--op-track); display: inline-block; position: relative; flex: none; }
+[data-family="opus"] .op-set-switch { width: 44px; height: 24px; border-radius: 999px; border: 1px solid var(--op-line-strong); background: var(--op-track); display: inline-block; position: relative; flex: none; transition: background-color var(--mo-fast) var(--mo-ease-standard), border-color var(--mo-fast) var(--mo-ease-standard); }
 [data-family="opus"] .op-set-switch.on { background: var(--op-accent); border-color: var(--op-accent); }
-[data-family="opus"] .op-set-switchknob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--op-surface); }
-[data-family="opus"] .op-set-switch.on .op-set-switchknob { left: calc(100% - 20px); }
+[data-family="opus"] .op-set-switchknob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: var(--op-surface); transition: transform var(--mo-base) var(--mo-ease-emphasized); }
+[data-family="opus"] .op-set-switch.on .op-set-switchknob { transform: translateX(22px); }
 [data-family="opus"] .op-set-switchinput { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [data-family="opus"] .op-set-switchinput:focus-visible + .op-set-switch { outline: 2px solid var(--op-focus); outline-offset: 2px; }
 [data-family="opus"] .op-set-banner { margin: 12px 0 0; border-radius: 8px; padding: 8px; font-size: 13px; overflow-wrap: anywhere; }

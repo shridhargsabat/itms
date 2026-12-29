@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushGhosts, setMotionMode } from '@/motion/testing';
 import { OpusMenu } from './ui';
 
 // Regression (top-nav More menu showed nothing): .op-nav has
@@ -8,7 +9,11 @@ import { OpusMenu } from './ui';
 // hit-testable. OpusMenu now portals the menu to <body> as position:fixed
 // anchored to the trigger. These tests pin the escape + the close/focus
 // contract that must survive the portal move.
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  flushGhosts();
+  setMotionMode('off');
+});
 
 function renderMenu() {
   const onRow = vi.fn();
@@ -163,5 +168,37 @@ describe('OpusMenu portal placement', () => {
     fireEvent(window, new Event('resize'));
     expect(menu.style.left).toBe('200px');
     expect(menu.style.top).toBe('56px');
+  });
+});
+
+describe('OpusMenu motion bindings (C2)', () => {
+  it('menu carries mo-menu; Escape close leaves a role-less inert ghost and focus on the trigger same tick', () => {
+    setMotionMode('full');
+    const { trigger } = renderMenu();
+    fireEvent.click(trigger);
+    const menu = screen.getByRole('menu', { name: 'More' });
+    expect(menu).toHaveClass('mo-menu');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    // No menu role remains anywhere while the ghost plays.
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.querySelectorAll('[role="menu"]')).toHaveLength(0);
+    const ghost = document.querySelector('.mo-ghost-menu') as HTMLElement;
+    expect(ghost).toBeTruthy();
+    expect(ghost.getAttribute('role')).toBeNull();
+    expect(ghost.getAttribute('aria-hidden')).toBe('true');
+    expect(ghost.hasAttribute('inert')).toBe(true);
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('reduced mode: closing leaves no ghost and no menu role', () => {
+    setMotionMode('reduced');
+    const { trigger } = renderMenu();
+    fireEvent.click(trigger);
+    expect(screen.getByRole('menu', { name: 'More' })).toBeTruthy();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.querySelector('.mo-ghost')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
   });
 });

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { subscribeVisualViewport, viewportBox } from '@/lib/popover';
+import { useExitGhost } from '@/motion/useExitGhost';
 
 /**
  * Keep a dialog/drawer inside the *visual* viewport. On iOS the soft
@@ -118,13 +119,16 @@ interface OpusDialogProps {
 /** Right slide-over drawer, portalled to body. */
 export function OpusDrawer({ label, onClose, pending = false, preventClose = false, closeLabel, error, className, children }: OpusDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  useExitGhost(ref, 'drawer');
+  useExitGhost(scrimRef, 'scrim');
   const locked = pending || preventClose;
   const { tryClose } = useOpusDialogTrap(ref, onClose, locked);
   useVisualViewportVars(ref);
   return createPortal(
     <>
-      <div className="op-drawer-scrim" onClick={tryClose} aria-hidden="true" />
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} className={`op-drawer${className ? ` ${className}` : ''}`} tabIndex={-1}>
+      <div ref={scrimRef} className="op-drawer-scrim mo-scrim" onClick={tryClose} aria-hidden="true" />
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={label} className={`op-drawer mo-drawer${className ? ` ${className}` : ''}`} tabIndex={-1}>
         <div className="op-dialog-head">
           <h2 style={{ fontSize: 20, fontWeight: 600, margin: 0, minWidth: 0 }}>{label}</h2>
           <button
@@ -153,15 +157,18 @@ export function OpusDrawer({ label, onClose, pending = false, preventClose = fal
 export function OpusModal({ label, onClose, pending = false, preventClose = false, closeLabel, error, className, children }: OpusDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  useExitGhost(ref, 'modal');
+  useExitGhost(scrimRef, 'scrim');
   const locked = pending || preventClose;
   const { tryClose } = useOpusDialogTrap(ref, onClose, locked);
   useVisualViewportVars(wrapRef);
   const titleId = useId();
   return createPortal(
     <>
-      <div className="op-modal-scrim" onClick={tryClose} aria-hidden="true" />
+      <div ref={scrimRef} className="op-modal-scrim mo-scrim" onClick={tryClose} aria-hidden="true" />
       <div className="op-modal-wrap" ref={wrapRef}>
-        <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className={`op-modal${className ? ` ${className}` : ''}`}>
+        <div ref={ref} role="dialog" aria-modal="true" aria-labelledby={titleId} className={`op-modal mo-modal${className ? ` ${className}` : ''}`}>
           <div className="op-modal-body">
             <div className="op-dialog-head">
               <h2 id={titleId}>{label}</h2>
@@ -199,6 +206,9 @@ export function OpusModal({ label, onClose, pending = false, preventClose = fals
 export function OpusSheet({ label, onClose, pending = false, preventClose = false, closeLabel, error, className, children }: OpusDialogProps) {
   const ref = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  useExitGhost(ref, 'sheet');
+  useExitGhost(scrimRef, 'scrim');
   const locked = pending || preventClose;
   const { tryClose } = useOpusDialogTrap(ref, onClose, locked);
   useVisualViewportVars(wrapRef);
@@ -211,7 +221,7 @@ export function OpusSheet({ label, onClose, pending = false, preventClose = fals
   }, []);
   return createPortal(
     <>
-      <div className="op-modal-scrim" onClick={tryClose} aria-hidden="true" />
+      <div ref={scrimRef} className="op-modal-scrim mo-scrim" onClick={tryClose} aria-hidden="true" />
       <div className="op-modal-wrap" ref={wrapRef}>
         <div
           ref={ref}
@@ -219,7 +229,7 @@ export function OpusSheet({ label, onClose, pending = false, preventClose = fals
           aria-modal="true"
           aria-label={label}
           aria-busy={locked || undefined}
-          className={`op-modal${className ? ` ${className}` : ''}`}
+          className={`op-modal mo-sheet${className ? ` ${className}` : ''}`}
         >
           <div className="op-sheet-body">
             <div className="op-sheet-closewrap">

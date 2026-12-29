@@ -13,6 +13,10 @@ const indexCss = readFileSync(
   resolve(dirname(fileURLToPath(import.meta.url)), '../index.css'),
   'utf8',
 );
+const opusMotionCss = readFileSync(
+  resolve(dirname(fileURLToPath(import.meta.url)), '../motion/opus-motion.css'),
+  'utf8',
+);
 
 /** Every style-rule selector in opus.css (at-rule preludes excluded). */
 function collectSelectors(source: string): string[] {
@@ -1335,5 +1339,45 @@ describe('opus.css dashboard KPI tiles + header row (audit #28)', () => {
     const labelBody = css.match(/\[data-family="opus"\] \.op-changelog-label\s*{([^}]*)}/)?.[1] ?? '';
     expect(labelBody).toContain('overflow-wrap: anywhere');
     expect(labelBody).toContain('min-width: 0');
+  });
+});
+
+describe('opus motion bindings (C2)', () => {
+  it('removes the old op-rise/op-slide enter block but keeps the reduced-motion pins (ex-754-757)', () => {
+    expect(css).not.toContain('op-rise');
+    expect(css).not.toContain('op-slide');
+    // The pinned reduced-motion block survives untouched.
+    expect(css).toContain('@media (prefers-reduced-motion: reduce)');
+    expect(css).toMatch(/\[data-family="opus"\] \.op-tab\s*{\s*transition:\s*none;\s*}/);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-sheet\s*{\s*transition:\s*none;\s*}/);
+  });
+
+  it('switch knob travels by translateX (no left animation) with token transitions', () => {
+    const knob = css.match(/\[data-family="opus"\] \.op-set-switchknob\s*{([^}]*)}/)?.[1] ?? '';
+    expect(knob).toContain('left: 2px');
+    expect(knob).toContain('transition: transform var(--mo-base) var(--mo-ease-emphasized)');
+    expect(css).toMatch(
+      /\.op-set-switch\.on \.op-set-switchknob\s*{\s*transform:\s*translateX\(22px\);\s*}/,
+    );
+    expect(css).not.toContain('left: calc(100% - 20px)');
+  });
+
+  it('opus-motion.css binds press/hover, the Choice pill, the ticking checkbox and skeleton sheen to tokens', () => {
+    // Press: 80ms token down to --mo-press, full mode only.
+    expect(opusMotionCss).toContain('transform var(--mo-instant) var(--mo-ease-emphasized)');
+    expect(opusMotionCss).toContain('transform: scale(var(--mo-press))');
+    expect(opusMotionCss).toContain('html[data-motion="full"][data-family="opus"]');
+    for (const sel of ['.op-btn', '.op-tab', '.op-iconbtn', '.op-choice button', '.op-sheet-tile']) {
+      expect(opusMotionCss, sel).toContain(sel);
+    }
+    // Sliding pill: pill paints in full mode; selected button goes transparent.
+    expect(opusMotionCss).toContain('.op-choice-pill');
+    expect(opusMotionCss).toMatch(/\.op-choice button\[aria-pressed="true"\]\s*{\s*background:\s*transparent;/);
+    // Ticking checkbox.
+    expect(opusMotionCss).toContain('@keyframes op-check-pop');
+    expect(opusMotionCss).toContain('.op-checkbox:checked:not(:indeterminate)::after');
+    // Skeleton sheen is transform-only and capped past 12 blocks.
+    expect(opusMotionCss).toContain('animation: mo-sheen');
+    expect(opusMotionCss).toContain(':nth-of-type(n+13)::after');
   });
 });
