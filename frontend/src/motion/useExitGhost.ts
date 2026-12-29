@@ -66,6 +66,12 @@ function buildGhost(node: HTMLElement, kind: GhostKind): HTMLElement | null {
   clone.setAttribute('aria-hidden', 'true');
   clone.setAttribute('inert', '');
   clone.style.pointerEvents = 'none';
+  // Layer floor: a ghost appended to <body> must not sink behind the
+  // BottomNav (sheet wrapper z-[55], nav z-50) while it exits — AssetSpec's
+  // panel/scrim carry no z at all and menus sit at z-50. Preserve the
+  // surface's own layer when it is higher (Modal 60, popovers 70).
+  const origZ = Number.parseInt(window.getComputedStyle(node).zIndex, 10);
+  clone.style.zIndex = String(Number.isFinite(origZ) ? Math.max(origZ, 56) : 56);
   return clone;
 }
 

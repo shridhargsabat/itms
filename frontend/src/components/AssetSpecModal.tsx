@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CalendarDays, FileText, History, IndianRupee, MapPin, Pencil, Plus, User, Wrench, X } from 'lucide-react';
@@ -12,6 +12,7 @@ import UserPicker from '@/components/UserPicker';
 import { Button } from '@/components/Button';
 import { cn, formatDateOnly, inputCls, labelCls, pretty } from '@/lib/utils';
 import { allowedAssetStatuses } from '@/lib/assetStatus';
+import { useExitGhost } from '@/motion/useExitGhost';
 
 interface AssetSpecModalProps {
   asset: Asset | null;
@@ -44,10 +45,32 @@ function deprecBasis(asset: Asset): string {
   return `3-year straight-line from ${formatDateOnly(base)}`;
 }
 
+/**
+ * Drawer surface as its own component so useExitGhost's cleanups run when
+ * the drawer unmounts (asset → null) even though AssetSpecModal itself
+ * stays mounted (C3). Panel + scrim are `fixed` (not absolute-in-wrapper)
+ * so the body-appended ghost clones keep their overlay position;
+ * visually identical inside the fixed inset-0 wrapper.
+ */
+function AssetSpecDrawerSurface({
+  panelRef,
+  scrimRef,
+  children,
+}: {
+  panelRef: RefObject<HTMLDivElement | null>;
+  scrimRef: RefObject<HTMLDivElement | null>;
+  children: ReactNode;
+}) {
+  useExitGhost(panelRef, 'drawer');
+  useExitGhost(scrimRef, 'scrim');
+  return <div className="fixed inset-0 z-[70]">{children}</div>;
+}
+
 export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdated }: AssetSpecModalProps) {
   const qc = useQueryClient();
   const [assignUserId, setAssignUserId] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<UpdateAssetInput>({});
   const [specRows, setSpecRows] = useState<Array<[string, string]>>([]);
@@ -233,15 +256,15 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[70]">
-      <div className="animate-fade-in absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
+    <AssetSpecDrawerSurface panelRef={panelRef} scrimRef={scrimRef}>
+      <div ref={scrimRef} className="mo-scrim fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
       <div
         ref={panelRef}
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Asset details"
-        className="animate-slide-in-right absolute inset-y-0 right-0 flex w-full max-w-md flex-col liquid-glass-panel modal-panel"
+        className="mo-drawer fixed inset-y-0 right-0 flex w-full max-w-md flex-col liquid-glass-panel modal-panel"
       >
         <div className="flex items-start justify-between border-b border-edge px-5 py-4">
           <div>
@@ -746,7 +769,7 @@ export default function AssetSpecModal({ asset: assetProp, onClose, onAssetUpdat
           </div>
         )}
       </div>
-    </div>,
+    </AssetSpecDrawerSurface>,
     document.body,
   );
 }

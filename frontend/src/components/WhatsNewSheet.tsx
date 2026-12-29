@@ -6,6 +6,7 @@ import { OpusModal } from '@/opus/OpusDialog';
 import { useMe } from '@/lib/useMe';
 import { useThemeFamily } from '@/views/familyRegistry';
 import { formatWhatsNewDate, humaniseWhatsNewTitle, useWhatsNew, type WhatsNewItem } from '@/lib/whatsNew';
+import { staggerProps } from '@/motion/Stagger';
 
 /**
  * "What's new" sheet — read-only change list from the deploy-time
@@ -57,6 +58,15 @@ export default function WhatsNewSheet({ open, build, items, onClose }: WhatsNewS
   if (!open) return null;
 
   const recent = items.slice(0, WHATS_NEW_SHEET_LIMIT);
+  // Flat offsets so the glass-path stagger (C3) counts across date groups;
+  // the opus path keeps its own C2 motion and gets no stagger props.
+  const groups = groupByDate(recent);
+  const groupOffsets: number[] = [];
+  let flatAcc = 0;
+  for (const g of groups) {
+    groupOffsets.push(flatAcc);
+    flatAcc += g.items.length;
+  }
   const body = (
     <>
       <p className={isOpus ? 'op-wn-build' : 'text-xs text-muted'}>build {build}</p>
@@ -64,14 +74,14 @@ export default function WhatsNewSheet({ open, build, items, onClose }: WhatsNewS
         <p className={isOpus ? 'op-wn-empty' : 'text-sm text-secondary'}>No change notes for this build.</p>
       ) : (
         <div className={isOpus ? 'op-wn-list' : 'grid max-h-[60dvh] gap-4 overflow-y-auto pr-1'}>
-          {groupByDate(recent).map((group) => (
+          {groups.map((group, gi) => (
             <div key={group.label || 'undated'} className={isOpus ? 'op-wn-group' : ''}>
               {group.label && <p className={isOpus ? 'op-wn-date' : 'mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted'}>{group.label}</p>}
               <ul className={isOpus ? 'op-wn-items' : 'grid gap-2'}>
                 {group.items.map((item, i) => {
                   const { label, kind } = humaniseWhatsNewTitle(item.title);
                   return (
-                    <li key={`${item.sha}-${item.pr ?? 'x'}-${i}`} className={isOpus ? 'op-wn-item' : 'flex flex-wrap items-baseline gap-x-2 text-sm text-primary'}>
+                    <li key={`${item.sha}-${item.pr ?? 'x'}-${i}`} {...(isOpus ? {} : staggerProps(groupOffsets[gi] + i))} className={isOpus ? 'op-wn-item' : 'flex flex-wrap items-baseline gap-x-2 text-sm text-primary'}>
                       <span>{label}</span>
                       {kind && <span className={isOpus ? 'op-wn-chip' : 'rounded-full glass-dense px-2 py-0.5 text-xs font-medium text-secondary'}>{kind}</span>}
                       {item.pr != null && <span className={isOpus ? 'op-wn-pr' : 'text-xs text-muted'}>#{item.pr}</span>}

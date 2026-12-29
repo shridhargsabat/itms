@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode, type RefObject } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Bell, BellOff } from 'lucide-react';
@@ -6,6 +6,7 @@ import { getNotifications, getUnreadCount, markAllNotificationsRead, markNotific
 import { cn, formatDate } from '@/lib/utils';
 import { dismissedBySameGesture, hidePopoverEl, useNativePopover } from '@/lib/popover';
 import { Button } from '@/components/Button';
+import { useExitGhost } from '@/motion/useExitGhost';
 
 const KIND_ICON: Record<string, string> = {
   TICKET_ASSIGNED: '🎫',
@@ -15,6 +16,32 @@ const KIND_ICON: Record<string, string> = {
   REQUEST_APPROVED: '✅',
   REQUEST_REJECTED: '⛔',
 };
+
+/**
+ * Panel surface as its own component so useExitGhost's cleanup runs on
+ * unmount (C3). Strip effect declared BEFORE the ghost hook: removes
+ * `popover` first so the clone is not `display:none` outside the top
+ * layer; setup re-asserts it for StrictMode remounts. Placement and
+ * popover wiring stay in NotificationsBell untouched.
+ */
+function NotificationsPanelSurface({
+  panelRef,
+  children,
+  ...rest
+}: { panelRef: RefObject<HTMLDivElement | null>; children: ReactNode } & ComponentPropsWithoutRef<'div'>) {
+  useLayoutEffect(() => {
+    panelRef.current?.setAttribute('popover', 'auto');
+    return () => {
+      panelRef.current?.removeAttribute('popover');
+    };
+  }, [panelRef]);
+  useExitGhost(panelRef, 'menu');
+  return (
+    <div ref={panelRef} popover="auto" {...rest}>
+      {children}
+    </div>
+  );
+}
 
 export default function NotificationsBell({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
@@ -108,6 +135,24 @@ export default function NotificationsBell({ className }: { className?: string })
 
   const count = visible ? (unread.data?.unread ?? 0) : 0;
 
+  // Badge pop (C3): play mo-pop only when the unread count RISES above the
+  // previously rendered one — never on first load (prev starts null, so the
+  // initial fetch landing does not pop) and never on decrease. The pop is
+  // keyed to the specific count value it was armed for, so a later drop
+  // cannot replay it; the badge is also keyed by count so the animation
+  // replays on the next rise. animationend disarms it.
+  const prevCountRef = useRef<number | null>(null);
+  const [popForCount, setPopForCount] = useState<number | null>(null);
+  useEffect(() => {
+    // Skip until the first count fetch lands: arming prev at the initial
+    // count=0 would make the first real count look like a rise and pop on
+    // load. The first loaded value only seeds prev.
+    if (unread.data === undefined) return;
+    const prev = prevCountRef.current;
+    prevCountRef.current = count;
+    if (prev !== null && count > prev) setPopForCount(count);
+  }, [count, unread.data]);
+
   const openItem = (n: { id: string; ref_type: string | null; ref_id: string | null }) => {
     markNotificationRead(n.id).then(() => {
       // R4-CT-05 (#325): also invalidate the notifications list, not just the badge.
@@ -135,7 +180,14 @@ export default function NotificationsBell({ className }: { className?: string })
       >
         <Bell className="h-5 w-5" aria-hidden="true" />
         {count > 0 && (
-          <span className="absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white">
+          <span
+            key={count}
+            onAnimationEnd={() => setPopForCount(null)}
+            className={cn(
+              'absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold text-white',
+              popForCount === count && 'mo-pop',
+            )}
+          >
             {count > 99 ? '99+' : count}
           </span>
         )}
@@ -144,11 +196,10 @@ export default function NotificationsBell({ className }: { className?: string })
       {open && (
           // Measured-fixed popover (inline style carries the UA-stylesheet
           // resets: unused inset sides auto + margin 0).
-          <div
-            ref={panelRef}
-            popover="auto"
+          <NotificationsPanelSurface
+            panelRef={panelRef}
             style={{ position: 'fixed', top: pos.top, left: pos.left, width: pos.width, margin: 0, bottom: 'auto', right: 'auto' }}
-            className="animate-menu-in z-[70] overflow-hidden rounded-xl border border-edge bg-surface shadow-xl"
+            className="mo-menu z-[70] overflow-hidden rounded-xl border border-edge bg-surface shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-edge px-3 py-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted">Notifications</p>
@@ -228,7 +279,7 @@ export default function NotificationsBell({ className }: { className?: string })
             >
               View all notifications
             </Button>
-          </div>
+          </NotificationsPanelSurface>
         )}
     </div>
   );

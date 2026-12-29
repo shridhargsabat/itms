@@ -1,7 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn, inputCls } from '@/lib/utils';
 import { clampMenuTop, dismissSoftKeyboard, dismissedBySameGesture, hidePopoverEl, layoutViewportBox, menuShouldClose, subscribeVisualViewport, useNativePopover, viewportBox } from '@/lib/popover';
+import { useExitGhost } from '@/motion/useExitGhost';
 
 /** Parse an ISO `YYYY-MM-DD` string into a LOCAL-midnight Date (never
  *  `new Date(iso)` — that parses as UTC midnight and shifts a day in
@@ -69,6 +70,32 @@ export interface DatePickerProps {
   /** Accessible label forwarded to the trigger button. Alias of ariaLabel. */
   'aria-label'?: string;
   ariaLabel?: string;
+}
+
+/**
+ * Calendar panel surface as its own component so useExitGhost's cleanup
+ * runs on unmount (C3). Strip effect declared BEFORE the ghost hook:
+ * removes `popover` first so the clone is not `display:none` outside the
+ * top layer; setup re-asserts it for StrictMode remounts. Placement and
+ * popover wiring stay in DatePicker untouched.
+ */
+function DatePickerPanelSurface({
+  panelRef,
+  children,
+  ...rest
+}: { panelRef: RefObject<HTMLDivElement | null>; children: ReactNode } & ComponentPropsWithoutRef<'div'>) {
+  useLayoutEffect(() => {
+    panelRef.current?.setAttribute('popover', 'auto');
+    return () => {
+      panelRef.current?.removeAttribute('popover');
+    };
+  }, [panelRef]);
+  useExitGhost(panelRef, 'menu');
+  return (
+    <div ref={panelRef} popover="auto" {...rest}>
+      {children}
+    </div>
+  );
 }
 
 /**
@@ -392,10 +419,9 @@ export default function DatePicker({
         />
       </button>
       {open && (
-        <div
-          ref={menuRef}
+        <DatePickerPanelSurface
+          panelRef={menuRef}
           id={panelId}
-          popover="auto"
           role="dialog"
           aria-label="Choose date"
           tabIndex={-1}
@@ -410,7 +436,7 @@ export default function DatePicker({
             width: 'max-content',
             maxWidth: 'calc(100vw - 16px)',
           }}
-          className="animate-menu-in z-[70] rounded-lg border border-edge bg-surface p-3 shadow-xl outline-none"
+          className="mo-menu z-[70] rounded-lg border border-edge bg-surface p-3 shadow-xl outline-none"
         >
           <div className="mb-2 flex items-center justify-between gap-1">
             <button
@@ -500,7 +526,7 @@ export default function DatePicker({
               </button>
             )}
           </div>
-        </div>
+        </DatePickerPanelSurface>
       )}
     </div>
   );
