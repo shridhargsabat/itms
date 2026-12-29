@@ -9,12 +9,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const { mockRoles, mockMe } = vi.hoisted(() => ({ mockRoles: vi.fn(), mockMe: vi.fn() }));
+const { mockRoles, mockMe, mockMetrics } = vi.hoisted(() => ({ mockRoles: vi.fn(), mockMe: vi.fn(), mockMetrics: vi.fn() }));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
   return {
     ...mod,
     getRoles: (...a: unknown[]) => mockRoles(...a),
+    getDashboardMetrics: (...a: unknown[]) => mockMetrics(...a),
     me: (...a: unknown[]) => mockMe(...a),
   };
 });
@@ -47,8 +48,15 @@ function setUser(role: string) {
   );
 }
 
-function renderShell(path = '/') {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function metricsWith(open_tickets: number) {
+  return {
+    overdue_tickets: 0, asset_count: 42, open_tickets, high_priority_count: 1, in_stock_count: 15,
+    warranty_alerts_count: 0, onboarding_overdue: 0, open_requests: 0, license_alerts: 0,
+    tickets_by_priority: [], assets_by_status: [],
+  };
+}
+
+function renderShell(path = '/', qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[path]}>
@@ -82,6 +90,7 @@ beforeEach(() => {
   // Default: me() offline — shells fall back to the cached snapshot
   // (existing setUser cases). Identity-from-me cases override per-test.
   mockMe.mockRejectedValue(new TypeError('Failed to fetch'));
+  mockMetrics.mockResolvedValue(metricsWith(0));
   localStorage.clear();
 });
 
@@ -377,6 +386,40 @@ describe('OpusShell', () => {
       HTMLElement.prototype.scrollIntoView = orig;
     }
   });
+
+  // D6: the Tickets nav item carries the open-ticket count from the
+  // shared ['metrics'] query (Calm/Neu parity), hidden at 0. The pill
+  // is aria-hidden, so the link's accessible name stays "Tickets".
+  it('shows the open-ticket count on Tickets when > 0, accessible name unchanged', async () => {
+    mockMetrics.mockResolvedValue(metricsWith(7));
+    setUser('ADMIN');
+    renderShell();
+    const link = await screen.findByRole('link', { name: 'Tickets' });
+    await waitFor(() => expect(link.querySelector('.op-count')?.textContent).toBe('7'));
+    expect(link.getAttribute('href')).toBe('/tickets');
+    expect(link.querySelector('.op-count')?.getAttribute('aria-hidden')).toBe('true');
+    // No other primary carries a count pill.
+    expect(screen.getByRole('link', { name: 'Today' }).querySelector('.op-count')).toBeNull();
+  });
+
+  it('hides the open-ticket count at 0', async () => {
+    setUser('ADMIN');
+    renderShell();
+    const link = await screen.findByRole('link', { name: 'Tickets' });
+    await waitFor(() => expect(mockMetrics).toHaveBeenCalled());
+    expect(link.querySelector('.op-count')).toBeNull();
+    expect(link.textContent).toBe('Tickets');
+  });
+
+  it('reuses a cached [metrics] query instead of fetching again (no extra request)', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    qc.setQueryData(['metrics'], metricsWith(3));
+    setUser('ADMIN');
+    renderShell('/', qc);
+    const link = await screen.findByRole('link', { name: 'Tickets' });
+    await waitFor(() => expect(link.querySelector('.op-count')?.textContent).toBe('3'));
+    expect(mockMetrics).not.toHaveBeenCalled();
+  });
 });
 
 describe('OpusShell phone bottom tab bar (#485)', () => {
@@ -417,6 +460,17 @@ describe('OpusShell phone bottom tab bar (#485)', () => {
     expect(screen.queryByRole('link', { name: 'Apps' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Reports' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Warranty' })).toBeNull();
+  });
+
+  it('shows the open-ticket count on the Tickets tab when > 0 (D6)', async () => {
+    mockPhoneWidth();
+    mockMetrics.mockResolvedValue(metricsWith(7));
+    setUser('ADMIN');
+    renderShell();
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    const link = within(nav).getByRole('link', { name: 'Tickets' });
+    await waitFor(() => expect(link.querySelector('.op-count')?.textContent).toBe('7'));
+    expect(link.querySelector('.op-count')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('non-staff drops the Licenses tab and never gets Dashboard/Apps/Reports, even in the sheet', async () => {
