@@ -830,6 +830,20 @@ dialog.modal-dialog::backdrop {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    /* Delays must not survive the kill switch either: a delayed entrance
+       would sit invisible (or jump) long after its duration is zeroed. */
+    animation-delay: 0ms !important;
+    transition-delay: 0ms !important;
+  }
+  /* Essential loading feedback (spinners, nav progress) keeps moving as a
+     slow opacity pulse instead of freezing — see motion.css. */
+  [data-mo-essential],
+  [data-mo-essential]::before,
+  [data-mo-essential]::after {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
+    animation-delay: 0ms !important;
+    transition-delay: 0ms !important;
   }
 }
 

@@ -1,0 +1,150 @@
+/* ITMS motion system: tokens + shared keyframes/classes (plan Part B).
+   Adoption cards fill shell/opus/families motion CSS; this file is the
+   shared core. Visibility safety (three layers):
+   1. Content entrances never start below --mo-fade-floor (0.4 opacity).
+   2. Entrance styles apply only under html[data-motion="full"] (set by JS);
+      without JS nothing is hidden or offset.
+   3. installFreezeGuard finishes finite mo- animations on
+      visibilitychange/pageshow (see freezeGuard.ts).
+   Content entrances use backwards fill only (for stagger delays) — never
+   forwards/both — so the resting state is always the element's own style. */
+@import "./shell-motion.css";
+@import "./opus-motion.css";
+@import "./families-motion.css";
+
+:root {
+  --mo-tempo: 1;
+  --mo-travel: 1;
+
+  --mo-instant: calc(80ms * var(--mo-tempo));
+  --mo-fast: calc(140ms * var(--mo-tempo));
+  --mo-base: calc(220ms * var(--mo-tempo));
+  --mo-slow: calc(340ms * var(--mo-tempo));
+  --mo-data: calc(700ms * var(--mo-tempo));
+  --mo-celebrate: 900ms;
+
+  --mo-ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --mo-ease-enter: cubic-bezier(.22, .68, .32, 1);
+  --mo-ease-exit: cubic-bezier(.4, 0, 1, 1);
+  --mo-ease-emphasized: cubic-bezier(.34, 1.4, .64, 1);
+
+  --mo-stagger: 35ms;
+  --mo-stagger-max: 8;
+  --mo-rise-sm: calc(6px * var(--mo-travel));
+  --mo-rise: calc(14px * var(--mo-travel));
+  --mo-rise-lg: calc(28px * var(--mo-travel));
+  --mo-press: .97;
+  --mo-pop: .94;
+  --mo-fade-floor: .4;
+}
+/* Family tempo overrides (never collide with existing theme values). */
+[data-family="calm"] { --mo-tempo: .85; --mo-travel: .6; --mo-ease-emphasized: var(--mo-ease-enter); }
+[data-family="console"] { --mo-tempo: .6; --mo-travel: .4; --mo-press: 1; --mo-ease-emphasized: var(--mo-ease-standard); }
+[data-family="neu"] { --mo-tempo: 1.15; --mo-press: 1; }
+
+/* ---- keyframes (content entrances start at/above the fade floor) ---- */
+@keyframes mo-page-in { from { opacity: var(--mo-fade-floor); } to { opacity: 1; } }
+@keyframes mo-rise { from { opacity: var(--mo-fade-floor); transform: translateY(var(--mo-rise)); } to { opacity: 1; transform: none; } }
+@keyframes mo-rise-sm { from { opacity: var(--mo-fade-floor); transform: translateY(var(--mo-rise-sm)); } to { opacity: 1; transform: none; } }
+@keyframes mo-fade { from { opacity: var(--mo-fade-floor); } to { opacity: 1; } }
+@keyframes mo-pop { from { opacity: var(--mo-fade-floor); transform: scale(var(--mo-pop)); } to { opacity: 1; transform: none; } }
+@keyframes mo-scale-in { from { opacity: var(--mo-fade-floor); transform: translateY(var(--mo-rise-sm)) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes mo-drawer-in { from { opacity: var(--mo-fade-floor); transform: translateX(var(--mo-rise-lg)); } to { opacity: 1; transform: none; } }
+@keyframes mo-sheet-in { from { opacity: var(--mo-fade-floor); transform: translateY(var(--mo-rise-lg)); } to { opacity: 1; transform: none; } }
+@keyframes mo-menu-in { from { opacity: var(--mo-fade-floor); transform: scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes mo-scrim-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mo-toast-in { from { opacity: var(--mo-fade-floor); transform: translateY(var(--mo-rise-sm)); } to { opacity: 1; transform: none; } }
+@keyframes mo-grow-x { from { transform: scaleX(0); } to { transform: scaleX(var(--mo-ratio, 1)); } }
+@keyframes mo-grow-y { from { transform: scaleY(0); } to { transform: scaleY(var(--mo-ratio, 1)); } }
+@keyframes mo-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes mo-ring-in { from { stroke-dasharray: 0 100; } to { stroke-dasharray: var(--mo-seg, 0 100); } }
+@keyframes mo-sheen { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes mo-essential-pulse { from { opacity: var(--mo-fade-floor); } to { opacity: 1; } }
+@keyframes mo-particle { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate(var(--mo-px, 0), var(--mo-py, 0)) scale(0); } }
+@keyframes mo-navbar-in { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* ---- page / content entrances (full mode only) ---- */
+/* .mo-page is opacity-only by rule: no transform/filter/will-change ever,
+   so fixed/sticky descendants keep their anchoring. */
+.mo-page { }
+html[data-motion="full"] .mo-page { animation: mo-page-in var(--mo-base) var(--mo-ease-enter) backwards; }
+html[data-motion="reduced"] .mo-page { animation: mo-fade 120ms var(--mo-ease-standard) backwards; }
+
+html[data-motion="full"] .mo-reveal { animation: mo-rise var(--mo-slow) var(--mo-ease-enter) backwards; }
+html[data-motion="full"] .mo-reveal:not(.mo-revealed) { opacity: var(--mo-fade-floor); transform: translateY(var(--mo-rise)); }
+html[data-motion="full"] .mo-reveal-sm { animation: mo-rise-sm var(--mo-base) var(--mo-ease-enter) backwards; }
+
+html[data-motion="full"] .mo-page-reveal > * { animation: mo-rise var(--mo-slow) var(--mo-ease-enter) backwards; }
+html[data-motion="full"] .mo-page-reveal > *:nth-child(2) { animation-delay: var(--mo-stagger); }
+html[data-motion="full"] .mo-page-reveal > *:nth-child(3) { animation-delay: calc(var(--mo-stagger) * 2); }
+html[data-motion="full"] .mo-page-reveal > *:nth-child(4) { animation-delay: calc(var(--mo-stagger) * 3); }
+html[data-motion="full"] .mo-page-reveal > *:nth-child(n+5) { animation-delay: calc(var(--mo-stagger) * 4); }
+
+/* stagger: --mo-i set inline by Stagger/staggerProps (capped at max) */
+html[data-motion="full"] .mo-stagger-item,
+html[data-motion="full"] [data-mo-item] {
+  animation: mo-rise-sm var(--mo-base) var(--mo-ease-enter) backwards;
+  animation-delay: calc(var(--mo-i, 0) * var(--mo-stagger));
+}
+
+/* ---- overlay entrances ---- */
+html[data-motion="full"] .mo-modal { animation: mo-scale-in var(--mo-slow) var(--mo-ease-enter) backwards; transform-origin: center; }
+html[data-motion="full"] .mo-drawer { animation: mo-drawer-in var(--mo-slow) var(--mo-ease-enter) backwards; }
+html[data-motion="full"] .mo-sheet { animation: mo-sheet-in var(--mo-slow) var(--mo-ease-enter) backwards; }
+html[data-motion="full"] .mo-menu { animation: mo-menu-in var(--mo-fast) var(--mo-ease-enter) backwards; transform-origin: var(--mo-origin, top right); }
+html[data-motion="full"] .mo-scrim { animation: mo-scrim-in var(--mo-fast) var(--mo-ease-standard) backwards; }
+html[data-motion="full"] .mo-toast { animation: mo-toast-in var(--mo-fast) var(--mo-ease-enter) backwards; }
+html[data-motion="full"] .mo-pop { animation: mo-pop var(--mo-base) var(--mo-ease-emphasized) backwards; }
+
+/* exit ghost (clone created by useExitGhost; animated via WAAPI) */
+.mo-ghost { pointer-events: none !important; }
+
+/* ---- press / lift ---- */
+.mo-pressable { transition: transform var(--mo-instant) var(--mo-ease-emphasized), opacity 120ms var(--mo-ease-standard); }
+html[data-motion="full"] .mo-pressable:active { transform: scale(var(--mo-press)); }
+html[data-motion="reduced"] .mo-pressable:active { opacity: .85; }
+@media (hover: hover) {
+  html[data-motion="full"] .mo-pressable[data-mo-lift]:hover { transform: translateY(-2px); }
+}
+.mo-ripple { position: absolute; border-radius: 9999px; pointer-events: none; background: currentColor; opacity: .18; transform: scale(0); }
+html[data-motion="full"] .mo-ripple { animation: mo-ripple var(--mo-base) var(--mo-ease-standard) backwards; }
+@keyframes mo-ripple { from { opacity: .18; transform: scale(0); } to { opacity: 0; transform: scale(1); } }
+
+/* ---- sliding indicator ---- */
+.mo-indicator { position: absolute; top: 0; left: 0; pointer-events: none; }
+html[data-motion="full"] .mo-indicator { transition: transform var(--mo-base) var(--mo-ease-standard), width var(--mo-base) var(--mo-ease-standard), height var(--mo-base) var(--mo-ease-standard); }
+
+/* ---- collapsible (documented layout exception: one user-triggered panel) ---- */
+.mo-collapsible { display: grid; grid-template-rows: 0fr; }
+.mo-collapsible[data-open="true"] { grid-template-rows: 1fr; }
+html[data-motion="full"] .mo-collapsible { transition: grid-template-rows var(--mo-base) var(--mo-ease-standard); }
+.mo-collapsible-inner { overflow: hidden; min-height: 0; }
+
+/* ---- data ---- */
+.mo-grow-bar { transform-origin: left center; }
+.mo-grow-bar[data-axis="y"] { transform-origin: center bottom; }
+html[data-motion="full"] .mo-grow-bar[data-axis="x"] { animation: mo-grow-x var(--mo-data) var(--mo-ease-enter) backwards; }
+html[data-motion="full"] .mo-grow-bar[data-axis="y"] { animation: mo-grow-y var(--mo-data) var(--mo-ease-enter) backwards; }
+html[data-motion="full"] .mo-draw-path { animation: mo-draw var(--mo-data) var(--mo-ease-enter) backwards; }
+html[data-motion="full"] .mo-ring-seg { animation: mo-ring-in var(--mo-data) var(--mo-ease-enter) backwards; }
+.mo-numeric { font-variant-numeric: tabular-nums; }
+
+/* ---- skeleton / empty / nav progress / celebrate ---- */
+.mo-skeleton { position: relative; overflow: hidden; display: block; }
+html[data-motion="full"] .mo-skeleton::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(100deg, transparent, rgba(255,255,255,.35), transparent);
+  animation: mo-sheen calc(var(--mo-data) * 2) linear infinite;
+}
+html[data-motion="full"] .mo-empty-reveal > * { animation: mo-rise-sm var(--mo-base) var(--mo-ease-enter) backwards; }
+html[data-motion="full"] .mo-empty-reveal > *:first-child { animation-name: mo-pop; animation-duration: var(--mo-slow); }
+html[data-motion="full"] .mo-empty-reveal > *:nth-child(2) { animation-delay: var(--mo-stagger); }
+html[data-motion="full"] .mo-empty-reveal > *:nth-child(3) { animation-delay: calc(var(--mo-stagger) * 2); }
+html[data-motion="full"] .mo-empty-reveal > *:nth-child(n+4) { animation-delay: calc(var(--mo-stagger) * 3); }
+
+.mo-nav-progress { transform-origin: left center; }
+html[data-motion="full"] .mo-nav-progress { animation: mo-navbar-in var(--mo-data) var(--mo-ease-enter) backwards; }
+html[data-motion="reduced"] [data-mo-essential] { animation: mo-essential-pulse 1.6s ease-in-out infinite alternate; }
+
+.mo-celebrate-particle { position: absolute; border-radius: 9999px; pointer-events: none; }
+html[data-motion="full"] .mo-celebrate-particle { animation: mo-particle var(--mo-celebrate) var(--mo-ease-exit) backwards; }

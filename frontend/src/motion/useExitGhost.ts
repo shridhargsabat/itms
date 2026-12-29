@@ -1,0 +1,107 @@
+import { useLayoutEffect, type RefObject } from 'react';
+import { useMotionMode } from './useMotionMode';
+import { GHOST_NODE_CAP } from './tokens';
+
+export type GhostKind = 'modal' | 'drawer' | 'sheet' | 'menu' | 'scrim' | 'toast';
+
+const EXIT_KEYFRAMES: Record<GhostKind, Keyframe[]> = {
+  modal: [{ opacity: '1', transform: 'none' }, { opacity: '0', transform: 'translateY(6px) scale(.98)' }],
+  drawer: [{ opacity: '1', transform: 'none' }, { opacity: '0', transform: 'translateX(24px)' }],
+  sheet: [{ opacity: '1', transform: 'none' }, { opacity: '0', transform: 'translateY(24px)' }],
+  menu: [{ opacity: '1', transform: 'none' }, { opacity: '0', transform: 'scale(.96)' }],
+  scrim: [{ opacity: '1' }, { opacity: '0' }],
+  toast: [{ opacity: '1', transform: 'none' }, { opacity: '0', transform: 'translateY(6px)' }],
+};
+const EXIT_DURATION: Record<GhostKind, number> = {
+  modal: 220,
+  drawer: 220,
+  sheet: 220,
+  menu: 140,
+  scrim: 140,
+  toast: 140,
+};
+
+/** Remove every exit ghost currently in the DOM (tests / teardown). */
+export function flushExitGhosts(): void {
+  document.querySelectorAll('.mo-ghost').forEach((el) => el.remove());
+}
+
+function buildGhost(node: HTMLElement, kind: GhostKind): HTMLElement | null {
+  if (node.querySelectorAll('*').length + 1 > GHOST_NODE_CAP) return null;
+  const clone = node.cloneNode(true) as HTMLElement;
+  const originals = [node, ...Array.from(node.querySelectorAll('*'))];
+  const clones = [clone, ...Array.from(clone.querySelectorAll('*'))];
+  clones.forEach((el, i) => {
+    el.removeAttribute('id');
+    el.removeAttribute('role');
+    el.removeAttribute('aria-modal');
+    const orig = originals[i];
+    if (orig instanceof HTMLTextAreaElement || orig instanceof HTMLInputElement) {
+      (el as HTMLTextAreaElement | HTMLInputElement).value = orig.value;
+    }
+    if (orig instanceof HTMLElement && el instanceof HTMLElement) {
+      el.scrollTop = orig.scrollTop;
+      el.scrollLeft = orig.scrollLeft;
+    }
+  });
+  clone.classList.add('mo-ghost', `mo-ghost-${kind}`);
+  clone.setAttribute('aria-hidden', 'true');
+  clone.setAttribute('inert', '');
+  clone.style.pointerEvents = 'none';
+  return clone;
+}
+
+/**
+ * Exit animation for overlays written as `{open && <Surface/>}`: on
+ * unmount, clone the closing surface, strip ids/roles, mark it inert +
+ * aria-hidden + pointer-events:none, animate the clone out, remove it.
+ * The real node (and focus restore) happens immediately — the ghost never
+ * holds focus. Layout-effect cleanup runs while the node is still
+ * attached; a microtask `isConnected` check discards StrictMode's
+ * simulated-unmount false positives. Surfaces over the node cap skip the
+ * ghost. A timeout always removes the clone. Inline transforms on the
+ * original (e.g. drag-dismiss) are cloned, so the exit continues from
+ * the finger position. In reduced/off mode there is no ghost.
+ */
+export function useExitGhost(ref: RefObject<HTMLElement | null>, kind: GhostKind = 'modal'): void {
+  const mode = useMotionMode();
+  useLayoutEffect(() => {
+    return () => {
+      if (mode !== 'full') return;
+      const node = ref.current;
+      if (!node || typeof document === 'undefined') return;
+      const clone = buildGhost(node, kind);
+      if (!clone) return;
+      let removed = false;
+      const remove = () => {
+        if (removed) return;
+        removed = true;
+        clone.remove();
+      };
+      document.body.appendChild(clone);
+      const duration = EXIT_DURATION[kind];
+      const guarantee = window.setTimeout(remove, duration + 200);
+      queueMicrotask(() => {
+        if (node.isConnected) {
+          // StrictMode simulated unmount: the node never left the tree.
+          window.clearTimeout(guarantee);
+          remove();
+          return;
+        }
+        try {
+          const anim = clone.animate(EXIT_KEYFRAMES[kind], {
+            duration,
+            easing: 'cubic-bezier(.4, 0, 1, 1)',
+            fill: 'forwards',
+          });
+          anim.onfinish = () => {
+            window.clearTimeout(guarantee);
+            remove();
+          };
+        } catch {
+          // WAAPI unavailable — the timeout still guarantees removal.
+        }
+      });
+    };
+  }, [mode, kind, ref]);
+}
