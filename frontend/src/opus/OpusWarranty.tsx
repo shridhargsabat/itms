@@ -12,6 +12,8 @@ import type { Asset, WarrantyAlert } from '@/api/types';
 import { OpusAssetDrawer } from '@/opus/OpusAssets';
 import { Badge, Find, OpusEmptyState, OpusPagination, OpusToast, fmtDateGB, plural, useOpusToast } from '@/opus/ui';
 import { useClientPagination } from '@/lib/usePagination';
+import { staggerProps, useMotionMode, useSlidingIndicator, type MotionMode } from '@/motion';
+import { AnimatedList } from '@/motion/AnimatedList';
 
 /**
  * Opus Warranty (F4, #450) — prototype action-led grouping over the real
@@ -76,6 +78,9 @@ interface GroupSectionProps {
   title: string;
   sub: string;
   items: WarrantyAlert[];
+  /** Rows already rendered by earlier groups — the entrance cascade is
+   *  capped at 12 across ALL groups, not 12 per group. */
+  staggerBase: number;
   assetById: Map<string, Asset>;
   isAdmin: boolean;
   extendingId: string | null;
@@ -85,7 +90,7 @@ interface GroupSectionProps {
   onOpen: (a: WarrantyAlert) => void;
 }
 
-function GroupSection({ title, sub, items, assetById, isAdmin, extendingId, extendPending, extendErrorById, onExtend, onOpen }: GroupSectionProps) {
+function GroupSection({ title, sub, items, staggerBase, assetById, isAdmin, extendingId, extendPending, extendErrorById, onExtend, onOpen }: GroupSectionProps) {
   const { page, setPage, pageRows, total } = useClientPagination(items, 20);
   const pageCount = Math.max(1, Math.ceil(total / 20));
   useEffect(() => {
@@ -98,16 +103,34 @@ function GroupSection({ title, sub, items, assetById, isAdmin, extendingId, exte
         <h2>{title} <small>{total}</small></h2>
         <p>{sub}</p>
       </header>
-      <ul className="op-warr-rows">
-        {pageRows.map((a) => {
-          const asset = assetById.get(a.id);
-          const old = nearEol(asset);
-          const note = eolNote(asset);
-          const extending = extendingId === a.id;
-          const extendErr = extendErrorById.get(a.id);
-          return (
-            <li key={a.id} className="op-warr-row-wrap">
-              <div className="op-warr-row">
+      {pageRows.length === 0 ? (
+        <ul className="op-warr-rows">
+          <li className="op-quiet">Nothing here.</li>
+        </ul>
+      ) : (
+        // AnimatedList is the in-flow exit primitive: an extended cover
+        // drops the row out of the alerts buckets on refetch and the row
+        // leaves via its exit animation in place. Nothing here moves
+        // focus — when the focused Extend button unmounts, focus falls
+        // back to <body> instead of being stolen. The entrance cascade
+        // rides staggerProps on the row wrapper with a global index
+        // (staggerBase + i) so all groups share the 12-item cap, and
+        // keyed rows keep their DOM node across background refetches,
+        // so entrances never replay.
+        <AnimatedList
+          as="ul"
+          className="op-warr-rows"
+          items={pageRows}
+          getKey={(a) => a.id}
+          renderItem={(a, i) => {
+            const asset = assetById.get(a.id);
+            const old = nearEol(asset);
+            const note = eolNote(asset);
+            const extending = extendingId === a.id;
+            const extendErr = extendErrorById.get(a.id);
+            return (
+              <div className="op-warr-row-wrap" {...staggerProps(staggerBase + i)}>
+                <div className="op-warr-row">
                 <button type="button" className="op-warr-main" onClick={() => onOpen(a)} aria-label={`${a.name}, ${a.asset_tag}`}>
                   <b>{a.name}</b>
                   <small>
@@ -144,11 +167,11 @@ function GroupSection({ title, sub, items, assetById, isAdmin, extendingId, exte
                   {extendErr}
                 </p>
               )}
-            </li>
-          );
-        })}
-        {pageRows.length === 0 && <li className="op-quiet">Nothing here.</li>}
-      </ul>
+              </div>
+            );
+          }}
+        />
+      )}
       <OpusPagination
         page={page}
         totalPages={pageCount}
@@ -165,6 +188,59 @@ function BucketError({ title, error, onRetry }: { title: string; error: unknown;
       <p className="op-asset-panel-title">{title}</p>
       <p className="op-quiet">{error instanceof Error ? error.message : 'Something went wrong while fetching warranty alerts.'}</p>
       <button type="button" className="op-btn" onClick={onRetry}>Retry</button>
+    </div>
+  );
+}
+
+/**
+ * Tab strip with the gliding pill. Its own component so the indicator
+ * hook mounts together with the tablist — the tablist only renders once
+ * loading finishes, and a hook mounted by the parent would measure a
+ * null ref and never re-run (leaving the selected tab's text invisible
+ * on the transparent full-mode background).
+ */
+function WarrantyTabs({
+  tab,
+  motionMode,
+  tabRefs,
+  onSelect,
+  onKeyDown,
+}: {
+  tab: Tab;
+  motionMode: MotionMode;
+  tabRefs: React.RefObject<Array<HTMLButtonElement | null>>;
+  onSelect: (t: Tab) => void;
+  onKeyDown: (e: React.KeyboardEvent, index: number) => void;
+}) {
+  const tabListRef = useRef<HTMLDivElement | null>(null);
+  // One pill glides between the tabs by transform in full mode; the
+  // selected tab's own background is the reduced/off fallback (the
+  // opus-motion pill binding only transparentizes aria-pressed, so the
+  // aria-selected tab transparentizes inline in full mode only).
+  useSlidingIndicator(tabListRef, tab);
+  return (
+    <div role="tablist" aria-label="Warranty views" className="op-choice" ref={tabListRef}>
+      <span className="mo-indicator op-choice-pill" data-mo-indicator="" aria-hidden="true" />
+      {TABS.map((t, i) => (
+        <button
+          key={t.id}
+          ref={(el) => {
+            tabRefs.current[i] = el;
+          }}
+          type="button"
+          role="tab"
+          id={`op-warranty-tab-${t.id}`}
+          aria-selected={tab === t.id}
+          aria-controls={`op-warranty-panel-${t.id}`}
+          tabIndex={tab === t.id ? 0 : -1}
+          data-mo-key={t.id}
+          style={motionMode === 'full' && tab === t.id ? { background: 'transparent' } : undefined}
+          onClick={() => onSelect(t.id)}
+          onKeyDown={(e) => onKeyDown(e, i)}
+        >
+          {t.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -192,6 +268,7 @@ export default function OpusWarranty() {
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<Tab>('all');
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const motionMode = useMotionMode();
   const onTabKeyDown = (e: React.KeyboardEvent, index: number) => {
     let nextIndex: number | null = null;
     if (e.key === 'ArrowRight') nextIndex = (index + 1) % TABS.length;
@@ -359,26 +436,13 @@ export default function OpusWarranty() {
         <>
           <div className="op-warr-toolbar">
             <Find label="Search asset tag or name" value={search} onChange={setSearch} />
-            <div role="tablist" aria-label="Warranty views" className="op-choice">
-              {TABS.map((t, i) => (
-                <button
-                  key={t.id}
-                  ref={(el) => {
-                    tabRefs.current[i] = el;
-                  }}
-                  type="button"
-                  role="tab"
-                  id={`op-warranty-tab-${t.id}`}
-                  aria-selected={tab === t.id}
-                  aria-controls={`op-warranty-panel-${t.id}`}
-                  tabIndex={tab === t.id ? 0 : -1}
-                  onClick={() => setTab(t.id)}
-                  onKeyDown={(e) => onTabKeyDown(e, i)}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <WarrantyTabs
+              tab={tab}
+              motionMode={motionMode}
+              tabRefs={tabRefs}
+              onSelect={setTab}
+              onKeyDown={onTabKeyDown}
+            />
           </div>
 
           <div
@@ -401,12 +465,13 @@ export default function OpusWarranty() {
                 noAlertsState
               )
             ) : (
-              groups.map((g) => (
+              groups.map((g, gi) => (
                 <GroupSection
                   key={g.key}
                   title={g.title}
                   sub={g.sub}
                   items={g.items}
+                  staggerBase={groups.slice(0, gi).reduce((n, prev) => n + Math.min(20, prev.items.length), 0)}
                   assetById={assetById}
                   isAdmin={isAdmin}
                   extendingId={extendM.isPending ? (extendM.variables?.id ?? null) : null}
