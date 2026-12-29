@@ -171,6 +171,37 @@ describe('Opus dialog/drawer/sheet motion bindings (C2)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('exit ghost clones the positioned wrap, not the static inner .op-modal (plays in viewport, not below the fold)', () => {
+    setMotionMode('full');
+    const modal = render(
+      <OpusModal label="Edit thing" onClose={vi.fn()}>
+        <p>Body</p>
+      </OpusModal>,
+    );
+    modal.unmount();
+    const modalGhost = document.querySelector('.mo-ghost-modal') as HTMLElement;
+    expect(modalGhost).toBeTruthy();
+    // Root of the clone is the fixed .op-modal-wrap that owns positioning;
+    // the .op-modal card rides inside it. Cloning the card alone appended a
+    // static block to <body> at y=viewport-height (below the fold).
+    expect(modalGhost).toHaveClass('op-modal-wrap');
+    expect(modalGhost.classList.contains('op-modal')).toBe(false);
+    expect(modalGhost.querySelector('.op-modal')).toBeTruthy();
+    flushGhosts();
+
+    const sheet = render(
+      <OpusSheet label="Ticket INC-1001" onClose={vi.fn()} className="op-tkt-sheet">
+        <p>Body</p>
+      </OpusSheet>,
+    );
+    sheet.unmount();
+    const sheetGhost = document.querySelector('.mo-ghost-sheet') as HTMLElement;
+    expect(sheetGhost).toBeTruthy();
+    expect(sheetGhost).toHaveClass('op-modal-wrap');
+    expect(sheetGhost.classList.contains('op-modal')).toBe(false);
+    expect(sheetGhost.querySelector('.op-modal')).toBeTruthy();
+  });
+
   it('reduced mode: no ghost is created on close and no dialog role remains', () => {
     setMotionMode('reduced');
     expect(document.documentElement.dataset.motion).toBe('reduced');

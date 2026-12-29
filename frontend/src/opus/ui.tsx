@@ -10,7 +10,7 @@ import ThemeToggle from '@/components/ThemeToggle';
 import Select from '@/components/Select';
 import { useSlidingIndicator } from '@/motion/Pressable';
 import { useExitGhost } from '@/motion/useExitGhost';
-import { TOAST_DURATION_MS, TOAST_UNDO_DURATION_MS } from '@/motion/tokens';
+import { TOAST_DURATION_MS, TOAST_UNDO_DURATION_MS, staggerDelayMs } from '@/motion/tokens';
 import { Skeleton as MotionSkeleton, type SkeletonShape } from '@/motion/Skeleton';
 import {
   AlertTriangle,
@@ -250,7 +250,7 @@ export function Meter({
   return (
     <span className={`op-meter ${value > max ? 'over' : ''}`} role="img" aria-label={label} title={label}>
       <i className="mo-grow-bar" data-axis="x" style={growStyle(Math.max(0, ((value - idle) / top) * 100))} />
-      {idle > 0 && <i className="idle mo-grow-bar" data-axis="x" style={growStyle((idle / top) * 100, '35ms')} />}
+      {idle > 0 && <i className="idle mo-grow-bar" data-axis="x" style={growStyle((idle / top) * 100, `${staggerDelayMs(1)}ms`)} />}
     </span>
   );
 }
@@ -534,7 +534,11 @@ export function useOpusToast() {
 }
 
 function OpusToastItem({ toast, onDismiss }: { toast: OpusToastState; onDismiss: (id?: number) => void }) {
-  const [paused, setPaused] = useState(false);
+  // Hover and focus pause independently: leaving with the pointer must not
+  // resume the timer while keyboard focus is still inside the toast.
+  const [hoverPaused, setHoverPaused] = useState(false);
+  const [focusPaused, setFocusPaused] = useState(false);
+  const paused = hoverPaused || focusPaused;
   const duration = toast.undo ? TOAST_UNDO_DURATION_MS : TOAST_DURATION_MS;
   useEffect(() => {
     if (paused) return;
@@ -544,10 +548,15 @@ function OpusToastItem({ toast, onDismiss }: { toast: OpusToastState; onDismiss:
   return (
     <div
       className="op-toast mo-toast"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
+      onMouseEnter={() => setHoverPaused(true)}
+      onMouseLeave={() => setHoverPaused(false)}
+      onFocus={() => setFocusPaused(true)}
+      onBlur={(e) => {
+        // Moving focus between the toast's own buttons keeps it paused.
+        if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) {
+          setFocusPaused(false);
+        }
+      }}
     >
       <span>{toast.message}</span>
       {toast.undo && (
@@ -573,6 +582,15 @@ function OpusToastItem({ toast, onDismiss }: { toast: OpusToastState; onDismiss:
  * stack): up to 3 toasts, auto-dismiss 5s (8s with Undo), timer paused
  * while hovered or focused. Accepts the legacy single `toast` prop or the
  * full `toasts` stack from useOpusToast.
+ *
+ * Legacy callers pass only the newest toast (`toast={toast}`), never the
+ * stack. When that newest toast dismisses, the hook's `toast` falls back to
+ * an older entry that was never on screen — rendering it would resurrect a
+ * hidden toast with a fresh timer. So in legacy mode only a toast whose id
+ * is at/above the high-water mark of ids ever presented may show; an older
+ * id resurfacing after a dismissal is suppressed (and pruned from the
+ * caller's stack once). Hook ids are monotonic, so a genuinely new toast
+ * always clears the mark.
  */
 export function OpusToast({
   toast,
@@ -583,7 +601,24 @@ export function OpusToast({
   toasts?: OpusToastState[];
   onDismiss: (id?: number) => void;
 }) {
-  const items = toasts ?? (toast ? [toast] : []);
+  const legacy = toasts === undefined;
+  const [legacyTrack, setLegacyTrack] = useState<{ lastId: number | null; maxId: number | null }>({ lastId: null, maxId: null });
+  const legacyId = legacy ? (toast?.id ?? null) : null;
+  if (legacy && legacyId !== legacyTrack.lastId) {
+    setLegacyTrack({
+      lastId: legacyId,
+      maxId: legacyId === null ? legacyTrack.maxId : Math.max(legacyTrack.maxId ?? legacyId, legacyId),
+    });
+  }
+  const suppressedId =
+    legacy && toast && legacyTrack.maxId !== null && toast.id < legacyTrack.maxId ? toast.id : null;
+  const prunedRef = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    if (suppressedId === null || prunedRef.current.has(suppressedId)) return;
+    prunedRef.current.add(suppressedId);
+    onDismiss(suppressedId);
+  }, [suppressedId, onDismiss]);
+  const items = toasts ?? (toast && suppressedId === null ? [toast] : []);
   return createPortal(
     <div className="op-toast-area" role="status">
       {items.map((t) => (

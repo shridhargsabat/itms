@@ -158,7 +158,10 @@ export function OpusModal({ label, onClose, pending = false, preventClose = fals
   const ref = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const scrimRef = useRef<HTMLDivElement>(null);
-  useExitGhost(ref, 'modal');
+  // Ghost the positioned wrap, not the static inner .op-modal: a clone of
+  // the inner card appended to <body> lands in normal flow below the fold
+  // (the fixed wrap is what puts it in the viewport), so the exit played off-screen.
+  useExitGhost(wrapRef, 'modal');
   useExitGhost(scrimRef, 'scrim');
   const locked = pending || preventClose;
   const { tryClose } = useOpusDialogTrap(ref, onClose, locked);
@@ -207,7 +210,8 @@ export function OpusSheet({ label, onClose, pending = false, preventClose = fals
   const ref = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const scrimRef = useRef<HTMLDivElement>(null);
-  useExitGhost(ref, 'sheet');
+  // Ghost the positioned wrap, not the static inner .op-modal (see OpusModal).
+  useExitGhost(wrapRef, 'sheet');
   useExitGhost(scrimRef, 'scrim');
   const locked = pending || preventClose;
   const { tryClose } = useOpusDialogTrap(ref, onClose, locked);

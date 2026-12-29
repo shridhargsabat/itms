@@ -192,4 +192,57 @@ describe('useOpusToast / OpusToast stack (C2)', () => {
     act(() => { vi.advanceTimersByTime(5_000); });
     expect(onDismiss).toHaveBeenCalledWith(7);
   });
+
+  it('legacy caller (toast only, no stack): dismissing the newest never resurrects an older hidden toast', () => {
+    vi.useFakeTimers();
+    // The six pre-stack opus views wire exactly this: toast={toast} only.
+    function LegacyHost() {
+      const { toast, show, dismiss } = useOpusToast();
+      return (
+        <>
+          <button type="button" onClick={() => show('first')}>show first</button>
+          <button type="button" onClick={() => show('second')}>show second</button>
+          <button type="button" onClick={() => show('third')}>show third</button>
+          <OpusToast toast={toast} onDismiss={dismiss} />
+        </>
+      );
+    }
+    render(<LegacyHost />);
+    fireEvent.click(screen.getByRole('button', { name: 'show first' }));
+    expect(screen.getByText('first')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'show second' }));
+    // Legacy mode shows only the newest; 'first' is hidden in the stack.
+    expect(screen.queryByText('first')).toBeNull();
+    expect(screen.getByText('second')).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(5_000); });
+    // 'second' auto-dismissed; the older hidden 'first' must NOT come back
+    // with a fresh timer now that it is the hook's newest again.
+    expect(screen.queryByText('second')).toBeNull();
+    expect(screen.queryByText('first')).toBeNull();
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect(screen.queryByText('first')).toBeNull();
+    // A genuinely new toast still shows immediately.
+    fireEvent.click(screen.getByRole('button', { name: 'show third' }));
+    expect(screen.getByText('third')).toBeTruthy();
+  });
+
+  it('mouseLeave does not unpause while focus is still inside the toast', () => {
+    vi.useFakeTimers();
+    render(<UndoHost />);
+    fireEvent.click(screen.getByRole('button', { name: 'show plain' }));
+    const item = screen.getByText('Saved').closest('.op-toast') as HTMLElement;
+    const dismissBtn = screen.getByRole('button', { name: 'Dismiss' });
+    fireEvent.mouseEnter(item);
+    fireEvent.focus(dismissBtn);
+    fireEvent.mouseLeave(item);
+    // Pointer gone but focus inside: the timer stays paused.
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect(screen.getByText('Saved')).toBeTruthy();
+    // Focus leaving the toast (and no hover) re-arms the full 5s.
+    fireEvent.focusOut(dismissBtn);
+    act(() => { vi.advanceTimersByTime(4_999); });
+    expect(screen.getByText('Saved')).toBeTruthy();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(screen.queryByText('Saved')).toBeNull();
+  });
 });
