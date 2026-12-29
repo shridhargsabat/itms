@@ -1,1 +1,88 @@
-/* Stub: shell motion bindings land with the shell adoption card. */
+/* C1 shell chrome bindings (plan Part C tier-1): sliding-indicator pills
+   for the opus top nav + phone tab bar, press feedback on shell controls,
+   and the route-skeleton tint. Everything here is scoped to the opus
+   family and token-driven (--mo-* from motion.css; no raw durations).
+   The More sheet's enter/exit classes (mo-sheet/mo-scrim) and the page
+   fade (mo-page, opacity-only) live in motion.css — shells only apply
+   them. No overflow clipping is added anywhere: the tab bar keeps its
+   #468/#554 safe-area paint, and the nav pill lives inside its scroller. */
+
+/* ---- route skeleton (PageTransition fallback while a chunk loads) ---- */
+[data-family="opus"] .op-route-skeleton {
+  --mo-skel-bg: var(--op-tint);
+  display: grid;
+  gap: 12px;
+  padding-block: 8px;
+}
+
+/* ---- sliding indicator pills ---- */
+/* The nav is a horizontal scroller; the pill must anchor to its padding
+   box so offsetLeft measurements (useSlidingIndicator) line up and the
+   pill scrolls with the items. Links ALWAYS sit above the pill
+   (position:relative + z-index in every mode) so the active label/icon
+   can never be covered; only while the pill is painting (mo-ind-on,
+   full mode — the pill is display:none otherwise, see motion.css) do
+   links drop their own .on background. */
+[data-family="opus"] .op-nav {
+  position: relative;
+}
+[data-family="opus"] .op-nav-indicator {
+  background: var(--op-tint);
+  border-radius: var(--op-radius);
+  z-index: 0;
+}
+[data-family="opus"] .op-portal .op-nav-indicator {
+  background: var(--op-ink);
+}
+[data-family="opus"] .op-tabbar-indicator {
+  background: var(--op-tint);
+  border-radius: var(--op-radius);
+  z-index: 0;
+}
+[data-family="opus"] .op-nav .op-navlink,
+[data-family="opus"] .op-tabbar .op-tab {
+  position: relative;
+  z-index: 1;
+}
+[data-family="opus"] .op-nav.mo-ind-on .op-navlink.on,
+/* Portal mirror of the competing opus.css .on rule
+   ([data-family] .op-portal .op-p-bar .op-navlink.on = (0,5,0)): the
+   workspace selector above is also (0,5,0) and loses the tie on cascade
+   order (motion.css imports before opus.css), leaving the portal link
+   opaque over the pill. This (0,7,0) portal selector wins in any order;
+   colour stays portal .on (--op-bg on the ink pill), only bg drops. */
+[data-family="opus"] .op-portal .op-p-bar .op-nav.mo-ind-on .op-navlink.on,
+[data-family="opus"] .op-tabbar.mo-ind-on .op-tab.on {
+  background: transparent;
+}
+
+/* ---- press binding (nav / tab / icon / bell / sheet tiles) ---- */
+/* 80ms down to --mo-press with the shared transition; reduced mode fades
+   instead of scaling (mirrors .mo-pressable in motion.css). Focus rings
+   are never scaled: this only applies under :active. */
+html[data-motion="full"] [data-family="opus"] .op-navlink,
+html[data-motion="full"] [data-family="opus"] .op-iconbtn,
+html[data-motion="full"] [data-family="opus"] .op-bell > button,
+html[data-motion="full"] [data-family="opus"] .op-sheet-tile {
+  transition: transform var(--mo-instant) var(--mo-ease-emphasized);
+}
+html[data-motion="full"] [data-family="opus"] .op-tabbar .op-tab {
+  transition:
+    transform var(--mo-instant) var(--mo-ease-emphasized),
+    background-color var(--mo-fast) var(--mo-ease-standard),
+    color var(--mo-fast) var(--mo-ease-standard);
+}
+html[data-motion="full"] [data-family="opus"] .op-navlink:active,
+html[data-motion="full"] [data-family="opus"] .op-tabbar .op-tab:active,
+html[data-motion="full"] [data-family="opus"] .op-iconbtn:active,
+html[data-motion="full"] [data-family="opus"] .op-bell > button:active,
+html[data-motion="full"] [data-family="opus"] .op-sheet-tile:active {
+  transform: scale(var(--mo-press));
+}
+html[data-motion="reduced"] [data-family="opus"] .op-navlink:active,
+html[data-motion="reduced"] [data-family="opus"] .op-tabbar .op-tab:active,
+html[data-motion="reduced"] [data-family="opus"] .op-iconbtn:active,
+html[data-motion="reduced"] [data-family="opus"] .op-bell > button:active,
+html[data-motion="reduced"] [data-family="opus"] .op-sheet-tile:active {
+  opacity: 0.85;
+}

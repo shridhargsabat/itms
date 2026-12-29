@@ -16,9 +16,38 @@ import {
 import { applyTheme, watchSystemTheme } from '@/lib/theme';
 import NotificationsBell from '@/components/NotificationsBell';
 import UpdateToast from '@/components/UpdateToast';
-import { useThemeFamily } from '@/views/familyRegistry';
-import { navEdgeFades, useOpusShellChrome, usePhoneNavWidth, useSheetDrag } from './OpusShell';
+import { PageTransition, Stagger, useMotionMode, useSlidingIndicator } from '@/motion';
+import { preloadViewChunkForPath, useThemeFamily } from '@/views/familyRegistry';
+import {
+  OpusRouteSkeleton,
+  ScrimExitGhost,
+  SheetExitGhost,
+  navEdgeFades,
+  useOpusShellChrome,
+  usePhoneNavWidth,
+  useSheetDrag,
+  useShellScrollRestore,
+} from './OpusShell';
 import { OpusAccountMenu } from './ui';
+
+/**
+ * Portal chunk loaders (mirrors the lazy imports in main.tsx): shells
+ * call these on pointer-down so a first-visit portal route does not
+ * suspend. Same module paths — Vite caches the import either way.
+ */
+const PORTAL_LOADERS: Record<string, () => Promise<unknown>> = {
+  '/portal': () => import('@/opus/OpusPortalHome'),
+  '/portal/tickets': () => import('@/opus/OpusPortalRequests'),
+  '/portal/assets': () => import('@/opus/OpusPortalDevices'),
+  '/portal/warranty': () => import('@/opus/OpusPortalCover'),
+  '/portal/licenses': () => import('@/opus/OpusPortalSoftware'),
+  '/portal/team': () => import('@/opus/OpusPortalTeam'),
+  '/portal/apps': () => import('@/opus/OpusPortalApps'),
+};
+
+export function preloadPortalChunk(path: string): void {
+  void PORTAL_LOADERS[path]?.().catch(() => {});
+}
 
 /**
  * Opus employee portal (F12, #458) — portal-local route table. These routes
@@ -91,7 +120,10 @@ export default function OpusPortalShell() {
   const phone = usePhoneNavWidth();
   const [moreOpen, setMoreOpen] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const tabBarRef = useRef<HTMLElement>(null);
+  const motionMode = useMotionMode();
 
   const tabRoutes = TAB_PATHS.map((to) => PORTAL_ROUTES.find((r) => r.path === to)).filter(
     (r): r is (typeof PORTAL_ROUTES)[number] => Boolean(r),
@@ -101,6 +133,16 @@ export default function OpusPortalShell() {
   const pathMatches = (to: string) =>
     to === '/portal' ? location.pathname === to : location.pathname === to || location.pathname.startsWith(`${to}/`);
   const onSheetRoute = sheetRoutes.some((r) => pathMatches(r.path));
+
+  // Sliding indicator pills (C1; keys fold in `phone` for the remount —
+  // see OpusShell). Portal parity: same pill over the ink-filled .on.
+  const navActiveKey = phone ? '' : (PORTAL_ROUTES.find((r) => pathMatches(r.path))?.path ?? '');
+  const tabActiveKey = phone
+    ? (tabRoutes.find((r) => pathMatches(r.path))?.path ?? (moreOpen || onSheetRoute ? 'more' : ''))
+    : '';
+  useSlidingIndicator(navRef, navActiveKey);
+  useSlidingIndicator(tabBarRef, tabActiveKey);
+  const indClass = motionMode === 'full' ? ' mo-ind-on' : '';
 
   const closeMore = useCallback(() => {
     setMoreOpen(false);
@@ -148,10 +190,12 @@ export default function OpusPortalShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [moreOpen, closeMore]);
 
+  // Scroll memory (C1): fresh = top, back = restore (see OpusShell).
+  useShellScrollRestore(location.pathname);
+
   useEffect(() => {
     applyTheme();
     watchSystemTheme();
-    window.scrollTo(0, 0);
     setMoreOpen(false);
   }, [location.pathname]);
 
@@ -197,7 +241,12 @@ export default function OpusPortalShell() {
     <div className="op-root op-portal">
       <UpdateToast />
       <header className="op-topbar op-p-bar">
-        <NavLink to="/portal" className="op-brand op-p-brand" aria-label="ITMS Self Service portal home">
+        <NavLink
+          to="/portal"
+          className="op-brand op-p-brand"
+          aria-label="ITMS Self Service portal home"
+          onPointerDown={() => preloadPortalChunk('/portal')}
+        >
           <span className="op-logo op-p-logo" aria-hidden="true">
             <img src="/favicon.svg" alt="" />
           </span>
@@ -208,15 +257,18 @@ export default function OpusPortalShell() {
         </NavLink>
         {!phone && (
           <nav
-            className={`op-nav${navFades.left ? ' op-nav-fade-left' : ''}${navFades.right ? ' op-nav-fade-right' : ''}`}
+            className={`op-nav${indClass}${navFades.left ? ' op-nav-fade-left' : ''}${navFades.right ? ' op-nav-fade-right' : ''}`}
             aria-label="Primary"
             ref={navRef}
           >
+            <span className="mo-indicator op-nav-indicator" data-mo-indicator="" aria-hidden="true" />
             {PORTAL_ROUTES.map((r) => (
               <NavLink
                 key={r.path}
                 to={r.path}
                 end={r.path === '/portal'}
+                data-mo-key={r.path}
+                onPointerDown={() => preloadPortalChunk(r.path)}
                 className={({ isActive }) => (isActive ? 'op-navlink on' : 'op-navlink')}
                 aria-current={pathMatches(r.path) ? 'page' : undefined}
               >
@@ -233,29 +285,34 @@ export default function OpusPortalShell() {
       </header>
 
       <main className={location.pathname === '/portal' ? 'op-main op-p-main flush' : 'op-main op-p-main'}>
-        <div key={location.pathname}>
+        {/* Keyed Suspense inside the shell (M5) — portal parity with the
+            workspace shell; opacity-only wrapper, transform stays none. */}
+        <PageTransition routeKey={location.pathname} skeleton={<OpusRouteSkeleton />}>
           <Outlet />
-        </div>
+        </PageTransition>
       </main>
 
       {phone && (
         <>
           {moreOpen && (
             <>
-              <div className="op-sheet-scrim" onClick={closeMore} aria-hidden="true" />
+              <div ref={scrimRef} className="op-sheet-scrim mo-scrim" onClick={closeMore} aria-hidden="true">
+                <ScrimExitGhost targetRef={scrimRef} />
+              </div>
               <div
                 ref={sheetRef}
                 role="dialog"
                 aria-modal="true"
                 aria-label="All pages"
                 tabIndex={-1}
-                className={`op-sheet${sheetDrag.dragging ? ' op-sheet-dragging' : ''}`}
+                className={`op-sheet mo-sheet${sheetDrag.dragging ? ' op-sheet-dragging' : ''}`}
                 style={
                   sheetDrag.dragY > 0
                     ? { transform: `translateY(${sheetDrag.dragY}px)` }
                     : undefined
                 }
               >
+                <SheetExitGhost targetRef={sheetRef} />
                 <div className="op-sheet-dragzone" {...sheetDrag.handlers}>
                   <span className="op-sheet-handle" aria-hidden="true" />
                   <div className="op-sheet-head">
@@ -266,7 +323,7 @@ export default function OpusPortalShell() {
                   </div>
                 </div>
                 <h3 className="op-sheet-group">Portal</h3>
-                <div className="op-sheet-grid">
+                <Stagger className="op-sheet-grid">
                   {sheetRoutes.map((r) => {
                     const current = pathMatches(r.path);
                     return (
@@ -275,6 +332,11 @@ export default function OpusPortalShell() {
                         to={r.path}
                         aria-current={current ? 'page' : undefined}
                         className={current ? 'op-sheet-tile on' : 'op-sheet-tile'}
+                        onPointerDown={() =>
+                          r.path.startsWith('/portal')
+                            ? preloadPortalChunk(r.path)
+                            : preloadViewChunkForPath(r.path, 'opus')
+                        }
                         onClick={() => setMoreOpen(false)}
                       >
                         <span className="op-sheet-tile-icon" aria-hidden="true">
@@ -284,17 +346,20 @@ export default function OpusPortalShell() {
                       </NavLink>
                     );
                   })}
-                </div>
+                </Stagger>
               </div>
             </>
           )}
 
-          <nav className="op-tabbar op-p-tabbar" aria-label="Primary">
+          <nav className={`op-tabbar op-p-tabbar${indClass}`} aria-label="Primary" ref={tabBarRef}>
+            <span className="mo-indicator op-tabbar-indicator" data-mo-indicator="" aria-hidden="true" />
             {tabRoutes.map((r) => (
               <NavLink
                 key={r.path}
                 to={r.path}
                 end={r.path === '/portal'}
+                data-mo-key={r.path}
+                onPointerDown={() => preloadPortalChunk(r.path)}
                 className={({ isActive }) => (isActive ? 'op-tab on' : 'op-tab')}
                 aria-current={pathMatches(r.path) ? 'page' : undefined}
               >
@@ -305,6 +370,7 @@ export default function OpusPortalShell() {
             <button
               ref={moreBtnRef}
               type="button"
+              data-mo-key="more"
               className={moreOpen || onSheetRoute ? 'op-tab on' : 'op-tab'}
               aria-expanded={moreOpen}
               aria-haspopup="dialog"

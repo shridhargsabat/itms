@@ -105,6 +105,133 @@ describe('motion.css visibility-safety pins', () => {
       expect(body).not.toMatch(/transform|filter|will-change/);
     }
   });
+
+  it('exit ghosts suppress descendant entrances (root WAAPI exit untouched)', () => {
+    expect(css).toMatch(/\.mo-ghost \*\s*\{[^}]*animation:\s*none !important/);
+    expect(css).toMatch(/\.mo-ghost \*\s*\{[^}]*transition:\s*none !important/);
+    // Not on the root itself: the root carries the WAAPI exit animation.
+    expect(css).not.toMatch(/\.mo-ghost\s*\{[^}]*animation:\s*none/);
+  });
+
+  it('indicator is hidden unless full mode (never an opaque blank pill)', () => {
+    expect(css).toMatch(/html:not\(\[data-motion="full"\]\) \.mo-indicator\s*\{[^}]*display:\s*none/);
+  });
+});
+
+describe('shell-motion sliding-pill cascade (portal full-mode pin)', () => {
+  const shellCss = readFileSync(resolve(here, 'shell-motion.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const opusCss = readFileSync(resolve(here, '../opus/opus.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+  /** Full rule text (selector list + block) containing `needle`. */
+  const ruleContaining = (source: string, needle: string): string => {
+    const idx = source.indexOf(needle);
+    expect(idx, needle).toBeGreaterThan(-1);
+    const start = source.lastIndexOf('}', idx) + 1;
+    const end = source.indexOf('}', idx) + 1;
+    return source.slice(start, end).trim();
+  };
+  /** Class-level specificity (our selectors: attributes + classes only, no ids/elements). */
+  const classLevel = (selector: string): number => {
+    const noAttrs = selector.replace(/\[[^\]]+\]/g, ' § ');
+    const attrs = selector.match(/\[[^\]]+\]/g)?.length ?? 0;
+    return attrs + (noAttrs.match(/\.[A-Za-z_][\w-]*/g)?.length ?? 0);
+  };
+  const selectorsOf = (rule: string): string[] =>
+    rule.slice(0, rule.indexOf('{')).split(',').map((s) => s.trim()).filter(Boolean);
+
+  const transparentPortalSel = '[data-family="opus"] .op-portal .op-p-bar .op-nav.mo-ind-on .op-navlink.on';
+  const transparentRule = ruleContaining(shellCss, '.op-portal .op-p-bar .op-nav.mo-ind-on .op-navlink.on');
+  const opusPortalOn = ruleContaining(opusCss, '.op-portal .op-p-bar .op-navlink.on');
+  const opusWorkspaceOn = ruleContaining(opusCss, '[data-family="opus"] .op-navlink.on');
+
+  it('portal transparent selector outranks the competing opus.css .on rules on specificity (not order)', () => {
+    expect(opusPortalOn).toContain('background: var(--op-ink)');
+    expect(opusWorkspaceOn).toContain('background: var(--op-tint)');
+    expect(transparentRule).toMatch(/background:\s*transparent/);
+    const portalSel = selectorsOf(transparentRule).find((s) => s === transparentPortalSel);
+    const workspaceSel = selectorsOf(transparentRule).find((s) => s.includes('.op-nav.mo-ind-on .op-navlink.on'));
+    expect(portalSel, 'portal-scoped transparent selector').toBeTruthy();
+    expect(workspaceSel, 'workspace transparent selector').toBeTruthy();
+    // Competing portal .on is (0,5,0): the old workspace-only selector tied
+    // it and lost on cascade order (opus.css imports after motion.css).
+    expect(classLevel(portalSel!)).toBeGreaterThan(classLevel(selectorsOf(opusPortalOn)[0]));
+    expect(classLevel(workspaceSel!)).toBeGreaterThan(classLevel(selectorsOf(opusWorkspaceOn)[0]));
+  });
+
+  // Real cascade in jsdom: shell-motion rules injected FIRST (built order:
+  // motion.css before opus.css), then the competing opus.css .on rules.
+  // The portal pill only shows because specificity beats order here.
+  const THEMES = [
+    { name: 'light', ink: '#0d3a2b', tint: '#e6f6ed', bg: '#ffffff', inkRgb: 'rgb(13, 58, 43)', tintRgb: 'rgb(230, 246, 237)', bgRgb: 'rgb(255, 255, 255)' },
+    { name: 'dark', ink: '#e6f7ee', tint: '#1c3d31', bg: '#0c1f18', inkRgb: 'rgb(230, 247, 238)', tintRgb: 'rgb(28, 61, 49)', bgRgb: 'rgb(12, 31, 24)' },
+  ] as const;
+
+  const mount = (t: (typeof THEMES)[number], motion: 'full' | 'reduced') => {
+    const on = motion === 'full' ? ' mo-ind-on' : '';
+    const style = document.createElement('style');
+    style.textContent = [
+      transparentRule,
+      ruleContaining(shellCss, '.op-nav .op-navlink'),
+      ruleContaining(shellCss, '[data-family="opus"] .op-nav-indicator'),
+      opusPortalOn,
+      opusWorkspaceOn,
+      ruleContaining(css, '.mo-indicator'),
+      ruleContaining(css, 'html:not([data-motion="full"]) .mo-indicator'),
+    ].join('\n');
+    document.head.appendChild(style);
+    document.documentElement.setAttribute('data-family', 'opus');
+    document.documentElement.setAttribute('data-motion', motion);
+    const root = document.createElement('div');
+    root.setAttribute('style', `--op-ink: ${t.ink}; --op-tint: ${t.tint}; --op-bg: ${t.bg};`);
+    root.innerHTML =
+      `<div class="op-portal"><header class="op-p-bar"><nav class="op-nav${on}">` +
+      `<span class="mo-indicator op-nav-indicator"></span><a class="op-navlink on">Portal</a></nav></header></div>` +
+      `<nav class="op-nav${on}"><span class="mo-indicator op-nav-indicator"></span><a class="op-navlink on">Work</a></nav>`;
+    document.body.appendChild(root);
+    const cleanup = () => {
+      style.remove();
+      root.remove();
+      document.documentElement.removeAttribute('data-family');
+      document.documentElement.removeAttribute('data-motion');
+    };
+    const links = [...root.querySelectorAll('a.op-navlink')] as HTMLElement[];
+    const pills = [...root.querySelectorAll('.op-nav-indicator')] as HTMLElement[];
+    return { links, pills, cleanup };
+  };
+
+  it.each(THEMES)('full mode ($name): workspace + portal active links compute transparent, pill visible behind label', (t) => {
+    const { links, pills, cleanup } = mount(t, 'full');
+    try {
+      const [portal, workspace] = links;
+      expect(getComputedStyle(portal).backgroundColor, 'portal').toBe('rgba(0, 0, 0, 0)');
+      expect(getComputedStyle(workspace).backgroundColor, 'workspace').toBe('rgba(0, 0, 0, 0)');
+      // Portal label keeps its .on colour (--op-bg reading on the ink pill).
+      expect(getComputedStyle(portal).color).toBe(t.bgRgb);
+      for (const link of links) {
+        const cs = getComputedStyle(link);
+        expect(cs.position).toBe('relative');
+        expect(cs.zIndex).toBe('1');
+      }
+      for (const pill of pills) {
+        expect(getComputedStyle(pill).display, 'pill').not.toBe('none');
+        expect(getComputedStyle(pill).zIndex).toBe('0');
+      }
+    } finally {
+      cleanup();
+    }
+  });
+
+  it.each(THEMES)('reduced mode ($name): no mo-ind-on, opaque .on fallback kept, pill display:none', (t) => {
+    const { links, pills, cleanup } = mount(t, 'reduced');
+    try {
+      const [portal, workspace] = links;
+      expect(getComputedStyle(portal).backgroundColor, 'portal').toBe(t.inkRgb);
+      expect(getComputedStyle(workspace).backgroundColor, 'workspace').toBe(t.tintRgb);
+      for (const pill of pills) expect(getComputedStyle(pill).display).toBe('none');
+    } finally {
+      cleanup();
+    }
+  });
 });
 
 describe('index.css reduced-motion kill switch', () => {

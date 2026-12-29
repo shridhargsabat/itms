@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   BarChart3,
@@ -24,6 +24,16 @@ import { applyTheme, watchSystemTheme } from '@/lib/theme';
 import { startIosViewportSettle } from '@/lib/iosViewport';
 import NotificationsBell from '@/components/NotificationsBell';
 import UpdateToast from '@/components/UpdateToast';
+import {
+  PageTransition,
+  Skeleton,
+  Stagger,
+  useExitGhost,
+  useMotionMode,
+  useScrollMemory,
+  useSlidingIndicator,
+} from '@/motion';
+import { preloadViewChunkForPath } from '@/views/familyRegistry';
 import { OpusAccountMenu, OpusMenu } from './ui';
 
 /**
@@ -285,6 +295,108 @@ export function useSheetDrag(
   };
 }
 
+/**
+ * Route-chunk skeleton shown by the shell's keyed Suspense (PageTransition)
+ * while a first-visit lazy chunk downloads — the shell and active tab have
+ * already responded by then (plan M5).
+ */
+export function OpusRouteSkeleton() {
+  return (
+    <div role="status" aria-label="Loading page" className="op-route-skeleton">
+      <Skeleton shape="card" count={3} />
+    </div>
+  );
+}
+
+/**
+ * Exit-ghost anchor for the phone More sheet (and its scrim): rendered
+ * INSIDE the surface it ghosts, so its layout-effect cleanup runs when
+ * the surface unmounts (`{moreOpen && …}`) — useExitGhost in the shell
+ * itself would only fire when the whole shell unmounts. The clone keeps
+ * the sheet's inline drag transform, so a drag-dismiss continues down.
+ */
+export function SheetExitGhost({ targetRef }: { targetRef: RefObject<HTMLDivElement | null> }) {
+  useExitGhost(useGhostNodeRef(targetRef), 'sheet');
+  return null;
+}
+
+export function ScrimExitGhost({ targetRef }: { targetRef: RefObject<HTMLDivElement | null> }) {
+  useExitGhost(useGhostNodeRef(targetRef), 'scrim');
+  return null;
+}
+
+/**
+ * The shell's sheet/scrim ref is detached by React during the same commit
+ * that removes the surface, so reading it in the ghost cleanup can race
+ * the null. This mirrors the node into an anchor-owned ref (assigned in
+ * a layout effect, i.e. after React sets the DOM ref but never nulled by
+ * React) and ghosts from that.
+ */
+function useGhostNodeRef(targetRef: RefObject<HTMLDivElement | null>): RefObject<HTMLDivElement | null> {
+  const nodeRef = useRef<HTMLDivElement | null>(null);
+  // Passive effect, not layout: a child anchor's layout effects run
+  // before the parent sheet's host ref attaches (measured: null there),
+  // while passive effects flush before the next commit — i.e. before
+  // any unmount cleanup reads the mirror.
+  useEffect(() => {
+    nodeRef.current = targetRef.current;
+  }, [targetRef]);
+  return nodeRef;
+}
+
+/**
+ * Back-restore retry on top of motion's useScrollMemory: the primitive
+ * restores on the first frame if the content is already tall enough, but
+ * a lazily-loaded/async view may only reach the saved height a few
+ * frames (or one data fetch) later. This retries (rAF, ~2s) until the
+ * document can scroll to the saved offset, then lands within a frame —
+ * and stands down the moment the user scrolls themselves. POP only
+ * (Back/Forward): a PUSH/REPLACE into a previously visited route is a
+ * fresh navigation and stays at top (useScrollMemory scrolls there).
+ */
+export function useShellScrollRestore(pathname: string): void {
+  useScrollMemory(pathname);
+  const navType = useNavigationType();
+  useEffect(() => {
+    if (navType !== 'POP') return;
+    let saved: number | null = null;
+    try {
+      const raw = sessionStorage.getItem(`mo-scroll:${pathname}`);
+      saved = raw === null ? null : Number(raw);
+    } catch {
+      saved = null;
+    }
+    if (saved === null || !Number.isFinite(saved) || saved <= 0) return;
+    let raf = 0;
+    let frames = 0;
+    let cancelled = false;
+    const cancel = () => {
+      cancelled = true;
+    };
+    const stopOnUserScroll = () => cancel();
+    window.addEventListener('wheel', stopOnUserScroll, { passive: true });
+    window.addEventListener('touchmove', stopOnUserScroll, { passive: true });
+    const attempt = () => {
+      if (cancelled) return;
+      if (Math.abs(window.scrollY - saved!) <= 8) return;
+      const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+      if (maxScroll >= saved!) {
+        window.scrollTo(0, saved);
+        return;
+      }
+      frames += 1;
+      if (frames < 120) raf = window.requestAnimationFrame(attempt);
+    };
+    raf = window.requestAnimationFrame(attempt);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('wheel', stopOnUserScroll);
+      window.removeEventListener('touchmove', stopOnUserScroll);
+    };
+  }, [pathname, navType]);
+}
+
 export default function OpusShell() {
   useOpusShellChrome('workspace');
   const location = useLocation();
@@ -310,7 +422,10 @@ export default function OpusShell() {
   const phone = usePhoneNavWidth();
   const [moreOpen, setMoreOpen] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
   const moreBtnRef = useRef<HTMLButtonElement>(null);
+  const tabBarRef = useRef<HTMLElement>(null);
+  const motionMode = useMotionMode();
   const tabPrimaries = TAB_PATHS.map((to) => primaries.find((p) => p.to === to)).filter(
     (p): p is (typeof primaries)[number] => Boolean(p),
   );
@@ -329,6 +444,20 @@ export default function OpusShell() {
   // current route lives under the desktop More menu, its trigger lights
   // up as the active item and names the current page.
   const currentRest = rest.find((c) => pathMatches(c.to, c.end));
+
+  // Sliding indicator pills (C1): the keys fold in `phone` so crossing the
+  // breakpoint changes them — the nav/tab bar remounts there (only one
+  // Primary nav exists at a time), and useSlidingIndicator only
+  // re-measures when its key changes. The unmounted side gets '' (no pill
+  // target); the mounted side gets its active route (or 'more' on the
+  // tab bar when a sheet route is showing).
+  const navActiveKey = phone ? '' : (primaries.find((p) => pathMatches(p.to, p.end))?.to ?? '');
+  const tabActiveKey = phone
+    ? (tabPrimaries.find((p) => pathMatches(p.to, p.end))?.to ?? (moreOpen || onSheetRoute ? 'more' : ''))
+    : '';
+  useSlidingIndicator(navRef, navActiveKey);
+  useSlidingIndicator(tabBarRef, tabActiveKey);
+  const indClass = motionMode === 'full' ? ' mo-ind-on' : '';
 
   // Sheet dismissal (shared BottomNav pattern): Escape/scrim return focus
   // to the More trigger; link clicks navigate and let the pathname effect
@@ -379,10 +508,13 @@ export default function OpusShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [moreOpen, closeMore]);
 
+  // Scroll memory (C1): a fresh navigation goes to top; back to a visited
+  // route restores its position (retry wrapper — see useShellScrollRestore).
+  useShellScrollRestore(location.pathname);
+
   useEffect(() => {
     applyTheme();
     watchSystemTheme();
-    window.scrollTo(0, 0);
     setMoreOpen(false);
   }, [location.pathname]);
 
@@ -449,7 +581,12 @@ export default function OpusShell() {
             brand/account edges align with <main>'s content edges; the
             header itself keeps the full-bleed background + border. */}
         <div className="op-topbar-inner">
-        <NavLink to="/" className="op-brand" aria-label="ITMS home">
+        <NavLink
+          to="/"
+          className="op-brand"
+          aria-label="ITMS home"
+          onPointerDown={() => preloadViewChunkForPath('/', 'opus')}
+        >
           <span className="op-logo" aria-hidden="true">
             IT
           </span>
@@ -467,10 +604,11 @@ export default function OpusShell() {
         {!phone && (
         <>
         <nav
-          className={`op-nav${navFades.left ? ' op-nav-fade-left' : ''}${navFades.right ? ' op-nav-fade-right' : ''}`}
+          className={`op-nav${indClass}${navFades.left ? ' op-nav-fade-left' : ''}${navFades.right ? ' op-nav-fade-right' : ''}`}
           aria-label="Primary"
           ref={navRef}
         >
+          <span className="mo-indicator op-nav-indicator" data-mo-indicator="" aria-hidden="true" />
           {primaries.map((p) => {
             const current = pathMatches(p.to, p.end);
             return (
@@ -478,6 +616,8 @@ export default function OpusShell() {
                 key={p.to}
                 to={p.to}
                 end={p.end}
+                data-mo-key={p.to}
+                onPointerDown={() => preloadViewChunkForPath(p.to, 'opus')}
                 className={({ isActive }) => (isActive ? 'op-navlink on' : 'op-navlink')}
                 aria-current={current ? 'page' : undefined}
               >
@@ -514,6 +654,7 @@ export default function OpusShell() {
                         className={current ? 'op-menu-row on' : 'op-menu-row'}
                         role="menuitem"
                         aria-current={current ? 'page' : undefined}
+                        onPointerDown={() => preloadViewChunkForPath(c.to, 'opus')}
                         onClick={close}
                       >
                         <c.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -537,9 +678,13 @@ export default function OpusShell() {
       </header>
 
       <main className={location.pathname === '/' ? 'op-main flush' : 'op-main'}>
-        <div key={location.pathname}>
+        {/* Keyed Suspense inside the shell (M5): the shell + active tab
+            respond to navigation at once; only the outlet waits for a
+            first-visit chunk, showing the skeleton. Opacity-only wrapper
+            (.mo-page) — computed transform stays none. */}
+        <PageTransition routeKey={location.pathname} skeleton={<OpusRouteSkeleton />}>
           <Outlet />
-        </div>
+        </PageTransition>
       </main>
 
       {/* Phone bottom tab bar (#485) + More bottom sheet — rendered only
@@ -548,20 +693,23 @@ export default function OpusShell() {
         <>
           {moreOpen && hasSheet && (
             <>
-              <div className="op-sheet-scrim" onClick={closeMore} aria-hidden="true" />
+              <div ref={scrimRef} className="op-sheet-scrim mo-scrim" onClick={closeMore} aria-hidden="true">
+                <ScrimExitGhost targetRef={scrimRef} />
+              </div>
               <div
                 ref={sheetRef}
                 role="dialog"
                 aria-modal="true"
                 aria-label="All pages"
                 tabIndex={-1}
-                className={`op-sheet${sheetDrag.dragging ? ' op-sheet-dragging' : ''}`}
+                className={`op-sheet mo-sheet${sheetDrag.dragging ? ' op-sheet-dragging' : ''}`}
                 style={
                   sheetDrag.dragY > 0
                     ? { transform: `translateY(${sheetDrag.dragY}px)` }
                     : undefined
                 }
               >
+                <SheetExitGhost targetRef={sheetRef} />
                 <div className="op-sheet-dragzone" {...sheetDrag.handlers}>
                   <span className="op-sheet-handle" aria-hidden="true" />
                   <div className="op-sheet-head">
@@ -579,7 +727,7 @@ export default function OpusShell() {
                 {sheetPrimaries.length > 0 && (
                   <>
                     <h3 className="op-sheet-group">Pages</h3>
-                    <div className="op-sheet-grid">
+                    <Stagger className="op-sheet-grid">
                       {sheetPrimaries.map((p) => {
                         const Icon = visibleByPath.get(p.to)?.icon ?? PRIMARY_FALLBACK_ICONS[p.to] ?? House;
                         const current = pathMatches(p.to, p.end);
@@ -590,6 +738,7 @@ export default function OpusShell() {
                             end={p.end}
                             aria-current={current ? 'page' : undefined}
                             className={current ? 'op-sheet-tile on' : 'op-sheet-tile'}
+                            onPointerDown={() => preloadViewChunkForPath(p.to, 'opus')}
                             onClick={() => setMoreOpen(false)}
                           >
                             <span className="op-sheet-tile-icon" aria-hidden="true">
@@ -599,13 +748,13 @@ export default function OpusShell() {
                           </NavLink>
                         );
                       })}
-                    </div>
+                    </Stagger>
                   </>
                 )}
                 {sheetRestGroups.map((g) => (
                   <div key={g.id}>
                     <h3 className="op-sheet-group">{g.label}</h3>
-                    <div className="op-sheet-grid">
+                    <Stagger className="op-sheet-grid">
                       {g.children.map((c) => {
                         const current = pathMatches(c.to, c.end);
                         return (
@@ -615,6 +764,7 @@ export default function OpusShell() {
                             end={c.end}
                             aria-current={current ? 'page' : undefined}
                             className={current ? 'op-sheet-tile on' : 'op-sheet-tile'}
+                            onPointerDown={() => preloadViewChunkForPath(c.to, 'opus')}
                             onClick={() => setMoreOpen(false)}
                           >
                             <span className="op-sheet-tile-icon" aria-hidden="true">
@@ -624,14 +774,15 @@ export default function OpusShell() {
                           </NavLink>
                         );
                       })}
-                    </div>
+                    </Stagger>
                   </div>
                 ))}
               </div>
             </>
           )}
 
-          <nav className="op-tabbar" aria-label="Primary">
+          <nav className={`op-tabbar${indClass}`} aria-label="Primary" ref={tabBarRef}>
+            <span className="mo-indicator op-tabbar-indicator" data-mo-indicator="" aria-hidden="true" />
             {tabPrimaries.map((p) => {
               const Icon = TAB_ICONS[p.to] ?? House;
               const current = pathMatches(p.to, p.end);
@@ -640,6 +791,8 @@ export default function OpusShell() {
                   key={p.to}
                   to={p.to}
                   end={p.end}
+                  data-mo-key={p.to}
+                  onPointerDown={() => preloadViewChunkForPath(p.to, 'opus')}
                   className={({ isActive }) => (isActive ? 'op-tab on' : 'op-tab')}
                   aria-current={current ? 'page' : undefined}
                 >
@@ -652,6 +805,7 @@ export default function OpusShell() {
               <button
                 ref={moreBtnRef}
                 type="button"
+                data-mo-key="more"
                 className={moreOpen || onSheetRoute ? 'op-tab on' : 'op-tab'}
                 aria-expanded={moreOpen}
                 aria-haspopup="dialog"
