@@ -1,8 +1,9 @@
-import { useEffect, useRef, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { Button } from '@/components/Button';
 import { LiquidGlassSurface } from '@/components/LiquidGlass';
+import { useExitGhost } from '@/motion/useExitGhost';
 
 interface ModalProps {
   title: string;
@@ -53,6 +54,20 @@ export default function Modal({ title, onClose, children, zIndex = 60, preventCl
   preventCloseRef.current = preventClose;
   // Armed by the capture keydown when a menu owns Escape; consumed by `cancel`.
   const suppressCancelRef = useRef(false);
+
+  // Exit ghost (C3): the mount-once close effect below closes the native
+  // dialog (`dialog.close()` drops `open`), which would leave the ghost
+  // clone `display:none`. This layout cleanup — declared BEFORE
+  // useExitGhost, so it runs first — re-asserts `open` on the real node
+  // (already being unmounted) so the clone carries it and overlays. The
+  // passive cleanup later closes it again; its listeners are removed
+  // first there, so no stray `close` sync fires.
+  useLayoutEffect(() => {
+    return () => {
+      dialogRef.current?.setAttribute('open', '');
+    };
+  }, []);
+  useExitGhost(dialogRef, 'modal');
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -147,10 +162,10 @@ export default function Modal({ title, onClose, children, zIndex = 60, preventCl
       onClick={onBackdropClick}
       className="modal-dialog fixed inset-0 z-[60] m-0 h-full max-h-none w-full max-w-none items-end justify-center border-0 bg-transparent p-0 open:flex sm:items-center sm:p-4"
     >
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-md" onClick={preventClose ? undefined : onClose} />
+      <div className="mo-scrim absolute inset-0 bg-black/70 backdrop-blur-md" onClick={preventClose ? undefined : onClose} />
       <LiquidGlassSurface
         variant="chrome"
-        className="animate-sheet-up modal-panel relative flex max-h-[92dvh] w-full flex-col rounded-t-[26px] liquid-glass-panel sm:max-w-lg sm:rounded-[26px]"
+        className="mo-sheet modal-panel relative flex max-h-[92dvh] w-full flex-col rounded-t-[26px] liquid-glass-panel sm:max-w-lg sm:rounded-[26px]"
       >
         <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-elevated2 sm:hidden" />
         <div className="flex items-center justify-between border-b border-edge px-5 py-4">

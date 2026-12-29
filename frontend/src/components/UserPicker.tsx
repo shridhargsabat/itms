@@ -1,9 +1,10 @@
-import { forwardRef, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { listUsers } from '@/api/client';
 import type { UserRecord } from '@/api/types';
 import { inputCls } from '@/lib/utils';
 import { dismissedBySameGesture, hidePopoverEl, useNativePopover } from '@/lib/popover';
+import { useExitGhost } from '@/motion/useExitGhost';
 
 export interface UserPickerProps {
   /** Selected user id, or null when no user is selected. */
@@ -32,6 +33,32 @@ export interface UserPickerProps {
 
 function userLabel(u: UserRecord): string {
   return `${u.name} (${u.email})`;
+}
+
+/**
+ * Listbox surface as its own component so useExitGhost's cleanup runs on
+ * unmount (C3). Strip effect declared BEFORE the ghost hook: removes
+ * `popover` first so the clone is not `display:none` outside the top
+ * layer; setup re-asserts it for StrictMode remounts. Placement/filter/
+ * keyboard logic stays in UserPicker untouched.
+ */
+function UserPickerListSurface({
+  listRef,
+  children,
+  ...rest
+}: { listRef: RefObject<HTMLDivElement | null>; children: ReactNode } & ComponentPropsWithoutRef<'div'>) {
+  useLayoutEffect(() => {
+    listRef.current?.setAttribute('popover', 'auto');
+    return () => {
+      listRef.current?.removeAttribute('popover');
+    };
+  }, [listRef]);
+  useExitGhost(listRef, 'menu');
+  return (
+    <div ref={listRef} popover="auto" {...rest}>
+      {children}
+    </div>
+  );
 }
 
 /**
@@ -225,12 +252,11 @@ const UserPicker = forwardRef<HTMLInputElement, UserPickerProps>(function UserPi
         }}
       />
       {open && (
-        <div
-          ref={listRef}
+        <UserPickerListSurface
+          listRef={listRef}
           id={listboxId}
           role="listbox"
           aria-label="Matching users"
-          popover="auto"
           style={{
             position: 'fixed',
             margin: 0,
@@ -240,7 +266,7 @@ const UserPicker = forwardRef<HTMLInputElement, UserPickerProps>(function UserPi
             width: pos?.width ?? 'auto',
             right: 'auto',
           }}
-          className="z-50 max-h-56 overflow-auto rounded-lg border border-edge bg-surface p-1 shadow-xl"
+          className="mo-menu z-50 max-h-56 overflow-auto rounded-lg border border-edge bg-surface p-1 shadow-xl"
         >
           {users.isLoading ? (
             <p className="px-3 py-2 text-sm text-muted">Loading users…</p>
@@ -272,7 +298,7 @@ const UserPicker = forwardRef<HTMLInputElement, UserPickerProps>(function UserPi
               </div>
             ))
           )}
-        </div>
+        </UserPickerListSurface>
       )}
     </div>
   );

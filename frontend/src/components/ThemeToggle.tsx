@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode, type RefObject } from 'react';
 import {
   Check,
   FileText,
@@ -27,6 +27,7 @@ import {
 import { THEME_REGISTRY, type ThemeMeta as RegistryMeta } from '@/lib/theme-registry';
 import { Button } from '@/components/Button';
 import { dismissedBySameGesture, hidePopoverEl, useNativePopover } from '@/lib/popover';
+import { useExitGhost } from '@/motion/useExitGhost';
 import { cn } from '@/lib/utils';
 
 const MODE_ICONS: Record<ThemeMode, typeof Sun> = {
@@ -54,6 +55,32 @@ const GROUPS: Array<{ heading: 'Design' | 'New' | 'Classic'; modes: RegistryMeta
   { heading: 'New', modes: Object.values(THEME_REGISTRY).filter((m) => m.group === 'new') },
   { heading: 'Classic', modes: Object.values(THEME_REGISTRY).filter((m) => m.group === 'classic') },
 ];
+
+/**
+ * Menu surface as its own component so useExitGhost's cleanup runs on
+ * unmount (C3). Strip effect declared BEFORE the ghost hook: removes
+ * `popover` first so the clone is not `display:none` outside the top
+ * layer; setup re-asserts it for StrictMode remounts. Placement and
+ * popover wiring stay in ThemeToggle untouched.
+ */
+function ThemeMenuSurface({
+  menuRef,
+  children,
+  ...rest
+}: { menuRef: RefObject<HTMLDivElement | null>; children: ReactNode } & ComponentPropsWithoutRef<'div'>) {
+  useLayoutEffect(() => {
+    menuRef.current?.setAttribute('popover', 'auto');
+    return () => {
+      menuRef.current?.removeAttribute('popover');
+    };
+  }, [menuRef]);
+  useExitGhost(menuRef, 'menu');
+  return (
+    <div ref={menuRef} popover="auto" {...rest}>
+      {children}
+    </div>
+  );
+}
 
 /**
  * Header/footer theme control (#169, #179, #185).
@@ -146,10 +173,13 @@ export default function ThemeToggle({ className, showLabel, direction = 'down', 
   // override the UA popover stylesheet (`inset: 0` pins all four sides; an
   // over-constrained box ignores bottom/right, so a UA top:0/left:0 would
   // defeat bottom/right anchors), and margin:0 overrides its auto-centering.
-  const menuStyle: React.CSSProperties =
-    direction === 'down'
+  const menuStyle: React.CSSProperties = {
+    ...(direction === 'down'
       ? { position: 'fixed', margin: 0, top: pos?.top ?? 0, left: pos?.left ?? 0, bottom: 'auto', right: 'auto' }
-      : { position: 'fixed', margin: 0, bottom: pos?.bottom ?? 0, left: pos?.left ?? 0, top: 'auto', right: 'auto' };
+      : { position: 'fixed', margin: 0, bottom: pos?.bottom ?? 0, left: pos?.left ?? 0, top: 'auto', right: 'auto' }),
+    // mo-menu grows from the trigger edge it attaches to (C3).
+    ['--mo-origin' as string]: direction === 'down' ? 'top right' : 'bottom left',
+  };
 
   return (
     <div ref={rootRef} className="relative">
@@ -174,14 +204,13 @@ export default function ThemeToggle({ className, showLabel, direction = 'down', 
       </Button>
       {open && (
         // Measured-fixed popover (style carries the UA-stylesheet resets).
-        <div
-          ref={menuRef}
+        <ThemeMenuSurface
+          menuRef={menuRef}
           role="menu"
           aria-label="Theme"
-          popover="auto"
           onKeyDown={closeOnEscape}
           style={menuStyle}
-          className="z-50 max-h-96 w-60 overflow-auto rounded-xl border border-edge bg-surface p-1.5 shadow-xl"
+          className="mo-menu z-50 max-h-96 w-60 overflow-auto rounded-xl border border-edge bg-surface p-1.5 shadow-xl"
         >
           {GROUPS.map((g) => (
             <div key={g.heading}>
@@ -211,7 +240,7 @@ export default function ThemeToggle({ className, showLabel, direction = 'down', 
               })}
             </div>
           ))}
-        </div>
+        </ThemeMenuSurface>
       )}
     </div>
   );
