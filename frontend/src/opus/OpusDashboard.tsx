@@ -5,6 +5,7 @@ import { ArrowRight, LayoutDashboard } from 'lucide-react';
 import { getDashboardMetrics, getInsightsOverview } from '@/api/client';
 import type { InsightsOverviewResponse } from '@/api/types';
 import { formatEnum } from '@/lib/formatEnum';
+import { AnimatedNumber, PageReveal, Pressable, Reveal, Stagger } from '@/motion';
 import { Bars, Columns, Donut, Lines } from '@/opus/charts';
 import { money, compact } from '@/opus/money';
 import { Choice, OpusEmptyState } from '@/opus/ui';
@@ -30,6 +31,10 @@ type Period = keyof typeof PERIODS;
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+// Integer KPI counts render exactly as the API value stringifies (no
+// grouping drift once AnimatedNumber counts).
+const intFormat = (n: number): string => String(n);
+
 const shortFmt = new Intl.DateTimeFormat('en-GB', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const monthFmt = new Intl.DateTimeFormat('en-GB', { month: 'short', timeZone: 'UTC' });
 const fmtShort = (isoDate: string) => shortFmt.format(new Date(`${isoDate}T00:00:00Z`));
@@ -47,27 +52,50 @@ function ChartCard({
   children: ReactNode;
 }) {
   return (
-    <section className={`op-chart-card ${className}`}>
+    // Reveal as the card section itself (keeps the .wide/.full grid
+    // placement): the card reveals on scroll; the chart inside keeps its
+    // C2 draw/grow bindings (<=6 paths, --mo-data token) once per mount.
+    <Reveal as="section" className={`op-chart-card ${className}`}>
       <h2>{title}</h2>
       {sub && <p>{sub}</p>}
       {children}
-    </section>
+    </Reveal>
   );
 }
 
-function PageHead({ period, onPeriod }: { period: Period; onPeriod: (p: Period) => void }) {
+// ONE hero for every branch (pending / error / success): rendered at the
+// same position with the same component type, so React keeps the
+// PageReveal DOM node mounted across pending→success and its CSS entrance
+// plays only on the shell's first mount — never replayed when data lands.
+// The success-only "See reports" tool joins the mounted header as a plain
+// child addition (no remount).
+function PageHead({
+  period,
+  onPeriod,
+  onSeeReports,
+}: {
+  period: Period;
+  onPeriod: (p: Period) => void;
+  onSeeReports?: () => void;
+}) {
   return (
-    <header className="op-page-head">
+    <PageReveal as="header" className="op-page-head">
       <h1>Dashboard</h1>
-      <div className="op-head-tools">
+      <div className={onSeeReports ? 'op-head-tools op-dash-tools' : 'op-head-tools'}>
         <Choice
           label="Ticket period"
           options={Object.keys(PERIODS) as Period[]}
           value={period}
           onChange={onPeriod}
         />
+        {onSeeReports && (
+          <button type="button" className="op-btn" onClick={onSeeReports}>
+            See reports
+            <ArrowRight className="h-[1.15em] w-[1.15em]" aria-hidden="true" />
+          </button>
+        )}
       </div>
-    </header>
+    </PageReveal>
   );
 }
 
@@ -129,24 +157,27 @@ export default function OpusDashboard() {
     m.devices_in_service ??
     m.assets_by_status.filter((b) => b.key === 'ASSIGNED').reduce((a, b) => a + b.count, 0);
 
-  const figures: Array<{ label: string; value: string; note: string; to: string }> = [
-    { label: 'Open tickets', value: String(m.open_tickets), note: `${m.overdue_tickets} overdue now`, to: '/tickets' },
-    { label: 'Tickets solved', value: String(solvedTotal), note: `${openedTotal} opened`, to: '/tickets' },
+  const figures: Array<{ label: string; value: number; format: (n: number) => string; note: string; to: string }> = [
+    { label: 'Open tickets', value: m.open_tickets, format: intFormat, note: `${m.overdue_tickets} overdue now`, to: '/tickets' },
+    { label: 'Tickets solved', value: solvedTotal, format: intFormat, note: `${openedTotal} opened`, to: '/tickets' },
     {
       label: 'High-priority tickets',
-      value: String(m.high_priority_count),
+      value: m.high_priority_count,
+      format: intFormat,
       note: 'across all statuses',
       to: '/tickets?priority=HIGH',
     },
     {
       label: 'Devices in service',
-      value: String(devicesInService),
+      value: devicesInService,
+      format: intFormat,
       note: `${data.warranty_cover.expired} out of cover`,
       to: '/assets',
     },
     {
       label: 'Software cost',
-      value: money(softwareTotal),
+      value: softwareTotal,
+      format: (n) => money(n),
       note: `${plural(data.software_by_department.length, 'department')} spending`,
       to: '/licenses',
     },
@@ -162,35 +193,27 @@ export default function OpusDashboard() {
 
   return (
     <div>
-      <header className="op-page-head">
-        <h1>Dashboard</h1>
-        <div className="op-head-tools op-dash-tools">
-          <Choice
-            label="Ticket period"
-            options={Object.keys(PERIODS) as Period[]}
-            value={period}
-            onChange={setPeriod}
-          />
-          <button type="button" className="op-btn" onClick={() => navigate('/reports')}>
-            See reports
-            <ArrowRight className="h-[1.15em] w-[1.15em]" aria-hidden="true" />
-          </button>
-        </div>
-      </header>
+      {/* No key tied to period anywhere below: changing the period refetches
+          with placeholderData and keeps these nodes, so the page entrance
+          (PageReveal/Stagger/Reveal) never replays (plan B5 rule 6). The
+          Choice pill glide is wired inside Choice (useSlidingIndicator). */}
+      <PageHead period={period} onPeriod={setPeriod} onSeeReports={() => navigate('/reports')} />
 
       {isEmpty ? (
         <OpusEmptyState icon={LayoutDashboard} title="No dashboard data yet" description="Tickets, devices and software costs will appear here once there is activity." />
       ) : (
         <>
-          <div className="op-figures">
+          <Stagger as="div" className="op-figures">
             {figures.map((f) => (
-              <button key={f.label} type="button" onClick={() => navigate(f.to)}>
+              <Pressable key={f.label} lift onClick={() => navigate(f.to)}>
                 <span>{f.label}</span>
-                <strong>{f.value}</strong>
+                <strong>
+                  <AnimatedNumber value={f.value} format={f.format} />
+                </strong>
                 <small>{f.note}</small>
-              </button>
+              </Pressable>
             ))}
-          </div>
+          </Stagger>
 
           <div className="op-chart-grid">
             <ChartCard
