@@ -8,6 +8,7 @@ import Select from '@/components/Select';
 import { formatEnum } from '@/lib/formatEnum';
 import { OpusModal } from '@/opus/OpusDialog';
 import { Badge, Choice, Find, OpusEmptyState, OpusPagination, OpusToast, plural, useOpusToast } from '@/opus/ui';
+import { Stagger } from '@/motion';
 
 /**
  * Opus CMDB (F9a, #455) — behaviour ported from the fixed calm/CalmCMDB.tsx
@@ -299,14 +300,25 @@ export default function OpusCMDB() {
                   {impact.data.impacted.length === 0 ? (
                     <OpusEmptyState compact icon={GitBranch} title="No downstream impact" description="No downstream impact found for this asset." />
                   ) : (
-                    impact.data.impacted.map((a, i) => (
-                      <div key={`${a.asset_id}-${i}`} className="op-cmdb-impactrow" style={{ marginLeft: Math.min(a.depth * 18, 144) }}>
-                        <span className="op-cmdb-tag op-cmdb-noshink">{a.asset_tag}</span>
-                        <span className="op-cmdb-impactname">{a.name}</span>
-                        <span className="op-quiet op-cmdb-impactcat">{formatEnum(a.category)}</span>
-                        <span style={{ marginInlineStart: 'auto' }}><Badge tone="neutral">depth {a.depth}</Badge></span>
-                      </div>
-                    ))
+                    // Depth cascade (C11): rows are ordered by depth (stable
+                    // sort keeps the API's within-depth order) so Stagger's
+                    // per-index delay reads as a wave outward from the root.
+                    // Capped at 12 animated nodes by Stagger; replayKey is
+                    // the root id so a background refetch of the same CI
+                    // never replays the cascade, and graph/edges below are
+                    // untouched. Reduced/off: Stagger renders plain rows.
+                    <Stagger replayKey={impact.data.root_asset_id}>
+                      {[...impact.data.impacted]
+                        .sort((a, b) => a.depth - b.depth)
+                        .map((a, i) => (
+                          <div key={`${a.asset_id}-${i}`} className="op-cmdb-impactrow" data-mo-depth={a.depth} style={{ marginLeft: Math.min(a.depth * 18, 144) }}>
+                            <span className="op-cmdb-tag op-cmdb-noshink">{a.asset_tag}</span>
+                            <span className="op-cmdb-impactname">{a.name}</span>
+                            <span className="op-quiet op-cmdb-impactcat">{formatEnum(a.category)}</span>
+                            <span style={{ marginInlineStart: 'auto' }}><Badge tone="neutral">depth {a.depth}</Badge></span>
+                          </div>
+                        ))}
+                    </Stagger>
                   )}
                 </div>
               )}

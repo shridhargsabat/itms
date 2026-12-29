@@ -3,12 +3,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusNotifications from './OpusNotifications';
+import { setMotionMode } from '@/motion/testing';
 import * as api from '@/api/client';
 import type { Notification } from '@/api/types';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  setMotionMode('off');
 });
 
 vi.mock('@/api/client', async (importOriginal) => {
@@ -204,5 +206,41 @@ describe('OpusNotifications', () => {
     // The glass footer's First/Last/go-to cluster is gone from this feed.
     expect(screen.queryByRole('button', { name: 'First page' })).toBeNull();
     expect(screen.queryByLabelText('Go to page')).toBeNull();
+  });
+
+  it('C11: reduced motion renders rows plainly — content present, no cascade, no read fade', async () => {
+    setMotionMode('reduced');
+    renderOpus();
+    const unread = await screen.findByRole('button', { name: /Open notification: Ticket assigned/ });
+    expect(screen.getByRole('button', { name: /Open notification: Old notification/ })).toBeTruthy();
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
+    expect(unread.getAttribute('data-mo-read')).toBe('unread');
+    expect(unread.hasAttribute('data-mo-fade')).toBe(false);
+  });
+
+  it('C11: full mode cascades rows (data-mo-item) and mark-all sweep fades newly-read rows', async () => {
+    setMotionMode('full');
+    let swept = false;
+    vi.mocked(api.getNotifications).mockImplementation(async () =>
+      swept
+        ? { items: [{ ...UNREAD, read_at: '2026-01-17T00:00:00Z' }, READ], total: 2 }
+        : { items: [UNREAD, READ], total: 2 },
+    );
+    vi.mocked(api.getUnreadCount).mockImplementation(async () => ({ unread: swept ? 0 : 1 }));
+    vi.mocked(api.markAllNotificationsRead).mockImplementation(async () => {
+      swept = true;
+      return undefined;
+    });
+    renderOpus();
+    const unread = await screen.findByRole('button', { name: /Open notification: Ticket assigned/ });
+    // Cascade: both rows carry the stagger item marker in full mode.
+    expect(document.querySelectorAll('.op-notif-list [data-mo-item]')).toHaveLength(2);
+    expect(unread.hasAttribute('data-mo-fade')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Mark all read' }));
+    const sweptRow = await screen.findByRole('button', { name: /Open notification: Ticket assigned/ });
+    await waitFor(() => expect(sweptRow.getAttribute('data-mo-read')).toBe('read'));
+    expect(sweptRow.className).toContain('is-read');
+    expect(sweptRow.hasAttribute('data-mo-fade')).toBe(true);
+    expect(sweptRow.className).toContain('mo-reveal-sm');
   });
 });

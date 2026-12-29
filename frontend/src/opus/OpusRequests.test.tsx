@@ -6,9 +6,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusRequests from './OpusRequests';
+import { setMotionMode } from '@/motion/testing';
 import type { CatalogItem, ServiceRequest } from '@/api/types';
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); setMotionMode('off'); });
 
 if (!window.ResizeObserver) {
   window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
@@ -164,6 +165,44 @@ describe('OpusRequests (agent)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
     await waitFor(() => expect(h.approveRequest).toHaveBeenCalled());
     expect(h.approveRequest.mock.calls[0][0]).toBe('r1');
+  });
+
+  it('C11: full mode cascades cards and the approved card exits without stealing focus', async () => {
+    setMotionMode('full');
+    let approved = false;
+    h.approveRequest.mockImplementation(async () => {
+      approved = true;
+      return { ...REQ, status: 'APPROVED' };
+    });
+    h.getRequests.mockImplementation(async () =>
+      approved ? { items: [], total: 0 } : { items: [REQ], total: 1 },
+    );
+    renderRequests();
+    const approve = await screen.findByRole('button', { name: /Approve/ });
+    // Cascade marker on the card root in full mode.
+    const card = approve.closest('article');
+    expect(card?.hasAttribute('data-mo-item')).toBe(true);
+    expect(document.querySelector('[data-mo-list="animated"]')).toBeTruthy();
+    approve.focus();
+    expect(document.activeElement).toBe(approve);
+    fireEvent.click(approve);
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull();
+      },
+      { timeout: 4000 },
+    );
+    // The exit moved focus nowhere: the unmounted button drops focus to
+    // <body> rather than the list grabbing it for another control.
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('C11: reduced motion renders cards plainly (no cascade, plain list)', async () => {
+    setMotionMode('reduced');
+    renderRequests();
+    expect(await screen.findByText('Need a laptop')).toBeTruthy();
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
+    expect(document.querySelector('[data-mo-list="plain"]')).toBeTruthy();
   });
 
   it('reject needs the inline confirm before calling the API', async () => {

@@ -21,6 +21,8 @@ import { useOpenRequest } from '@/lib/useOpenRequest';
 import { isStaffUser } from '@/lib/roleLabel';
 import { OpusModal } from '@/opus/OpusDialog';
 import { Badge, Choice, OpusEmptyState, OpusPagination, Who, plural } from '@/opus/ui';
+import { staggerProps } from '@/motion';
+import { AnimatedList } from '@/motion/AnimatedList';
 
 /**
  * Opus Requests (F7, #453) — behaviour parity with glass/calm Requests:
@@ -223,24 +225,37 @@ export default function OpusRequests() {
           ) : undefined}
         />
       ) : (
-        <div className="op-req-list">
-          {list.map((r) => (
-            <RequestCard
-              key={r.id}
-              r={r}
-              isAgent={isAgent}
-              busy={mutate.isPending && mutate.variables?.id === r.id}
-              frozen={mutate.isPending}
-              onAction={(fn) => mutate.mutate({ id: r.id, fn })}
-            />
-          ))}
+        <>
+          {/* AnimatedList is the in-flow exit/cascade primitive (C11):
+              approve/reject drops the card out of the Approvals queue on
+              refetch and it leaves via its exit animation in place. The
+              entrance cascade rides staggerProps on the card root (capped
+              at 12; plain in reduced/off and past the cap). Nothing here
+              moves focus — when the focused Approve button's card exits,
+              focus falls back to <body> instead of being stolen. */}
+          <AnimatedList
+            as="div"
+            className="op-req-list"
+            items={list}
+            getKey={(r) => r.id}
+            renderItem={(r, i) => (
+              <RequestCard
+                r={r}
+                staggerIndex={i}
+                isAgent={isAgent}
+                busy={mutate.isPending && mutate.variables?.id === r.id}
+                frozen={mutate.isPending}
+                onAction={(fn) => mutate.mutate({ id: r.id, fn })}
+              />
+            )}
+          />
           <OpusPagination
             page={page}
             totalPages={pages}
             onPageChange={(p) => setPage(p)}
             summary={<>{plural(total, 'request')}</>}
           />
-        </div>
+        </>
       )}
 
       {creating && (
@@ -257,15 +272,17 @@ export default function OpusRequests() {
 }
 
 function RequestCard({
-  r, isAgent, busy, frozen, onAction,
+  r, isAgent, busy, frozen, onAction, staggerIndex,
 }: {
   r: ServiceRequest; isAgent: boolean; busy: boolean; frozen: boolean;
   onAction: (fn: Action) => void;
+  /** Entrance-cascade index from AnimatedList; omitted (pinned card) = plain. */
+  staggerIndex?: number;
 }) {
   const [confirmReject, setConfirmReject] = useState(false);
   const details = Object.entries(r.details || {}).filter(([, v]) => formatDetailValue(v) !== '');
   return (
-    <article className="op-req-card" aria-label={`Request ${r.request_number}`}>
+    <article className="op-req-card" aria-label={`Request ${r.request_number}`} {...staggerProps(staggerIndex ?? -1)}>
       <div className="op-req-card-head">
         <span className="op-req-card-title">
           <span className="op-req-num">{r.request_number}</span>

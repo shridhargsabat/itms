@@ -3,9 +3,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusMasters from './OpusMasters';
+import { setMotionMode } from '@/motion/testing';
 import type { LookupOption, UserRecord } from '@/api/types';
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); setMotionMode('off'); });
 if (!window.ResizeObserver) {
   window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 }
@@ -233,6 +234,57 @@ describe('OpusMasters (admin)', () => {
     expect(screen.getByText('Unassigned (no assignee)')).toBeTruthy();
     expect(screen.getByText(/Derived from current assets/)).toBeTruthy();
     expect(h.getVendorCoverage).toHaveBeenCalledWith('v-1');
+  });
+
+  it('C11: tab pill glides via data-mo-key; selected tab transparent only in full mode', async () => {
+    setMotionMode('full');
+    renderMasters();
+    await screen.findByText('Ada Lovelace');
+    const tablist = screen.getByRole('tablist', { name: 'Master data' });
+    expect(tablist.querySelectorAll('[data-mo-indicator]')).toHaveLength(1);
+    const pill = tablist.querySelector('[data-mo-indicator]') as HTMLElement;
+    // Hook measured on mount (jsdom offsets are 0 → measured 0px pill).
+    expect(pill.style.width).toBe('0px');
+    expect(screen.getByRole('tab', { name: /Vendors/ }).getAttribute('data-mo-key')).toBe('vendors');
+    const usersTab = screen.getByRole('tab', { name: /Users/ }) as HTMLElement;
+    expect(usersTab.style.backgroundColor).toBe('transparent');
+    // User rows cascade in full mode.
+    expect(document.querySelectorAll('tbody [data-mo-item]').length).toBeGreaterThan(0);
+  });
+
+  it('C11: vendor accordion — only one Collapsible panel open at a time', async () => {
+    h.listVendors.mockResolvedValue([
+      { id: 'v-1', name: 'Acme Systems', contact_name: null, contact_email: null, contact_phone: null, support_link: null, amc_expiry: null, created_at: '', updated_at: '' },
+      { id: 'v-2', name: 'Beta Parts', contact_name: null, contact_email: null, contact_phone: null, support_link: null, amc_expiry: null, created_at: '', updated_at: '' },
+    ]);
+    renderMasters();
+    await screen.findByText('Ada Lovelace');
+    fireEvent.click(screen.getByRole('tab', { name: /Vendors/ }));
+    expect(await screen.findByText('Acme Systems')).toBeTruthy();
+    expect(document.querySelectorAll('[data-mo-collapsible][data-open="true"]')).toHaveLength(0);
+    // Open vendor 1 claims…
+    fireEvent.click(screen.getByRole('button', { name: 'Acme Systems details' }));
+    expect(await screen.findByRole('button', { name: /add claim/i })).toBeTruthy();
+    expect(document.querySelectorAll('[data-mo-collapsible][data-open="true"]')).toHaveLength(1);
+    // …then vendor 2 coverage: vendor 1's panel must close (accordion).
+    fireEvent.click(screen.getByRole('button', { name: 'Coverage for Beta Parts' }));
+    await waitFor(() =>
+      expect(document.querySelectorAll('[data-mo-collapsible][data-open="true"]')).toHaveLength(1),
+    );
+    const openEl = document.querySelector('[data-mo-collapsible][data-open="true"]') as HTMLElement;
+    expect(openEl.id).toBe('opus-vendor-coverage-v-2');
+    expect(document.getElementById('opus-vendor-claims-v-1')?.getAttribute('data-open')).toBe('false');
+    expect(screen.getByRole('button', { name: 'Coverage for Beta Parts' }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('C11: reduced motion — rows plain, selected tab keeps its own background', async () => {
+    setMotionMode('reduced');
+    renderMasters();
+    await screen.findByText('Ada Lovelace');
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
+    const usersTab = screen.getByRole('tab', { name: /Users/ }) as HTMLElement;
+    expect(usersTab.style.background).toBe('');
+    expect(usersTab.getAttribute('aria-selected')).toBe('true');
   });
 
   it('a rejected disable toggle shows an inline alert above the table (not swallowed)', async () => {

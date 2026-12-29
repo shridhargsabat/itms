@@ -4,12 +4,14 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusApps from './OpusApps';
 import OpusAppsGate from './OpusAppsGate';
+import { setMotionMode } from '@/motion/testing';
 import type { DiscoveredApp } from '@/api/types';
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.resetAllMocks();
+  setMotionMode('off');
 });
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -97,6 +99,49 @@ describe('OpusApps', () => {
     fireEvent.click(within(group).getByRole('button', { name: 'Approve' }));
     await waitFor(() => expect(h.updateApp).toHaveBeenCalledWith('app-1', { status: 'APPROVED' }));
     expect(await screen.findByText('Notion: approved')).toBeTruthy();
+  });
+
+  it('C11: deciding moves the row undecided→decided via AnimatedList without stealing focus', async () => {
+    setMotionMode('full');
+    let decided = false;
+    h.updateApp.mockImplementation(async () => {
+      decided = true;
+      return { ...NOTION, status: 'APPROVED' };
+    });
+    h.listApps.mockImplementation(async (params?: { status?: string }) => {
+      const notion = decided ? { ...NOTION, status: 'APPROVED' as const } : NOTION;
+      const all = [notion, CHATGPT, SLACK, TORRENT];
+      const items = all.filter((a) => a.status === params?.status);
+      return { items, total: items.length };
+    });
+    renderApps();
+    await screen.findByText('Notion');
+    expect(document.querySelectorAll('[data-mo-list="animated"]')).toHaveLength(2);
+    const approveBtn = within(screen.getByRole('group', { name: 'Decide Notion' })).getByRole('button', { name: 'Approve' });
+    approveBtn.focus();
+    expect(document.activeElement).toBe(approveBtn);
+    fireEvent.click(approveBtn);
+    // Row leaves the undecided list…
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('group', { name: 'Decide Notion' })).toBeNull();
+      },
+      { timeout: 4000 },
+    );
+    // …and lands in the Decided list.
+    const decidedList = document.querySelector('.op-apps-decided');
+    expect(decidedList?.textContent).toContain('Notion');
+    // Focus was not stolen by the moving row.
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('C11: reduced motion renders both lists plainly with content present', async () => {
+    setMotionMode('reduced');
+    renderApps();
+    expect(await screen.findByText('Notion')).toBeTruthy();
+    expect(screen.getByText('Decided')).toBeTruthy();
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-mo-list="plain"]')).toHaveLength(2);
   });
 
   it('a failed status change alerts inside the surface and claims nothing changed', async () => {

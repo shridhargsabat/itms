@@ -25,6 +25,8 @@ import type {
 import { TICKET_TYPES } from '@/api/types';
 import { OpusDrawer, OpusModal } from './OpusDialog';
 import { Badge, OpusCheckbox, OpusPagination, plural } from './ui';
+import { Collapsible, staggerProps, useMotionMode, useSlidingIndicator, type MotionMode } from '@/motion';
+import { AnimatedList } from '@/motion/AnimatedList';
 
 /** Opus Masters (F9b, #455 part 2) — full parity with glass views/Masters.tsx:
  *  Users, Roles, Vendors (+claims/coverage), Locations, the 5 lookup families,
@@ -73,7 +75,39 @@ function AdminOnly() {
   );
 }
 
+/**
+ * Masters tab strip with the gliding pill (C11). Its own component so the
+ * indicator hook mounts together with the tablist. The selected tab's own
+ * background is the reduced/off fallback (the opus-motion pill binding
+ * only transparentizes aria-pressed, so the aria-selected tab
+ * transparentizes inline in full mode only).
+ */
+function MastersTabs({ tab, motionMode, onSelect }: { tab: TabId; motionMode: MotionMode; onSelect: (t: TabId) => void }) {
+  const tabsRef = useRef<HTMLDivElement | null>(null);
+  useSlidingIndicator(tabsRef, tab);
+  return (
+    <div ref={tabsRef} className="op-choice op-mst-tabs" role="tablist" aria-label="Master data" style={{ marginBottom: 16 }}>
+      <span className="mo-indicator op-choice-pill" data-mo-indicator="" aria-hidden="true" />
+      {TABS.map((t) => {
+        const Icon = t.icon;
+        return (
+          <button
+            key={t.id} type="button" role="tab" aria-selected={tab === t.id}
+            data-mo-key={t.id}
+            style={motionMode === 'full' && tab === t.id ? { background: 'transparent' } : undefined}
+            onClick={() => onSelect(t.id)}
+          >
+            <Icon className="h-4 w-4" aria-hidden="true" />
+            {t.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function OpusMasters() {
+  const motionMode = useMotionMode();
   const me = getCachedUser();
   const isAdmin = me?.role === 'ADMIN';
   const [tab, setTab] = useState<TabId>('users');
@@ -95,20 +129,7 @@ export default function OpusMasters() {
       <div className="op-page-head">
         <div><h1>Masters</h1><p>Users and lookup data powering every dropdown.</p></div>
       </div>
-      <div className="op-choice op-mst-tabs" role="tablist" aria-label="Master data" style={{ marginBottom: 16 }}>
-        {TABS.map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.id} type="button" role="tab" aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
-            >
-              <Icon className="h-4 w-4" aria-hidden="true" />
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
+      <MastersTabs tab={tab} motionMode={motionMode} onSelect={setTab} />
 
       {tab === 'users' ? <UsersTab /> : tab === 'roles' ? <RolesManager variant="opus" /> : tab === 'vendors' ? <VendorsTab /> : tab === 'locations' ? <LocationsTab />
         : tab === 'templates' ? <TemplatesTab /> : (
@@ -282,11 +303,11 @@ function UsersTab() {
               <thead><tr>{sortTh('name', 'Name')}{sortTh('role', 'Role')}{sortTh('department', 'Department')}<th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
               <tbody>
                 {users.isLoading && [0, 1, 2].map((i) => <tr key={i}><td colSpan={5}><div className="op-mst-skel" style={{ width: '60%' }} /></td></tr>)}
-                {rows.map((u) => {
+                {rows.map((u, i) => {
                   const seedAdmin = u.email === 'admin@itms.local';
                   const confirming = confirmToggle === u.id;
                   return (
-                    <tr key={u.id}>
+                    <tr key={u.id} {...staggerProps(i)}>
                       <td>
                         <span style={{ fontWeight: 550, color: 'var(--op-ink)' }}>{u.name}</span>
                         <span className="op-quiet" style={{ display: 'block', fontSize: 12 }}>{u.email}</span>
@@ -505,11 +526,11 @@ function LookupTab({ family, options, loading, isError, error, onRetry }: {
               </tr></thead>
               <tbody>
                 {loading && <tr><td colSpan={5}><div className="op-mst-skel" style={{ width: '60%' }} /></td></tr>}
-                {filtered.map((o) => {
+                {filtered.map((o, i) => {
                   const d = drafts[o.id] ?? { label: o.label, sort_order: o.sort_order };
                   const dirty = d.label !== o.label || d.sort_order !== o.sort_order;
                   return (
-                    <tr key={o.id}>
+                    <tr key={o.id} {...staggerProps(i)}>
                       <td>
                         <label className="sr-only" htmlFor={`opus-lookup-label-${o.id}`}>Label for {o.code}</label>
                         <input id={`opus-lookup-label-${o.id}`} name="option-label" className="op-mst-input" style={{ minWidth: 140 }}
@@ -708,9 +729,16 @@ function TemplatesTab() {
           </div>
         </div>
       ) : (
-        <div style={{ display: 'grid', gap: 10 }}>
-          {filteredTemplates.map((t) => (
-            <div key={t.id} className="op-mst-panel" style={{ padding: '12px 14px', opacity: t.active ? 1 : 0.6 }}>
+        // AnimatedList (C11): inline add/remove with in-flow exit — a
+        // created template enters, a deleted one leaves in place. Nothing
+        // moves focus when a row exits (fallback is <body>).
+        <AnimatedList
+          as="div"
+          style={{ display: 'grid', gap: 10 }}
+          items={filteredTemplates}
+          getKey={(t) => t.id}
+          renderItem={(t, i) => (
+            <div className="op-mst-panel" {...staggerProps(i)} style={{ padding: '12px 14px', opacity: t.active ? 1 : 0.6 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
                 <ClipboardList className="h-4 w-4" aria-hidden="true" />
                 <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--op-ink)' }}>{t.name}</span>
@@ -731,8 +759,8 @@ function TemplatesTab() {
               {t.description && <p className="op-quiet" style={{ marginTop: 6, fontSize: 12, whiteSpace: 'pre-wrap' }}>{t.description}</p>}
               <p className="op-quiet" style={{ marginTop: 4, fontSize: 10 }}>by {t.created_by_name ?? '—'}</p>
             </div>
-          ))}
-        </div>
+          )}
+        />
       )}
     </div>
   );
@@ -810,9 +838,13 @@ function VendorClaims({ vendorId }: { vendorId: string }) {
       ) : claims.data?.length === 0 ? (
         <p className="op-quiet" style={{ fontSize: 11 }}>No claims logged yet.</p>
       ) : (
-        <div style={{ display: 'grid', gap: 6 }}>
-          {claims.data?.map((c) => (
-            <div key={c.id} className="op-mst-claimrow">
+        <AnimatedList
+          as="div"
+          style={{ display: 'grid', gap: 6 }}
+          items={claims.data ?? []}
+          getKey={(c) => c.id}
+          renderItem={(c, i) => (
+            <div className="op-mst-claimrow" {...staggerProps(i)}>
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontSize: 12 }}>{c.issue}</div>
                 <div className="op-quiet" style={{ fontSize: 11, marginTop: 2 }}>
@@ -824,8 +856,8 @@ function VendorClaims({ vendorId }: { vendorId: string }) {
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
-          ))}
-        </div>
+          )}
+        />
       )}
     </div>
   );
@@ -857,8 +889,17 @@ function VendorsTab() {
   const vendors = useQuery({ queryKey: ['vendors'], queryFn: () => listVendors() });
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Vendor | null>(null);
-  const [expanded, setExpanded] = useState<string | null>(null);
-  const [coverageId, setCoverageId] = useState<string | null>(null);
+  // Accordion (C11): ONE panel expands at a time across all vendors —
+  // `openPanel` is the single `<vendorId>:<kind>` key; claims and coverage
+  // can never be open together. `mountedPanel` retains the last-opened
+  // panel's content so closing animates via Collapsible instead of
+  // unmounting instantly, while only ever mounting one vendor's queries.
+  const [openPanel, setOpenPanel] = useState<string | null>(null);
+  const [mountedPanel, setMountedPanel] = useState<string | null>(null);
+  const togglePanel = (key: string) => {
+    setMountedPanel(key);
+    setOpenPanel((cur) => (cur === key ? null : key));
+  };
   const [form, setForm] = useState<VendorInput>({ name: '', contact_name: '', contact_email: '', contact_phone: '', support_link: '', amc_expiry: '' });
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<{ name?: string; contact_email?: string }>({});
@@ -936,8 +977,8 @@ function VendorsTab() {
             <div key={v.id} className="op-mst-panel">
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 12 }}>
                 <button type="button" style={{ minWidth: 0, flex: 1, textAlign: 'left', background: 'none', border: 0, font: 'inherit', cursor: 'pointer' }}
-                  aria-expanded={expanded === v.id} aria-label={`${v.name} ${expanded === v.id ? 'claims' : 'details'}`}
-                  onClick={() => setExpanded(expanded === v.id ? null : v.id)}>
+                  aria-expanded={openPanel === `${v.id}:claims`} aria-label={`${v.name} ${openPanel === `${v.id}:claims` ? 'claims' : 'details'}`}
+                  onClick={() => togglePanel(`${v.id}:claims`)}>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--op-ink)' }}>{v.name}</span>
                     {amcBadge(v)}
@@ -948,16 +989,20 @@ function VendorsTab() {
                 </button>
                 <span style={{ display: 'flex', flexShrink: 0, alignItems: 'center', gap: 4 }}>
                   <button type="button" className="op-btn compact"
-                    aria-expanded={coverageId === v.id} aria-label={`Coverage for ${v.name}`}
-                    onClick={() => setCoverageId(coverageId === v.id ? null : v.id)}>Coverage</button>
+                    aria-expanded={openPanel === `${v.id}:coverage`} aria-label={`Coverage for ${v.name}`}
+                    onClick={() => togglePanel(`${v.id}:coverage`)}>Coverage</button>
                   <button type="button" className="op-iconbtn" aria-label={`Edit ${v.name}`} title="Edit" onClick={() => startEdit(v)}>
                     <Pencil className="h-4 w-4" aria-hidden="true" />
                   </button>
                   {isAdmin && <ConfirmDelete label={v.name} pending={remove.isPending} onConfirm={() => remove.mutate(v.id)} />}
                 </span>
               </div>
-              {coverageId === v.id && <VendorCoverage vendorId={v.id} variant="opus" />}
-              {expanded === v.id && <VendorClaims vendorId={v.id} />}
+              <Collapsible open={openPanel === `${v.id}:coverage`} id={`opus-vendor-coverage-${v.id}`}>
+                {mountedPanel === `${v.id}:coverage` && <VendorCoverage vendorId={v.id} variant="opus" />}
+              </Collapsible>
+              <Collapsible open={openPanel === `${v.id}:claims`} id={`opus-vendor-claims-${v.id}`}>
+                {mountedPanel === `${v.id}:claims` && <VendorClaims vendorId={v.id} />}
+              </Collapsible>
             </div>
           ))}
         </div>
@@ -1102,9 +1147,9 @@ function LocationsTab() {
               <thead><tr><th scope="col">Location path</th><th scope="col">Assets</th><th scope="col">Actions</th></tr></thead>
               <tbody>
                 {locations.isLoading && <tr><td colSpan={3}><div className="op-mst-skel" style={{ width: '60%' }} /></td></tr>}
-                {rows.map((l) => (
+                {rows.map((l, i) => (
                   <tr
-                    key={l.id} tabIndex={0} data-opus-row
+                    key={l.id} tabIndex={0} data-opus-row {...staggerProps(i)}
                     onClick={() => setDetail(l)}
                     onKeyDown={(e) => {
                       if (e.target !== e.currentTarget) return;

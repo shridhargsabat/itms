@@ -16,6 +16,8 @@ import { FieldError, errProps } from '@/components/FieldError';
 import { isStaffUser } from '@/lib/roleLabel';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
 import { Badge, Choice, Find, OpusCheckbox, OpusEmptyState, OpusToast, useOpusToast } from '@/opus/ui';
+import { staggerProps } from '@/motion';
+import { AnimatedList } from '@/motion/AnimatedList';
 import { money } from '@/opus/money';
 
 /**
@@ -315,9 +317,19 @@ export default function OpusApps() {
       )}
 
       {!loading && !loadError && showUndecided && undecided.length > 0 && (
-        <ul className="op-apps-decide">
-          {undecided.map((a) => (
-            <li key={a.id} className="op-apps-row">
+        // AnimatedList (C11): deciding an app drops it from this list on
+        // refetch and it leaves via the in-flow exit in place; the same
+        // row enters the Decided list below. AnimatedList owns the <li>
+        // wrapper, so renderItem returns the row body (div.op-apps-row).
+        // Nothing moves focus — the clicked Decide button unmounts with
+        // the row and focus falls back to <body>, never stolen.
+        <AnimatedList
+          as="ul"
+          className="op-apps-decide"
+          items={undecided}
+          getKey={(a) => a.id}
+          renderItem={(a, i) => (
+            <div className="op-apps-row" {...staggerProps(i)}>
               <div className="op-apps-main">
                 <button
                   type="button"
@@ -337,9 +349,9 @@ export default function OpusApps() {
                 </p>
               </div>
               {renderActions(a)}
-            </li>
-          ))}
-        </ul>
+            </div>
+          )}
+        />
       )}
 
       {!loading && !loadError && showDecided && decidedForFilter.length > 0 && (
@@ -348,9 +360,13 @@ export default function OpusApps() {
           aria-label={filter === 'APPROVED' ? 'Approved apps' : filter === 'BLOCKED' ? 'Blocked apps' : 'Decided apps'}
         >
           <h2>{filter === 'APPROVED' ? 'Approved' : filter === 'BLOCKED' ? 'Blocked' : 'Decided'}</h2>
-          <ul className="op-apps-decided">
-            {decidedForFilter.map((a) => (
-              <li key={a.id} className="op-apps-decidedrow">
+          <AnimatedList
+            as="ul"
+            className="op-apps-decided"
+            items={decidedForFilter}
+            getKey={(a) => a.id}
+            renderItem={(a, i) => (
+              <div className="op-apps-decidedrow" {...staggerProps(i)}>
                 <button
                   type="button"
                   className="op-text-btn op-apps-decidedmain"
@@ -362,9 +378,9 @@ export default function OpusApps() {
                 </button>
                 <Badge v={statusLabel(a.status)} />
                 <ArrowRight className="h-5 w-5 op-quiet" aria-hidden="true" />
-              </li>
-            ))}
-          </ul>
+              </div>
+            )}
+          />
         </section>
       )}
 
