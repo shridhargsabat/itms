@@ -12,9 +12,9 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-// CountUp animates via requestAnimationFrame; take the reduced-motion path so
-// KPI values settle synchronously instead of needing rAF frames (mirrors
-// Dashboard.test.tsx).
+// KPI numbers render their final text synchronously under the shared motion
+// test mode; the matchMedia stub below mirrors the OS reduced-motion path
+// for any remaining media-query readers (mirrors Dashboard.test.tsx).
 window.matchMedia = ((query: string): MediaQueryList => ({
   matches: query.includes('prefers-reduced-motion'),
   media: query,

@@ -45,17 +45,12 @@ export default function TerminalLogin() {
   const cursor = (
     <span
       aria-hidden
-      className="term-cursor pointer-events-none inline-block h-[15px] w-2 bg-accent align-[-2px]"
+      className="animate-pulse pointer-events-none inline-block h-[15px] w-2 bg-accent align-[-2px]"
     />
   );
 
   return (
     <div className="relative flex min-h-dvh items-center justify-center bg-base p-6 font-body text-primary antialiased">
-      {/* cursor blink: scoped to this skin; decorative only */}
-      <style>{`@keyframes term-blink { 50% { opacity: 0; } }
-.term-cursor { animation: term-blink 1s steps(1) infinite; }
-@media (prefers-reduced-motion: reduce) { .term-cursor { animation: none !important; } }`}</style>
-
       {/* scanlines */}
       <div
         aria-hidden
