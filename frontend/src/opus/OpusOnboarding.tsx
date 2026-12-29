@@ -27,7 +27,8 @@ import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
-import { Badge, Choice, Find, Meter, OpusCheckbox, OpusEmptyState, OpusPagination, OpusToast, fmtDateGB, plural, useOpusToast } from '@/opus/ui';
+import { Badge, Choice, Find, OpusCheckbox, OpusEmptyState, OpusPagination, OpusToast, fmtDateGB, plural, useOpusToast } from '@/opus/ui';
+import { GrowBar, celebrate } from '@/motion';
 import { formatEnumSentence } from '@/lib/formatEnum';
 import { useServerPagination } from '@/lib/usePagination';
 
@@ -106,6 +107,30 @@ function doneText(ev: OnboardingEvent): string {
     return `Closed early · ${ev.done_tasks}/${ev.total_tasks} tasks done`;
   }
   return `${ev.done_tasks} of ${ev.total_tasks} done`;
+}
+
+/**
+ * Progress meter (C11): the shared GrowBar fill inside the opus meter
+ * track, so the bar grows by transform per completed step (e.g. each
+ * task tick in the drawer) instead of repainting a width. Same track
+ * classes, role and label as the shared Meter it replaces here.
+ * Reduced/off: GrowBar renders its final scale synchronously.
+ */
+function ProgressMeter({ done, total }: { done: number; total: number }) {
+  const ratio = total > 0 ? Math.min(1, Math.max(0, done / total)) : 0;
+  const label = `${done} of ${total} steps done`;
+  return (
+    <span
+      className={`op-meter${done > total ? ' over' : ''}`}
+      role="img"
+      aria-label={label}
+      title={label}
+      data-mo-progress=""
+      data-mo-ratio={String(ratio)}
+    >
+      <GrowBar ratio={ratio} style={{ background: done > total ? 'var(--op-bad)' : 'var(--op-data)' }} />
+    </span>
+  );
 }
 
 /** B4 effects → one honest toast line (SKIPPED reasons verbatim). */
@@ -206,6 +231,18 @@ export default function OpusOnboarding() {
     onSuccess: (result, vars) => {
       invalidateOnboarding();
       showToast(effectsMessage(result, vars.task.title, vars.done));
+      // 100% celebration (C11): ticking the last pending step bursts.
+      // celebrate() itself degrades to a static tick in reduced/off and
+      // caps at 14 particles / 900ms in full; the toast above carries the
+      // success in text regardless. Computed from the detail tasks in
+      // scope (the toggled task now DONE, every other task already DONE).
+      if (vars.done) {
+        const tasks = detail.data?.tasks ?? [];
+        const completes =
+          tasks.length > 0 &&
+          tasks.every((t) => t.id === vars.task.id || t.status === 'DONE');
+        if (completes) celebrate({ kind: 'burst' });
+      }
     },
   });
 
@@ -340,7 +377,7 @@ export default function OpusOnboarding() {
               </span>
             </div>
             <div className="op-ppl-meterrow">
-              <Meter value={ev.done_tasks} max={ev.total_tasks} label={`${ev.done_tasks} of ${ev.total_tasks} steps done`} />
+              <ProgressMeter done={ev.done_tasks} total={ev.total_tasks} />
               <small>{doneText(ev)}</small>
             </div>
           </li>
@@ -569,7 +606,7 @@ function EventDetailDrawer(props: {
           {ev.person_email} · {dateLine(ev)}
         </p>
         <div className="op-ppl-meterrow">
-          <Meter value={ev.done_tasks} max={ev.total_tasks} label={`${ev.done_tasks} of ${ev.total_tasks} steps done`} />
+          <ProgressMeter done={ev.done_tasks} total={ev.total_tasks} />
           <small>{doneText(ev)}</small>
         </div>
 

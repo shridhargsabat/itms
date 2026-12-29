@@ -3,12 +3,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusOnboarding from './OpusOnboarding';
+import { setMotionMode } from '@/motion/testing';
 import type { Asset, License, OnboardingEvent, OnboardingTask } from '@/api/types';
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.resetAllMocks();
+  setMotionMode('off');
+  document.querySelectorAll('[data-mo-celebrate]').forEach((el) => el.remove());
 });
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -139,6 +142,53 @@ describe('OpusOnboarding', () => {
     expect(screen.getByText('2 overdue')).toBeTruthy();
     expect(document.body.textContent).toMatch(/in \d+ days/);
     expect(screen.getByRole('button', { name: /Joiners/ }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('C11: progress meter is a GrowBar at the exact done/total ratio (all modes)', async () => {
+    renderOnboarding();
+    await screen.findByText('Priya Sharma');
+    const meter = document.querySelector('[data-mo-progress]') as HTMLElement;
+    expect(meter).toBeTruthy();
+    expect(meter.getAttribute('aria-label')).toBe('1 of 3 steps done');
+    expect(meter.getAttribute('data-mo-ratio')).toBe(String(1 / 3));
+    const fill = meter.querySelector('[data-mo-grow]') as HTMLElement;
+    expect(fill).toBeTruthy();
+    expect(fill.style.transform.startsWith('scaleX(0.333333')).toBe(true);
+  });
+
+  it('C11: ticking the last step bursts in full mode (≤14 particles)', async () => {
+    setMotionMode('full');
+    const lastPending = task({ id: 'task-last', title: 'Final step', category: 'OTHER' });
+    const alreadyDone = task({ id: 'task-done', title: 'First step', category: 'OTHER', status: 'DONE', completed_at: '2026-08-02T00:00:00Z' });
+    h.getOnboardingDetail.mockResolvedValue({
+      event: { ...EV, total_tasks: 2, done_tasks: 1 },
+      tasks: [alreadyDone, lastPending],
+    });
+    h.updateOnboardingTask.mockResolvedValue({ task: { ...lastPending, status: 'DONE' }, effects: [] });
+    renderOnboarding();
+    fireEvent.click(await screen.findByRole('button', { name: /Open Priya Sharma onboarding event/ }));
+    const box = await screen.findByRole('checkbox', { name: 'Mark Final step done' });
+    fireEvent.click(box);
+    await waitFor(() => expect(h.updateOnboardingTask).toHaveBeenCalled());
+    await waitFor(() => expect(document.querySelector('[data-mo-celebrate="burst"]')).toBeTruthy());
+    expect(document.querySelectorAll('.mo-celebrate-particle')).toHaveLength(14);
+  });
+
+  it('C11: reduced mode degrades the 100% burst to a static tick', async () => {
+    setMotionMode('reduced');
+    const lastPending = task({ id: 'task-last', title: 'Final step', category: 'OTHER' });
+    const alreadyDone = task({ id: 'task-done', title: 'First step', category: 'OTHER', status: 'DONE', completed_at: '2026-08-02T00:00:00Z' });
+    h.getOnboardingDetail.mockResolvedValue({
+      event: { ...EV, total_tasks: 2, done_tasks: 1 },
+      tasks: [alreadyDone, lastPending],
+    });
+    h.updateOnboardingTask.mockResolvedValue({ task: { ...lastPending, status: 'DONE' }, effects: [] });
+    renderOnboarding();
+    fireEvent.click(await screen.findByRole('button', { name: /Open Priya Sharma onboarding event/ }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Mark Final step done' }));
+    await waitFor(() => expect(h.updateOnboardingTask).toHaveBeenCalled());
+    await waitFor(() => expect(document.querySelector('[data-mo-celebrate="check"]')).toBeTruthy());
+    expect(document.querySelectorAll('.mo-celebrate-particle')).toHaveLength(0);
   });
 
   it('Leavers tab is server-filtered by type and shows closed-early copy', async () => {

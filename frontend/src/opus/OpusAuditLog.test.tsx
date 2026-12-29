@@ -2,10 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusAuditLog from './OpusAuditLog';
+import { setMotionMode } from '@/motion/testing';
 import * as api from '@/api/client';
 import type { AuditLogEntry } from '@/api/types';
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); setMotionMode('off'); });
 if (!window.ResizeObserver) {
   window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 }
@@ -192,6 +193,42 @@ describe('OpusAuditLog', () => {
     expect(container.querySelector('#audit-from')).toBeTruthy();
     expect(container.querySelector('#audit-to')).toBeTruthy();
     expect(container.querySelector('#audit-actor')).toBeTruthy();
+  });
+
+  it('C11: full mode rotates the single chevron by transform and fades the diff in', async () => {
+    setMotionMode('full');
+    renderAudit();
+    await screen.findByText('Asset created');
+    const row = screen.getByText('Asset created').closest('tr') as HTMLElement;
+    // Rows cascade in full mode.
+    expect(row.hasAttribute('data-mo-item')).toBe(true);
+    const chevron = row.querySelector('[data-mo-chevron]') as HTMLElement;
+    expect(chevron).toBeTruthy();
+    expect(chevron.getAttribute('data-mo-chevron')).toBe('closed');
+    expect(chevron.style.transform).toBe('');
+    fireEvent.keyDown(row, { key: 'Enter' });
+    const diff = await screen.findByText(/ASSET_CREATED/);
+    expect(chevron.getAttribute('data-mo-chevron')).toBe('open');
+    expect(chevron.style.transform).toBe('rotate(90deg)');
+    const diffCell = diff.closest('td') as HTMLElement;
+    // The action line's cell is the meta <p> cell sibling — assert via the marked cell.
+    expect(document.querySelector('[data-mo-diff]')).toBeTruthy();
+    expect(document.querySelector('[data-mo-diff]')?.className).toContain('mo-reveal-sm');
+    expect(diffCell).toBeTruthy();
+  });
+
+  it('C11: reduced motion keeps content, no cascade, chevron unrotated, diff plain', async () => {
+    setMotionMode('reduced');
+    renderAudit();
+    await screen.findByText('Asset created');
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
+    const row = screen.getByText('Asset created').closest('tr') as HTMLElement;
+    fireEvent.keyDown(row, { key: 'Enter' });
+    expect(await screen.findByText(/ASSET_CREATED/)).toBeTruthy();
+    const chevron = row.querySelector('[data-mo-chevron]') as HTMLElement;
+    expect(chevron.getAttribute('data-mo-chevron')).toBe('open');
+    expect(chevron.style.transform).toBe('');
+    expect(document.querySelector('[data-mo-diff]')).toBeNull();
   });
 });
 

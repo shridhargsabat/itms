@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Check, ChevronDown, ChevronRight, Copy, ScrollText } from 'lucide-react';
+import { Check, ChevronRight, Copy, ScrollText } from 'lucide-react';
 import { ApiError, getAuditLog } from '@/api/client';
 import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
@@ -8,6 +8,7 @@ import { formatDate } from '@/lib/utils';
 import { formatAuditAction, formatEnumSentence } from '@/lib/formatEnum';
 import { useServerPagination } from '@/lib/usePagination';
 import { Badge, OpusEmptyState, OpusPagination, plural } from '@/opus/ui';
+import { staggerProps, useMotionMode } from '@/motion';
 
 /**
  * Opus Audit Log (F9a, #455) — behaviour ported from the fixed
@@ -73,6 +74,7 @@ function TargetIdCell({ id }: { id: string }) {
 }
 
 export default function OpusAuditLog() {
+  const motionMode = useMotionMode();
   const { page, pageSize, setPage, setPageSize, reset, offset } = useServerPagination(20);
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' } | null>(null);
   const [actorInput, setActorInput] = useState('');
@@ -278,11 +280,12 @@ export default function OpusAuditLog() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((e) => {
+                {rows.map((e, i) => {
                   const expanded = expandedId === e.id;
                   return (
                     <Fragment key={e.id}>
                       <tr
+                        {...staggerProps(i)}
                         tabIndex={0}
                         aria-expanded={expanded}
                         className={`op-tkt-row${expanded ? ' on' : ''}`}
@@ -302,12 +305,24 @@ export default function OpusAuditLog() {
                         <td><span className="op-tkt-cell" title={e.target_type}>{formatEnumSentence(e.target_type)}</span></td>
                         <td><TargetIdCell id={e.target_id} /></td>
                         <td aria-hidden="true">
-                          {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                          {/* One chevron, rotated by transform when open
+                              (C11) — never icon-swapped. Full mode only:
+                              reduced/off keep the static right-pointing
+                              glyph and rely on aria-expanded + the diff. */}
+                          <ChevronRight
+                            className="h-4 w-4"
+                            data-mo-chevron={expanded ? 'open' : 'closed'}
+                            style={motionMode === 'full' && expanded ? { transform: 'rotate(90deg)' } : undefined}
+                          />
                         </td>
                       </tr>
                       {expanded && (
                         <tr style={{ cursor: 'default' }}>
-                          <td colSpan={6} className="op-audit-diffcell">
+                          {/* Diff fades in via the shared reveal-sm binding
+                              (transform/opacity only — no layout jump). The
+                              detail row itself mounts instantly so content
+                              is never gated on an animation. */}
+                          <td colSpan={6} className={`op-audit-diffcell${motionMode === 'full' ? ' mo-reveal-sm' : ''}`} data-mo-diff={motionMode === 'full' ? '' : undefined}>
                             <p className="op-quiet">
                               Action <span className="op-audit-mono">{e.action}</span> · Target type{' '}
                               <span className="op-audit-mono">{e.target_type}</span>

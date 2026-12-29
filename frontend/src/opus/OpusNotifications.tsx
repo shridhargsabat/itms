@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -10,6 +10,7 @@ import { getNotifications, getUnreadCount, markAllNotificationsRead, markNotific
 import { formatDate } from '@/lib/utils';
 import { useServerPagination } from '@/lib/usePagination';
 import { Choice, OpusEmptyState, OpusPagination } from '@/opus/ui';
+import { staggerProps, useMotionMode } from '@/motion';
 import type { Notification as NotificationItem } from '@/api/types';
 
 type NotifTone = 'info' | 'good' | 'bad' | 'warn' | 'mute';
@@ -67,6 +68,22 @@ export default function OpusNotifications() {
 
   const unreadCount = unread.data?.unread ?? 0;
   const mutationError = markAll.isError ? markAll.error : markOne.isError ? markOne.error : null;
+
+  // Read-state fade (C11): rows that flip unread→read (mark-one on open
+  // refetch, or the mark-all sweep) take the shared reveal-sm fade once.
+  // Prev read-state is tracked in a ref updated after commit, so the fade
+  // class is present for exactly the render where the flip lands and
+  // never on first mount. Reduced/off: no fade class, state still shown
+  // by the is-read styling + dot removal.
+  const motionMode = useMotionMode();
+  const prevReadRef = useRef(new Map<string, boolean>());
+  const justReadIds = new Set<string>();
+  for (const n of items) {
+    if (prevReadRef.current.get(n.id) === false && Boolean(n.read_at)) justReadIds.add(n.id);
+  }
+  useEffect(() => {
+    prevReadRef.current = new Map(items.map((n) => [n.id, Boolean(n.read_at)]));
+  }, [items]);
 
   const onFilterChange = (v: 'all' | 'unread') => {
     setUnreadOnly(v === 'unread');
@@ -129,15 +146,19 @@ export default function OpusNotifications() {
       )}
 
       <div className="op-notif-list">
-        {items.map((n) => {
+        {items.map((n, i) => {
           const { Icon, tone } = kindIcon(n.kind);
+          const fading = motionMode === 'full' && justReadIds.has(n.id);
           return (
           <div
             key={n.id}
+            {...staggerProps(i)}
             role="button"
             tabIndex={0}
             aria-label={`Open notification: ${n.title}`}
-            className={`op-notif-row${n.read_at ? ' is-read' : ' is-unread'}`}
+            data-mo-read={n.read_at ? 'read' : 'unread'}
+            data-mo-fade={fading ? '' : undefined}
+            className={`op-notif-row${n.read_at ? ' is-read' : ' is-unread'}${fading ? ' mo-reveal-sm' : ''}`}
             onClick={() => open(n)}
             onKeyDown={(e) => {
               if (e.target !== e.currentTarget) return;

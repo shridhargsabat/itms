@@ -3,9 +3,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusCMDB from './OpusCMDB';
+import { setMotionMode } from '@/motion/testing';
 import type { AuthUser, Role, Topology, ImpactResult } from '@/api/types';
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); setMotionMode('off'); });
 if (!window.ResizeObserver) {
   window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 }
@@ -275,5 +276,31 @@ describe('OpusCMDB', () => {
     await waitFor(() => expect(h.deleteCiRelationship).toHaveBeenCalledWith('e1'));
     expect(await screen.findByText('Configuration item unlinked')).toBeTruthy();
     await waitFor(() => expect(h.getTopology.mock.calls.length).toBeGreaterThan(topoCallsBefore));
+  });
+
+  it('C11: impact list cascades by depth in full mode (depth order, ≤12 animated)', async () => {
+    setMotionMode('full');
+    const deep = Array.from({ length: 15 }, (_, i) => ({
+      asset_id: `x${i}`, asset_tag: `AST-X${i}`, name: `Node ${i}`, category: 'SERVER', depth: (i % 3) + 1,
+    }));
+    h.getImpact.mockResolvedValue({ root_asset_id: 'a1', impact_count: 15, impacted: deep } as ImpactResult);
+    renderCmdb();
+    await screen.findByText('15 impacted');
+    const rows = [...document.querySelectorAll('.op-cmdb-impactrow')];
+    expect(rows).toHaveLength(15);
+    // Depth-ordered cascade: depths read 1…1, 2…2, 3…3 down the list.
+    const depths = rows.map((r) => r.getAttribute('data-mo-depth'));
+    expect(depths).toEqual([...Array(5).fill('1'), ...Array(5).fill('2'), ...Array(5).fill('3')]);
+    // Capped: only the first 12 rows take the stagger entrance.
+    expect(rows.filter((r) => r.hasAttribute('data-mo-item'))).toHaveLength(12);
+  });
+
+  it('C11: reduced motion renders the impact list plainly with all rows present', async () => {
+    setMotionMode('reduced');
+    renderCmdb();
+    expect(await screen.findByText('1 impacted')).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('.op-cmdb-impactrow')).toBeTruthy());
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
+    expect(document.querySelector('.op-cmdb-impactrow')?.getAttribute('data-mo-depth')).toBe('1');
   });
 });
