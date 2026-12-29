@@ -13,6 +13,7 @@ import {
 import { getVelocity } from '@/api/client';
 import EmptyState from '@/components/EmptyState';
 import { useLiquidGlassThemeState } from '@/components/LiquidGlass';
+import { DUR, Skeleton, useMotionMode } from '@/motion';
 import { cn } from '@/lib/utils';
 
 type Range = '7d' | '30d';
@@ -30,6 +31,7 @@ export default function VelocityChart({ className, variant = 'glass' }: { classN
   const pillCls = variant === 'glass' ? 'liquid-glass-pill' : 'dash-pill';
   const toggleOnCls = variant === 'glass' ? 'bg-[#007AFF] text-white' : 'dash-toggle-on';
   const [range, setRange] = useState<Range>('7d');
+  const motionMode = useMotionMode();
   const { isDark } = useLiquidGlassThemeState();
   const { data, isLoading } = useQuery({
     queryKey: ['velocity', range],
@@ -56,7 +58,7 @@ export default function VelocityChart({ className, variant = 'glass' }: { classN
               onClick={() => setRange(r)}
               aria-pressed={range === r}
               className={cn(
-                'rounded-full px-3 py-1 text-[11px] font-medium transition',
+                'mo-pressable rounded-full px-3 py-1 text-[11px] font-medium transition',
                 range === r ? toggleOnCls : 'text-secondary',
               )}
             >
@@ -66,10 +68,7 @@ export default function VelocityChart({ className, variant = 'glass' }: { classN
         </div>
       </div>
       {isLoading ? (
-        <div
-          data-testid="velocity-skeleton"
-          className="h-60 w-full animate-pulse rounded-2xl bg-elevated"
-        />
+        <Skeleton shape="chart" count={1} className="h-60" />
       ) : points.length === 0 ? (
         <EmptyState
           icon={Activity}
@@ -97,8 +96,8 @@ export default function VelocityChart({ className, variant = 'glass' }: { classN
               <XAxis dataKey="day" stroke={isDark ? '#cbd5e1' : '#475569'} fontSize={11} />
               <YAxis stroke={isDark ? '#cbd5e1' : '#475569'} fontSize={11} />
               <Tooltip />
-              <Area type="monotone" dataKey="resolved" stroke="#34C759" fill="url(#algGreen)" strokeWidth={2.5} />
-              <Area type="monotone" dataKey="incidents" stroke="#007AFF" fill="url(#algBlue)" strokeWidth={2.5} />
+              <Area type="monotone" dataKey="resolved" stroke="#34C759" fill="url(#algGreen)" strokeWidth={2.5} isAnimationActive={motionMode === 'full'} animationDuration={DUR.data} />
+              <Area type="monotone" dataKey="incidents" stroke="#007AFF" fill="url(#algBlue)" strokeWidth={2.5} isAnimationActive={motionMode === 'full'} animationDuration={DUR.data} />
             </AreaChart>
           </ResponsiveContainer>
         </div>

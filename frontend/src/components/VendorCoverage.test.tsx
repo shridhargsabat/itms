@@ -110,15 +110,17 @@ describe('VendorCoverage', () => {
     expect(screen.getByText(/not a stored vendor scope/)).toBeInTheDocument();
     expect(screen.getByText(/Department = asset assignee’s department/)).toBeInTheDocument();
 
-    // List semantics + proportional bars (Laptop 6 is the category max → 100%, Monitor 3/6 → 50%).
+    // List semantics + proportional bars (Laptop 6 is the category max →
+    // scaleX(1), Monitor 3/6 → scaleX(0.5)); fills are GrowBar transforms
+    // now, so the ratio lives in `transform`, not a width %.
     const lists = screen.getAllByRole('list');
     expect(lists).toHaveLength(3);
-    const laptopBar = screen.getByText('Laptop').closest('li')?.querySelector('[aria-hidden="true"] > span') as HTMLElement;
-    expect(laptopBar.style.width).toBe('100%');
-    const monitorBar = screen.getByText('Monitor').closest('li')?.querySelector('[aria-hidden="true"] > span') as HTMLElement;
-    expect(monitorBar.style.width).toBe('50%');
-    const unassignedDeptBar = screen.getByText('Unassigned (no assignee)').closest('li')?.querySelector('[aria-hidden="true"] > span') as HTMLElement;
-    expect(unassignedDeptBar.style.width).toBe('20%');
+    const laptopBar = screen.getByText('Laptop').closest('li')?.querySelector('[aria-hidden="true"] > *') as HTMLElement;
+    expect(laptopBar.style.transform).toBe('scaleX(1)');
+    const monitorBar = screen.getByText('Monitor').closest('li')?.querySelector('[aria-hidden="true"] > *') as HTMLElement;
+    expect(monitorBar.style.transform).toBe('scaleX(0.5)');
+    const unassignedDeptBar = screen.getByText('Unassigned (no assignee)').closest('li')?.querySelector('[aria-hidden="true"] > *') as HTMLElement;
+    expect(unassignedDeptBar.style.transform).toBe('scaleX(0.2)');
   });
 
   it('hides Unassigned rows when the counters are zero and shows the per-block empty text when no assets are linked', async () => {
@@ -180,9 +182,9 @@ describe('VendorCoverage', () => {
     expect(wrap.getAttribute('style')).toContain('--neu-line');
     expect(container.querySelector('.neu-skel')).toBeNull();
     // Bar fill uses the neu accent token.
-    const laptopBar = screen.getByText('Laptop').closest('li')?.querySelector('[aria-hidden="true"] > span') as HTMLElement;
+    const laptopBar = screen.getByText('Laptop').closest('li')?.querySelector('[aria-hidden="true"] > *') as HTMLElement;
     expect(laptopBar.getAttribute('style')).toContain('--neu-accent');
-    expect(laptopBar.style.width).toBe('100%');
+    expect(laptopBar.style.transform).toBe('scaleX(1)');
   });
 
   it('neu variant uses the neu alert chrome on error', async () => {

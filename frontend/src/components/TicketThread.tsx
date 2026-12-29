@@ -17,6 +17,7 @@ import {
 } from '@/api/client';
 import type { Ticket, TicketAttachment } from '@/api/types';
 import { SlaBar } from '@/components/SlaChip';
+import { useMotionMode } from '@/motion';
 import { isStaffUser } from '@/lib/roleLabel';
 import { formatDate } from '@/lib/utils';
 
@@ -205,6 +206,29 @@ export function TicketThread({
   const changes = tl.data?.changes ?? [];
   const attachments = tl.data?.attachments ?? [];
 
+  // New-comment slide-in: the first timeline load seeds the seen-set (no
+  // entrance for existing history); ids arriving later — a just-posted
+  // comment or one from another user — keep the shared rise-sm entrance
+  // class (fade floor, full mode only). The animate-set persists so a
+  // re-render (e.g. typing the next draft) never strips the class
+  // mid-animation; the CSS animation itself runs once on mount. Ref
+  // mutation during render is idempotent under StrictMode double-render.
+  const motionMode = useMotionMode();
+  const seenCommentIdsRef = useRef<Set<string> | null>(null);
+  const animateCommentIdsRef = useRef<Set<string>>(new Set());
+  // Seed only once the timeline has actually loaded — seeding from the
+  // empty loading state would mark the whole history as "new".
+  if (seenCommentIdsRef.current === null && tl.data !== undefined) {
+    seenCommentIdsRef.current = new Set(comments.map((c) => c.id));
+  } else if (seenCommentIdsRef.current !== null) {
+    for (const c of comments) {
+      if (!seenCommentIdsRef.current.has(c.id)) {
+        seenCommentIdsRef.current.add(c.id);
+        animateCommentIdsRef.current.add(c.id);
+      }
+    }
+  }
+
   // Glass CT-07 parity: a section at the 100-row window edge means earlier
   // rows were cut server-side — name the capped section(s), don't go silent.
   const truncatedSections = [
@@ -295,7 +319,12 @@ export function TicketThread({
         if (e.kind === 'comment') {
           const c = e.comment;
           return (
-            <div key={e.key} style={{ padding: '10px 0', borderBottom: `1px solid ${v.line}` }}>
+            <div
+              key={e.key}
+              data-mo-new-comment={motionMode === 'full' && animateCommentIdsRef.current.has(c.id) ? '' : undefined}
+              className={motionMode === 'full' && animateCommentIdsRef.current.has(c.id) ? 'mo-reveal-sm' : undefined}
+              style={{ padding: '10px 0', borderBottom: `1px solid ${v.line}` }}
+            >
               <div style={{ fontSize: 12, color: v.muted, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span>{c.author_name ?? 'Unknown'} · {formatDate(c.created_at)}</span>
                 {(isAdmin || me?.id === c.author_id) && !readOnly && (

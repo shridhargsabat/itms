@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
 import { getLicenses, getWarrantyAlerts } from '@/api/client';
 import EmptyState from '@/components/EmptyState';
+import { Skeleton, staggerProps } from '@/motion';
 import { licenseDaysLeft, topExpiringAlerts } from '@/lib/chartData';
 import { cn } from '@/lib/utils';
 import type { DashboardWidgetVariant } from '@/components/VelocityChart';
@@ -57,11 +58,7 @@ export default function ExpiringSoon({ className, variant = 'glass' }: { classNa
           </span>
         </div>
         {isLoading ? (
-          <div className="space-y-2.5" data-testid="expiring-skeleton">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="h-[62px] animate-pulse rounded-[20px] bg-elevated" />
-            ))}
-          </div>
+          <Skeleton shape="row" count={3} />
         ) : total === 0 ? (
           <EmptyState
             icon={ShieldCheck}
@@ -70,12 +67,13 @@ export default function ExpiringSoon({ className, variant = 'glass' }: { classNa
           />
         ) : (
           <>
-            {warrantyRows.map((w) => (
+            {warrantyRows.map((w, i) => (
               <button
                 key={w.id}
                 type="button"
+                {...staggerProps(i)}
                 onClick={() => navigate(`/assets?search=${encodeURIComponent(w.asset_tag)}`)}
-                className={cn(rowCls, 'flex w-full cursor-pointer items-center justify-between gap-2 rounded-[20px] p-3.5 text-left transition-colors hover:bg-elevated/60')}
+                className={cn(rowCls, 'mo-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[20px] p-3.5 text-left transition-colors hover:bg-elevated/60')}
               >
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-primary">{w.name}</div>
@@ -86,12 +84,13 @@ export default function ExpiringSoon({ className, variant = 'glass' }: { classNa
                 <CountdownPill days={w.days_left} />
               </button>
             ))}
-            {licenseRows.map((l) => (
+            {licenseRows.map((l, i) => (
               <button
                 key={l.id}
                 type="button"
+                {...staggerProps(warrantyRows.length + i)}
                 onClick={() => navigate('/licenses?tab=expiring')}
-                className={cn(rowCls, 'flex w-full cursor-pointer items-center justify-between gap-2 rounded-[20px] p-3.5 text-left transition-colors hover:bg-elevated/60')}
+                className={cn(rowCls, 'mo-pressable flex w-full cursor-pointer items-center justify-between gap-2 rounded-[20px] p-3.5 text-left transition-colors hover:bg-elevated/60')}
               >
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-primary">{l.name}</div>
@@ -108,7 +107,7 @@ export default function ExpiringSoon({ className, variant = 'glass' }: { classNa
       <button
         type="button"
         onClick={() => navigate('/cmdb')}
-        className={cn(rowCls, 'w-full rounded-full py-2.5 text-xs font-semibold text-primary transition-colors hover:bg-elevated/60')}
+        className={cn(rowCls, 'mo-pressable w-full rounded-full py-2.5 text-xs font-semibold text-primary transition-colors hover:bg-elevated/60')}
       >
         Open CMDB Impact Lens →
       </button>

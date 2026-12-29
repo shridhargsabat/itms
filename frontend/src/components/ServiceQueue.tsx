@@ -11,6 +11,7 @@ import SlaChip from '@/components/SlaChip';
 import Select from '@/components/Select';
 import EmptyState from '@/components/EmptyState';
 import { Button } from '@/components/Button';
+import { Skeleton, staggerProps } from '@/motion';
 import type { DashboardWidgetVariant } from '@/components/VelocityChart';
 import { cn } from '@/lib/utils';
 
@@ -210,11 +211,7 @@ export default function ServiceQueue({ className, variant = 'glass' }: { classNa
           </div>
         </div>
         {isLoading ? (
-          <div className="space-y-2">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-16 animate-pulse rounded-[20px] bg-elevated" />
-            ))}
-          </div>
+          <Skeleton shape="row" count={4} />
         ) : isError ? (
           <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3">
             <p className="text-sm text-red-700 dark:text-red-400">
@@ -250,10 +247,11 @@ export default function ServiceQueue({ className, variant = 'glass' }: { classNa
         ) : (
           <>
           <div className="space-y-2">
-            {rows.map((t) => (
+            {rows.map((t, i) => (
               <button
                 key={t.id}
                 type="button"
+                {...staggerProps(i)}
                 onClick={() => {
                   setSelectedId(t.id);
                   setSnapshot(t);
@@ -301,7 +299,7 @@ export default function ServiceQueue({ className, variant = 'glass' }: { classNa
           <>
             <div
               data-testid="service-queue-scrim"
-              className="fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm"
+              className="mo-scrim fixed inset-0 z-[60] bg-black/40 backdrop-blur-sm"
               onClick={close}
             />
             <div
@@ -311,7 +309,7 @@ export default function ServiceQueue({ className, variant = 'glass' }: { classNa
               aria-modal="true"
               tabIndex={-1}
               aria-label={`Inspect ${selected.ticket_number}`}
-              className={cn(panelCls, 'fixed inset-y-0 right-0 z-[60] w-full max-w-md overflow-y-auto p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]')}
+              className={cn('mo-drawer', panelCls, 'fixed inset-y-0 right-0 z-[60] w-full max-w-md overflow-y-auto p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]')}
             >
             <div className="flex flex-col justify-between gap-6">
               <div className="space-y-4">

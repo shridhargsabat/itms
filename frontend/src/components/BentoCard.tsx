@@ -2,6 +2,7 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import type { MetricBucket } from '@/api/types';
 import { LiquidGlassSurface } from '@/components/LiquidGlass';
+import { GrowBar } from '@/motion';
 
 /**
  * Bento-box card shell: token-based surface with rounded-2xl edges, hover
@@ -17,10 +18,14 @@ export default function BentoCard({
     <LiquidGlassSurface
       variant="card"
       interactive
+      data-mo-lift=""
       {...rest}
       className={cn(
-        'min-w-0 rounded-2xl p-4 transition-all duration-150 sm:p-5',
-        'liquid-glass-panel rounded-[26px] hover:-translate-y-0.5',
+        // Hover lift + press come from the shared .mo-pressable binding:
+        // lift only under (hover: hover) in full mode, press scale fades to
+        // opacity in reduced mode (motion.css). No raw-duration transitions.
+        'mo-pressable min-w-0 rounded-2xl p-4 sm:p-5',
+        'liquid-glass-panel rounded-[26px]',
         className,
       )}
     >
@@ -61,12 +66,17 @@ export function BucketBar({
   return (
     <div className="space-y-2.5">
       <div className="flex h-1.5 overflow-hidden rounded-full bg-elevated">
-        {buckets.map((b) => (
+        {buckets.map((b, i) => (
           <div
             key={b.key}
-            className={BUCKET_COLORS[b.key] ?? 'bg-elevated2'}
             style={{ width: `${(b.count / total) * 100}%` }}
-          />
+          >
+            <GrowBar
+              ratio={1}
+              index={i}
+              className={cn('h-full rounded-full', BUCKET_COLORS[b.key] ?? 'bg-elevated2')}
+            />
+          </div>
         ))}
       </div>
       <div className="space-y-0.5">
