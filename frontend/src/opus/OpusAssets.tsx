@@ -53,6 +53,7 @@ import { money } from '@/opus/money';
 import { allowedAssetStatuses, bulkAllowedAssetStatuses } from '@/lib/assetStatus';
 import { pretty } from '@/lib/utils';
 import { useClientPagination } from '@/lib/usePagination';
+import { AnimatedNumber, Stagger, celebrate } from '@/motion';
 
 /**
  * Opus Assets (F4, #450) — prototype "Who has what" grouped by holder,
@@ -1124,8 +1125,12 @@ export default function OpusAssets() {
       </div>
 
       {isAdmin && selectedIds.size > 0 && (
-        <div className="op-asset-bulkbar" role="region" aria-label="Bulk actions">
-          <span>{selectedIds.size} selected</span>
+        // mo-sheet: the shared in-place entrance (transform/opacity only,
+        // full mode). The bar mounts only as the direct result of the
+        // user's selection, so the slide itself adds no layout shift —
+        // geometry does not animate, only the transform does.
+        <div className="op-asset-bulkbar mo-sheet" role="region" aria-label="Bulk actions">
+          <span><AnimatedNumber value={selectedIds.size} /> selected</span>
           <button type="button" className="op-btn" onClick={() => { setBulkStatus('IN_STOCK'); setBulkAction('status'); }}>
             <Tags aria-hidden="true" /> Status…
           </button>
@@ -1176,7 +1181,10 @@ export default function OpusAssets() {
         )
       ) : (
         <>
-          <div className="op-holders">
+          {/* Holder groups stagger in capped at 12 items (Stagger's own
+              cap); sections keep their keys across background refetches,
+              so entrances never replay for already-shown holders. */}
+          <Stagger className="op-holders">
             {groups.map((g) => (
               <section key={g.key} className="op-holder" aria-label={g.title}>
                 <h2>
@@ -1186,7 +1194,7 @@ export default function OpusAssets() {
                 <ul>{g.items.map(renderRow)}</ul>
               </section>
             ))}
-          </div>
+          </Stagger>
 
           <OpusPagination
             page={page}
@@ -1220,6 +1228,7 @@ export default function OpusAssets() {
             onDone={() => {
               setAddOpen(false);
               refresh();
+              celebrate({ kind: 'check' });
               showToast('Asset added');
             }}
           />

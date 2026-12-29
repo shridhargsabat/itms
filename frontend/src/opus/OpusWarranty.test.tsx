@@ -4,11 +4,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusWarranty from './OpusWarranty';
 import type { Asset, WarrantyAlert } from '@/api/types';
+import { setMotionMode } from '@/motion/testing';
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.resetAllMocks();
+  setMotionMode('off');
 });
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -116,13 +118,14 @@ function setUser(role = 'ADMIN') {
 
 function renderWarranty() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const res = render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
         <OpusWarranty />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return Object.assign(res, { qc });
 }
 
 beforeEach(() => {
@@ -297,5 +300,108 @@ describe('OpusWarranty', () => {
     await screen.findByText('Dell Latitude 7440');
     expect(screen.queryByRole('button', { name: /Extend cover for/ })).toBeNull();
     expect(screen.getAllByRole('button', { name: 'View asset' }).length).toBeGreaterThan(0);
+  });
+
+  it('C7: rows cascade with one shared 12-item cap across all three groups', async () => {
+    setMotionMode('full');
+    const month = Array.from({ length: 20 }, (_, i) =>
+      alert({ id: `cm${i}`, asset_tag: `AST-CM${i}`, name: `Month Device ${i}`, days_left: 10, warranty_expiry: isoIn(10) }),
+    );
+    const quarter = Array.from({ length: 20 }, (_, i) =>
+      alert({ id: `cq${i}`, asset_tag: `AST-CQ${i}`, name: `Quarter Device ${i}`, days_left: 60, warranty_expiry: isoIn(60) }),
+    );
+    const out = Array.from({ length: 20 }, (_, i) =>
+      alert({ id: `co${i}`, asset_tag: `AST-CO${i}`, name: `Out Device ${i}`, days_left: -5, warranty_expiry: isoIn(-5) }),
+    );
+    mockAlerts.mockImplementation(async (scope?: string) => {
+      if (scope === 'expired') return out;
+      if (scope === 'expiring') return [...month, ...quarter];
+      return [...out, ...month, ...quarter];
+    });
+    mockListAssets.mockResolvedValue({ items: [], total: 0 });
+    renderWarranty();
+    await screen.findByText('Month Device 0');
+    await screen.findByText('Quarter Device 0');
+    await screen.findByText('Out Device 0');
+    expect(document.querySelectorAll('.op-warr-row')).toHaveLength(60);
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(12);
+  });
+
+  it('C7: reduced motion renders rows plainly with no cascade and no pill override', async () => {
+    setMotionMode('reduced');
+    renderWarranty();
+    await screen.findByText('Dell Latitude 7440');
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
+    expect(document.querySelector('[data-mo-list="plain"]')).toBeTruthy();
+    const selected = screen.getByRole('tab', { name: 'All' });
+    expect(selected.getAttribute('aria-selected')).toBe('true');
+    expect((selected as HTMLElement).style.background).toBe('');
+  });
+
+  it('C7: tab pill exists once, tracks data-mo-key, and selected tab transparentizes only in full mode', async () => {
+    setMotionMode('full');
+    renderWarranty();
+    await screen.findByText('Dell Latitude 7440');
+    const tablist = screen.getByRole('tablist', { name: 'Warranty views' });
+    expect(tablist.querySelectorAll('[data-mo-indicator]')).toHaveLength(1);
+    // Regression: the hook must measure on first mount (the tablist only
+    // renders after loading). jsdom offsets are 0, so a measured pill
+    // reads width 0px/translate(0px, 0px); an unmeasured pill stays ''.
+    const pill = tablist.querySelector('[data-mo-indicator]') as HTMLElement;
+    expect(pill.style.width).toBe('0px');
+    expect(pill.style.transform).toBe('translate(0px)');
+    expect(screen.getByRole('tab', { name: 'Expired' }).getAttribute('data-mo-key')).toBe('expired');
+    const all = screen.getByRole('tab', { name: 'All' }) as HTMLElement;
+    const expired = screen.getByRole('tab', { name: 'Expired' }) as HTMLElement;
+    expect(all.style.backgroundColor).toBe('transparent');
+    expect(expired.style.background).toBe('');
+    fireEvent.click(expired);
+    await waitFor(() => expect(expired.style.backgroundColor).toBe('transparent'));
+    expect(all.style.background).toBe('');
+    expect(tablist.querySelectorAll('[data-mo-indicator]')).toHaveLength(1);
+  });
+
+  it('C7: an extended row leaves the list in-flow without stealing focus', async () => {
+    setMotionMode('full');
+    let extended = false;
+    mockExtend.mockImplementation(async (id: string) => {
+      extended = true;
+      return assetFor(SOON, { id, warranty_expiry: isoIn(375) });
+    });
+    mockAlerts.mockImplementation(async (scope?: string) => {
+      const expiring = extended ? [MID, NEAR_EOL] : [SOON, MID, NEAR_EOL];
+      if (scope === 'expired') return [OLD];
+      if (scope === 'expiring') return expiring;
+      return [OLD, ...expiring];
+    });
+    renderWarranty();
+    const btn = await screen.findByRole('button', { name: /Extend cover for Dell Latitude 7440/ });
+    btn.focus();
+    expect(document.activeElement).toBe(btn);
+    fireEvent.click(btn);
+    await waitFor(
+      () => {
+        expect(screen.queryByRole('button', { name: /Extend cover for Dell Latitude 7440/ })).toBeNull();
+      },
+      { timeout: 4000 },
+    );
+    expect(await screen.findByText(/Cover on AST-1001 extended by a year/)).toBeTruthy();
+    // The exit moved focus nowhere: the unmounted button drops focus to
+    // <body> rather than the list grabbing it for another row/control.
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('C7: background refetch keeps row DOM nodes (entrances never replay)', async () => {
+    setMotionMode('full');
+    const { qc } = renderWarranty();
+    await screen.findByText('Dell Latitude 7440');
+    const wrap = document.querySelector('.op-warr-row-wrap');
+    expect(wrap).toBeTruthy();
+    const callsBefore = mockAlerts.mock.calls.length;
+    await qc.invalidateQueries({ queryKey: ['alerts'] });
+    await waitFor(() => expect(mockAlerts.mock.calls.length).toBeGreaterThan(callsBefore));
+    await screen.findByText('Dell Latitude 7440');
+    expect(document.querySelector('.op-warr-row-wrap')).toBe(wrap);
+    expect(wrap?.isConnected).toBe(true);
   });
 });

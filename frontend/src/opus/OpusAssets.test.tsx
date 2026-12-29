@@ -4,11 +4,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusAssets from './OpusAssets';
 import type { Asset } from '@/api/types';
+import { setMotionMode } from '@/motion/testing';
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.resetAllMocks();
+  setMotionMode('off');
 });
 
 window.HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -32,6 +34,7 @@ const {
   mockVendors,
   mockLocations,
   mockMasters,
+  mockCelebrate,
 } = vi.hoisted(() => ({
   mockListAssets: vi.fn(),
   mockExtend: vi.fn(),
@@ -46,7 +49,12 @@ const {
   mockVendors: vi.fn(),
   mockLocations: vi.fn(),
   mockMasters: vi.fn(),
+  mockCelebrate: vi.fn(),
 }));
+vi.mock('@/motion', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('@/motion')>();
+  return { ...mod, celebrate: (...a: unknown[]) => mockCelebrate(...a) };
+});
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
   return {
@@ -138,13 +146,14 @@ function setUser(role = 'ADMIN') {
 
 function renderAssets(initialEntry = '/assets') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const res = render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[initialEntry]}>
         <OpusAssets />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return Object.assign(res, { qc });
 }
 
 beforeEach(() => {
@@ -330,6 +339,81 @@ describe('OpusAssets', () => {
     renderAssets('/assets?open=a2');
     const dialog = await screen.findByRole('dialog', { name: /HP ProBook 450/ });
     expect(within(dialog).getByText('AST-0002')).toBeTruthy();
+  });
+
+  it('C7: a 200-row page animates at most 12 holder groups (shared cap)', async () => {
+    setMotionMode('full');
+    const many = Array.from({ length: 200 }, (_, i) =>
+      asset({
+        id: `m${i}`,
+        asset_tag: `AST-9${String(i).padStart(3, '0')}`,
+        name: `Device ${i}`,
+        status: 'ASSIGNED',
+        assigned_to_user_id: `holder-${i}`,
+        assigned_user_name: `Holder ${i}`,
+      }),
+    );
+    mockListAssets.mockResolvedValue({ items: many, total: many.length });
+    renderAssets();
+    await screen.findByRole('button', { name: /Device 0,/ });
+    expect(document.querySelectorAll('.op-asset-row')).toHaveLength(200);
+    const animated = document.querySelectorAll('[data-mo-item]');
+    expect(animated.length).toBeGreaterThan(0);
+    expect(animated.length).toBeLessThanOrEqual(12);
+  });
+
+  it('C7: reduced motion renders holder groups with content and no entrances', async () => {
+    setMotionMode('reduced');
+    renderAssets();
+    await screen.findByRole('button', { name: /Dell Latitude 7440/ });
+    expect(screen.getByText('Priya Sharma')).toBeTruthy();
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
+    expect(document.querySelectorAll('.mo-stagger-item')).toHaveLength(0);
+  });
+
+  it('C7: bulk bar slides in via mo-sheet with an animated selection count, without remounting holders', async () => {
+    renderAssets();
+    await screen.findByRole('button', { name: /Dell Latitude 7440/ });
+    const holderBefore = document.querySelector('.op-holder');
+    expect(holderBefore).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/Select Dell Latitude 7440/));
+    const bar = await screen.findByRole('region', { name: 'Bulk actions' });
+    expect(bar.classList.contains('mo-sheet')).toBe(true);
+    const count = bar.querySelector('[data-mo-number]');
+    expect(count?.textContent).toBe('1');
+    expect(bar.textContent).toContain('selected');
+    // The content below the bar is not remounted by the bar appearing.
+    expect(document.querySelector('.op-holder')).toBe(holderBefore);
+    fireEvent.click(screen.getByLabelText(/Select HP ProBook 450/));
+    await waitFor(() => expect(count?.textContent).toBe('2'));
+  });
+
+  it('C7: background refetch keeps holder DOM nodes (entrances never replay)', async () => {
+    setMotionMode('full');
+    const { qc } = renderAssets();
+    await screen.findByRole('button', { name: /Dell Latitude 7440/ });
+    const section = document.querySelector('.op-holder');
+    expect(section).toBeTruthy();
+    const callsBefore = mockListAssets.mock.calls.length;
+    await qc.invalidateQueries({ queryKey: ['assets'] });
+    await waitFor(() => expect(mockListAssets.mock.calls.length).toBeGreaterThan(callsBefore));
+    await screen.findByRole('button', { name: /Dell Latitude 7440/ });
+    expect(document.querySelector('.op-holder')).toBe(section);
+    expect(section?.isConnected).toBe(true);
+  });
+
+  it("C7: celebrate('check') fires when an asset is added", async () => {
+    renderAssets();
+    await screen.findByRole('button', { name: /Dell Latitude 7440/ });
+    fireEvent.click(screen.getByRole('button', { name: /Add asset/i }));
+    const dialog = await screen.findByRole('dialog', { name: /Add Asset/ });
+    const nameInput = dialog.querySelector('#asset-name') as HTMLInputElement;
+    expect(nameInput).toBeTruthy();
+    fireEvent.change(nameInput, { target: { value: 'New Test Laptop' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add Asset' }));
+    await waitFor(() => expect(mockCreate).toHaveBeenCalled());
+    await waitFor(() => expect(mockCelebrate).toHaveBeenCalledWith({ kind: 'check' }));
+    expect(await screen.findByText('Asset added')).toBeTruthy();
   });
 });
 
