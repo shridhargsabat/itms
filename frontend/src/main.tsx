@@ -13,6 +13,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { LoaderCircle } from 'lucide-react';
 import './index.css';
+import '@/motion/motion.css';
 import '@/calm/calm.css';
 import '@/console/console.css';
 import '@/neu/neu.css';
@@ -38,6 +39,7 @@ import { OpusPortalGate, shouldRedirectToPortal } from '@/opus/OpusPortalShell';
 import { getCachedUser, getRoles, shouldRetryQuery } from '@/api/client';
 import { isStaffUser } from '@/lib/roleLabel';
 import { captureInstallPrompt, initSwUpdateHandling } from '@/lib/pwa';
+import { MotionProvider } from '@/motion/MotionProvider';
 import { reloadOnceForStaleBundle } from '@/lib/chunkRecovery';
 
 captureInstallPrompt();
@@ -110,6 +112,7 @@ function RouteFallback() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    <MotionProvider>
     <QueryClientProvider client={queryClient}>
       {/* GL-QA-03 (#348): the offline banner mounts at the app shell, NOT in
           Layout behind RequireAuth — a cold/offline first navigation (auth
@@ -178,5 +181,6 @@ createRoot(document.getElementById('root')!).render(
         </Suspense>
       </BrowserRouter>
     </QueryClientProvider>
+    </MotionProvider>
   </StrictMode>,
 );

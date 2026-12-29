@@ -1,5 +1,11 @@
 import '@testing-library/jest-dom/vitest';
 
+// Motion defaults to 'off' in tests: primitives render their final state
+// synchronously. Tests that exercise motion opt in via setMotionMode('full')
+// from '@/motion/testing' (or a MotionProvider mode prop).
+(window as unknown as { __ITMS_MOTION_MODE__?: string }).__ITMS_MOTION_MODE__ = 'off';
+document.documentElement.dataset.motion = 'off';
+
 // jsdom lacks window.matchMedia; theme.ts (watchSystemTheme) and several
 // components call it on mount. Provide the standard minimal stub.
 if (!window.matchMedia) {
