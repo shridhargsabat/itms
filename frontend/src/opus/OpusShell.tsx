@@ -97,11 +97,22 @@ const PHONE_NAV_QUERY = '(max-width: 640px)';
  * queryFn + staleTime, so TanStack dedupes — no extra request),
  * hidden at 0/undefined. aria-hidden keeps the link's accessible
  * name exactly "Tickets" — the pill is visual-only.
+ *
+ * The inline maxWidth/overflow exemption overrides opus.css's
+ * `.op-tab span { max-width: 100%; overflow: hidden }` label rule:
+ * on the phone tab the badge is a span inside .op-tab, so without
+ * it the pill would be capped to the 20px icon wrapper and counts
+ * ≥10 would clip to one digit (gate t_ff89e353). Harmless on the
+ * desktop strip, where that rule does not apply.
  */
 function TicketCountBadge({ count, className }: { count: number | undefined; className?: string }) {
   if (!count) return null;
   return (
-    <span className={className ? `op-count ${className}` : 'op-count'} aria-hidden="true">
+    <span
+      className={className ? `op-count ${className}` : 'op-count'}
+      style={{ maxWidth: 'none', overflow: 'visible' }}
+      aria-hidden="true"
+    >
       {count}
     </span>
   );

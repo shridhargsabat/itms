@@ -473,6 +473,25 @@ describe('OpusShell phone bottom tab bar (#485)', () => {
     expect(link.querySelector('.op-count')?.getAttribute('aria-hidden')).toBe('true');
   });
 
+  // Gate regression: the phone badge sits inside .op-tab, whose
+  // `.op-tab span` label rule caps spans at the tab/icon width
+  // (max-width: 100%; overflow: hidden) — a 2-digit count must not
+  // be clipped to one digit. The badge carries an inline exemption
+  // (maxWidth/overflow cleared) so it sizes to its full text.
+  it('renders a 2-digit count in full on the Tickets tab (no .op-tab span clip)', async () => {
+    mockPhoneWidth();
+    mockMetrics.mockResolvedValue(metricsWith(12));
+    setUser('ADMIN');
+    renderShell();
+    const nav = await screen.findByRole('navigation', { name: 'Primary' });
+    const link = within(nav).getByRole('link', { name: 'Tickets' });
+    await waitFor(() => expect(link.querySelector('.op-count')?.textContent).toBe('12'));
+    const badge = link.querySelector<HTMLElement>('.op-count');
+    expect(badge).toBeTruthy();
+    expect(badge?.style.maxWidth).toBe('none');
+    expect(badge?.style.overflow).toBe('visible');
+  });
+
   it('non-staff drops the Licenses tab and never gets Dashboard/Apps/Reports, even in the sheet', async () => {
     mockPhoneWidth();
     setUser('EMPLOYEE');
