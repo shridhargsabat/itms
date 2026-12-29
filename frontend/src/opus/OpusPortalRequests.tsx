@@ -14,6 +14,7 @@ import {
   PortalTracker,
 } from './OpusPortalShared';
 import { OpusEmptyState } from './ui';
+import { staggerProps } from '@/motion';
 
 const resolvedLast = (a: { status: string }, b: { status: string }) =>
   Number(a.status === 'RESOLVED' || a.status === 'CLOSED') - Number(b.status === 'RESOLVED' || b.status === 'CLOSED');
@@ -67,8 +68,8 @@ export default function OpusPortalRequests() {
         <PortalError error={tickets.error} fallback="Could not load your requests." onRetry={() => void tickets.refetch()} />
       ) : mine.length ? (
         <ul className="op-p-requests">
-          {mine.map((t) => (
-            <li key={t.id}>
+          {mine.map((t, i) => (
+            <li key={t.id} {...staggerProps(i)}>
               <button type="button" onClick={() => setOpen(t.id)}>
                 <span>
                   <b>{t.title}</b>

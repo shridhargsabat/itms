@@ -4,6 +4,7 @@ import { getPortalAssets } from '@/api/client';
 import { AskItDialog, type AskPreset, DeviceDrawing, PortalError, PortalHead, PortalLoading, categoryLabel, relative } from './OpusPortalShared';
 import { Laptop } from 'lucide-react';
 import { OpusEmptyState } from './ui';
+import { staggerProps } from '@/motion';
 
 export default function OpusPortalDevices() {
   const [ask, setAsk] = useState<AskPreset | null>(null);
@@ -20,8 +21,8 @@ export default function OpusPortalDevices() {
         <>
           {!assets.data?.length && <OpusEmptyState icon={Laptop} title="No devices yet" description="Devices IT has assigned to you will appear here." />}
           <ul className="op-p-devices">
-            {assets.data?.map((a) => (
-              <li key={a.id}>
+            {assets.data?.map((a, i) => (
+              <li key={a.id} {...staggerProps(i)}>
                 <DeviceDrawing category={a.category} />
                 <div>
                   <h2>{a.name ?? a.asset_tag}</h2>

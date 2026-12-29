@@ -13,6 +13,7 @@ import { PRIORITIES, TICKET_TYPES } from '@/api/types';
 import Select from '@/components/Select';
 import AiWriteAssist from '@/components/AiWriteAssist';
 import { OpusDrawer, OpusModal } from './OpusDialog';
+import { PageReveal, staggerProps } from '@/motion';
 import { Who } from './ui';
 
 /** Portal formatters (prototype lib/domain.ts, null-safe). */
@@ -101,13 +102,13 @@ export function PortalError({ error, fallback, onRetry }: { error: unknown; fall
 
 export function PortalHead({ title, children, end }: { title: string; children?: ReactNode; end?: ReactNode }) {
   return (
-    <header className="op-p-head">
+    <PageReveal as="header" className="op-p-head">
       <div>
         <h1>{title}</h1>
         {children && <p>{children}</p>}
       </div>
       {end}
-    </header>
+    </PageReveal>
   );
 }
 
@@ -121,8 +122,12 @@ export function PortalTracker({ status }: { status: TicketStatus | string }) {
   const at = trackerStep(status);
   return (
     <ol className="op-p-tracker" aria-label={`Progress: ${TRACKER_STEPS[at]}`}>
+      {/* The fill reads in sequence: each step rides the shared stagger
+          (≤12 cap, steps are 3) so Sent → Being worked on → Solved rises
+          in order on mount. staggerProps is {} in reduced/off mode, so
+          reduced motion shows the final done state immediately. */}
       {TRACKER_STEPS.map((s, i) => (
-        <li key={s} className={i <= at ? 'done' : ''}>
+        <li key={s} className={i <= at ? 'done' : ''} {...staggerProps(i)}>
           {s}
         </li>
       ))}
@@ -380,13 +385,16 @@ export function ConversationSheet({ ticket, onClose }: { ticket: Ticket; onClose
           </p>
         ) : (
           <ol className="op-p-thread">
-            <li>
+            {/* Keyed rows keep their DOM node across refetches, so only a
+                newly posted reply (a fresh mount) slides in; existing
+                entries never replay their entrance. */}
+            <li {...staggerProps(0)}>
               <Who name={ticket.requester_name} />
               <time>{fmtShort(ticket.created_at)}</time>
               <p>{ticket.description || 'No details given.'}</p>
             </li>
-            {timeline.data?.comments.map((c) => (
-              <li key={c.id}>
+            {timeline.data?.comments.map((c, i) => (
+              <li key={c.id} {...staggerProps(i + 1)}>
                 <Who name={c.author_name ?? (c.author_id === me?.id ? me?.name : null)} />
                 <time>{fmtShort(c.created_at)}</time>
                 <p>{c.body}</p>

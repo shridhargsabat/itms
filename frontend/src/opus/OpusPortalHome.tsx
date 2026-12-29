@@ -17,12 +17,13 @@ import {
   useDebounced,
 } from './OpusPortalShared';
 import { OpusEmptyState } from './ui';
+import { PageReveal, staggerProps } from '@/motion';
 
-function HelpCard({ article, onAsk }: { article: KbArticle; onAsk: () => void }) {
+function HelpCard({ article, onAsk, index }: { article: KbArticle; onAsk: () => void; index: number }) {
   const [fixed, setFixed] = useState(false);
   const paragraphs = article.body.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   return (
-    <div className="op-p-answer">
+    <div className="op-p-answer" {...staggerProps(index)}>
       <h2>{article.title}</h2>
       {paragraphs.map((p, i) => (
         <p key={i}>{p}</p>
@@ -73,7 +74,11 @@ export default function OpusPortalHome() {
 
   return (
     <div className="op-p-home">
-      <div className="op-p-hello">
+      {/* Hero reveal: PageReveal sequences the greeting, ask box, topic
+          chips and answers. The hero element itself is mounted outside
+          every query conditional, so the pending→success swap in
+          .op-p-mine below never remounts (and never replays) it. */}
+      <PageReveal as="div" className="op-p-hello">
         <h1>Hi {firstName}, what do you need?</h1>
         <label className="op-p-ask">
           <Search aria-hidden="true" className="h-5 w-5 shrink-0" />
@@ -107,11 +112,11 @@ export default function OpusPortalHome() {
           </div>
         )}
         <div aria-live="polite">
-          {found.map((k) => (
-            <HelpCard key={k.id} article={k} onAsk={() => setAsk({ subject: q.trim() || k.title, ticketType: 'SERVICE_REQUEST' })} />
+          {found.map((k, i) => (
+            <HelpCard key={k.id} index={i} article={k} onAsk={() => setAsk({ subject: q.trim() || k.title, ticketType: 'SERVICE_REQUEST' })} />
           ))}
           {words.length > 0 && suggest.isFetched && found.length === 0 && (
-            <div className="op-p-answer">
+            <div className="op-p-answer" {...staggerProps(0)}>
               <h2>No article covers that yet</h2>
               <div className="op-p-actions">
                 <button type="button" className="op-btn primary" onClick={() => setAsk({ subject: q.trim(), ticketType: 'SERVICE_REQUEST' })}>
@@ -121,7 +126,7 @@ export default function OpusPortalHome() {
             </div>
           )}
         </div>
-      </div>
+      </PageReveal>
 
       <div className="op-p-mine">
         {summary.isPending ? (
@@ -150,8 +155,8 @@ export default function OpusPortalHome() {
               </header>
               {openRecent.length ? (
                 <ul className="op-p-requests">
-                  {openRecent.map((t) => (
-                    <li key={t.id}>
+                  {openRecent.map((t, i) => (
+                    <li key={t.id} {...staggerProps(i)}>
                       <button type="button" onClick={() => navigate(`/portal/tickets?open=${t.id}`)}>
                         <span>
                           <b>{t.title}</b>
@@ -175,10 +180,10 @@ export default function OpusPortalHome() {
               </header>
               {(summary.data?.devices ?? []).length ? (
                 <ul className="op-p-shelf">
-                  {(summary.data?.devices ?? []).map((a) => {
+                  {(summary.data?.devices ?? []).map((a, i) => {
                     const cover = coverOf(a.warranty_expiry);
                     return (
-                      <li key={a.id}>
+                      <li key={a.id} {...staggerProps(i)}>
                         <DeviceDrawing category={a.category} />
                         <b>{a.name ?? a.asset_tag}</b>
                         <small>
