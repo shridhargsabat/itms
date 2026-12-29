@@ -105,6 +105,17 @@ describe('motion.css visibility-safety pins', () => {
       expect(body).not.toMatch(/transform|filter|will-change/);
     }
   });
+
+  it('exit ghosts suppress descendant entrances (root WAAPI exit untouched)', () => {
+    expect(css).toMatch(/\.mo-ghost \*\s*\{[^}]*animation:\s*none !important/);
+    expect(css).toMatch(/\.mo-ghost \*\s*\{[^}]*transition:\s*none !important/);
+    // Not on the root itself: the root carries the WAAPI exit animation.
+    expect(css).not.toMatch(/\.mo-ghost\s*\{[^}]*animation:\s*none/);
+  });
+
+  it('indicator is hidden unless full mode (never an opaque blank pill)', () => {
+    expect(css).toMatch(/html:not\(\[data-motion="full"\]\) \.mo-indicator\s*\{[^}]*display:\s*none/);
+  });
 });
 
 describe('index.css reduced-motion kill switch', () => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   BarChart3,
@@ -350,12 +350,15 @@ function useGhostNodeRef(targetRef: RefObject<HTMLDivElement | null>): RefObject
  * a lazily-loaded/async view may only reach the saved height a few
  * frames (or one data fetch) later. This retries (rAF, ~2s) until the
  * document can scroll to the saved offset, then lands within a frame —
- * and stands down the moment the user scrolls themselves. Fresh
- * navigations (no saved offset) are left to useScrollMemory's scroll-top.
+ * and stands down the moment the user scrolls themselves. POP only
+ * (Back/Forward): a PUSH/REPLACE into a previously visited route is a
+ * fresh navigation and stays at top (useScrollMemory scrolls there).
  */
 export function useShellScrollRestore(pathname: string): void {
   useScrollMemory(pathname);
+  const navType = useNavigationType();
   useEffect(() => {
+    if (navType !== 'POP') return;
     let saved: number | null = null;
     try {
       const raw = sessionStorage.getItem(`mo-scroll:${pathname}`);
@@ -391,7 +394,7 @@ export function useShellScrollRestore(pathname: string): void {
       window.removeEventListener('wheel', stopOnUserScroll);
       window.removeEventListener('touchmove', stopOnUserScroll);
     };
-  }, [pathname]);
+  }, [pathname, navType]);
 }
 
 export default function OpusShell() {

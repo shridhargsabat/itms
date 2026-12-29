@@ -18,10 +18,11 @@
 /* ---- sliding indicator pills ---- */
 /* The nav is a horizontal scroller; the pill must anchor to its padding
    box so offsetLeft measurements (useSlidingIndicator) line up and the
-   pill scrolls with the items. Links sit above it (z-index) and, only
-   while the pill is painting (mo-ind-on, full mode), drop their own
-   .on background — in reduced/off the .on tint/fill stays the fallback
-   and the pill is a same-colour duplicate at the same spot. */
+   pill scrolls with the items. Links ALWAYS sit above the pill
+   (position:relative + z-index in every mode) so the active label/icon
+   can never be covered; only while the pill is painting (mo-ind-on,
+   full mode — the pill is display:none otherwise, see motion.css) do
+   links drop their own .on background. */
 [data-family="opus"] .op-nav {
   position: relative;
 }
@@ -38,8 +39,8 @@
   border-radius: var(--op-radius);
   z-index: 0;
 }
-[data-family="opus"] .op-nav.mo-ind-on .op-navlink,
-[data-family="opus"] .op-tabbar.mo-ind-on .op-tab {
+[data-family="opus"] .op-nav .op-navlink,
+[data-family="opus"] .op-tabbar .op-tab {
   position: relative;
   z-index: 1;
 }

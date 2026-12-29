@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { lazy, type ComponentType } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,11 +86,14 @@ function mockPhoneWidth(phone = true) {
   })) as unknown as typeof window.matchMedia;
 }
 
-function renderShell(extraRoutes: Array<{ path: string; element: React.ReactNode }> = []) {
+function renderShell(
+  extraRoutes: Array<{ path: string; element: React.ReactNode }> = [],
+  initialPath = '/',
+) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={['/']}>
+      <MemoryRouter initialEntries={[initialPath]}>
         <Routes>
           <Route element={<OpusShell />}>
             <Route path="/" element={<div>today page</div>} />
@@ -104,6 +107,15 @@ function renderShell(extraRoutes: Array<{ path: string; element: React.ReactNode
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
+  );
+}
+
+function BackButton() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      go back
+    </button>
   );
 }
 
@@ -260,6 +272,85 @@ describe('C1 scroll memory', () => {
       Reflect.deleteProperty(window, 'innerHeight');
     }
   });
+
+  it('clicking into a previously visited route (PUSH) goes to top, never restores', async () => {
+    setUser('ADMIN');
+    sessionStorage.setItem('mo-scroll:/tickets', '480');
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      configurable: true,
+      get: () => 2000,
+    });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    try {
+      renderShell();
+      const ticketsLink = await screen.findByRole('link', { name: 'Tickets' });
+      await screen.findByText('today page');
+      scrollTo.mockClear();
+      fireEvent.click(ticketsLink);
+      expect(await screen.findByText('tickets page')).toBeTruthy();
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 0));
+      // Give any (incorrect) restore rAF a chance to fire, then assert absent.
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 80));
+      });
+      expect(scrollTo).not.toHaveBeenCalledWith(0, 480);
+    } finally {
+      Reflect.deleteProperty(document.documentElement, 'scrollHeight');
+      Reflect.deleteProperty(window, 'innerHeight');
+    }
+  });
+
+  it('actual browser Back (POP) restores the saved position', async () => {
+    setUser('ADMIN');
+    sessionStorage.setItem('mo-scroll:/tickets', '480');
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      configurable: true,
+      get: () => 2000,
+    });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+    let y = 480;
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y });
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation((_x, yy) => {
+      y = yy as number;
+    });
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={['/tickets']}>
+            <Routes>
+              <Route element={<OpusShell />}>
+                <Route path="/tickets" element={<div>tickets page</div>} />
+                <Route
+                  path="/"
+                  element={
+                    <BackButton />
+                  }
+                />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+      await screen.findByText('tickets page');
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 480));
+      // PUSH to Today: top again, and the 480 Tickets offset is re-saved.
+      fireEvent.click(await screen.findByRole('link', { name: 'Today' }));
+      await screen.findByRole('button', { name: 'go back' });
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 0));
+      expect(sessionStorage.getItem('mo-scroll:/tickets')).toBe('480');
+      scrollTo.mockClear();
+      // POP back to Tickets: the saved 480 must come back.
+      fireEvent.click(screen.getByRole('button', { name: 'go back' }));
+      await screen.findByText('tickets page');
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, 480));
+    } finally {
+      Reflect.deleteProperty(document.documentElement, 'scrollHeight');
+      Reflect.deleteProperty(window, 'innerHeight');
+      Reflect.deleteProperty(window, 'scrollY');
+    }
+  });
 });
 
 describe('C1 sliding indicators', () => {
@@ -321,6 +412,35 @@ describe('C1 sliding indicators', () => {
     const nav = (await screen.findByRole('link', { name: 'Today' })).closest('nav') as HTMLElement;
     expect(nav.className).not.toContain('mo-ind-on');
     expect(nav.querySelector('[data-mo-indicator]')).toBeTruthy();
+  });
+
+  it('pill remeasures when nav children insert before the active item (delayed roles)', async () => {
+    setMotionMode('full');
+    // Custom staff role: its tier is only known once /roles resolves, so
+    // Dashboard is absent (and Tickets sits one slot left) until then.
+    setUser('OPS_LEAD');
+    let resolveRoles: (r: typeof ROLES) => void = () => {};
+    const rolesPromise = new Promise<typeof ROLES>((res) => {
+      resolveRoles = res;
+    });
+    mockRoles.mockImplementationOnce(() => rolesPromise);
+    renderShell([], '/tickets');
+    const nav = (await screen.findByRole('link', { name: 'Tickets' })).closest('nav') as HTMLElement;
+    const pill = nav.querySelector('[data-mo-indicator]') as HTMLElement;
+    expect(pill).toBeTruthy();
+    // Before roles resolve there is no Dashboard item: Tickets is the 2nd
+    // child after the pill, so the pill sits at translate(88px).
+    await waitFor(() => expect(pill.style.transform).toContain('translate(88px'));
+    // Staff roles resolve and Dashboard inserts before Tickets; the active
+    // key never changed, but the pill must glide one item right.
+    await act(async () => {
+      resolveRoles([
+        ...ROLES,
+        { code: 'OPS_LEAD', name: 'Ops Lead', description: '', tier: 'staff', is_system: false, active: true, user_count: 1 },
+      ]);
+    });
+    expect(await screen.findByRole('link', { name: 'Dashboard' })).toBeTruthy();
+    await waitFor(() => expect(pill.style.transform).toContain('translate(176px'));
   });
 
   it('portal top nav: pill + data-mo-key in full mode; no mo-ind-on when reduced', async () => {
@@ -500,6 +620,24 @@ describe('shell-motion.css pins', () => {
     expect(css).toContain('.op-tabbar-indicator');
     expect(css).toContain('.mo-ind-on .op-navlink.on');
     expect(css).toContain('background: transparent');
+  });
+
+  it('links stay above the pill in EVERY mode (reduced pill can never cover a label)', () => {
+    // Unconditional stacking rule (not gated on .mo-ind-on / full mode):
+    // even if the pill paints, the active link's text/icon stays on top.
+    const stacking = css.match(/\.op-nav\s+\.op-navlink\s*,\s*\[data-family="opus"\]\s+\.op-tabbar\s+\.op-tab\s*\{[^}]*\}/);
+    expect(stacking).toBeTruthy();
+    expect(stacking![0]).toContain('position: relative');
+    expect(stacking![0]).toContain('z-index: 1');
+  });
+
+  it('motion.css hides the indicator unless full mode', () => {
+    const motionCss = readFileSync(resolve(here, '../motion/motion.css'), 'utf8').replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    );
+    expect(motionCss).toContain('html:not([data-motion="full"]) .mo-indicator');
+    expect(motionCss).toMatch(/html:not\(\[data-motion="full"\]\) \.mo-indicator\s*\{[^}]*display:\s*none/);
   });
 
   it('route wrapper stays transform-free (.mo-page is opacity-only in motion.css)', () => {

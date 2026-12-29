@@ -97,7 +97,13 @@ html[data-motion="full"] .mo-toast { animation: mo-toast-in var(--mo-fast) var(-
 html[data-motion="full"] .mo-pop { animation: mo-pop var(--mo-base) var(--mo-ease-emphasized) backwards; }
 
 /* exit ghost (clone created by useExitGhost; animated via WAAPI) */
+/* Descendants never replay entrances: the clone keeps the surface's
+   classes, so without this the sheet/scrim/stagger entrances restart
+   while the root WAAPI exit runs. The ROOT is deliberately not matched —
+   it carries the WAAPI exit; useExitGhost strips the root's entrance
+   classes instead. */
 .mo-ghost { pointer-events: none !important; }
+.mo-ghost * { animation: none !important; transition: none !important; }
 
 /* ---- press / lift ---- */
 .mo-pressable { transition: transform var(--mo-instant) var(--mo-ease-emphasized), opacity 120ms var(--mo-ease-standard); }
@@ -112,6 +118,10 @@ html[data-motion="full"] .mo-ripple { animation: mo-ripple var(--mo-base) var(--
 
 /* ---- sliding indicator ---- */
 .mo-indicator { position: absolute; top: 0; left: 0; pointer-events: none; }
+/* The pill only exists in full mode. In reduced/off the selected item's
+   own .on background is the indicator (the no-JS fallback), so an opaque
+   pill parked over it would blank the active label. */
+html:not([data-motion="full"]) .mo-indicator { display: none; }
 html[data-motion="full"] .mo-indicator { transition: transform var(--mo-base) var(--mo-ease-standard), width var(--mo-base) var(--mo-ease-standard), height var(--mo-base) var(--mo-ease-standard); }
 
 /* ---- collapsible (documented layout exception: one user-triggered panel) ---- */
