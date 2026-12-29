@@ -4,6 +4,7 @@ import { getPortalApps } from '@/api/client';
 import type { AppCheckResult } from '@/api/types';
 import { LayoutGrid } from 'lucide-react';
 import { Find, OpusEmptyState } from './ui';
+import { Reveal, staggerProps } from '@/motion';
 import { AskItDialog, type AskPreset, PortalError, PortalHead, PortalLoading, useDebounced } from './OpusPortalShared';
 
 const VERDICT_LABEL: Record<AppCheckResult['verdict'], string> = {
@@ -52,8 +53,13 @@ export default function OpusPortalApps() {
           ) : null}
           <ul className="op-p-verdicts">
             {rows.map((a, i) => (
-              <li key={`${a.name}|${a.what}|${a.verdict}|${i}`}>
-                <strong className={a.verdict === 'YES' ? 'yes' : a.verdict === 'NO' ? 'no' : ''}>{VERDICT_LABEL[a.verdict]}</strong>
+              <li key={`${a.name}|${a.what}|${a.verdict}|${i}`} {...staggerProps(i)}>
+                {/* Verdict pop: the Yes/No word scales in via the shared
+                    Reveal pop (fade-floor pending state, CSS-gated to
+                    full motion — static text in reduced/off). */}
+                <Reveal as="strong" from="scale" className={a.verdict === 'YES' ? 'yes' : a.verdict === 'NO' ? 'no' : ''}>
+                  {VERDICT_LABEL[a.verdict]}
+                </Reveal>
                 <div>
                   <h2>{a.name}</h2>
                   <p>

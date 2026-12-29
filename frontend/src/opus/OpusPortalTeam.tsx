@@ -3,6 +3,7 @@ import { Check, Users } from 'lucide-react';
 import { getPortalSummary, getPortalTeam } from '@/api/client';
 import type { PortalNextMove } from '@/api/types';
 import { PortalError, PortalHead, PortalLoading, daysUntil, fmtDate, fmtShort } from './OpusPortalShared';
+import { staggerProps } from '@/motion';
 import { OpusEmptyState, Who } from './ui';
 
 function moveChip(move: PortalNextMove): string {
@@ -46,10 +47,10 @@ export default function OpusPortalTeam() {
               <ul>
                 {onboarding.tasks
                   .filter((t) => t.category.trim().toLowerCase() !== 'records')
-                  .map((t) => {
+                  .map((t, i) => {
                     const done = t.status === 'DONE';
                     return (
-                      <li key={t.id}>
+                      <li key={t.id} {...staggerProps(i)}>
                         {done && <Check aria-hidden="true" className="h-4 w-4" />}
                         {taskLabel(t.title)}
                         {done && ' (done)'}
@@ -62,8 +63,8 @@ export default function OpusPortalTeam() {
 
           {(team.data?.colleagues.length ?? 0) > 0 ? (
             <ul className="op-p-rows">
-              {team.data?.colleagues.map((p) => (
-                <li key={p.id}>
+              {team.data?.colleagues.map((p, i) => (
+                <li key={p.id} {...staggerProps(i)}>
                   <div className="op-p-mate">
                     <Who name={p.name} bare />
                     <div>
@@ -86,8 +87,8 @@ export default function OpusPortalTeam() {
             <>
               <h2 className="op-p-subtitle">Your IT team</h2>
               <ul className="op-p-rows">
-                {team.data?.it_contacts.map((p) => (
-                  <li key={p.id}>
+                {team.data?.it_contacts.map((p, i) => (
+                  <li key={p.id} {...staggerProps(i)}>
                     <div className="op-p-mate">
                       <Who name={p.name} bare />
                       <div>
