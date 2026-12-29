@@ -4,8 +4,9 @@ import { MemoryRouter, useSearchParams } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusKnowledgeBase from './OpusKnowledgeBase';
 import type { KbArticle } from '@/api/types';
+import { setMotionMode } from '@/motion/testing';
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); setMotionMode('off'); });
 if (!window.ResizeObserver) {
   window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 }
@@ -315,5 +316,44 @@ describe('OpusKnowledgeBase (employee gate)', () => {
     expect(screen.queryByRole('button', { name: 'Edit VPN reset steps' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete VPN reset steps' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Canned responses/ })).toBeNull();
+  });
+});
+
+describe('OpusKnowledgeBase motion adoption (C10)', () => {
+  it('C10: full mode cascades only the first 12 cards, hero reveals, tab pill tracks the Choice', async () => {
+    setMotionMode('full');
+    const many = Array.from({ length: 15 }, (_, i) =>
+      article({ id: `kb-m${i}`, title: `Bulk article ${i}` }),
+    );
+    h.listKbArticles.mockResolvedValue({ items: many, total: 15 });
+    renderKb();
+    expect(await screen.findByText('Bulk article 0')).toBeTruthy();
+    const cards = document.querySelectorAll('.op-kb-cards article');
+    expect(cards).toHaveLength(15);
+    cards.forEach((c, i) => {
+      if (i < 12) expect(c).toHaveAttribute('data-mo-item');
+      else expect(c).not.toHaveAttribute('data-mo-item');
+    });
+    expect(document.querySelector('[data-mo-reveal].op-kb-hero')).not.toBeNull();
+    const tabs = screen.getByRole('group', { name: 'Knowledge base views' });
+    expect(tabs.querySelectorAll('[data-mo-indicator]')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Articles' })).toHaveAttribute('data-mo-key', 'articles');
+    expect(screen.getByRole('button', { name: 'Canned responses' })).toHaveAttribute('data-mo-key', 'canned');
+  });
+
+  it('C10: reduced mode renders cards + reader drawer content with no entrances', async () => {
+    setMotionMode('reduced');
+    renderKb();
+    const title = await screen.findByText('VPN reset steps');
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
+    document
+      .querySelectorAll('[data-mo-reveal]')
+      .forEach((el) => expect(el).toHaveAttribute('data-mo-state', 'static'));
+    const card = title.closest('article')!;
+    fireEvent.keyDown(card, { key: 'Enter' });
+    const dialog = await screen.findByRole('dialog', { name: 'VPN reset steps' });
+    expect(dialog).toHaveClass('mo-drawer');
+    expect(within(dialog).getByText('Solution body')).toBeTruthy();
+    expect(dialog.querySelectorAll('[data-mo-item]')).toHaveLength(0);
   });
 });

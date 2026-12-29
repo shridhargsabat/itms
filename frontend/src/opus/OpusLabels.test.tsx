@@ -4,12 +4,14 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusLabels from './OpusLabels';
 import type { Asset } from '@/api/types';
+import { setMotionMode } from '@/motion/testing';
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
   vi.useRealTimers();
+  setMotionMode('off');
 });
 
 if (!window.ResizeObserver) {
@@ -166,5 +168,29 @@ describe('OpusLabels', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('boom-labels');
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
+  it('C10: full mode cascades only the first 12 page rows', async () => {
+    setMotionMode('full');
+    h.listAssets.mockResolvedValue({
+      items: Array.from({ length: 15 }, (_, i) => makeAsset(i + 1)),
+      total: 15,
+    });
+    renderLabels();
+    expect(await screen.findByText('AST-0001')).toBeTruthy();
+    const rows = document.querySelectorAll('.op-lab-tbl tbody tr');
+    expect(rows).toHaveLength(15);
+    rows.forEach((r, i) => {
+      if (i < 12) expect(r).toHaveAttribute('data-mo-item');
+      else expect(r).not.toHaveAttribute('data-mo-item');
+    });
+  });
+
+  it('C10: reduced mode renders rows plainly with no cascade (LabelPrinter untouched)', async () => {
+    setMotionMode('reduced');
+    renderLabels();
+    expect(await screen.findByText('AST-0001')).toBeTruthy();
+    expect(screen.getByText('Old Printer')).toBeTruthy();
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
   });
 });

@@ -3,11 +3,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusScan, { isOfflineError, loadOutbox } from './OpusScan';
 import type { QrScanResult } from '@/api/types';
+import { setMotionMode } from '@/motion/testing';
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.restoreAllMocks();
+  setMotionMode('off');
   // Remove any getUserMedia stub installed by a test.
   delete (navigator as { mediaDevices?: unknown }).mediaDevices;
 });
@@ -235,5 +237,66 @@ describe('OpusScan audit run reconciliation', () => {
   it('shows the no-targets empty state when no run was picked on Labels', async () => {
     renderScan();
     expect(await screen.findByText('No targets picked')).toBeTruthy();
+  });
+});
+
+describe('OpusScan motion adoption (C10)', () => {
+  it('C10: full mode pops the result flash and draws the found tick', async () => {
+    setMotionMode('full');
+    renderScan();
+    await submitManual('AST-0001');
+    expect(await screen.findByText(/Audit logged — AST-0001/)).toBeTruthy();
+    const flash = document.querySelector('.op-scan-flash.ok')!;
+    expect(flash).toHaveClass('mo-pop');
+    const tickPolyline = flash.querySelector('[data-mo-draw] polyline');
+    expect(tickPolyline).not.toBeNull();
+    expect(tickPolyline).toHaveClass('mo-draw-path');
+    expect(tickPolyline).toHaveAttribute('points', '18,54 42,76 84,28');
+  });
+
+  it('C10: reduced mode shows the flash + static tick with no pop/draw, tally text final', async () => {
+    setMotionMode('reduced');
+    localStorage.setItem('itms-audit-targets', JSON.stringify([
+      { id: 'asset-1', tag: 'AST-0001', name: 'Test laptop' },
+      { id: 'asset-2', tag: 'AST-0002', name: 'Dock' },
+      { id: 'asset-3', tag: 'AST-0003', name: 'Monitor' },
+    ]));
+    localStorage.setItem('itms-audit-run', JSON.stringify({
+      startedAt: new Date().toISOString(),
+      found: [
+        { tag: 'AST-0001', name: 'Test laptop', at: new Date().toISOString() },
+        { tag: 'AST-9999', name: 'Other device', at: new Date().toISOString() },
+      ],
+    }));
+    renderScan();
+    await submitManual('AST-0001');
+    expect(await screen.findByText(/Audit logged — AST-0001/)).toBeTruthy();
+    const flash = document.querySelector('.op-scan-flash.ok')!;
+    expect(flash).not.toHaveClass('mo-pop');
+    const tickPolyline = flash.querySelector('[data-mo-draw] polyline');
+    expect(tickPolyline).not.toBeNull();
+    expect(tickPolyline).not.toHaveClass('mo-draw-path');
+    // Found target row carries the same static tick in reduced mode.
+    const targetRow = document.querySelector('.op-scan-target')!;
+    expect(targetRow.querySelector('[data-mo-draw] polyline')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /End run & see result/ }));
+    const numbers = [...document.querySelectorAll('[data-mo-number]')].map((el) => el.textContent);
+    expect(numbers).toEqual(['67%', '2', '1']);
+    expect(screen.getByText('67%')).toBeTruthy();
+  });
+
+  it('C10: full mode wires tally AnimatedNumbers (presence; final text pinned in reduced/off)', async () => {
+    setMotionMode('full');
+    localStorage.setItem('itms-audit-targets', JSON.stringify([
+      { id: 'asset-1', tag: 'AST-0001', name: 'Test laptop' },
+    ]));
+    localStorage.setItem('itms-audit-run', JSON.stringify({
+      startedAt: new Date().toISOString(),
+      found: [{ tag: 'AST-0001', name: 'Test laptop', at: new Date().toISOString() }],
+    }));
+    renderScan();
+    expect(await screen.findAllByText('Test laptop')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /End run & see result/ }));
+    expect(document.querySelectorAll('[data-mo-number]')).toHaveLength(3);
   });
 });

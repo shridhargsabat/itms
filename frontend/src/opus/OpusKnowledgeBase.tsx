@@ -17,6 +17,7 @@ import { FieldError, errProps } from '@/components/FieldError';
 import { isStaffUser } from '@/lib/roleLabel';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
 import { Badge, Choice, Find, OpusEmptyState, OpusPagination } from '@/opus/ui';
+import { Reveal, staggerProps } from '@/motion';
 
 /**
  * Opus Knowledge Base (F7, #453) — search-first hero over CalmKnowledgeBase
@@ -28,6 +29,10 @@ import { Badge, Choice, Find, OpusEmptyState, OpusPagination } from '@/opus/ui';
  * forms = OpusModal, mutually exclusive (opening Edit closes the reader);
  * exactly one delete Confirm/No set renders at a time. No helpful-% is
  * shown — the backend has no such field (prototype-only).
+ * Motion (C10): hero `Reveal`, article/canned cards cascade via shared
+ * `staggerProps` (≤12), tab Choice pill glides via the shared
+ * `useSlidingIndicator` (opus/ui Choice), reader is the shared OpusDrawer
+ * overlay (enter/exit via C2 primitives).
  */
 const TYPE_OPTIONS = TICKET_TYPES.map((t) => ({ value: t, label: formatEnum(t) }));
 
@@ -209,7 +214,7 @@ export default function OpusKnowledgeBase() {
       </div>
 
       {tab === 'articles' && (
-        <section className="op-kb-hero">
+        <Reveal as="section" className="op-kb-hero">
           <h2>What do you need help with?</h2>
           <form
             role="search"
@@ -231,7 +236,7 @@ export default function OpusKnowledgeBase() {
             value={typeFilter}
             onChange={setTypeFilter}
           />
-        </section>
+        </Reveal>
       )}
 
       {isStaff && (
@@ -325,9 +330,10 @@ export default function OpusKnowledgeBase() {
                     {articles.isLoading && [0, 1, 2].map((i) => (
                       <div key={i} className="op-kb-skel" style={{ width: '60%' }} />
                     ))}
-                    {articles.data?.items.map((a) => (
+                    {articles.data?.items.map((a, i) => (
                       <article
                         key={a.id}
+                        {...staggerProps(i)}
                         tabIndex={0}
                         className={`op-kb-card${a.id === openId ? ' op-kb-card-sel' : ''}`}
                         aria-selected={a.id === openId || undefined}
@@ -429,8 +435,8 @@ export default function OpusKnowledgeBase() {
             </div>
           ) : (
             <div className="op-kb-cards">
-              {canned.data?.map((c) => (
-                <section key={c.id} aria-label={`Canned response: ${c.title}`} className="op-kb-card">
+              {canned.data?.map((c, i) => (
+                <section key={c.id} {...staggerProps(i)} aria-label={`Canned response: ${c.title}`} className="op-kb-card">
                   <div className="op-kb-card-head">
                     <Zap className="h-5 w-5 shrink-0 op-kb-zap" aria-hidden="true" />
                     <div style={{ minWidth: 0, flex: 1 }}>

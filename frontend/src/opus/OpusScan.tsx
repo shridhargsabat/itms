@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import jsQR from 'jsqr';
-import { CheckCircle2, CircleAlert, Flag, ScanLine, Video, XCircle } from 'lucide-react';
+import { CircleAlert, Flag, ScanLine, Video, XCircle } from 'lucide-react';
 import { listAssets, scanAudit } from '@/api/client';
 import type { Asset, QrScanResult } from '@/api/types';
 import { parsePayload } from '@/lib/qr';
 import { OpusEmptyState } from '@/opus/ui';
+import { AnimatedNumber, DrawPath, useMotionMode } from '@/motion';
 
 /**
  * Opus Scan Audit (F10, #456) — port of the fixed CalmScan (incl. its two
@@ -72,6 +73,18 @@ export default function OpusScan() {
   const [flushing, setFlushing] = useState(false);
   const lastDecodeRef = useRef('');
   const flushingRef = useRef(false);
+  const motionMode = useMotionMode();
+  // Motion only (C10): every result flash bumps this nonce so the shared
+  // pop/tick entrances replay per scan (incl. repeats of the same tag).
+  // It never feeds the camera loop — tick/flashRef identities are unchanged.
+  const [flashNonce, setFlashNonce] = useState(0);
+  const showLast = useCallback(
+    (next: { ok: boolean; msg: string; tag?: string; name?: string }) => {
+      setFlashNonce((n) => n + 1);
+      setLast(next);
+    },
+    [],
+  );
 
   // Functional tally update — safe for rapid successive scans AND the flush
   // loop (a closure over `run` would drop entries under quick succession).
@@ -85,15 +98,15 @@ export default function OpusScan() {
       try { localStorage.setItem('itms-audit-run', JSON.stringify(next)); } catch { /* private mode */ }
       return next;
     });
-    setLast({ ok: true, msg: `Audit logged — ${res.asset_tag}`, tag: res.asset_tag, name: res.name });
-  }, []);
+    showLast({ ok: true, msg: `Audit logged — ${res.asset_tag}`, tag: res.asset_tag, name: res.name });
+  }, [showLast]);
 
   const record = useMutation({
     mutationFn: (v: { id: string; tag?: string }) => scanAudit(v.id),
     onSuccess: (res: QrScanResult) => applyScanSuccess(res),
     onError: (e: Error, v) => {
       if (!isOfflineError(e)) {
-        setLast({ ok: false, msg: e.message });
+        showLast({ ok: false, msg: e.message });
         return;
       }
       // Offline (factory floor): persist to the outbox; flush on reconnect.
@@ -103,7 +116,7 @@ export default function OpusScan() {
         saveOutbox(box);
       }
       setPendingCount(box.length);
-      setLast({ ok: false, msg: `Offline — recorded locally, will sync (${box.length} pending)` });
+      showLast({ ok: false, msg: `Offline — recorded locally, will sync (${box.length} pending)` });
     },
   });
 
@@ -134,7 +147,7 @@ export default function OpusScan() {
   const flash = useCallback((raw: string) => {
     const p = parsePayload(raw);
     if (!p) {
-      setLast({ ok: false, msg: 'Not an ITMS label — check the asset was labelled with this system' });
+      showLast({ ok: false, msg: 'Not an ITMS label — check the asset was labelled with this system' });
       return;
     }
     // Dedupe: ignore repeated scans of the same label within 1.5s
@@ -142,7 +155,7 @@ export default function OpusScan() {
     lastDecodeRef.current = raw;
     setTimeout(() => { lastDecodeRef.current = ''; }, 1500);
     record.mutate({ id: p.id, tag: p.tag });
-  }, [record]);
+  }, [record, showLast]);
   // The rAF loop is mount-stable; it reaches the latest flash via a ref so
   // the loop never resubscribes (and never closes over a stale record).
   const flashRef = useRef(flash);
@@ -209,7 +222,7 @@ export default function OpusScan() {
     try {
       const res = await listAssets({ search: tag, limit: 3 });
       const hit = (res.items ?? []).find((a: Asset) => a.asset_tag.toUpperCase() === tag || a.serial_number?.toUpperCase() === tag);
-      if (!hit) { setLast({ ok: false, msg: `No asset found for "${tag}"` }); return; }
+      if (!hit) { showLast({ ok: false, msg: `No asset found for "${tag}"` }); return; }
       record.mutate({ id: hit.id, tag: hit.asset_tag });
       setManual('');
     } catch (err) {
@@ -217,7 +230,7 @@ export default function OpusScan() {
       // dying with an unhandled rejection. (Offline scan queueing stays in
       // record.onError — untouched R3-FE-02 behavior.)
       const msg = err instanceof Error ? err.message : 'Unknown error';
-      setLast({ ok: false, msg: `Lookup failed — ${msg}` });
+      showLast({ ok: false, msg: `Lookup failed — ${msg}` });
     } finally {
       setLookupPending(false);
     }
@@ -242,9 +255,13 @@ export default function OpusScan() {
       {/* Result flash — role=status on success, role=alert on failure so
           the outcome is announced in the surface that holds it. */}
       {last && (
-        <div role={last.ok ? 'status' : 'alert'} className={`op-scan-flash ${last.ok ? 'ok' : 'bad'}`}>
+        <div
+          key={flashNonce}
+          role={last.ok ? 'status' : 'alert'}
+          className={`op-scan-flash ${last.ok ? 'ok' : 'bad'}${motionMode === 'full' ? ' mo-pop' : ''}`}
+        >
           {last.ok
-            ? <CheckCircle2 className="h-4 w-4" aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />
+            ? <DrawPath points="18,54 42,76 84,28" strokeWidth={12} className="mt-px h-4 w-4 shrink-0" />
             : <CircleAlert className="h-4 w-4" aria-hidden="true" style={{ flexShrink: 0, marginTop: 1 }} />}
           <div style={{ minWidth: 0 }}>
             <p style={{ margin: 0 }}>{last.msg}</p>
@@ -351,15 +368,15 @@ export default function OpusScan() {
             ) : ended ? (
               <div className="op-scan-stats">
                 <div className="op-scan-stat">
-                  <div className="op-scan-statnum accent">{pct}%</div>
+                  <div className="op-scan-statnum accent"><AnimatedNumber value={pct} format={(n) => `${n}%`} /></div>
                   <div className="op-scan-statlabel">found</div>
                 </div>
                 <div className="op-scan-stat">
-                  <div className="op-scan-statnum">{found}</div>
+                  <div className="op-scan-statnum"><AnimatedNumber value={found} /></div>
                   <div className="op-scan-statlabel">of {expected} expected</div>
                 </div>
                 <div className={`op-scan-stat ${missing > 0 ? 'warn' : 'ok'}`}>
-                  <div className="op-scan-statnum">{missing}</div>
+                  <div className="op-scan-statnum"><AnimatedNumber value={missing} /></div>
                   <div className="op-scan-statlabel">missing ({missing > 0 ? 'investigate ghosts' : 'all present'})</div>
                 </div>
                 {run && (
@@ -375,7 +392,7 @@ export default function OpusScan() {
                     <span className="op-scan-targettag">{t.tag}</span>
                     <span className="op-scan-targetname">{t.name}</span>
                     {foundTags.has(t.tag)
-                      ? <CheckCircle2 className="h-4 w-4 op-scan-foundicon" aria-hidden="true" />
+                      ? <DrawPath points="18,54 42,76 84,28" strokeWidth={12} className="op-scan-foundicon h-4 w-4 shrink-0" />
                       : <XCircle className="h-4 w-4 op-scan-missicon" aria-hidden="true" />}
                   </div>
                 ))}
