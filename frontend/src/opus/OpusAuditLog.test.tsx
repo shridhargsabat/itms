@@ -206,10 +206,15 @@ describe('OpusAuditLog', () => {
     expect(chevron).toBeTruthy();
     expect(chevron.getAttribute('data-mo-chevron')).toBe('closed');
     expect(chevron.style.transform).toBe('');
+    // The shared transform transition must be bound in full mode, or the
+    // rotate below snaps instead of rotating (.mo-pressable in motion.css
+    // carries `transition: transform var(--mo-instant) …`).
+    expect(chevron.getAttribute('class')).toContain('mo-pressable');
     fireEvent.keyDown(row, { key: 'Enter' });
     const diff = await screen.findByText(/ASSET_CREATED/);
     expect(chevron.getAttribute('data-mo-chevron')).toBe('open');
     expect(chevron.style.transform).toBe('rotate(90deg)');
+    expect(chevron.getAttribute('class')).toContain('mo-pressable');
     const diffCell = diff.closest('td') as HTMLElement;
     // The action line's cell is the meta <p> cell sibling — assert via the marked cell.
     expect(document.querySelector('[data-mo-diff]')).toBeTruthy();
@@ -228,6 +233,8 @@ describe('OpusAuditLog', () => {
     const chevron = row.querySelector('[data-mo-chevron]') as HTMLElement;
     expect(chevron.getAttribute('data-mo-chevron')).toBe('open');
     expect(chevron.style.transform).toBe('');
+    // No transition binding in reduced mode (chevron stays unrotated).
+    expect(chevron.getAttribute('class')).not.toContain('mo-pressable');
     expect(document.querySelector('[data-mo-diff]')).toBeNull();
   });
 });

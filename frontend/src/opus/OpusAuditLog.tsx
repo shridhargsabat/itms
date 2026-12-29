@@ -307,10 +307,14 @@ export default function OpusAuditLog() {
                         <td aria-hidden="true">
                           {/* One chevron, rotated by transform when open
                               (C11) — never icon-swapped. Full mode only:
-                              reduced/off keep the static right-pointing
-                              glyph and rely on aria-expanded + the diff. */}
+                              mo-pressable carries the shared transform
+                              transition (motion.css), so the glyph
+                              actually rotates instead of snapping;
+                              reduced/off get no binding and keep the
+                              static right-pointing glyph, relying on
+                              aria-expanded + the diff. */}
                           <ChevronRight
-                            className="h-4 w-4"
+                            className={`h-4 w-4${motionMode === 'full' ? ' mo-pressable' : ''}`}
                             data-mo-chevron={expanded ? 'open' : 'closed'}
                             style={motionMode === 'full' && expanded ? { transform: 'rotate(90deg)' } : undefined}
                           />
