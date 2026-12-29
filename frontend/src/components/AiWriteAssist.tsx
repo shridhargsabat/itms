@@ -3,6 +3,7 @@ import { Sparkles, X } from 'lucide-react';
 import { aiTextAssist, getCachedUser } from '@/api/client';
 import type { AiAssistField, AiAssistMode } from '@/api/types';
 import { Button } from '@/components/Button';
+import { useMotionMode } from '@/motion';
 import { cn } from '@/lib/utils';
 
 export const AI_ASSIST_MODES: ReadonlyArray<{ mode: AiAssistMode; label: string }> = [
@@ -78,6 +79,7 @@ export default function AiWriteAssist({
   const snapshotRef = useRef<string | null>(null);
   const seqRef = useRef(0);
   const panelId = useId();
+  const motionMode = useMotionMode();
 
   const signedIn = getCachedUser() !== null;
   const tooShort = !isAiAssistReady(value);
@@ -220,7 +222,11 @@ export default function AiWriteAssist({
           tabIndex={-1}
           role="region"
           aria-label="Writing assistant"
-          className="op-ai-panel w-full rounded-xl border border-edge2/60 bg-surface p-3 text-primary shadow-sm focus:outline-none"
+          data-mo-panel={motionMode === 'full' ? '' : undefined}
+          className={cn(
+            'op-ai-panel w-full rounded-xl border border-edge2/60 bg-surface p-3 text-primary shadow-sm focus:outline-none',
+            motionMode === 'full' && 'mo-reveal-sm',
+          )}
         >
           <div className="flex items-center justify-between gap-2">
             <p className="flex items-center gap-1.5 text-sm font-semibold">
@@ -248,7 +254,7 @@ export default function AiWriteAssist({
                   runRequest(m.mode, snapshotRef.current ?? snapshot);
                 }}
                 className={cn(
-                  'op-ai-chip inline-flex min-h-[36px] items-center rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent',
+                  'op-ai-chip mo-pressable inline-flex min-h-[36px] items-center rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors duration-[var(--mo-fast)] ease-[var(--mo-ease-standard)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent',
                   mode === m.mode
                     ? 'border-accent bg-accent text-on-accent'
                     : 'border-edge2/60 bg-transparent text-secondary hover:bg-elevated hover:text-primary',
@@ -279,7 +285,14 @@ export default function AiWriteAssist({
 
             {status === 'ready' && (
               <>
-                <div className="op-ai-suggestion max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-elevated/50 p-2.5 text-sm leading-relaxed select-text">
+                <div
+                  key={`${mode}-${suggestion}`}
+                  data-mo-suggestion={motionMode === 'full' ? '' : undefined}
+                  className={cn(
+                    'op-ai-suggestion max-h-48 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-elevated/50 p-2.5 text-sm leading-relaxed select-text',
+                    motionMode === 'full' && 'mo-reveal-sm',
+                  )}
+                >
                   {suggestion}
                 </div>
                 <p className="op-ai-quiet mt-1.5 text-xs text-muted">{aiAssistSummary(snapshot, suggestion)}</p>

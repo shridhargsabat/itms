@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 export const BUTTON = {
   /* shared base: aligned flex row, rounded, focus ring, disabled rules */
   base:
-    'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium ' +
+    'mo-pressable inline-flex items-center justify-center gap-1.5 rounded-lg font-medium ' +
     'transition-colors disabled:pointer-events-none disabled:opacity-50 ' +
     'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ' +
     'select-none whitespace-nowrap',
@@ -86,6 +86,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     <button
       ref={ref}
       type={type}
+      data-mo-press=""
       className={recipe}
       disabled={disabled || loading}
       aria-busy={loading || undefined}

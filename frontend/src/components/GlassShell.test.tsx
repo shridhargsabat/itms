@@ -33,7 +33,11 @@ describe('GlassShell (task 4: ambient orbs + BentoCard geometry)', () => {
     const card = screen.getByTestId('bento');
     expect(card).toHaveClass('liquid-glass-panel');
     expect(card).toHaveClass('rounded-[26px]');
-    expect(card).toHaveClass('hover:-translate-y-0.5');
+    // Hover lift now comes from the shared .mo-pressable binding (lift only
+    // under (hover: hover) in full motion mode) — not a raw hover utility.
+    expect(card).toHaveClass('mo-pressable');
+    expect(card).toHaveAttribute('data-mo-lift', '');
+    expect(card.className).not.toContain('hover:-translate-y-0.5');
     expect(card).toHaveAttribute('data-liquid-glass', 'active');
   });
 });

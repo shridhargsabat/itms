@@ -1,4 +1,5 @@
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
+import { useMotionMode } from '@/motion';
 import { CheckCircle2, LoaderCircle } from 'lucide-react';
 import {
   type ComponentPropsWithoutRef,
@@ -134,7 +135,10 @@ function LabelPrinterRoot({
   stage,
   ...props
 }: LabelPrinterRootProps) {
-  const shouldReduceMotion = useReducedMotion();
+  // The printer keeps its own motion choreography; only the reduced-motion
+  // check routes through the shared reactive mode (never the library's
+  // per-module cached useReducedMotion — M12).
+  const shouldReduceMotion = useMotionMode() !== 'full';
   const context = {
     animate,
     compact,

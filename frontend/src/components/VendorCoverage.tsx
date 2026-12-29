@@ -2,6 +2,7 @@ import { useId, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ApiError, getVendorCoverage } from '@/api/client';
 import { Button } from '@/components/Button';
+import { GrowBar } from '@/motion';
 import { cn, formatDateOnly } from '@/lib/utils';
 
 /**
@@ -170,15 +171,17 @@ function Breakdown({
         </p>
       ) : (
         <ul className="mt-2 space-y-1.5">
-          {rows.map((r) => (
+          {rows.map((r, i) => (
             <li key={r.key} className="flex items-center gap-2">
               <span className={cls.rowLabel} style={cls.rowLabelStyle} title={r.label}>
                 {r.label}
               </span>
               <span aria-hidden="true" className={cls.track} style={cls.trackStyle}>
-                <span
+                <GrowBar
+                  ratio={max > 0 ? r.count / max : 0}
+                  index={i}
                   className="block h-full rounded-full"
-                  style={{ width: `${max > 0 ? Math.round((r.count / max) * 100) : 0}%`, ...cls.fillStyle }}
+                  style={cls.fillStyle}
                 />
               </span>
               <span className={cls.count} style={cls.countStyle}>

@@ -50,7 +50,7 @@ export default function PaginationFooter({
   // UX-14b (#188): 44px touch targets (was h-8) on every footer control.
   const navBtn =
     BUTTON.ghost +
-    ' min-h-[44px] rounded-lg border border-edge2 text-secondary hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent';
+    ' min-h-[44px] rounded-lg border border-edge2 text-secondary transition-colors duration-[var(--mo-fast)] ease-[var(--mo-ease-standard)] hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent';
 
   // Next is the forward CTA: accent-filled (`primary`) when there's a next
   // page, ghost/disabled on the last page. Prev stays ghost (disabled on p1).
@@ -60,7 +60,7 @@ export default function PaginationFooter({
   const canFirst = page > 1;
   const canLast = pages > 0 && page < pages;
   const nextBtn = canNext
-    ? BUTTON.primary + ' min-h-[44px] rounded-lg px-2'
+    ? BUTTON.primary + ' min-h-[44px] rounded-lg px-2 transition-colors duration-[var(--mo-fast)] ease-[var(--mo-ease-standard)]'
     : `${navBtn} px-2`;
 
   // Commit the go-to draft: leading-integer parse, clamped into [1, pages];
@@ -118,7 +118,10 @@ export default function PaginationFooter({
           <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="leading-none">Prev</span>
         </Button>
-        <span className="order-last basis-full text-center tabular-nums sm:order-none sm:basis-auto">
+        <span
+          key={page}
+          className="mo-page order-last basis-full text-center tabular-nums sm:order-none sm:basis-auto"
+        >
           {pages > 0 ? `Page ${page} of ${pages}` : ''}
         </span>
         {pages > 0 && (

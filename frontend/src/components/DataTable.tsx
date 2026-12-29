@@ -1,11 +1,11 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import type { CSSProperties, ReactNode } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import PaginationFooter from '@/components/PaginationFooter';
 import { TABLE_SPEC } from '@/components/tableSpec';
 import ScrollX from '@/components/ScrollX';
+import { staggerProps, useMotionMode } from '@/motion';
 
 export interface Column<T> {
   key: string;
@@ -75,8 +75,10 @@ export default function DataTable<T extends { id: string }>({
   highlightId,
 }: DataTableProps<T>) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  // Spring row motion is desktop delight — hard-off under reduced motion.
-  const reduceMotion = useReducedMotion();
+  // Row entrances come from the shared CSS stagger (fade floor >= 0.4, no
+  // blur, no exit). useMotionMode is reactive and never cached per-module
+  // like the motion library's useReducedMotion was (M12/M14).
+  const motionMode = useMotionMode();
   const selectable = selectedIds !== undefined && onSelectionChange !== undefined;
   const headCheckboxRef = useRef<HTMLInputElement>(null);
   const rowSelectable = (r: T) => (isRowSelectable ? isRowSelectable(r) : true);
@@ -336,7 +338,6 @@ export default function DataTable<T extends { id: string }>({
           {caption ? <caption className="sr-only">{caption}</caption> : null}
           {head}
           <tbody className={TABLE_SPEC.tbody}>
-            <AnimatePresence>
             {rows.map((row, i) => {
               const expanded = expandedId === row.id;
               const clickable = onRowClick !== undefined || renderExpanded !== undefined;
@@ -347,24 +348,20 @@ export default function DataTable<T extends { id: string }>({
                   : undefined;
               const rowRec = row as Record<string, unknown>;
               const rowLabel = String(rowRec.asset_tag ?? rowRec.title ?? rowRec.name ?? row.id);
-              // Every body row is a motion.tr so the element type never flips
-              // when sorting/filtering moves a row across the motion boundary
-              // (a type flip remounts the node, replays the entrance, and
-              // drops keyboard focus). Only the first screenful animates.
-              const animateRow = !reduceMotion && i < 12;
+              // Every body row is a plain <tr> that takes the shared CSS
+              // stagger via staggerProps (first 12 only, fade floor >= 0.4,
+              // no blur, no opacity-0 start). Plain rows unmount instantly,
+              // so a page change never stacks exiting rows beyond the page
+              // size (M14) and a row moving across the stagger boundary
+              // keeps its DOM node. `data-motion-row` stays as the compat
+              // marker for the animated rows.
+              const animateRow = motionMode === 'full' ? staggerProps(i) : {};
+              const isAnimatedRow = 'data-mo-item' in animateRow;
               return (
                 <Fragment key={row.id}>
-                  <motion.tr
-                    data-motion-row={animateRow ? '' : undefined}
-                    initial={animateRow ? { opacity: 0, y: 14, filter: 'blur(4px)' } : false}
-                    animate={animateRow ? { opacity: 1, y: 0, filter: 'blur(0px)' } : undefined}
-                    exit={animateRow ? { opacity: 0, transition: { duration: 0.15, delay: 0 } } : undefined}
-                    transition={{
-                      type: 'spring',
-                      stiffness: 380,
-                      damping: 30,
-                      delay: Math.min(i, 8) * 0.035,
-                    }}
+                  <tr
+                    {...animateRow}
+                    data-motion-row={isAnimatedRow ? '' : undefined}
                     onClick={activate}
                     // TFE-04: keyboard access for clickable rows — focusable + Enter/Space.
                     // Interactive children (checkboxes, links, buttons) keep their own keys.
@@ -418,7 +415,7 @@ export default function DataTable<T extends { id: string }>({
                           : String((row as Record<string, unknown>)[c.key] ?? '')}
                       </td>
                     ))}
-                  </motion.tr>
+                  </tr>
                   {expanded && renderExpanded && (
                     <tr className="bg-surface/60">
                       <td colSpan={columns.length + (selectable ? 1 : 0)} className="px-4 py-3">
@@ -429,7 +426,6 @@ export default function DataTable<T extends { id: string }>({
                 </Fragment>
               );
             })}
-            </AnimatePresence>
           </tbody>
         </table>
       </ScrollX>

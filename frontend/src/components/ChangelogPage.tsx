@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/Button';
+import { DUR, STAGGER, useMotionMode } from '@/motion';
 import { useThemeFamily } from '@/views/familyRegistry';
 import {
   filterWhatsNewByKind,
@@ -72,6 +73,78 @@ export default function ChangelogPage() {
   );
   const countText = `${visible.length.toLocaleString('en-US')} of ${items.length.toLocaleString('en-US')} change${items.length === 1 ? '' : 's'}${manifest?.build ? ` · build ${manifest.build}` : ''}`;
 
+  // Scroll reveal for date groups: ONE shared IntersectionObserver for the
+  // whole page, and at most STAGGER.animatedItems (12) groups animate at
+  // once — extra intersections queue and release as running reveals finish
+  // (one DUR.slow each). Pending groups sit at the fade floor, fully
+  // readable; reduced/off render plain sections with no observer at all.
+  const motionMode = useMotionMode();
+  const [revealedGroups, setRevealedGroups] = useState<ReadonlySet<string>>(new Set());
+  const revealedRef = useRef<ReadonlySet<string>>(new Set());
+  const groupElsRef = useRef(new Map<string, HTMLElement>());
+  const activeRevealsRef = useRef(0);
+  const revealQueueRef = useRef<string[]>([]);
+  const revealTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  const pumpReveals = useCallback(() => {
+    while (activeRevealsRef.current < STAGGER.animatedItems && revealQueueRef.current.length > 0) {
+      const gid = revealQueueRef.current.shift() as string;
+      if (revealedRef.current.has(gid)) continue;
+      const next = new Set(revealedRef.current);
+      next.add(gid);
+      revealedRef.current = next;
+      setRevealedGroups(next);
+      activeRevealsRef.current += 1;
+      revealTimersRef.current.push(
+        setTimeout(() => {
+          activeRevealsRef.current -= 1;
+          pumpReveals();
+        }, DUR.slow),
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    if (motionMode !== 'full' || groups.length === 0) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      // No observer support: reveal everything plainly (never hide content).
+      const all = new Set(groups.map((g) => g.label || 'undated'));
+      revealedRef.current = all;
+      setRevealedGroups(all);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const gid = (entry.target as HTMLElement).dataset.changelogGroup;
+          if (!gid || revealedRef.current.has(gid) || revealQueueRef.current.includes(gid)) continue;
+          revealQueueRef.current.push(gid);
+          io.unobserve(entry.target);
+        }
+        pumpReveals();
+      },
+      { threshold: 0.15 },
+    );
+    for (const group of groups) {
+      const gid = group.label || 'undated';
+      const el = groupElsRef.current.get(gid);
+      if (el && !revealedRef.current.has(gid)) io.observe(el);
+    }
+    return () => {
+      io.disconnect();
+      for (const t of revealTimersRef.current) clearTimeout(t);
+      revealTimersRef.current = [];
+      activeRevealsRef.current = 0;
+      revealQueueRef.current = [];
+    };
+  }, [motionMode, groups, pumpReveals]);
+
+  const registerGroupEl = (gid: string) => (el: HTMLElement | null) => {
+    if (el) groupElsRef.current.set(gid, el);
+    else groupElsRef.current.delete(gid);
+  };
+
   const renderItem = (item: WhatsNewItem, i: number) => {
     const { label, kind } = humaniseWhatsNewTitle(item.title);
     return (
@@ -142,8 +215,22 @@ export default function ChangelogPage() {
     }
     return (
       <div className={isOpus ? 'op-changelog-groups' : 'grid gap-6'}>
-        {groups.map((group) => (
-          <section key={group.label || 'undated'}>
+        {groups.map((group) => {
+          const gid = group.label || 'undated';
+          const isRevealed = revealedGroups.has(gid);
+          return (
+          <section
+            key={group.label || 'undated'}
+            ref={registerGroupEl(gid)}
+            data-changelog-group={gid}
+            data-mo-state={motionMode !== 'full' ? 'static' : isRevealed ? 'revealed' : 'pending'}
+            className={motionMode === 'full' && isRevealed ? 'mo-reveal mo-revealed' : undefined}
+            style={
+              motionMode === 'full' && !isRevealed
+                ? { opacity: 'var(--mo-fade-floor)', transform: 'translateY(var(--mo-rise))' }
+                : undefined
+            }
+          >
             <h2
               className={
                 isOpus
@@ -163,7 +250,8 @@ export default function ChangelogPage() {
               {group.items.map(renderItem)}
             </ul>
           </section>
-        ))}
+          );
+        })}
       </div>
     );
   })();
@@ -186,8 +274,8 @@ export default function ChangelogPage() {
               isOpus
                 ? 'op-changelog-chip'
                 : active
-                  ? 'min-h-9 rounded-full bg-accent px-3.5 text-sm font-medium text-on-accent outline-none focus-visible:ring-1 focus-visible:ring-accent [@media(pointer:coarse)]:min-h-11'
-                  : 'min-h-9 rounded-full glass-dense px-3.5 text-sm font-medium text-secondary outline-none focus-visible:ring-1 focus-visible:ring-accent [@media(pointer:coarse)]:min-h-11'
+                  ? 'mo-pressable min-h-9 rounded-full bg-accent px-3.5 text-sm font-medium text-on-accent transition-colors duration-[var(--mo-fast)] ease-[var(--mo-ease-standard)] outline-none focus-visible:ring-1 focus-visible:ring-accent [@media(pointer:coarse)]:min-h-11'
+                  : 'mo-pressable min-h-9 rounded-full glass-dense px-3.5 text-sm font-medium text-secondary transition-colors duration-[var(--mo-fast)] ease-[var(--mo-ease-standard)] outline-none focus-visible:ring-1 focus-visible:ring-accent [@media(pointer:coarse)]:min-h-11'
             }
           >
             {f}
