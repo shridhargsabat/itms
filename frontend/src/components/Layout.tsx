@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { roleLabel } from '@/lib/roleLabel';
@@ -25,6 +25,51 @@ import NotificationsBell from '@/components/NotificationsBell';
 import { clearSession, getCachedUser, getRoles, logout } from '@/api/client';
 import { dismissedBySameGesture, hidePopoverEl, useNativePopover } from '@/lib/popover';
 import { usePwaInstallable } from '@/lib/pwa';
+import { PageTransition } from '@/motion/PageTransition';
+import { useExitGhost } from '@/motion/useExitGhost';
+
+/**
+ * Profile popover surface as its own component so useExitGhost's cleanup
+ * runs on unmount (C13; mirrors ThemeToggle's ThemeMenuSurface). The
+ * strip effect is declared BEFORE the ghost hook: it removes `popover`
+ * first so the clone is not `display:none` outside the top layer; setup
+ * re-asserts it for StrictMode remounts. Placement + popover wiring stay
+ * in Layout untouched.
+ */
+function ProfileMenuSurface({
+  menuRef,
+  style,
+  onKeyDown,
+  children,
+}: {
+  menuRef: RefObject<HTMLDivElement | null>;
+  style: CSSProperties;
+  onKeyDown: ReactKeyboardHandler;
+  children: ReactNode;
+}) {
+  useLayoutEffect(() => {
+    menuRef.current?.setAttribute('popover', 'auto');
+    return () => {
+      menuRef.current?.removeAttribute('popover');
+    };
+  }, [menuRef]);
+  useExitGhost(menuRef, 'menu');
+  return (
+    <div
+      ref={menuRef}
+      role="menu"
+      aria-label="Profile"
+      popover="auto"
+      onKeyDown={onKeyDown}
+      style={style}
+      className="mo-menu z-50 w-60 max-w-[calc(100vw-2rem)] rounded-xl border border-edge bg-surface p-1.5 shadow-xl"
+    >
+      {children}
+    </div>
+  );
+}
+
+type ReactKeyboardHandler = (e: React.KeyboardEvent<HTMLDivElement>) => void;
 
 export default function Layout() {
   // User's persistent rail choice (collapsed / expanded), remembered across reloads.
@@ -122,9 +167,12 @@ export default function Layout() {
     if (e.key === 'Escape') closeProfile();
   };
 
-  // No page-transition effects: navigations are instant. (A View Transitions
-  // crossfade used to live here; removed per user request — every click
-  // flashed the full screen.)
+  // Navigation contract: every navigation starts at the top and closes the
+  // profile popover (above). The route entrance itself is PageTransition's
+  // opacity-only .mo-page fade (motion.css) — there is NO View Transition
+  // API call anywhere in this app; navigations are instant React swaps
+  // plus that fade, and a transform on the wrapper would break fixed
+  // children (sheets/drawers/dropdowns anchor to the viewport).
   useEffect(() => {
     applyTheme();
     watchSystemTheme();
@@ -176,8 +224,12 @@ export default function Layout() {
       <aside
         onMouseEnter={() => setHovering(true)}
         onMouseLeave={() => setHovering(false)}
+        // C13 (plan M16): NO width transition — collapse/expand and the
+        // hover peek swap w-60/w-16 instantly. Animating width (with an
+        // all-properties transition over blurred glass) laid out the whole shell
+        // every toggle; the main region's margin-left swaps instantly too.
         className={cn(
-          'fixed inset-y-0 left-0 hidden flex-col glass-chrome transition-all duration-300 lg:flex lg:left-4 lg:top-4 lg:bottom-4 lg:rounded-[28px]',
+          'fixed inset-y-0 left-0 hidden flex-col glass-chrome lg:flex lg:left-4 lg:top-4 lg:bottom-4 lg:rounded-[28px]',
           wide ? 'w-60' : 'w-16',
           // Transient hover peek overlays the page (higher z + shadow, content not pushed).
           hovering && collapsed && 'z-[60] shadow-2xl',
@@ -272,14 +324,10 @@ export default function Layout() {
             // reset to auto + margin:0 to override the UA popover
             // stylesheet (`inset: 0` pins all four sides, `margin: auto`
             // centers; an over-constrained box ignores bottom/right).
-            <div
-              ref={profileMenuRef}
-              role="menu"
-              aria-label="Profile"
-              popover="auto"
+            <ProfileMenuSurface
+              menuRef={profileMenuRef}
               onKeyDown={closeProfileOnEscape}
               style={{ position: 'fixed', margin: 0, bottom: profilePos?.bottom ?? 0, left: profilePos?.left ?? 0, top: 'auto', right: 'auto' }}
-              className="z-50 w-60 max-w-[calc(100vw-2rem)] rounded-xl border border-edge bg-surface p-1.5 shadow-xl"
             >
               <Link
                 to="/account"
@@ -346,7 +394,7 @@ export default function Layout() {
               <p className="mt-1 border-t border-edge px-3 pb-1 pt-2 text-left text-[10px] text-muted">
                 build {__BUILD_SHA__}
               </p>
-            </div>
+            </ProfileMenuSurface>
           )}
         </div>
 
@@ -358,7 +406,7 @@ export default function Layout() {
       </aside>
 
       {showIosTip && (
-        <div className="animate-fade-in fixed right-4 top-[calc(2.8125rem+env(safe-area-inset-top))] z-[60] max-w-[260px] rounded-lg border border-edge2 bg-elevated px-3 py-2 text-xs text-primary shadow-2xl">
+        <div className="mo-toast fixed right-4 top-[calc(2.8125rem+env(safe-area-inset-top))] z-[60] max-w-[260px] rounded-lg border border-edge2 bg-elevated px-3 py-2 text-xs text-primary shadow-2xl">
           Tap <b className="text-primary">Share</b> → <b className="text-primary">Add to Home Screen</b>{' '}
           to install ITMS like an app
         </div>
@@ -366,7 +414,9 @@ export default function Layout() {
 
       <main
         className={cn(
-          'relative z-[1] transition-all duration-300',
+          // No margin transition (C13/M16): lg:ml swaps instantly with the
+          // sidebar width so the shell never layout-animates.
+          'relative z-[1]',
           'ml-0 pb-24 lg:pb-8', // pb clears the mobile bottom nav (56px + safe area)
           // Desktop: lock the app to the viewport so the page itself never
           // scrolls — only the DataTable's inner overflow-y-auto (and this
@@ -392,13 +442,29 @@ export default function Layout() {
               position:fixed descendant (sheets, drawers, dropdowns)
               position against this element instead of the viewport. */}
           <div className="mx-auto w-full max-w-7xl">
-            {/* No animation class on the route wrapper: opacity-only entrance
-                animations froze at 0 on iOS when the app was backgrounded,
-                hiding the whole page (and a transform would break fixed
-                children). View Transitions provides the crossfade. */}
-            <div key={location.pathname}>
+            {/* Route entrance: PageTransition keyed by pathname, opacity-only
+                (.mo-page in motion.css; glass tempo = the default tokens).
+                No View Transition API is used — the old comment here claimed
+                one provided a crossfade, but no view-transition call exists
+                in src; navigation is an instant swap plus this fade. The
+                opacity-only rule matters: a transform (or filter/will-change)
+                on this wrapper would re-anchor every position:fixed
+                descendant (sheets, drawers, dropdowns) to this element
+                instead of the viewport, and an opacity-0 entrance froze on
+                iOS when the app was backgrounded — .mo-page starts at the
+                0.4 fade floor and only applies under data-motion modes. */}
+            <PageTransition
+              routeKey={location.pathname}
+              skeleton={
+                <div role="status" aria-label="Loading page" className="grid gap-3">
+                  <div className="h-4 w-2/5 animate-pulse rounded bg-elevated" />
+                  <div className="h-4 animate-pulse rounded bg-elevated" />
+                  <div className="h-4 w-3/4 animate-pulse rounded bg-elevated" />
+                </div>
+              }
+            >
               <Outlet />
-            </div>
+            </PageTransition>
           </div>
         </div>
       </main>

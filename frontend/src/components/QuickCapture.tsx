@@ -37,7 +37,7 @@ export default function QuickCapture({ wide }: { wide: boolean }) {
               <button
                 type="button"
                 onClick={openInvoice}
-                className="quick-capture-btn flex items-center justify-center gap-1 px-2 py-2 text-[11px] font-medium"
+                className="quick-capture-btn mo-pressable flex items-center justify-center gap-1 px-2 py-2 text-[11px] font-medium"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5 text-[#007AFF]" aria-hidden="true" />
                 Invoice
@@ -46,7 +46,7 @@ export default function QuickCapture({ wide }: { wide: boolean }) {
             <button
               type="button"
               onClick={() => navigate('/scan')}
-              className="quick-capture-btn flex items-center justify-center gap-1 px-2 py-2 text-[11px] font-medium"
+              className="quick-capture-btn mo-pressable flex items-center justify-center gap-1 px-2 py-2 text-[11px] font-medium"
             >
               <QrCode className="h-3.5 w-3.5 text-[#AF52DE]" aria-hidden="true" />
               Scan
@@ -61,7 +61,7 @@ export default function QuickCapture({ wide }: { wide: boolean }) {
               title="Invoice"
               aria-label="Invoice"
               onClick={openInvoice}
-              className="quick-capture-btn flex h-9 w-9 items-center justify-center"
+              className="quick-capture-btn mo-pressable flex h-9 w-9 items-center justify-center"
             >
               <FileSpreadsheet className="h-4 w-4 text-[#007AFF]" aria-hidden="true" />
             </button>
@@ -71,7 +71,7 @@ export default function QuickCapture({ wide }: { wide: boolean }) {
             title="Scan"
             aria-label="Scan"
             onClick={() => navigate('/scan')}
-            className="quick-capture-btn flex h-9 w-9 items-center justify-center"
+            className="quick-capture-btn mo-pressable flex h-9 w-9 items-center justify-center"
           >
             <QrCode className="h-4 w-4 text-[#AF52DE]" aria-hidden="true" />
           </button>

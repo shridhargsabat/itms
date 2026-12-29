@@ -1,1 +1,50 @@
-/* Stub: other-family motion bindings land with the family adoption card. */
+/* C13: other-family (calm / neu / console) + glass shell/dialog motion
+   bindings. Family tempo comes from the --mo-* tokens in motion.css
+   ([data-family] overrides: calm .85 / shorter travel, console .6 /
+   terse, neu 1.15 / slower overlays, glass default) — this file adds no
+   bespoke keyframes and no raw durations; dialogs/shells take the shared
+   enter classes (mo-modal/mo-drawer/mo-scrim/mo-page) in TSX and exit via
+   useExitGhost, so every family moves at its own tempo with no per-family
+   component code. Press bindings below are scoped with html[data-family]
+   so they outrank the family stylesheets (calm.css / neu.css /
+   console.css load after motion.css) that set their own transitions.
+   Neu deliberately gets NO transform press: its shadow-press in neu.css
+   is the family identity (--mo-press: 1 makes a scale a no-op anyway);
+   only its nav background gain is token-paced here. */
+
+/* ---- calm: token-paced nav/icon press (no overshoot: calm maps
+   --mo-ease-emphasized to --mo-ease-enter in motion.css) ---- */
+html[data-motion="full"] [data-family="calm"] .calm-nav,
+html[data-motion="full"] [data-family="calm"] .calm-iconbtn {
+  transition:
+    background-color var(--mo-fast) var(--mo-ease-standard),
+    transform var(--mo-instant) var(--mo-ease-emphasized);
+}
+html[data-motion="full"] [data-family="calm"] .calm-nav:active,
+html[data-motion="full"] [data-family="calm"] .calm-iconbtn:active {
+  transform: scale(var(--mo-press));
+}
+html[data-motion="reduced"] [data-family="calm"] .calm-nav:active,
+html[data-motion="reduced"] [data-family="calm"] .calm-iconbtn:active {
+  opacity: 0.85;
+}
+
+/* ---- console: fast/terse; --mo-press is 1 for console, so the active
+   transform is a no-op by token and the reduced-mode opacity fade is the
+   press feedback — no bespoke rule needed beyond pacing ---- */
+html[data-motion="full"] [data-family="console"] .con-nav,
+html[data-motion="full"] [data-family="console"] .con-iconbtn {
+  transition:
+    background-color var(--mo-fast) var(--mo-ease-standard),
+    transform var(--mo-instant) var(--mo-ease-standard);
+}
+html[data-motion="reduced"] [data-family="console"] .con-nav:active,
+html[data-motion="reduced"] [data-family="console"] .con-iconbtn:active {
+  opacity: 0.85;
+}
+
+/* ---- neu: shadow press stays in neu.css (identity); pace only the nav
+   background swap that was previously instant ---- */
+html[data-motion="full"] [data-family="neu"] .neu-nav {
+  transition: background-color var(--mo-fast) var(--mo-ease-standard);
+}

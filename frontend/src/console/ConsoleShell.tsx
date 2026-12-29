@@ -10,6 +10,7 @@ import BottomNav from '@/components/BottomNav';
 import NotificationsBell from '@/components/NotificationsBell';
 import ThemeToggle from '@/components/ThemeToggle';
 import UpdateToast from '@/components/UpdateToast';
+import { PageTransition } from '@/motion/PageTransition';
 
 /** Counts shown beside Assets/Tickets in the console nav (metrics query is shared/cached). */
 function useNavCounts(): Record<string, number> {
@@ -163,9 +164,20 @@ export default function ConsoleShell() {
 
       <main className="con-main">
         <SystemStrip />
-        <div key={location.pathname}>
+        {/* Opacity-only route entrance at console tempo (.mo-page tokens);
+            the system strip stays persistent across navigations. */}
+        <PageTransition
+          routeKey={location.pathname}
+          skeleton={
+            <div role="status" aria-label="Loading page" style={{ display: 'grid', gap: 12 }}>
+              <div className="con-skel" style={{ width: '40%' }} />
+              <div className="con-skel" />
+              <div className="con-skel" style={{ width: '75%' }} />
+            </div>
+          }
+        >
           <Outlet />
-        </div>
+        </PageTransition>
       </main>
     </div>
   );

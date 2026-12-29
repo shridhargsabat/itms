@@ -10,6 +10,7 @@ import BottomNav from '@/components/BottomNav';
 import NotificationsBell from '@/components/NotificationsBell';
 import ThemeToggle from '@/components/ThemeToggle';
 import UpdateToast from '@/components/UpdateToast';
+import { PageTransition } from '@/motion/PageTransition';
 
 /** Counts shown beside Assets/Tickets in the neu nav (metrics query is shared/cached). */
 function useNavCounts(): Record<string, number> {
@@ -127,9 +128,19 @@ export default function NeuShell() {
       </aside>
 
       <main className="neu-main">
-        <div key={location.pathname}>
+        {/* Opacity-only route entrance at neu tempo (.mo-page tokens). */}
+        <PageTransition
+          routeKey={location.pathname}
+          skeleton={
+            <div role="status" aria-label="Loading page" style={{ display: 'grid', gap: 12 }}>
+              <div className="neu-skel" style={{ width: '40%' }} />
+              <div className="neu-skel" />
+              <div className="neu-skel" style={{ width: '75%' }} />
+            </div>
+          }
+        >
           <Outlet />
-        </div>
+        </PageTransition>
       </main>
     </div>
   );
