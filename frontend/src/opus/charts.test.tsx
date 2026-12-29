@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setMotionMode } from '@/motion/testing';
 import { Bars, Columns, Donut, Lines } from './charts';
 
 // jsdom lacks ResizeObserver; Lines measures its plot with one.
@@ -20,6 +21,7 @@ if (!window.ResizeObserver) {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  setMotionMode('off');
 });
 
 describe('Lines', () => {
@@ -174,5 +176,72 @@ describe('Bars', () => {
     expect(onClick).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Incident')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Incident/ })).toBeNull();
+  });
+});
+
+describe('chart motion bindings (C2)', () => {
+  it('Lines: first 6 series draw in (path cap), the rest render plain final polylines', () => {
+    setMotionMode('full');
+    const series = Array.from({ length: 8 }, (_, i) => ({ name: `S${i}`, values: [1, 2, 3] }));
+    const { container } = render(<Lines title="Cap test" labels={['a', 'b', 'c']} series={series} />);
+    const all = container.querySelectorAll('polyline');
+    expect(all).toHaveLength(8);
+    expect(container.querySelectorAll('polyline.mo-draw-path')).toHaveLength(6);
+    expect(all[0].getAttribute('pathLength')).toBe('1');
+    expect(all[0].getAttribute('stroke-dasharray')).toBe('1');
+    expect(all[0].getAttribute('stroke-dashoffset')).toBe('0');
+    expect(all[7].getAttribute('points')).toBeTruthy();
+    expect(all[7].hasAttribute('pathLength')).toBe(false);
+  });
+
+  it('Columns/Bars: fills keep final geometry and grow with capped stagger delays', () => {
+    const { container } = render(
+      <>
+        <Columns
+          label="Costs"
+          items={[
+            { label: 'Dec', value: 3, note: 'n' },
+            { label: 'Jan', value: 6, note: 'n' },
+            { label: 'Feb', value: 2, note: 'n' },
+          ]}
+        />
+        <Bars
+          rows={[
+            { key: 'a', label: 'Ada', value: 4, show: '4' },
+            { key: 'b', label: 'Ben', value: 8, show: '8' },
+          ]}
+        />
+      </>,
+    );
+    const cols = container.querySelectorAll('.op-col-area i.mo-grow-bar');
+    expect(cols).toHaveLength(3);
+    expect((cols[0] as HTMLElement).style.height).toBe('50%');
+    expect((cols[2] as HTMLElement).style.animationDelay).toBe('70ms');
+    expect((cols[2] as HTMLElement).dataset.axis).toBe('y');
+    const bars = container.querySelectorAll('.op-hbars b.mo-grow-bar');
+    expect(bars).toHaveLength(2);
+    expect((bars[0] as HTMLElement).style.width).toBe('50%');
+    expect((bars[1] as HTMLElement).style.width).toBe('100%');
+    expect((bars[1] as HTMLElement).style.animationDelay).toBe('35ms');
+  });
+
+  it('Donut: first 6 segments sweep via mo-ring-seg with their final dash geometry retained', () => {
+    const parts = Array.from({ length: 8 }, (_, i) => ({ name: `P${i}`, value: 1, color: '#888' }));
+    const { container } = render(<Donut word="total" parts={parts} />);
+    const segs = container.querySelectorAll('circle.mo-ring-seg');
+    expect(segs).toHaveLength(6);
+    expect((segs[0] as HTMLElement).style.getPropertyValue('--mo-seg')).toBeTruthy();
+    expect(segs[0].getAttribute('stroke-dasharray')).toBeTruthy();
+    // Track + all segments still render (8 value circles + track).
+    expect(container.querySelectorAll('circle')).toHaveLength(9);
+  });
+
+  it('reduced mode: final values render immediately (CSS gates the animation off)', () => {
+    setMotionMode('reduced');
+    expect(document.documentElement.dataset.motion).toBe('reduced');
+    const { container } = render(<Lines title="Reduced" labels={['a', 'b']} series={[{ name: 'S', values: [1, 2] }]} />);
+    const line = container.querySelector('polyline');
+    expect(line?.getAttribute('points')).toBeTruthy();
+    expect(line?.getAttribute('stroke-dashoffset')).toBe('0');
   });
 });

@@ -85,7 +85,7 @@ export function ToastStack({ children }: { children?: ReactNode }) {
       {children}
       {typeof document !== 'undefined' &&
         createPortal(
-          <div data-mo-toast-stack="" style={{ position: 'fixed', bottom: 'calc(16px + env(safe-area-inset-bottom))', right: 16, zIndex: 9999, display: 'grid', gap: 8, maxWidth: 'calc(100vw - 32px)' }}>
+          <div data-mo-toast-stack="" style={{ position: 'fixed', bottom: 'calc(16px + env(safe-area-inset-bottom))', right: 16, zIndex: 9999, display: 'grid', gap: 8, maxWidth: 'calc(100dvw - 32px)' }}>
             {toasts.map((toast) => (
               <div
                 key={toast.id}

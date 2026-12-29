@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEventHandler, type MouseEventHandler, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEventHandler, type CSSProperties, type MouseEventHandler, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -8,6 +8,10 @@ import { formatEnumSentence } from '@/lib/formatEnum';
 import { isStaffUser, roleLabel } from '@/lib/roleLabel';
 import ThemeToggle from '@/components/ThemeToggle';
 import Select from '@/components/Select';
+import { useSlidingIndicator } from '@/motion/Pressable';
+import { useExitGhost } from '@/motion/useExitGhost';
+import { TOAST_DURATION_MS, TOAST_UNDO_DURATION_MS, staggerDelayMs } from '@/motion/tokens';
+import { Skeleton as MotionSkeleton, type SkeletonShape } from '@/motion/Skeleton';
 import {
   AlertTriangle,
   Archive,
@@ -239,10 +243,14 @@ export function Meter({
   label: string;
 }) {
   const top = Math.max(value, max, 1);
+  // Fill keeps its final width; the grow animation (motion.css .mo-grow-bar,
+  // scaleX from 0) plays once on mount in full mode only.
+  const growStyle = (pct: number, delay?: string): CSSProperties =>
+    ({ width: `${pct}%`, '--mo-ratio': 1, animationDelay: delay } as CSSProperties);
   return (
     <span className={`op-meter ${value > max ? 'over' : ''}`} role="img" aria-label={label} title={label}>
-      <i style={{ width: `${Math.max(0, ((value - idle) / top) * 100)}%` }} />
-      {idle > 0 && <i className="idle" style={{ width: `${(idle / top) * 100}%` }} />}
+      <i className="mo-grow-bar" data-axis="x" style={growStyle(Math.max(0, ((value - idle) / top) * 100))} />
+      {idle > 0 && <i className="idle mo-grow-bar" data-axis="x" style={growStyle((idle / top) * 100, `${staggerDelayMs(1)}ms`)} />}
     </span>
   );
 }
@@ -262,10 +270,16 @@ export function Choice<T extends string>({
   counts?: Partial<Record<T, number>>;
   optionLabels?: Partial<Record<T, string>>;
 }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  // One pill glides between segments by transform (full mode; the selected
+  // button's own background is the no-JS/reduced fallback — see
+  // motion/opus-motion.css).
+  useSlidingIndicator(wrapRef, value);
   return (
-    <div className="op-choice" role="group" aria-label={label}>
+    <div className="op-choice" role="group" aria-label={label} ref={wrapRef}>
+      <span className="mo-indicator op-choice-pill" data-mo-indicator="" aria-hidden="true" />
       {options.map((o) => (
-        <button key={o} type="button" aria-pressed={o === value} onClick={() => onChange(o)}>
+        <button key={o} type="button" data-mo-key={o} aria-pressed={o === value} onClick={() => onChange(o)}>
           {optionLabels?.[o] ?? o}
           {counts?.[o] !== undefined && <small>{counts[o]}</small>}
         </button>
@@ -328,7 +342,7 @@ export interface OpusEmptyStateProps {
 export function OpusEmptyState({ icon: Icon = Inbox, title, description, children, action, onClear, compact = false }: OpusEmptyStateProps) {
   const line = description ?? children;
   return (
-    <div className={`op-empty${compact ? ' compact' : ''}`}>
+    <div className={`op-empty mo-empty-reveal${compact ? ' compact' : ''}`} data-mo-empty="">
       <span className="op-empty-icon" aria-hidden="true">
         <Icon aria-hidden="true" className={compact ? 'h-5 w-5' : 'h-6 w-6'} />
       </span>
@@ -455,50 +469,188 @@ export function Empty(props: OpusEmptyStateProps) {
   return <OpusEmptyState {...props} />;
 }
 
+/**
+ * Drawn-tick success mark (motion.css .mo-draw-path binding): the tick
+ * strokes in once on mount in full mode; reduced/off render the static
+ * final tick. Decorative — success is always also carried by text.
+ */
+export function AnimatedCheck({ className }: { className?: string }) {
+  return (
+    <svg className={className} data-mo-check="" width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        className="mo-draw-path"
+        d="M4 12.5l5 5L20 6.5"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        pathLength={1}
+        strokeDasharray={1}
+        strokeDashoffset={0}
+      />
+    </svg>
+  );
+}
+
+/** Opus loading placeholder: shared Skeleton shapes on opus tint tokens
+ *  (sheen moves by transform in full mode; max 12 — see motion/Skeleton). */
+export function OpusSkeleton({ shape = 'text', count = 1, className }: { shape?: SkeletonShape; count?: number; className?: string }) {
+  // --mo-skel-bg is Skeleton's token hook (motion/Skeleton.tsx).
+  return (
+    <div style={{ '--mo-skel-bg': 'var(--op-tint)' } as CSSProperties}>
+      <MotionSkeleton shape={shape} count={count} className={className} />
+    </div>
+  );
+}
+
 export interface OpusToastState {
   id: number;
   message: string;
   undo?: () => void;
 }
 
-/** Undo-toast state hook (prototype ToastContext equivalent, local scope). */
+const MAX_OPUS_TOASTS = 3;
+
+/**
+ * Undo-toast state hook (prototype ToastContext equivalent, local scope).
+ * Existing call-site signature kept ({toast, show, dismiss}); internally it
+ * now holds a stack of up to 3 (oldest dropped) — `toast` is the newest,
+ * `toasts` the full stack OpusToast renders. dismiss(id?) removes one
+ * toast; dismiss() with no id removes the newest (the legacy onDismiss
+ * wiring for the single newest toast).
+ */
 export function useOpusToast() {
-  const [toast, setToast] = useState<OpusToastState | null>(null);
+  const [toasts, setToasts] = useState<OpusToastState[]>([]);
+  const idRef = useRef(0);
   const show = useCallback((message: string, undo?: () => void) => {
-    setToast({ id: Date.now(), message, undo });
+    idRef.current += 1;
+    const id = idRef.current;
+    setToasts((prev) => [...prev.slice(-(MAX_OPUS_TOASTS - 1)), { id, message, undo }]);
   }, []);
-  const dismiss = useCallback(() => setToast(null), []);
-  return { toast, show, dismiss };
+  const dismiss = useCallback((id?: number) => {
+    setToasts((prev) => (id === undefined ? prev.slice(0, -1) : prev.filter((t) => t.id !== id)));
+  }, []);
+  return { toast: toasts[toasts.length - 1] ?? null, toasts, show, dismiss };
 }
 
+function OpusToastItem({ toast, onDismiss }: { toast: OpusToastState; onDismiss: (id?: number) => void }) {
+  // Hover and focus pause independently: leaving with the pointer must not
+  // resume the timer while keyboard focus is still inside the toast.
+  const [hoverPaused, setHoverPaused] = useState(false);
+  const [focusPaused, setFocusPaused] = useState(false);
+  const paused = hoverPaused || focusPaused;
+  const duration = toast.undo ? TOAST_UNDO_DURATION_MS : TOAST_DURATION_MS;
+  useEffect(() => {
+    if (paused) return;
+    const timer = window.setTimeout(() => onDismiss(toast.id), duration);
+    return () => window.clearTimeout(timer);
+  }, [paused, toast.id, duration, onDismiss]);
+  return (
+    <div
+      className="op-toast mo-toast"
+      onMouseEnter={() => setHoverPaused(true)}
+      onMouseLeave={() => setHoverPaused(false)}
+      onFocus={() => setFocusPaused(true)}
+      onBlur={(e) => {
+        // Moving focus between the toast's own buttons keeps it paused.
+        if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) {
+          setFocusPaused(false);
+        }
+      }}
+    >
+      <span>{toast.message}</span>
+      {toast.undo && (
+        <button
+          type="button"
+          onClick={() => {
+            toast.undo?.();
+            onDismiss(toast.id);
+          }}
+        >
+          Undo
+        </button>
+      )}
+      <button type="button" aria-label="Dismiss" onClick={() => onDismiss(toast.id)}>
+        <X aria-hidden="true" className="h-5 w-5" />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Portalled to <body> (a transformed ancestor would re-anchor the fixed
+ * stack): up to 3 toasts, auto-dismiss 5s (8s with Undo), timer paused
+ * while hovered or focused. Accepts the legacy single `toast` prop or the
+ * full `toasts` stack from useOpusToast.
+ *
+ * Legacy callers pass only the newest toast (`toast={toast}`), never the
+ * stack. When that newest toast dismisses, the hook's `toast` falls back to
+ * an older entry that was never on screen — rendering it would resurrect a
+ * hidden toast with a fresh timer. So in legacy mode only a toast whose id
+ * is at/above the high-water mark of ids ever presented may show; an older
+ * id resurfacing after a dismissal is suppressed (and pruned from the
+ * caller's stack once). Hook ids are monotonic, so a genuinely new toast
+ * always clears the mark.
+ */
 export function OpusToast({
   toast,
+  toasts,
   onDismiss,
 }: {
-  toast: OpusToastState | null;
-  onDismiss: () => void;
+  toast?: OpusToastState | null;
+  toasts?: OpusToastState[];
+  onDismiss: (id?: number) => void;
 }) {
-  return (
+  const legacy = toasts === undefined;
+  const [legacyTrack, setLegacyTrack] = useState<{ lastId: number | null; maxId: number | null }>({ lastId: null, maxId: null });
+  const legacyId = legacy ? (toast?.id ?? null) : null;
+  if (legacy && legacyId !== legacyTrack.lastId) {
+    setLegacyTrack({
+      lastId: legacyId,
+      maxId: legacyId === null ? legacyTrack.maxId : Math.max(legacyTrack.maxId ?? legacyId, legacyId),
+    });
+  }
+  const suppressedId =
+    legacy && toast && legacyTrack.maxId !== null && toast.id < legacyTrack.maxId ? toast.id : null;
+  const prunedRef = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    if (suppressedId === null || prunedRef.current.has(suppressedId)) return;
+    prunedRef.current.add(suppressedId);
+    onDismiss(suppressedId);
+  }, [suppressedId, onDismiss]);
+  const items = toasts ?? (toast && suppressedId === null ? [toast] : []);
+  return createPortal(
     <div className="op-toast-area" role="status">
-      {toast && (
-        <div className="op-toast" key={toast.id}>
-          <span>{toast.message}</span>
-          {toast.undo && (
-            <button
-              type="button"
-              onClick={() => {
-                toast.undo?.();
-                onDismiss();
-              }}
-            >
-              Undo
-            </button>
-          )}
-          <button type="button" aria-label="Dismiss" onClick={onDismiss}>
-            <X aria-hidden="true" className="h-5 w-5" />
-          </button>
-        </div>
-      )}
+      {items.map((t) => (
+        <OpusToastItem key={t.id} toast={t} onDismiss={onDismiss} />
+      ))}
+    </div>,
+    document.body,
+  );
+}
+
+/**
+ * The portaled menu surface, as its own component so useExitGhost's
+ * unmount cleanup fires when the menu closes (not when OpusMenu itself
+ * unmounts): the real node (and focus return to the trigger) stays
+ * immediate, the inert clone plays the exit. The ghost clone strips
+ * role="menu" — no menu role remains while it plays.
+ */
+function OpusMenuSurface({
+  label,
+  menuRef,
+  style,
+  children,
+}: {
+  label: string;
+  menuRef: RefObject<HTMLDivElement | null>;
+  style: CSSProperties;
+  children: ReactNode;
+}) {
+  useExitGhost(menuRef, 'menu');
+  return (
+    <div className="op-menu mo-menu" role="menu" aria-label={label} ref={menuRef} style={style}>
+      {children}
     </div>
   );
 }
@@ -639,11 +791,9 @@ export function OpusMenu({
           container / containing block. */}
       {open &&
         createPortal(
-          <div
-            className="op-menu"
-            role="menu"
-            aria-label={label}
-            ref={menuRef}
+          <OpusMenuSurface
+            label={label}
+            menuRef={menuRef}
             style={{
               top: pos?.top ?? 0,
               left: pos?.left ?? 0,
@@ -651,7 +801,7 @@ export function OpusMenu({
             }}
           >
             {children(close)}
-          </div>,
+          </OpusMenuSurface>,
           document.body,
         )}
     </div>

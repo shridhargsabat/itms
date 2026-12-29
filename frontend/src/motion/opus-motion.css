@@ -1,1 +1,95 @@
-/* Stub: opus motion bindings land with the opus adoption cards. */
+/* Opus motion bindings (plan Parts B/C, card C2).
+   Family-specific bindings for the shared motion core: motion.css imports
+   this file FIRST, and opus.css loads after motion.css in main.tsx, so
+   every selector here carries the html[data-family="opus"] prefix — its
+   extra attribute specificity is what lets these bindings win over the
+   static opus.css base rules they animate (transitions, :active, the
+   sliding Choice pill). Entrance keyframes themselves live in motion.css
+   core classes (mo-menu/mo-modal/mo-drawer/mo-sheet/mo-scrim/mo-toast);
+   this file only binds opus surfaces to the --mo-* tokens. */
+
+@keyframes op-check-pop {
+  from { opacity: 0; transform: scale(.5); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* ---- press + hover (buttons, tabs, icon buttons, tiles, chips, rows) ---- */
+html[data-family="opus"] :is(
+  .op-btn, .op-tab, .op-iconbtn, .op-choice button, .op-sheet-tile,
+  .op-account, .op-menu-row, .op-navlink, .op-figures button,
+  .op-bell > button, .op-column, .op-ai-chip
+) {
+  transition:
+    transform var(--mo-instant) var(--mo-ease-emphasized),
+    background-color var(--mo-fast) var(--mo-ease-standard),
+    color var(--mo-fast) var(--mo-ease-standard),
+    border-color var(--mo-fast) var(--mo-ease-standard),
+    filter var(--mo-fast) var(--mo-ease-standard),
+    opacity var(--mo-fast) var(--mo-ease-standard);
+}
+/* 80ms down to --mo-press, springy release (transform transition above). */
+html[data-motion="full"][data-family="opus"] :is(
+  .op-btn, .op-tab, .op-iconbtn, .op-choice button, .op-sheet-tile,
+  .op-account, .op-menu-row, .op-navlink, .op-figures button,
+  .op-bell > button, .op-column, .op-ai-chip
+):active:not(:disabled) {
+  transform: scale(var(--mo-press));
+}
+html[data-motion="reduced"][data-family="opus"] :is(
+  .op-btn, .op-tab, .op-iconbtn, .op-choice button, .op-sheet-tile,
+  .op-account, .op-menu-row, .op-navlink, .op-figures button,
+  .op-bell > button, .op-column, .op-ai-chip
+):active:not(:disabled) {
+  opacity: .85;
+}
+
+/* ---- sliding segment pill (Choice via useSlidingIndicator) ---- */
+/* The selected button's own background stays the no-JS / reduced fallback;
+   in full mode the gliding pill paints under the buttons instead. */
+html[data-family="opus"] .op-choice { position: relative; }
+html[data-motion="full"][data-family="opus"] .op-choice-pill {
+  background: var(--op-ink);
+  border-radius: var(--op-radius);
+}
+html[data-motion="full"][data-family="opus"] .op-choice button {
+  position: relative;
+  z-index: 1;
+}
+html[data-motion="full"][data-family="opus"] .op-choice button[aria-pressed="true"] {
+  background: transparent;
+  color: var(--op-bg);
+}
+
+/* ---- ticking checkbox ---- */
+html[data-motion="full"][data-family="opus"] .op-checkbox:checked:not(:indeterminate)::after {
+  animation: op-check-pop var(--mo-fast) var(--mo-ease-emphasized) backwards;
+}
+
+/* ---- toast stack spacing (OpusToast portals to <body>) ---- */
+html[data-family="opus"] .op-toast-area { gap: 8px; }
+
+/* ---- skeleton sheen (existing *-skel blocks, transform-only) ---- */
+html[data-motion="full"][data-family="opus"] :is(
+  .op-tkt-skel, .op-req-skel, .op-kb-skel, .op-reports-skel,
+  .op-cmdb-skel, .op-mst-skel, .op-ai-skel
+) {
+  position: relative;
+  overflow: hidden;
+}
+html[data-motion="full"][data-family="opus"] :is(
+  .op-tkt-skel, .op-req-skel, .op-kb-skel, .op-reports-skel,
+  .op-cmdb-skel, .op-mst-skel, .op-ai-skel
+)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .35), transparent);
+  animation: mo-sheen calc(var(--mo-data) * 2) linear infinite;
+}
+/* At most 12 sheens: past the 12th block in a skeleton stack the sheen
+   layer is dropped (the tinted block itself still renders). */
+html[data-motion="full"][data-family="opus"] :is(
+  .op-tkt-skel-block, .op-req-skelbox, .op-reports-skelbox, .op-cmdb-skelbox
+) > :nth-of-type(n+13)::after {
+  display: none;
+}

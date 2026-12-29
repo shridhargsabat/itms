@@ -1,10 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { staggerDelayMs } from '@/motion/tokens';
 
 /**
  * Opus chart primitives (F2, #448) — ported from the prototype's
  * shared/charts.tsx to the family style. Pure SVG + CSS (opus.css `.op-*`
- * chart classes), no chart library. No animation, so reduced-motion is a
- * non-issue. ResizeObserver width handling mirrors the prototype.
+ * chart classes), no chart library. Entrances bind the shared motion core
+ * (motion.css): lines draw in, columns/bars grow, donut segments sweep —
+ * once per mount, in full mode only, capped at 6 animated paths per chart
+ * and the --mo-data (700ms) token; reduced/off render final values. Every
+ * element keeps its final geometry, so there is no layout shift and a
+ * frozen frame still reads correctly. ResizeObserver width handling
+ * mirrors the prototype.
  */
 
 function useWidth() {
@@ -131,7 +137,16 @@ export function Lines({
             {at !== null && <line className="cross" x1={x(at)} x2={x(at)} y1={top} y2={height - bottom} />}
             {series.map((s, i) => (
               <g key={s.name} className={`s${i + 1}`}>
-                <polyline points={s.values.map((v, j) => `${x(j)},${y(v)}`).join(' ')} />
+                {/* Draw-in (first 6 series only — the path cap): the polyline
+                    keeps its final points; .mo-draw-path animates the dash
+                    offset once on mount in full mode. */}
+                <polyline
+                  points={s.values.map((v, j) => `${x(j)},${y(v)}`).join(' ')}
+                  className={i < 6 ? 'mo-draw-path' : undefined}
+                  pathLength={i < 6 ? 1 : undefined}
+                  strokeDasharray={i < 6 ? 1 : undefined}
+                  strokeDashoffset={i < 6 ? 0 : undefined}
+                />
                 <circle cx={x(tipAt)} cy={y(s.values[tipAt] ?? 0)} r={4.5} />
               </g>
             ))}
@@ -195,7 +210,12 @@ export function Columns({
         >
           <span className="op-col-area">
             <b>{c.value ? format(c.value) : ''}</b>
-            <i style={{ height: `${(c.value / max) * 100}%` }} />
+            {/* Final height always; scaleY grows it once on mount (full mode). */}
+            <i
+              className="mo-grow-bar"
+              data-axis="y"
+              style={{ height: `${(c.value / max) * 100}%`, '--mo-ratio': 1, animationDelay: `${staggerDelayMs(i)}ms` } as CSSProperties}
+            />
           </span>
           <span className="op-col-label">{c.label}</span>
           <span className="op-tip">
@@ -220,12 +240,16 @@ export function Bars({ rows }: { rows: Bar[] }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
     <ul className="op-hbars">
-      {rows.map((r) => {
+      {rows.map((r, i) => {
         const inner = (
           <>
             <span>{r.label}</span>
             <i>
-              <b style={{ width: `${(r.value / max) * 100}%` }} />
+              <b
+                className="mo-grow-bar"
+                data-axis="x"
+                style={{ width: `${(r.value / max) * 100}%`, '--mo-ratio': 1, animationDelay: `${staggerDelayMs(i)}ms` } as CSSProperties}
+              />
             </i>
             <em>{r.show}</em>
           </>
@@ -277,6 +301,7 @@ export function Donut({ parts, word }: { parts: { name: string; value: number; c
             part > 0 && (
               <circle
                 key={p.name}
+                className={i < 6 ? 'mo-ring-seg' : undefined}
                 cx="70"
                 cy="70"
                 r="54"
@@ -286,6 +311,7 @@ export function Donut({ parts, word }: { parts: { name: string; value: number; c
                 strokeDasharray={`${Math.max(1, part - 2)} ${len}`}
                 strokeDashoffset={-(before / total) * len}
                 transform="rotate(-90 70 70)"
+                style={{ '--mo-seg': `${Math.max(1, part - 2)} ${len}` } as CSSProperties}
               >
                 <title>
                   {p.name}: {p.value}

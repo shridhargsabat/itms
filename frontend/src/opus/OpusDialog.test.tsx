@@ -1,8 +1,14 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { OpusModal, OpusSheet } from './OpusDialog';
+import { flushGhosts, setMotionMode } from '@/motion/testing';
+import { OpusDrawer, OpusModal, OpusSheet } from './OpusDialog';
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  flushGhosts();
+  setMotionMode('off');
+  vi.useRealTimers();
+});
 
 describe('OpusModal', () => {
   it('traps Tab, restores focus, surfaces error inside, blocks dismiss while pending', () => {
@@ -107,5 +113,106 @@ describe('OpusSheet (ticket detail)', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     unmount();
     expect(document.body.style.overflow).toBe('');
+  });
+});
+
+describe('Opus dialog/drawer/sheet motion bindings (C2)', () => {
+  it('modal: mo-modal/mo-scrim enter classes; close leaves an inert role-less ghost and restores focus same tick', () => {
+    setMotionMode('full');
+    const opener = document.createElement('button');
+    opener.textContent = 'opener';
+    document.body.appendChild(opener);
+    opener.focus();
+    const { unmount } = render(
+      <OpusModal label="Edit thing" onClose={vi.fn()}>
+        <input aria-label="Name" />
+      </OpusModal>,
+    );
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveClass('mo-modal');
+    expect(document.querySelector('.op-modal-scrim')).toHaveClass('mo-scrim');
+    unmount();
+    // Real surface gone immediately — no dialog role anywhere, ghost or not.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(0);
+    const ghost = document.querySelector('.mo-ghost-modal') as HTMLElement;
+    expect(ghost).toBeTruthy();
+    expect(ghost.getAttribute('role')).toBeNull();
+    expect(ghost.getAttribute('aria-modal')).toBeNull();
+    expect(ghost.getAttribute('aria-hidden')).toBe('true');
+    expect(ghost.hasAttribute('inert')).toBe(true);
+    // Focus returned to the opener in the same tick as the close.
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
+
+  it('drawer and sheet carry mo-drawer / mo-sheet + mo-scrim and ghost with their kinds', () => {
+    setMotionMode('full');
+    const a = render(
+      <OpusDrawer label="Details" onClose={vi.fn()}>
+        <p>Body</p>
+      </OpusDrawer>,
+    );
+    expect(screen.getByRole('dialog')).toHaveClass('mo-drawer');
+    expect(document.querySelector('.op-drawer-scrim')).toHaveClass('mo-scrim');
+    a.unmount();
+    expect(document.querySelector('.mo-ghost-drawer')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    flushGhosts();
+
+    render(
+      <OpusSheet label="Ticket INC-1001" onClose={vi.fn()} className="op-tkt-sheet">
+        <p>Body</p>
+      </OpusSheet>,
+    );
+    expect(screen.getByRole('dialog')).toHaveClass('mo-sheet');
+    cleanup();
+    expect(document.querySelector('.mo-ghost-sheet')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('exit ghost clones the positioned wrap, not the static inner .op-modal (plays in viewport, not below the fold)', () => {
+    setMotionMode('full');
+    const modal = render(
+      <OpusModal label="Edit thing" onClose={vi.fn()}>
+        <p>Body</p>
+      </OpusModal>,
+    );
+    modal.unmount();
+    const modalGhost = document.querySelector('.mo-ghost-modal') as HTMLElement;
+    expect(modalGhost).toBeTruthy();
+    // Root of the clone is the fixed .op-modal-wrap that owns positioning;
+    // the .op-modal card rides inside it. Cloning the card alone appended a
+    // static block to <body> at y=viewport-height (below the fold).
+    expect(modalGhost).toHaveClass('op-modal-wrap');
+    expect(modalGhost.classList.contains('op-modal')).toBe(false);
+    expect(modalGhost.querySelector('.op-modal')).toBeTruthy();
+    flushGhosts();
+
+    const sheet = render(
+      <OpusSheet label="Ticket INC-1001" onClose={vi.fn()} className="op-tkt-sheet">
+        <p>Body</p>
+      </OpusSheet>,
+    );
+    sheet.unmount();
+    const sheetGhost = document.querySelector('.mo-ghost-sheet') as HTMLElement;
+    expect(sheetGhost).toBeTruthy();
+    expect(sheetGhost).toHaveClass('op-modal-wrap');
+    expect(sheetGhost.classList.contains('op-modal')).toBe(false);
+    expect(sheetGhost.querySelector('.op-modal')).toBeTruthy();
+  });
+
+  it('reduced mode: no ghost is created on close and no dialog role remains', () => {
+    setMotionMode('reduced');
+    expect(document.documentElement.dataset.motion).toBe('reduced');
+    const { unmount } = render(
+      <OpusModal label="Edit thing" onClose={vi.fn()}>
+        <input aria-label="Name" />
+      </OpusModal>,
+    );
+    expect(screen.getByRole('dialog')).toHaveClass('mo-modal');
+    unmount();
+    expect(document.querySelector('.mo-ghost')).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
