@@ -16,6 +16,7 @@ import AiWriteAssist from '@/components/AiWriteAssist';
 import { FieldError, errProps } from '@/components/FieldError';
 import Select from '@/components/Select';
 import { cn, inputCls, labelCls } from '@/lib/utils';
+import { Collapsible } from '@/motion';
 
 // CT-06: backend title cap is 255 — the UI must allow the same.
 const TITLE_MAX = 255;
@@ -406,14 +407,16 @@ function SuggestionPanel({ query }: { query: string }) {
     queryFn: () => suggestArticles(debounced),
     enabled: debounced.length >= 3,
   });
-  if (debounced.length < 3 || !suggestions.data?.length) return null;
+  const open = debounced.length >= 3 && (suggestions.data?.length ?? 0) > 0;
   return (
-    <div className="rounded-lg glass-card border-accent/20 bg-accent/5 p-2.5">
-      <p className="text-[10px] font-semibold uppercase tracking-wide text-accent">
-        Maybe this already exists in the KB?
-      </p>
-      <div className="mt-1.5 space-y-1">
-        {suggestions.data.slice(0, 3).map((a) => (
+    <Collapsible open={open}>
+      {open && (
+      <div className="rounded-lg glass-card border-accent/20 bg-accent/5 p-2.5">
+        <p className="text-[10px] font-semibold uppercase tracking-wide text-accent">
+          Maybe this already exists in the KB?
+        </p>
+        <div className="mt-1.5 space-y-1">
+          {(suggestions.data ?? []).slice(0, 3).map((a) => (
           <Link
             key={a.id}
             to={`/kb?open=${a.id}`}
@@ -428,7 +431,9 @@ function SuggestionPanel({ query }: { query: string }) {
             {a.title}
           </Link>
         ))}
+        </div>
       </div>
-    </div>
+      )}
+    </Collapsible>
   );
 }
