@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusTickets from './OpusTickets';
+import { setMotionMode } from '@/motion/testing';
 import { listTickets } from '@/api/client';
 import type { Ticket } from '@/api/types';
 
@@ -10,6 +11,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.resetAllMocks();
+  setMotionMode('off');
 });
 
 // jsdom lacks Element.scrollIntoView (Select calls it on open).
@@ -158,6 +160,16 @@ describe('OpusTickets mobile list (≤640px)', () => {
     );
     // Active count surfaces on the Filters button itself.
     expect(await screen.findByRole('button', { name: /Filters \(1\)/ })).toBeInTheDocument();
+  });
+
+  it('C6: mobile cards take the shared stagger in full mode', async () => {
+    setMotionMode('full');
+    renderTickets();
+    const card = await screen.findByRole('button', { name: 'INC-1001: Printer on fire' });
+    expect(card.closest('li')).toHaveAttribute('data-mo-item');
+    const second = screen.getByRole('button', { name: 'INC-1002: VPN drops constantly' });
+    expect(second.closest('li')).toHaveAttribute('data-mo-item');
+    expect((card.closest('li') as HTMLElement).style.getPropertyValue('--mo-i')).toBe('0');
   });
 
   it('keeps the Show tabs on mobile', async () => {

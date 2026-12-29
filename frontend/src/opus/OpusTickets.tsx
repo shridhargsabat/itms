@@ -42,7 +42,9 @@ import Select from '@/components/Select';
 import { SlaBar, formatSla } from '@/components/SlaChip';
 import { OpusDrawer, OpusModal, OpusSheet } from '@/opus/OpusDialog';
 import { coverOf } from '@/opus/OpusAssets';
-import { Badge, Choice, Find, OpusEmptyState, OpusPagination, Who, plural } from '@/opus/ui';
+import { Badge, Choice, Find, OpusEmptyState, OpusPagination, OpusToast, Who, plural, useOpusToast } from '@/opus/ui';
+import { Reveal, celebrate, staggerProps, useMotionMode } from '@/motion';
+import { AnimatedList } from '@/motion/AnimatedList';
 import { formatDate } from '@/lib/utils';
 import { formatEnumSentence } from '@/lib/formatEnum';
 import { useServerPagination } from '@/lib/usePagination';
@@ -396,7 +398,13 @@ export default function OpusTickets() {
       view === 'list'
         ? listTickets({ ...filters, limit: pageSize, offset })
         : listTickets({ ...filters, limit: KANBAN_LIMIT }),
+    // C6: hold the previous rows on screen while a filter refetch is in
+    // flight — no flash to the loading/empty state, and the held rows keep
+    // their DOM nodes so their entrance does not replay.
+    placeholderData: (prev) => prev,
   });
+  const motionMode = useMotionMode();
+  const { toasts, show: showToast, dismiss: dismissToast } = useOpusToast();
   const rows = data?.items ?? [];
   const rowMatch = rows.find((t) => t.id === selectedId) ?? null;
   const singleTicket = useQuery({
@@ -530,6 +538,7 @@ export default function OpusTickets() {
   const handleNewTicket = (id: string) => {
     reset();
     setNewOpen(false);
+    showToast('Ticket created.');
     selectedIdRef.current = id;
     setSelectedId(id);
     setParams(
@@ -822,8 +831,8 @@ export default function OpusTickets() {
                 </div>
               ) : (
                 <ul className="op-tkt-cardlist" aria-label="Tickets">
-                  {rows.map((t) => (
-                    <li key={t.id}>
+                  {rows.map((t, i) => (
+                    <li key={t.id} {...(motionMode === 'full' ? staggerProps(i) : {})}>
                       <button
                         type="button"
                         className={selectedId === t.id ? 'op-tkt-card on' : 'op-tkt-card'}
@@ -864,9 +873,10 @@ export default function OpusTickets() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((t) => (
+                  {rows.map((t, i) => (
                     <tr
                       key={t.id}
+                      {...(motionMode === 'full' ? staggerProps(i) : {})}
                       tabIndex={0}
                       className={selectedId === t.id ? 'op-tkt-row on' : 'op-tkt-row'}
                       title={t.title}
@@ -939,11 +949,15 @@ export default function OpusTickets() {
                         </small>
                       </h2>
                       <p className="op-tkt-lane-say">{LANE_SAY[st]}</p>
-                      <ul>
-                        {items.map((t) => {
-                          const sla = slaBadge(t);
-                          return (
-                            <li key={t.id}>
+                      {items.length > 0 ? (
+                        <AnimatedList
+                          as="ul"
+                          items={items}
+                          getKey={(t) => t.id}
+                          renderItem={(t) => {
+                            const sla = slaBadge(t);
+                            const st = t.status;
+                            return (
                               <button type="button" className="op-tkt-card" onClick={() => openTicket(t)} aria-label={`${t.ticket_number}: ${t.title}`}>
                                 <b>{t.title}</b>
                                 <Who name={t.requester_name} />
@@ -957,11 +971,12 @@ export default function OpusTickets() {
                                   {t.assignee_name && <small>{t.assignee_name}</small>}
                                 </span>
                               </button>
-                            </li>
-                          );
-                        })}
-                        {items.length === 0 && <li className="op-quiet">Nothing here.</li>}
-                      </ul>
+                            );
+                          }}
+                        />
+                      ) : (
+                        <p className="op-quiet">Nothing here.</p>
+                      )}
                     </section>
                   );
                 })}
@@ -999,6 +1014,7 @@ export default function OpusTickets() {
           onStatusAdvanced={(id) => {
             if (selectedIdRef.current === id) selectTicket(id);
           }}
+          onToast={(msg) => showToast(msg)}
         />
       )}
 
@@ -1007,6 +1023,7 @@ export default function OpusTickets() {
           <NewTicketForm onDone={() => setNewOpen(false)} onNewTicket={handleNewTicket} onPendingChange={setNewTicketPending} />
         </OpusModal>
       )}
+      <OpusToast toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }
@@ -1041,15 +1058,19 @@ function OpusTicketSheet({
   slaHours,
   onClose,
   onStatusAdvanced,
+  onToast,
 }: {
   ticket: Ticket;
   isStaff: boolean;
   slaHours: (p: string) => number;
   onClose: () => void;
   onStatusAdvanced: (id: string) => void;
+  onToast?: (msg: string) => void;
 }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const motionMode = useMotionMode();
+  const statusPopRef = useRef<HTMLSpanElement>(null);
   const selected = ticket;
   const me = getCachedUser();
   const isClosed = selected.status === 'CLOSED';
@@ -1069,6 +1090,10 @@ function OpusTicketSheet({
       qc.invalidateQueries({ queryKey: ['ticket-timeline', t.id] });
       qc.invalidateQueries({ queryKey: ['metrics'] });
       qc.invalidateQueries({ queryKey: ['service-queue'] });
+      if (variables.st === 'RESOLVED') {
+        onToast?.(`${t.ticket_number} resolved.`);
+        celebrate({ kind: 'check', from: statusPopRef.current ?? undefined });
+      }
       onStatusAdvanced(variables.id);
     },
   });
@@ -1215,7 +1240,15 @@ function OpusTicketSheet({
         <p className="op-tkt-rec-id">{selected.ticket_number}</p>
         <h2>{selected.title}</h2>
         <div className="op-tkt-tags">
-          <Badge v={selected.status} />
+          <span
+            key={selected.status}
+            ref={statusPopRef}
+            className={motionMode === 'full' ? 'mo-pop' : undefined}
+            style={motionMode === 'full' ? { display: 'inline-flex' } : undefined}
+            data-mo-status-pop={motionMode === 'full' ? '' : undefined}
+          >
+            <Badge v={selected.status} />
+          </span>
           {sla ? (
             <Badge v={sla} />
           ) : (
@@ -1311,7 +1344,7 @@ function OpusTicketSheet({
       />
       {isClosed && <p className="op-quiet">Ticket is closed. Reopen it to edit or comment.</p>}
 
-      <section className="op-tkt-part">
+      <Reveal as="section" className="op-tkt-part">
         <h3>Connected</h3>
         <ul className="op-tkt-links">
           <li>
@@ -1335,9 +1368,9 @@ function OpusTicketSheet({
             </li>
           )}
         </ul>
-      </section>
+      </Reveal>
 
-      <section className="op-tkt-part">
+      <Reveal as="section" className="op-tkt-part">
         <h3>SLA</h3>
         <SlaBar dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} />
         <dl className="facts">
@@ -1345,9 +1378,9 @@ function OpusTicketSheet({
           <div><dt>Status</dt><dd><SlaBadge dueAt={selected.sla_due_at} policyHours={slaHours(selected.priority)} status={selected.status} /></dd></div>
           <div><dt>Due</dt><dd>{slaDueText}</dd></div>
         </dl>
-      </section>
+      </Reveal>
 
-      <section className="op-tkt-part">
+      <Reveal as="section" className="op-tkt-part">
         <h3>Details</h3>
         <dl className="facts">
           {!isStaff && (
@@ -1509,7 +1542,7 @@ function OpusTicketSheet({
             )}
           </div>
         )}
-      </section>
+      </Reveal>
     </OpusSheet>
   );
 }
@@ -1606,6 +1639,23 @@ function TicketThread({
   const changes = tl.data?.changes ?? [];
   const attachments = tl.data?.attachments ?? [];
 
+  // New-comment slide-in (mirrors components/TicketThread): the first
+  // timeline load seeds the seen-set (existing history gets no entrance);
+  // ids arriving later keep the shared rise-sm class, full mode only.
+  const motionMode = useMotionMode();
+  const seenCommentIdsRef = useRef<Set<string> | null>(null);
+  const animateCommentIdsRef = useRef<Set<string>>(new Set());
+  if (seenCommentIdsRef.current === null && tl.data !== undefined) {
+    seenCommentIdsRef.current = new Set(comments.map((c) => c.id));
+  } else if (seenCommentIdsRef.current !== null) {
+    for (const c of comments) {
+      if (!seenCommentIdsRef.current.has(c.id)) {
+        seenCommentIdsRef.current.add(c.id);
+        animateCommentIdsRef.current.add(c.id);
+      }
+    }
+  }
+
   const timelineTruncated =
     comments.length >= TIMELINE_LIMIT || changes.length >= TIMELINE_LIMIT || attachments.length >= TIMELINE_LIMIT;
   const truncatedSections = [
@@ -1676,7 +1726,17 @@ function TicketThread({
         {!tl.isLoading &&
           !tl.isError &&
           comments.map((c) => (
-            <li key={c.id} className={c.author_id !== ticket.requester_id ? 'ours' : undefined}>
+            <li
+              key={c.id}
+              className={
+                [
+                  c.author_id !== ticket.requester_id ? 'ours' : '',
+                  motionMode === 'full' && animateCommentIdsRef.current.has(c.id) ? 'mo-reveal-sm' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined
+              }
+            >
               <Who name={c.author_name ?? 'Unknown'} />
               <span className="op-tkt-thread-tools">
                 <time dateTime={c.created_at}>{fmtThreadTime(c.created_at)}</time>

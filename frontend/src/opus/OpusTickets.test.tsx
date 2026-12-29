@@ -3,7 +3,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusTickets from './OpusTickets';
+import { setMotionMode } from '@/motion/testing';
 import {
+  createTicket,
   createTicketComment,
   exportTicketsCsv,
   getSlaPolicy,
@@ -22,6 +24,8 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   vi.resetAllMocks();
+  setMotionMode('off');
+  document.querySelectorAll('[data-mo-celebrate]').forEach((n) => n.remove());
 });
 
 // jsdom lacks Element.scrollIntoView (Select calls it on open).
@@ -658,6 +662,187 @@ describe('OpusTickets states + new ticket', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
     expect(within(dialog).queryByRole('button', { name: 'Ticket status' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Ticket priority' })).not.toBeInTheDocument();
+  });
+});
+
+describe('OpusTickets motion adoption (C6)', () => {
+  it('C6: cascades only the first 12 new rows in full mode', async () => {
+    setMotionMode('full');
+    const many = Array.from({ length: 15 }, (_, i) =>
+      ticket({ id: `m${i}`, ticket_number: `INC-30${String(i).padStart(2, '0')}`, title: `Bulk ticket ${i}` }),
+    );
+    installListMock(many);
+    renderTickets();
+    await screen.findByText('Bulk ticket 0');
+    const rows = document.querySelectorAll('tbody tr');
+    expect(rows).toHaveLength(15);
+    rows.forEach((r, i) => {
+      if (i < 12) expect(r).toHaveAttribute('data-mo-item');
+      else expect(r).not.toHaveAttribute('data-mo-item');
+    });
+    expect((rows[0] as HTMLElement).style.getPropertyValue('--mo-i')).toBe('0');
+    // Stagger index caps at the shared max (8) like DataTable.
+    expect((rows[11] as HTMLElement).style.getPropertyValue('--mo-i')).toBe('8');
+  });
+
+  it('C6: holds previous rows visible while a filter refetch is in flight (no flash to empty)', async () => {
+    let resolveFiltered!: (v: { items: Ticket[]; total: number }) => void;
+    mockListTickets.mockImplementation(async (params?: ListParams) => {
+      if (params?.limit === 1) return { items: [], total: 3 };
+      if (params?.status === 'RESOLVED') return new Promise((res) => { resolveFiltered = res as typeof resolveFiltered; });
+      return { items: ALL, total: 3 };
+    });
+    renderTickets();
+    await screen.findByText('Printer on fire');
+    fireEvent.click(screen.getByRole('button', { name: /Resolved/ }));
+    expect(await screen.findByText('Updating…')).toBeInTheDocument();
+    // Previous rows are held on screen during the refetch.
+    expect(screen.getByText('Printer on fire')).toBeInTheDocument();
+    expect(screen.queryByText(/No tickets match/)).toBeNull();
+    resolveFiltered({ items: [T3], total: 1 });
+    expect(await screen.findByText('Old laptop replaced')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText('Printer on fire')).toBeNull());
+  });
+
+  it('C6: moves a board card to its new lane on status change — exactly one instance, node kept across in-board rerenders', async () => {
+    let current = [...ALL];
+    mockListTickets.mockImplementation(async (params?: ListParams) => {
+      if (params?.limit === 1) return { items: [], total: current.length };
+      let items = current;
+      if (params?.status) items = items.filter((t) => t.status === params.status);
+      const limit = params?.limit ?? current.length;
+      const offset = params?.offset ?? 0;
+      return { items: items.slice(offset, offset + limit), total: items.length };
+    });
+    mockPatchStatus.mockImplementation(async (id: string, st: string) => {
+      current = current.map((t) => (t.id === id ? { ...t, status: st as Ticket['status'] } : t));
+      return current.find((t) => t.id === id);
+    });
+    mockGetTicket.mockImplementation(async (id: string) => current.find((t) => t.id === id) ?? Promise.reject(new Error('not found')));
+    renderTickets('/tickets?view=kanban');
+    const card = await screen.findByRole('button', { name: /INC-1001: Printer on fire/ });
+    // ul > li > button — AnimatedList owns the li wrapper in both paths
+    // (this test runs in the default plain/off mode).
+    expect(card.parentElement?.tagName).toBe('LI');
+    expect(card.closest('ul')).not.toBeNull();
+    const openLane = screen.getByRole('heading', { name: /Open/ }).closest('section')!;
+    expect(within(openLane).getByRole('button', { name: /INC-1001/ })).toBe(card);
+    // In-board rerender (lane picker) keeps the same DOM node — no remount.
+    fireEvent.click(screen.getByRole('button', { name: 'In progress' }));
+    expect(screen.getByRole('button', { name: /INC-1001: Printer on fire/ })).toBe(card);
+
+    fireEvent.click(card);
+    const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Ticket status' }));
+    fireEvent.click(await within(dialog).findByRole('option', { name: 'In progress' }));
+    await waitFor(() => expect(mockPatchStatus).toHaveBeenCalled());
+    const progressLane = screen.getByRole('heading', { name: /In progress/ }).closest('section')!;
+    await waitFor(() =>
+      expect(within(progressLane).getByRole('button', { name: /INC-1001: Printer on fire/ })).toBeInTheDocument(),
+    );
+    expect(screen.getAllByRole('button', { name: /INC-1001: Printer on fire/ })).toHaveLength(1);
+    expect(within(openLane).queryByRole('button', { name: /INC-1001/ })).toBeNull();
+  });
+
+  it('C6: confirms ticket creation with a toast via the stack API', async () => {
+    // The factory mock loses its implementation to resetAllMocks between
+    // tests — reinstall it here.
+    vi.mocked(createTicket).mockResolvedValue({ id: 't-new' } as unknown as Awaited<ReturnType<typeof createTicket>>);
+    renderTickets();
+    await screen.findByText('Printer on fire');
+    fireEvent.click(screen.getByRole('button', { name: /New ticket/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'New Ticket' });
+    fireEvent.change(within(dialog).getByLabelText(/Title/), { target: { value: 'New smoke issue' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Create Ticket' }));
+    expect(await screen.findByText('Ticket created.')).toBeInTheDocument();
+  });
+
+  it('C6: resolve confirms with a toast, celebrates, and the status badge pops (keyed remount)', async () => {
+    setMotionMode('full');
+    let current = [...ALL];
+    mockListTickets.mockImplementation(async (params?: ListParams) => {
+      if (params?.limit === 1) return { items: [], total: current.length };
+      let items = current;
+      if (params?.status) items = items.filter((t) => t.status === params.status);
+      const limit = params?.limit ?? current.length;
+      const offset = params?.offset ?? 0;
+      return { items: items.slice(offset, offset + limit), total: items.length };
+    });
+    mockPatchStatus.mockImplementation(async (id: string, st: string) => {
+      current = current.map((t) => (t.id === id ? { ...t, status: st as Ticket['status'] } : t));
+      return current.find((t) => t.id === id);
+    });
+    mockGetTicket.mockImplementation(async (id: string) => current.find((t) => t.id === id) ?? Promise.reject(new Error('not found')));
+    renderTickets();
+    fireEvent.click((await screen.findByText('VPN drops constantly')).closest('tr')!);
+    const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1002' });
+    const popBefore = dialog.querySelector('[data-mo-status-pop]')!;
+    expect(popBefore).not.toBeNull();
+    expect(popBefore).toHaveClass('mo-pop');
+    expect(popBefore).toHaveTextContent('In progress');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Resolve' }));
+    expect(await screen.findByText('INC-1002 resolved.')).toBeInTheDocument();
+    expect(document.querySelector('[data-mo-celebrate="check"]')).not.toBeNull();
+    await waitFor(() => {
+      const pop = dialog.querySelector('[data-mo-status-pop]');
+      expect(pop).not.toBeNull();
+      expect(pop).not.toBe(popBefore);
+      expect(pop).toHaveTextContent('Resolved');
+    });
+  });
+
+  it('C6: a newly posted comment slides in; existing history does not animate', async () => {
+    setMotionMode('full');
+    const c1 = {
+      id: 'c1', ticket_id: 't1', author_id: 'u-req', body: 'Smoke everywhere',
+      mentions: [] as string[], created_at: '2026-12-21T10:00:00Z', author_name: 'Rita Requester',
+    };
+    let comments = [c1];
+    mockTimeline.mockImplementation(async () => ({ comments: [...comments], changes: [], attachments: [] }));
+    mockCreateComment.mockImplementation(async () => {
+      comments = [
+        ...comments,
+        {
+          id: 'c2', ticket_id: 't1', author_id: 'agent-1', body: 'Second reply',
+          mentions: [], created_at: '2026-12-22T10:00:00Z', author_name: 'Ada Agent',
+        },
+      ];
+      return {};
+    });
+    renderTickets();
+    fireEvent.click((await screen.findByText('Printer on fire')).closest('tr')!);
+    const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
+    const firstLi = (await within(dialog).findByText('Smoke everywhere')).closest('li')!;
+    expect(firstLi).not.toHaveClass('mo-reveal-sm');
+
+    fireEvent.change(within(dialog).getByLabelText('Reply to Rita'), { target: { value: 'Second reply' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send reply' }));
+    await within(dialog).findByText('Second reply', {}, { timeout: 3000 });
+    await waitFor(() => {
+      const li = [...dialog.querySelectorAll('li')].find((el) => el.textContent.includes('Second reply'));
+      expect(li).toBeDefined();
+      expect(li).toHaveClass('mo-reveal-sm');
+    });
+  });
+
+  it('C6: reduced mode renders board + sheet content with no entrance animations', async () => {
+    setMotionMode('reduced');
+    renderTickets('/tickets?view=kanban');
+    const card = await screen.findByRole('button', { name: /INC-1001: Printer on fire/ });
+    expect(card).toBeInTheDocument();
+    expect(document.querySelector('[data-mo-item]')).toBeNull();
+    expect(document.querySelector('[data-mo-list="animated"]')).toBeNull();
+    // Plain path keeps ul > li > button semantics (base parity).
+    expect(card.parentElement?.tagName).toBe('LI');
+    const laneList = card.closest('ul');
+    expect(laneList).not.toBeNull();
+    expect([...laneList!.children].every((el) => el.tagName === 'LI')).toBe(true);
+    fireEvent.click(card);
+    const dialog = await screen.findByRole('dialog', { name: 'Ticket INC-1001' });
+    expect(dialog.querySelector('.op-tkt-tags .op-badge')?.textContent).toBe('Open');
+    expect(dialog.querySelector('[data-mo-status-pop]')).toBeNull();
+    expect(within(dialog).getByText('Connected')).toBeInTheDocument();
   });
 });
 

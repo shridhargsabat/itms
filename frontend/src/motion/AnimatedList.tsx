@@ -5,6 +5,12 @@
  * Never sets a hidden `initial`, so content is visible even before/if the
  * lazy features fail to load. Over 40 items (or reduced/off) it falls
  * back to plain rendering.
+ *
+ * AnimatedList owns the list-item wrapper: for `ul`/`ol` containers every
+ * item is wrapped in an `<li>` in BOTH the animated (`m.li`) and plain
+ * paths, so `renderItem` must return the item's content (e.g. a `<button>`),
+ * never an `<li>` of its own. `div` containers get no wrapper in the plain
+ * path.
  */
 import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, LazyMotion, domAnimation, m } from 'motion/react';
@@ -34,9 +40,13 @@ export function AnimatedList<T>({
   if (mode !== 'full' || items.length > ANIMATED_LIST_FALLBACK_LIMIT) {
     return (
       <Container className={className} style={style} data-mo-list="plain">
-        {items.map((item, i) => (
-          <Fragment key={getKey(item)}>{renderItem(item, i)}</Fragment>
-        ))}
+        {items.map((item, i) =>
+          as === 'div' ? (
+            <Fragment key={getKey(item)}>{renderItem(item, i)}</Fragment>
+          ) : (
+            <li key={getKey(item)}>{renderItem(item, i)}</li>
+          ),
+        )}
       </Container>
     );
   }

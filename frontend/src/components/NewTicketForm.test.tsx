@@ -546,3 +546,44 @@ describe('NewTicketForm AI writing assistant (description)', () => {
     await waitFor(() => expect(description).toHaveValue('The printer on the third floor is broken.'));
   });
 });
+
+describe('NewTicketForm motion adoption (C6)', () => {
+  it('C6: KB suggestions expand/collapse via the shared Collapsible', async () => {
+    setUser('EMPLOYEE');
+    vi.mocked(suggestArticles).mockResolvedValue([
+      {
+        id: 'kb1', ticket_type: 'INCIDENT', title: 'VPN fixes', body: 'Restart it',
+        source_ticket_id: null, created_by: null, updated_by: null,
+        created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z',
+      },
+    ]);
+    renderForm();
+    const panel = document.querySelector('[data-mo-collapsible]')!;
+    expect(panel).not.toBeNull();
+    expect(panel).toHaveAttribute('data-open', 'false');
+
+    fireEvent.change(await screen.findByPlaceholderText("What's the issue?"), { target: { value: 'vpn broken again' } });
+    const link = await screen.findByRole('link', { name: /VPN fixes/ }, { timeout: 3000 });
+    expect(link).toBeInTheDocument();
+    expect(panel).toHaveAttribute('data-open', 'true');
+  });
+
+  it('C6: submit button morphs to a spinner while the create is pending', async () => {
+    setUser('EMPLOYEE');
+    let resolveCreate!: (v: unknown) => void;
+    vi.mocked(createTicket).mockReturnValue(
+      new Promise((res) => { resolveCreate = res as (v: unknown) => void; }) as unknown as ReturnType<typeof createTicket>,
+    );
+    renderForm();
+    fireEvent.change(await screen.findByPlaceholderText("What's the issue?"), { target: { value: 'Broken VPN' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Ticket' }));
+
+    const submit = await screen.findByRole('button', { name: 'Create Ticket' });
+    await waitFor(() => expect(submit).toHaveAttribute('aria-busy', 'true'));
+    expect(submit.querySelector('svg.animate-spin')).not.toBeNull();
+    expect(submit).toBeDisabled();
+
+    resolveCreate({ id: 't-new' });
+    await waitFor(() => expect(vi.mocked(createTicket)).toHaveBeenCalledTimes(1));
+  });
+});
