@@ -13,6 +13,7 @@ import { useClientPagination } from '@/lib/usePagination';
 import { LabelPrinter, type LabelPrinterStage } from '@/components/LabelPrinter';
 import { OpusModal } from '@/opus/OpusDialog';
 import { Badge, OpusCheckbox, OpusEmptyState, OpusPagination, plural } from '@/opus/ui';
+import { staggerProps } from '@/motion';
 
 /**
  * Opus QR Labels (F10, #456) — port of views/Labels.tsx via the fixed
@@ -22,6 +23,8 @@ import { Badge, OpusCheckbox, OpusEmptyState, OpusPagination, plural } from '@/o
  * unselectable), audit-run targets under the shared localStorage keys,
  * and the LabelPrinter stage machine + .print-area sheets. Code
  * generation stays in lib/qr + LabelPrinter — untouched.
+ * Motion (C10): page rows cascade via shared `staggerProps` (≤12);
+ * the LabelPrinter animation itself is owned by C4 and unchanged here.
  */
 const PRINT_STATUS: Record<LabelPrinterStage, string> = {
   processing: 'Generating QR label…',
@@ -226,10 +229,10 @@ export default function OpusLabels() {
                 {assets.isLoading && [0, 1, 2].map((i) => (
                   <tr key={i}><td colSpan={7}><div className="op-mst-skel" style={{ width: '60%' }} /></td></tr>
                 ))}
-                {pageRows.map((a) => {
+                {pageRows.map((a, i) => {
                   const selectable = a.status !== 'RETIRED';
                   return (
-                    <tr key={a.id}>
+                    <tr key={a.id} {...staggerProps(i)}>
                       <td>
                         <OpusCheckbox
                           aria-label={`Select ${a.asset_tag}`}

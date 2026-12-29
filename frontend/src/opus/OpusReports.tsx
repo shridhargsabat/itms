@@ -7,6 +7,7 @@ import type { RepeatIncident, ReportCell, ReportColumn, ReportGroup } from '@/ap
 import Select from '@/components/Select';
 import { Badge, Choice, Find, OpusEmptyState, fmtDateGB } from '@/opus/ui';
 import { money } from '@/opus/money';
+import { Reveal, Stagger, staggerProps } from '@/motion';
 
 /**
  * Opus Reports (F8, #454) — the B3 7-report suite plus the legacy
@@ -28,6 +29,11 @@ import { money } from '@/opus/money';
  *   employee renders the in-surface staff panel on 403 (via ApiError
  *   status, never message matching). Repeat-incidents is not staff-gated
  *   server-side, so its branch keeps working if reached.
+ * - Motion (C10): summary/body panel swap via shared `Reveal` (keyed by
+ *   report+period so filter/refetch never replays it), rows via shared
+ *   `staggerProps` (≤12). All entrances are finite backwards-only
+ *   transform/opacity animations — at rest (incl. print) elements carry
+ *   their own styles, so `@media print` output is unchanged.
  */
 
 interface ReportEntry {
@@ -326,6 +332,8 @@ export default function OpusReports() {
               </div>
             </div>
 
+            {/* Panel-swap entrance on report pick (shared Reveal). */}
+            <Reveal key={id}>
             {repeat.isError ? (
               <div role="alert" className="op-reports-alert">
                 <div className="op-reports-alert-text">
@@ -350,7 +358,7 @@ export default function OpusReports() {
               <OpusEmptyState compact icon={Repeat} title="No repeat patterns in this window" description="The service desk is healthy." />
             ) : (
               <>
-                <div className="op-rep-list">
+                <Stagger className="op-rep-list">
                   {findings.map((r) => (
                     <div key={`${r.title}|${r.assetTag ?? ''}`} className="op-rep-card">
                       <div className="op-rep-head">
@@ -377,12 +385,13 @@ export default function OpusReports() {
                       </div>
                     </div>
                   ))}
-                </div>
+                </Stagger>
                 <p className="op-reports-foot">
                   {findings.length} {findings.length === 1 ? 'finding' : 'findings'}
                 </p>
               </>
             )}
+            </Reveal>
           </>
         ) : (
           <>
@@ -403,7 +412,11 @@ export default function OpusReports() {
               </div>
             ) : (
               <>
-                {data && <p className="op-reports-finding">{data.summary}</p>}
+                {data && (
+                  <Reveal as="p" className="op-reports-finding">
+                    {data.summary}
+                  </Reveal>
+                )}
 
                 <div className="op-reports-tools">
                   {entry.dated ? (
@@ -460,6 +473,10 @@ export default function OpusReports() {
                   {copied === 'no' ? COPY_BLOCKED : copied === 'yes' ? 'Report copied' : ''}
                 </p>
 
+                {/* Panel-swap entrance: keyed by report+period so picking a
+                    new report (or period) replays it, while typing in the
+                    client-side Find filter or a background refetch does not. */}
+                <Reveal key={`${id}-${period}`}>
                 {suite.isError ? (
                   <div role="alert" className="op-reports-alert">
                     <div className="op-reports-alert-text">
@@ -503,7 +520,7 @@ export default function OpusReports() {
                       </thead>
                       <tbody>
                         {shownRows.map((r, i) => (
-                          <tr key={i}>
+                          <tr key={i} {...staggerProps(i)}>
                             {r.map((c, j) => (
                               <td
                                 key={j}
@@ -522,6 +539,7 @@ export default function OpusReports() {
                 ) : (
                   <OpusEmptyState compact icon={FileSearch} title="Nothing to report" />
                 )}
+                </Reveal>
 
                 {data && (
                   <p className="op-reports-foot">

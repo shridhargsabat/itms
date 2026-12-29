@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusReports, { formatCell, toText } from './OpusReports';
 import { ApiError } from '@/api/client';
 import type { ReportPayload, RepeatIncident, ReportColumn } from '@/api/types';
+import { setMotionMode } from '@/motion/testing';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 if (!window.ResizeObserver) {
   window.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
@@ -104,6 +108,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
+  setMotionMode('off');
 });
 
 beforeEach(() => {
@@ -460,5 +465,58 @@ describe('formatCell', () => {
     expect(formatCell('Ada', { name: 'Agent', type: 'text' })).toBe('Ada');
     expect(formatCell(null, { name: 'Agent', type: 'text' })).toBe('–');
     expect(formatCell('', { name: 'Agent', type: 'text' })).toBe('–');
+  });
+});
+
+describe('OpusReports motion adoption (C10)', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+
+  it('C10: full mode reveals summary + panel and cascades only the first 12 rows', async () => {
+    setMotionMode('full');
+    h.getReport.mockResolvedValue({
+      ...TEAM,
+      rows: Array.from({ length: 15 }, (_, i) => [`Agent ${i}`, i, 5, 83, 3]),
+    });
+    renderReports();
+    expect(await screen.findByText('12 solved, 83% on time.')).toBeTruthy();
+    expect(document.querySelector('[data-mo-reveal].op-reports-finding')).not.toBeNull();
+    // Panel-swap Reveal wraps the table body.
+    expect(document.querySelector('.op-reports-article [data-mo-reveal] .op-reports-scroll')).not.toBeNull();
+    const rows = document.querySelectorAll('.op-reports tbody tr');
+    expect(rows).toHaveLength(15);
+    rows.forEach((r, i) => {
+      if (i < 12) expect(r).toHaveAttribute('data-mo-item');
+      else expect(r).not.toHaveAttribute('data-mo-item');
+    });
+  });
+
+  it('C10: reduced mode renders summary + rows with no entrances', async () => {
+    setMotionMode('reduced');
+    renderReports();
+    expect(await screen.findByText('12 solved, 83% on time.')).toBeTruthy();
+    expect(await screen.findByText('Ada Agent')).toBeTruthy();
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
+    document
+      .querySelectorAll('[data-mo-reveal]')
+      .forEach((el) => expect(el).toHaveAttribute('data-mo-state', 'static'));
+  });
+
+  it('C10: report print output is unchanged — print block intact, entrances finite backwards-only', () => {
+    const opusCss = readFileSync(resolve(here, 'opus.css'), 'utf8');
+    const printBlock = opusCss.match(/@media print\s*{([\s\S]*?)\n}/)?.[1] ?? '';
+    // Existing print contract (also pinned in opus-css.test.ts) still holds.
+    expect(printBlock).toContain('[data-family="opus"] .op-reports-nav');
+    expect(printBlock).toContain('[data-family="opus"] .op-reports-tools');
+    expect(printBlock).toContain('display: none !important');
+    expect(printBlock).toContain('overflow: visible');
+    expect(printBlock).toContain('[data-family="opus"] .op-reports-finding');
+    expect(printBlock).toContain('background: none');
+    // No entrance opacity/transform is applied by the print rules themselves.
+    expect(printBlock).not.toMatch(/opacity|transform/);
+    // The shared entrances Reports uses are finite backwards-only: at rest
+    // (incl. print) elements carry their own styles — no forwards fill.
+    const motionCss = readFileSync(resolve(here, '../motion/motion.css'), 'utf8');
+    expect(motionCss).toContain('.mo-reveal { animation: mo-rise var(--mo-slow) var(--mo-ease-enter) backwards; }');
+    expect(motionCss).not.toMatch(/animation:[^;]*(forwards|both)/);
   });
 });
