@@ -1381,3 +1381,23 @@ describe('opus motion bindings (C2)', () => {
     expect(opusMotionCss).toContain(':nth-of-type(n+13)::after');
   });
 });
+
+describe('opus.css contained defects D7/D8/D9 (prototype parity)', () => {
+  it('D7: KB empty state stretches instead of sticking to the panel start edge', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-kb-panel > \.op-empty\s*{\s*justify-self:\s*stretch;\s*}/);
+  });
+
+  it('D8: QR Labels status badges keep the inline-flex pill width (no flex stretch rule)', () => {
+    expect(css).not.toContain('.op-lab-tbl td .op-badge');
+    expect(css).toMatch(/\.op-badge\s*{[^}]*display:\s*inline-flex;/);
+  });
+
+  it('D9: Scan camera-off message is in-flow with a min height and >=16px inset padding', () => {
+    expect(css).toMatch(/\.op-scan-cam:has\(\.op-scan-off\)\s*{\s*aspect-ratio:\s*auto;\s*background:\s*var\(--op-surface\);\s*}/);
+    const off = css.match(/\.op-scan-off\s*{([^}]*)}/)?.[1] ?? '';
+    expect(off).toContain('position: relative;');
+    expect(off).toContain('min-height: 280px;');
+    expect(off).not.toContain('position: absolute;');
+    expect(off).toContain('max(16px,');
+  });
+});
