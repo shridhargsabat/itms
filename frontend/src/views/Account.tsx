@@ -65,7 +65,7 @@ export default function Account() {
         <div className="min-w-0">
           <p className="text-sm font-semibold text-primary">What&apos;s new</p>
           <p className="mt-0.5 text-xs text-secondary">build {whatsNewBuild}</p>
-          <Link to="/changelog" className="mt-1 inline-block text-xs font-medium text-accent underline-offset-2 hover:underline">
+          <Link to="/changelog" className="mt-1 inline-flex items-center text-xs font-medium text-accent underline-offset-2 hover:underline [@media(pointer:coarse)]:min-h-11">
             View full changelog
           </Link>
         </div>

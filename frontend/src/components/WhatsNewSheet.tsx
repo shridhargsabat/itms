@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import Modal from '@/components/Modal';
 import { Button } from '@/components/Button';
 import { OpusModal } from '@/opus/OpusDialog';
@@ -22,6 +22,10 @@ interface WhatsNewSheetProps {
   items: WhatsNewItem[];
   onClose: () => void;
 }
+
+/** The popup shows only the most recent items — the manifest now carries
+ * the FULL history (hundreds of entries), which belongs on /changelog. */
+export const WHATS_NEW_SHEET_LIMIT = 30;
 
 /** Group consecutive items by their DISPLAYED (Intl-formatted) date, so
  * grouping always matches what the reader sees. */
@@ -52,14 +56,15 @@ export default function WhatsNewSheet({ open, build, items, onClose }: WhatsNewS
 
   if (!open) return null;
 
+  const recent = items.slice(0, WHATS_NEW_SHEET_LIMIT);
   const body = (
     <>
       <p className={isOpus ? 'op-wn-build' : 'text-xs text-muted'}>build {build}</p>
-      {items.length === 0 ? (
+      {recent.length === 0 ? (
         <p className={isOpus ? 'op-wn-empty' : 'text-sm text-secondary'}>No change notes for this build.</p>
       ) : (
         <div className={isOpus ? 'op-wn-list' : 'grid max-h-[60dvh] gap-4 overflow-y-auto pr-1'}>
-          {groupByDate(items).map((group) => (
+          {groupByDate(recent).map((group) => (
             <div key={group.label || 'undated'} className={isOpus ? 'op-wn-group' : ''}>
               {group.label && <p className={isOpus ? 'op-wn-date' : 'mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted'}>{group.label}</p>}
               <ul className={isOpus ? 'op-wn-items' : 'grid gap-2'}>
@@ -80,18 +85,18 @@ export default function WhatsNewSheet({ open, build, items, onClose }: WhatsNewS
       )}
       {isOpus ? (
         <div className="op-dialog-actions">
-          <a href="/changelog" className="op-btn" onClick={onClose}>
+          <Link to="/changelog" className="op-btn" onClick={onClose}>
             See all changes
-          </a>
+          </Link>
           <button type="button" className="op-btn primary" onClick={onClose}>
             Got it
           </button>
         </div>
       ) : (
         <div className="flex items-center justify-end gap-3">
-          <a href="/changelog" className="text-sm font-medium text-accent underline-offset-2 hover:underline" onClick={onClose}>
+          <Link to="/changelog" className="text-sm font-medium text-accent underline-offset-2 hover:underline" onClick={onClose}>
             See all changes
-          </a>
+          </Link>
           <Button variant="primary" onClick={onClose}>
             Got it
           </Button>

@@ -5,6 +5,7 @@ import {
   formatWhatsNewDate,
   groupWhatsNewByDate,
   humaniseWhatsNewTitle,
+  loadWhatsNewManifest,
   resetWhatsNewForTests,
   seenKeyFor,
   useWhatsNew,
@@ -233,5 +234,25 @@ describe('useWhatsNew', () => {
     await waitFor(() => expect(result.current.loaded).toBe(true));
     expect(result.current.manifest).toBeNull();
     expect(result.current.open).toBe(false);
+  });
+
+  it('a failed manifest load is NOT cached: the next load retries the fetch', async () => {
+    let calls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        calls += 1;
+        return calls === 1
+          ? { ok: false, status: 503, json: async () => ({}) }
+          : { ok: true, status: 200, json: async () => MANIFEST };
+      }),
+    );
+    await expect(loadWhatsNewManifest()).resolves.toBeNull();
+    // Failure cleared the cached promise, so this re-fetches and succeeds.
+    await expect(loadWhatsNewManifest()).resolves.toEqual(MANIFEST);
+    expect(calls).toBe(2);
+    // A SUCCESS is cached: no third fetch.
+    await expect(loadWhatsNewManifest()).resolves.toEqual(MANIFEST);
+    expect(calls).toBe(2);
   });
 });
