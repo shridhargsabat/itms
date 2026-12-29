@@ -147,6 +147,14 @@ describe('C3 shared overlay motion', () => {
     expect(ghost).not.toBeNull();
     expect(ghost?.querySelector('[role]')).toBeNull();
     expect(ghost?.contains(document.activeElement)).toBe(false);
+    // Regression (PR #558 review): the ghost clone must not replay the
+    // sheet/scrim entrances — mo-sheet-in starts at the 0.4 fade floor and
+    // translateY(28px), so a kept class visibly jumps the panel on close.
+    // C1's strip (ENTRANCE_CLASSES) removes them from every clone node.
+    expect(ghost?.querySelector('.mo-sheet')).toBeNull();
+    expect(ghost?.querySelector('.mo-scrim')).toBeNull();
+    // Layer preserved (inline zIndex 60), above the BottomNav sheet (55).
+    expect((ghost as HTMLElement | null)?.style.zIndex).toBe('60');
     expectGhostsGone();
   });
 
@@ -229,11 +237,20 @@ describe('C3 shared overlay motion', () => {
     const risen = await screen.findByText('3');
     await waitFor(() => expect(risen.classList.contains('mo-pop')).toBe(true));
 
+    // Decrease (3 → 1, e.g. after reading some): no pop — the pop is armed
+    // only for a rise past the previously rendered count.
+    mockUnread.mockResolvedValue({ unread: 1 });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['unread-count'] });
+    });
+    const lowered = await screen.findByText('1');
+    expect(lowered.classList.contains('mo-pop')).toBe(false);
+
     vi.useFakeTimers();
-    fireEvent.click(screen.getByRole('button', { name: /notifications \(3 unread\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /notifications \(1 unread\)/i }));
     await flushMicro();
     expect(screen.getByText('Notifications').closest('.mo-menu')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /notifications \(3 unread\)/i }));
+    fireEvent.click(screen.getByRole('button', { name: /notifications \(1 unread\)/i }));
     await flushMicro();
     expect(document.querySelector('.mo-ghost-menu')).not.toBeNull();
     expectGhostsGone();
@@ -250,7 +267,10 @@ describe('C3 shared overlay motion', () => {
     fireEvent.click(screen.getByRole('menuitemradio', { name: /terminal/i }));
     await flushMicro();
     expect(screen.queryByRole('menu')).toBeNull();
-    expect(document.querySelector('.mo-ghost-menu')).not.toBeNull();
+    const themeGhost = document.querySelector('.mo-ghost-menu') as HTMLElement | null;
+    expect(themeGhost).not.toBeNull();
+    // Menu sits at z-50 (tied with the BottomNav) — the ghost floor lifts it.
+    expect(themeGhost?.style.zIndex).toBe('56');
     expectGhostsGone();
   });
 
@@ -333,8 +353,11 @@ describe('C3 shared overlay motion', () => {
     expect(screen.queryByRole('dialog', { name: /asset details/i })).toBeNull();
     expect(document.querySelector('.mo-ghost-drawer')).not.toBeNull();
     expect(document.querySelector('.mo-ghost-scrim')).not.toBeNull();
-    document.querySelectorAll('.mo-ghost').forEach((g) => {
+    // Neither surface carries a z-index of its own — the shared ghost floor
+    // (56) lifts both above the BottomNav sheet (55) / nav (50) during exit.
+    document.querySelectorAll<HTMLElement>('.mo-ghost').forEach((g) => {
       expect(g.querySelector('[role]')).toBeNull();
+      expect(g.style.zIndex).toBe('56');
     });
     expectGhostsGone();
   });

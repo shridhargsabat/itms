@@ -136,6 +136,9 @@ describe('useExitGhost', () => {
       expect(ghost.querySelector(`.${cls}`), `descendant ${cls}`).toBeNull();
     }
     expect(ghost.querySelector('[data-mo-item]')).toBeNull();
+    // No z-index on the surface: the ghost gets the shared 56 floor (above
+    // the BottomNav sheet z-[55]) instead of sinking behind the nav.
+    expect(ghost.style.zIndex).toBe('56');
     // The ghost's own marker classes survive (WAAPI exit targets them).
     expect(ghost.classList.contains('mo-ghost')).toBe(true);
     expect(ghost.classList.contains('mo-ghost-modal')).toBe(true);
