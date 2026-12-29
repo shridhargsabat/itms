@@ -293,12 +293,6 @@ export default function OpusOnboarding() {
       <div className="op-page-head">
         <div style={{ minWidth: 0 }}>
           <h1>Joiners and leavers</h1>
-          <p>
-            Ticking a device or access step updates the record straight away. —
-            {tab === 'OFFBOARDING'
-              ? ' Leaver checklist — recover assets, revoke access, flag data wipe.'
-              : ' Joiner checklist — assign assets, create access.'}
-          </p>
         </div>
         {newButton}
       </div>

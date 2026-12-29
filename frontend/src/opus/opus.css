@@ -930,8 +930,16 @@
 [data-family="opus"] .op-tkt-lane h2 small { color: var(--op-soft); font-size: 13px; font-weight: 500; }
 [data-family="opus"] .op-tkt-lane-say { color: var(--op-soft); font-size: 13px; margin: 4px 0 12px; }
 [data-family="opus"] .op-tkt-lane ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; max-height: calc(100dvh - 21rem); overflow-y: auto; scrollbar-width: thin; }
-[data-family="opus"] .op-tkt-card { width: 100%; box-sizing: border-box; display: grid; gap: 8px; text-align: start; padding: 14px; border-radius: var(--op-radius-lg); border: 1px solid var(--op-line); background: var(--op-surface); color: var(--op-ink); font: inherit; cursor: pointer; }
-[data-family="opus"] .op-tkt-card:hover { background: var(--op-hover); border-color: var(--op-line-strong); }
+[data-family="opus"] .op-tkt-card { width: 100%; box-sizing: border-box; display: grid; gap: 8px; text-align: start; padding: 14px; border-radius: 16px; border: 1px solid transparent; background: var(--op-tint); color: var(--op-ink); font: inherit; cursor: pointer; }
+[data-family="opus"] .op-tkt-card:hover { background: var(--op-field); }
+[data-family="opus"] .op-tkt-card .op-face { background: var(--op-surface); }
+/* D11 (prototype parity DECISION-D1-D4): above 860px the four status lanes
+   form a fixed 4-column grid — no top rule, no inner scroll. */
+@media (min-width: 861px) {
+  [data-family="opus"] .op-tkt-lanes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; overflow: visible; padding-bottom: 0; }
+  [data-family="opus"] .op-tkt-lane { flex: none; min-width: 0; max-width: none; border-top: 0; padding-top: 0; }
+  [data-family="opus"] .op-tkt-lane ul { max-height: none; overflow-y: visible; }
+}
 [data-family="opus"] .op-tkt-card b { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
 /* Mobile list cards (≤640px branch): title clamps to 2 lines, not one. */
 [data-family="opus"] .op-tkt-cardlist { display: grid; gap: 10px; list-style: none; margin: 0; padding: 0; min-width: 0; }
@@ -941,6 +949,7 @@
 [data-family="opus"] .op-tkt-filter-sheet { display: grid; gap: 12px; }
 [data-family="opus"] .op-tkt-showtabs { min-width: 0; }
 [data-family="opus"] .op-tkt-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; color: var(--op-soft); }
+[data-family="opus"] .op-tkt-card-tags > .op-badge.neutral:first-child { margin-inline-start: -10px; }
 [data-family="opus"] .op-tkt-trunc { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; }
 [data-family="opus"] .op-tkt-trunc .op-text-btn { display: inline; }
 
@@ -1205,13 +1214,13 @@
 [data-family="opus"] .op-lic { min-width: 0; }
 [data-family="opus"] .op-lic-savingsband { margin: 0 0 20px; background: var(--op-field); color: var(--op-soft); border-radius: 18px; padding: 14px 20px; font-size: 14px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-lic-hero { margin-bottom: 20px; background: var(--op-field); color: var(--op-ink); border-radius: 24px; padding: clamp(20px, 4vw, 40px); }
-[data-family="opus"] .op-lic-hero-fig { font-family: "Outfit Variable", sans-serif; font-size: clamp(30px, 4.6vw, 54px); font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; margin: 6px 0 10px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-lic-hero-fig { font-family: "Outfit Variable", sans-serif; font-size: clamp(48px, 8vw, 104px); font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; margin: 6px 0 10px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-lic-hero-fig small { font-size: 0.45em; font-weight: 500; color: var(--op-soft); }
 [data-family="opus"] .op-lic-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; min-width: 0; }
 [data-family="opus"] .op-lic-toolbar .op-find { flex: 1 1 220px; min-width: 0; }
-[data-family="opus"] .op-lic-rows { list-style: none; margin: 0; padding: 0; }
-[data-family="opus"] .op-lic-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 16px 8px; border-bottom: 1px solid var(--op-line); min-width: 0; }
-[data-family="opus"] .op-lic-main { flex: 1 1 280px; min-width: 0; display: grid; gap: 8px; }
+[data-family="opus"] .op-lic-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 36px 40px; }
+[data-family="opus"] .op-lic-row { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px 8px; min-width: 0; }
+[data-family="opus"] .op-lic-main { flex: none; width: 100%; min-width: 0; display: grid; gap: 8px; }
 [data-family="opus"] .op-lic-name { font-size: 18px; }
 [data-family="opus"] .op-lic-summary { margin: 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-lic-factsline { margin: 0; color: var(--op-soft); font-size: 13px; overflow-wrap: anywhere; }
@@ -1238,8 +1247,8 @@
 [data-family="opus"] .op-ppl { min-width: 0; }
 [data-family="opus"] .op-ppl-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 20px; min-width: 0; }
 [data-family="opus"] .op-ppl-toolbar .op-find { flex: 1 1 200px; min-width: 0; }
-[data-family="opus"] .op-ppl-moves { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; min-width: 0; }
-[data-family="opus"] .op-ppl-move { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); padding: 18px 20px; background: var(--op-surface); min-width: 0; }
+[data-family="opus"] .op-ppl-moves { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 18px; min-width: 0; }
+[data-family="opus"] .op-ppl-move { border: 0; border-radius: var(--op-radius-lg); padding: 22px; background: var(--op-tint); --op-track: var(--op-surface); min-width: 0; }
 [data-family="opus"] .op-ppl-move-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; min-width: 0; }
 [data-family="opus"] .op-ppl-name { font-size: 20px; font-weight: 600; padding: 0; min-height: 0; }
 [data-family="opus"] .op-ppl-dateline { margin: 4px 0 0; color: var(--op-soft); font-size: 14px; overflow-wrap: anywhere; }
