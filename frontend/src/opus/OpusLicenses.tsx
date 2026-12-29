@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { KeyRound, Plus } from 'lucide-react';
 import {
@@ -19,6 +19,7 @@ import Select from '@/components/Select';
 import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
+import { AnimatedNumber, staggerProps, useMotionMode, useSlidingIndicator } from '@/motion';
 import { Badge, Find, Meter, OpusCheckbox, OpusEmptyState, OpusPagination, OpusToast, Who, fmtDateGB, useOpusToast } from '@/opus/ui';
 import { money } from '@/opus/money';
 import { useServerPagination } from '@/lib/usePagination';
@@ -121,11 +122,17 @@ export default function OpusLicenses() {
   const [params, setParams] = useSearchParams();
   const { toast, show: showToast, dismiss } = useOpusToast();
   const isAdmin = getCachedUser()?.role === 'ADMIN';
+  const motionMode = useMotionMode();
+  const tabsRef = useRef<HTMLDivElement | null>(null);
 
   const tab: Tab = (['all', 'expiring', 'expired'] as const).includes(params.get('tab') as Tab)
     ? (params.get('tab') as Tab)
     : 'all';
   const openParam = params.get('open');
+  // One pill glides between the scope tabs by transform (full mode; the
+  // pressed button's own background is the reduced/off fallback — same
+  // binding as the shared Choice). Labels keep their counts inline.
+  useSlidingIndicator(tabsRef, tab);
 
   const { page, pageSize, setPage, reset, offset } = useServerPagination(20);
   const [searchInput, setSearchInput] = useState('');
@@ -154,6 +161,10 @@ export default function OpusLicenses() {
         limit: pageSize,
         offset,
       }),
+    // Hold the previous page's rows during a tab/search/page refetch so a
+    // tab change never flashes "Loading licenses…" when data already
+    // exists (plan B5/C8). Only the cold first load has no data to hold.
+    placeholderData: keepPreviousData,
   });
   const alertsQ = useQuery({ queryKey: ['licenses', 'alerts'], queryFn: () => getLicenseAlerts() });
 
@@ -295,10 +306,10 @@ export default function OpusLicenses() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [summaryQ.dataUpdatedAt, allocationsById]);
 
-  const heroText =
-    heroByCurrency.length > 0
-      ? heroByCurrency.map(([cur, n]) => fmtMoney(n, cur)).join(' · ')
-      : fmtMoney(0, summaryItems[0]?.currency ?? 'INR');
+  // Savings counts up per currency (AnimatedNumber renders the final
+  // formatted text synchronously, then rewrites it per frame in full
+  // motion; reduced/off keep the exact API text). Currencies are never
+  // summed across codes — one count per `heroByCurrency` entry.
 
   // ── Rows: over-limit first, then saving desc (within this server page) ───
   const rows = useMemo(() => {
@@ -363,7 +374,18 @@ export default function OpusLicenses() {
         <div className="op-lic-hero">
           <p className="op-quiet" style={{ margin: 0 }}>You could save</p>
           <p className="op-lic-hero-fig">
-            {savingsPending ? 'Counting…' : heroText}
+            {savingsPending ? (
+              'Counting…'
+            ) : heroByCurrency.length > 0 ? (
+              heroByCurrency.map(([cur, n], i) => (
+                <span key={cur}>
+                  {i > 0 ? ' · ' : null}
+                  <AnimatedNumber value={n} format={(v) => fmtMoney(v, cur)} />
+                </span>
+              ))
+            ) : (
+              fmtMoney(0, summaryItems[0]?.currency ?? 'INR')
+            )}
             <small> a year</small>
           </p>
           <p style={{ margin: 0 }}>
@@ -385,7 +407,8 @@ export default function OpusLicenses() {
 
       <div className="op-lic-toolbar">
         <Find label="Search licenses" value={searchInput} onChange={setSearchInput} />
-        <div className="op-choice" role="group" aria-label="License views">
+        <div className="op-choice" role="group" aria-label="License views" ref={tabsRef}>
+          <span className="mo-indicator op-choice-pill" data-mo-indicator="" aria-hidden="true" />
           {([
             { id: 'all', label: `All Licenses${summaryQ.data ? ` (${summaryQ.data.total})` : ''}` },
             { id: 'expiring', label: `Expiring within 90 days (${expiringCount})` },
@@ -394,6 +417,7 @@ export default function OpusLicenses() {
             <button
               key={t.id}
               type="button"
+              data-mo-key={t.id}
               aria-pressed={tab === t.id}
               onClick={() => setTab(t.id)}
             >
@@ -429,9 +453,11 @@ export default function OpusLicenses() {
       ) : (
         <>
           <ul className="op-lic-rows">
-            {rows.map(({ l, f }) => (
+            {rows.map(({ l, f }, i) => (
               <LicenseRow
                 key={l.id}
+                index={i}
+                animateEntrance={motionMode === 'full'}
                 l={l}
                 f={f}
                 isAdmin={isAdmin}
@@ -535,6 +561,8 @@ export default function OpusLicenses() {
 function LicenseRow({
   l,
   f,
+  index,
+  animateEntrance,
   isAdmin,
   seatsPending,
   seatsError,
@@ -546,6 +574,10 @@ function LicenseRow({
 }: {
   l: License;
   f: SeatFigures;
+  /** Row position — the shared stagger caps entrances at the first 12. */
+  index: number;
+  /** False in reduced/off motion: rows render plain, no cascade. */
+  animateEntrance: boolean;
   isAdmin: boolean;
   seatsPending: boolean;
   seatsError?: string;
@@ -571,7 +603,10 @@ function LicenseRow({
   const checkingSeats = !f.agingKnown && f.used > 0 && f.over === 0;
 
   return (
-    <li className="op-lic-row">
+    // Keyed by license id at the call site: held rows keep their DOM node
+    // across a background refetch, so the cascade never replays (B5.6);
+    // only newly-mounted rows (first load / new tab) cascade, ≤12.
+    <li className="op-lic-row" {...(animateEntrance ? staggerProps(index) : {})}>
       <div className="op-lic-main">
         <button
           type="button"
