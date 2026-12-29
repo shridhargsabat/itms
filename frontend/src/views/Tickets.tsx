@@ -54,6 +54,7 @@ import { PriorityBadge, StatusBadge } from '@/components/TicketBadge';
 import SlaChip, { SlaBar } from '@/components/SlaChip';
 import { Button } from '@/components/Button';
 import { cn, formatDate, inputCls, labelCls } from '@/lib/utils';
+import { staggerProps } from '@/motion';
 import { dismissedBySameGesture, hidePopoverEl, useNativePopover } from '@/lib/popover';
 import { useServerPagination } from '@/lib/usePagination';
 
@@ -1040,11 +1041,11 @@ export default function Tickets() {
                             key={t.id}
                             type="button"
                             onClick={() => selectTicket(t.id)}
+                            {...staggerProps(i)}
                             className={cn(
-                              'animate-list-in w-full rounded-lg glass-card liquid-glass-subcard p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+                              'w-full rounded-lg glass-card liquid-glass-subcard p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
                               selectedId === t.id && 'border-accent/60',
                             )}
-                            style={{ animationDelay: `${Math.min(i, 8) * 35}ms` }}
                           >
                             <div className="flex items-center justify-between gap-2">
                               {/* UX-10 (#184): SLA chip on the number row. */}

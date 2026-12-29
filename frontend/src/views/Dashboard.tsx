@@ -29,8 +29,8 @@ import ExpiringSoon from '@/components/ExpiringSoon';
 import ServiceQueue from '@/components/ServiceQueue';
 import { getResolvedTheme, onThemeChanged, setThemeMode } from '@/lib/theme';
 import { THEME_REGISTRY } from '@/lib/theme-registry';
-import {
-  cn, formatDate } from '@/lib/utils';
+import { cn, formatDate } from '@/lib/utils';
+import { AnimatedNumber, Reveal, staggerProps } from '@/motion';
 
 /** One KPI lens: whole lens is a Link, visual identical to the reference. */
 type KpiLens = {
@@ -149,29 +149,6 @@ function OverdueTickets() {
   );
 }
 
-function CountUp({ value }: { value: number }) {
-  const [display, setDisplay] = useState(0);
-
-  useEffect(() => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setDisplay(value);
-      return;
-    }
-    let raf = 0;
-    const t0 = performance.now();
-    const dur = 650;
-    const tick = (t: number) => {
-      const p = Math.min((t - t0) / dur, 1);
-      setDisplay(Math.round(value * (1 - Math.pow(1 - p, 3)))); // ease-out cubic
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [value]);
-
-  return <>{display}</>;
-}
-
 export default function Dashboard() {
   const [newOpen, setNewOpen] = useState(false);
   // R4-FE-05 (#313): mirror Tickets.tsx — NewTicketForm reports its pending
@@ -242,10 +219,11 @@ export default function Dashboard() {
       {/* KPI lenses: whole lens is a Link (drill-down nav preserved),
           visual identical to the reference. */}
       <section data-testid="kpi-lenses" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        {KPI_LENSES.map((k) => (
+        {KPI_LENSES.map((k, idx) => (
           <Link
             key={k.label}
             to={k.to}
+            {...staggerProps(idx)}
             className="liquid-glass-panel min-w-0 rounded-[26px] p-5 transition-transform hover:-translate-y-0.5"
           >
             <div className="flex items-center justify-between gap-2">
@@ -264,7 +242,7 @@ export default function Dashboard() {
               <div className="mt-3 text-3xl font-bold tracking-tight text-primary">—</div>
             ) : (
               <div className="mt-3 text-3xl font-bold tracking-tight text-primary">
-                <CountUp value={metrics.data ? k.value(metrics.data) : 0} />
+                <AnimatedNumber value={metrics.data ? k.value(metrics.data) : 0} />
               </div>
             )}
             <div className="mt-1 truncate text-xs text-muted">
@@ -289,7 +267,7 @@ export default function Dashboard() {
               ) : metrics.isError && !metrics.data ? (
                 '—'
               ) : (
-                <CountUp value={metrics.data ? pill.value(metrics.data) : 0} />
+                <AnimatedNumber value={metrics.data ? pill.value(metrics.data) : 0} />
               )}
             </span>
           </Link>
@@ -310,11 +288,11 @@ export default function Dashboard() {
       {/* Recent Activity: EXACT existing header + feed, unchanged
           behavior (30s refetch, pause). p-0 keeps the inner px-5 rows at
           their original edge-to-edge rhythm inside the bento shell. */}
-      <BentoCard
-        className="animate-fade-up p-0 sm:p-0"
-        data-testid="bento-activity"
-        style={{ animationDelay: `${Math.min(8, 8) * 70}ms` }}
-      >
+      <Reveal>
+        <BentoCard
+          className="p-0 sm:p-0"
+          data-testid="bento-activity"
+        >
         <div className="flex items-center gap-2 border-b border-edge px-5 py-4">
           <Activity className="h-4 w-4 text-secondary" />
           <h2 className="text-sm font-semibold text-primary">Recent Activity</h2>
@@ -348,8 +326,8 @@ export default function Dashboard() {
           {(audit.data?.items ?? []).map((e, i) => (
             <div
               key={e.id}
-              className="animate-list-in flex flex-col gap-1 px-5 py-3 text-sm sm:flex-row sm:items-center sm:gap-3"
-              style={{ animationDelay: `${Math.min(i, 8) * 35}ms` }}
+              {...staggerProps(i)}
+              className="flex flex-col gap-1 px-5 py-3 text-sm sm:flex-row sm:items-center sm:gap-3"
             >
               <div className="flex min-w-0 items-center gap-3">
                 <span className="shrink-0 text-xs text-muted">{formatDate(e.created_at)}</span>
@@ -407,7 +385,8 @@ export default function Dashboard() {
             </div>
           )}
         </div>
-      </BentoCard>
+        </BentoCard>
+      </Reveal>
 
       {/* SLA Overdue list (admin): unchanged section, moved below the new rows. */}
       <div className="min-w-0">

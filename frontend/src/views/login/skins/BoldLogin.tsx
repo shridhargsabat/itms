@@ -3,6 +3,7 @@ import { GoogleSsoButton } from '@/components/GoogleSsoButton';
 import { Link } from 'react-router-dom';
 import { CircleAlert, LoaderCircle } from 'lucide-react';
 import { useLogin } from '../useLogin';
+import { Reveal } from '@/motion';
 
 /**
  * Bold login skin (bold theme): brand-forward dark split layout ported from
@@ -36,15 +37,10 @@ export default function BoldLogin() {
 
   return (
     <div className="flex min-h-dvh bg-base font-body text-primary antialiased">
-      {/* mesh drift: scoped to this skin; decorative only */}
-      <style>{`@keyframes bold-drift { to { transform: translate(50px, 36px) scale(1.08); } }
-@media (prefers-reduced-motion: reduce) { .bold-blob { animation: none !important; } }`}</style>
-
-      {/* hero panel */}
       <aside className="relative hidden min-[901px]:flex flex-[1.25] flex-col justify-between overflow-hidden p-12">
         <div
           aria-hidden
-          className="bold-blob pointer-events-none absolute rounded-full"
+          className="pointer-events-none absolute rounded-full"
           style={{
             width: 480,
             height: 480,
@@ -53,12 +49,11 @@ export default function BoldLogin() {
             background: '#5b21b6',
             filter: 'blur(90px)',
             opacity: 0.55,
-            animation: 'bold-drift 14s ease-in-out infinite alternate',
           }}
         />
         <div
           aria-hidden
-          className="bold-blob pointer-events-none absolute rounded-full"
+          className="pointer-events-none absolute rounded-full"
           style={{
             width: 380,
             height: 380,
@@ -67,12 +62,11 @@ export default function BoldLogin() {
             background: '#9d174d',
             filter: 'blur(90px)',
             opacity: 0.55,
-            animation: 'bold-drift 18s ease-in-out infinite alternate-reverse',
           }}
         />
         <div
           aria-hidden
-          className="bold-blob pointer-events-none absolute rounded-full"
+          className="pointer-events-none absolute rounded-full"
           style={{
             width: 220,
             height: 220,
@@ -81,7 +75,6 @@ export default function BoldLogin() {
             background: '#3f6212',
             filter: 'blur(90px)',
             opacity: 0.4,
-            animation: 'bold-drift 11s ease-in-out infinite alternate',
           }}
         />
 
@@ -198,7 +191,7 @@ export default function BoldLogin() {
 
       {/* form side */}
       <main className="flex flex-1 items-center justify-center bg-black/25 p-10">
-        <div className="w-full max-w-[360px]">
+        <Reveal className="w-full max-w-[360px]">
           <h1 className="font-display text-[27px] font-bold tracking-[-0.02em]">
             Let&apos;s get you in ⚡
           </h1>
@@ -322,7 +315,7 @@ export default function BoldLogin() {
               {flash}
             </p>
           )}
-        </div>
+        </Reveal>
       </main>
     </div>
   );

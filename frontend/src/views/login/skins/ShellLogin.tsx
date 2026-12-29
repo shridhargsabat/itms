@@ -3,6 +3,7 @@ import { GoogleSsoButton } from '@/components/GoogleSsoButton';
 import { Link } from 'react-router-dom';
 import { CircleAlert, LoaderCircle } from 'lucide-react';
 import { useLogin } from '../useLogin';
+import { Reveal } from '@/motion';
 
 /**
  * Shell login skin (shell theme): blurred static app-dashboard backdrop with
@@ -39,11 +40,6 @@ export default function ShellLogin() {
 
   return (
     <div className="relative h-dvh overflow-hidden bg-base font-body text-primary antialiased">
-      {/* modal entrance: scoped to this skin; decorative only */}
-      <style>{`@keyframes shell-rise { from { transform: translateY(16px) scale(.98); opacity: 0; } }
-.shell-modal { animation: shell-rise .35s cubic-bezier(.2,.9,.3,1.1); }
-@media (prefers-reduced-motion: reduce) { .shell-modal { animation: none !important; } }`}</style>
-
       {/* blurred static dashboard backdrop: literal fake rows, no data fetching */}
       <div
         data-testid="shell-backdrop"
@@ -142,8 +138,9 @@ export default function ShellLogin() {
             : 'color-mix(in srgb, var(--t-primary) 45%, transparent)',
         }}
       >
-        <div
-          className="shell-modal w-full max-w-[380px] rounded-2xl bg-surface px-[30px] pb-7 pt-8"
+        <Reveal
+          from="scale"
+          className="w-full max-w-[380px] rounded-2xl bg-surface px-[30px] pb-7 pt-8"
           style={{
             boxShadow: '0 24px 70px color-mix(in srgb, var(--t-primary) 40%, transparent)',
           }}
@@ -280,7 +277,7 @@ export default function ShellLogin() {
               {flash}
             </p>
           )}
-        </div>
+        </Reveal>
       </div>
 
       {/* hold-to-peek: clears the blur/scrim while held (pointer or keyboard focus) */}
