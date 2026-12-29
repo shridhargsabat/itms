@@ -327,6 +327,19 @@ describe('OpusWarranty', () => {
     expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(12);
   });
 
+  it('C7: no nested listitems — AnimatedList supplies the li, row wrap is a div (full mode)', async () => {
+    setMotionMode('full');
+    renderWarranty();
+    await screen.findByText('Dell Latitude 7440');
+    const wraps = document.querySelectorAll('.op-warr-rows .op-warr-row-wrap');
+    expect(wraps.length).toBeGreaterThan(0);
+    for (const wrap of wraps) {
+      expect(wrap.tagName).toBe('DIV');
+      expect(wrap.parentElement?.tagName).toBe('LI');
+    }
+    expect(document.querySelectorAll('.op-warr-rows li li')).toHaveLength(0);
+  });
+
   it('C7: reduced motion renders rows plainly with no cascade and no pill override', async () => {
     setMotionMode('reduced');
     renderWarranty();

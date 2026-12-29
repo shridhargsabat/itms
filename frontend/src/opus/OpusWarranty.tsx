@@ -129,7 +129,7 @@ function GroupSection({ title, sub, items, staggerBase, assetById, isAdmin, exte
             const extending = extendingId === a.id;
             const extendErr = extendErrorById.get(a.id);
             return (
-              <li className="op-warr-row-wrap" {...staggerProps(staggerBase + i)}>
+              <div className="op-warr-row-wrap" {...staggerProps(staggerBase + i)}>
                 <div className="op-warr-row">
                 <button type="button" className="op-warr-main" onClick={() => onOpen(a)} aria-label={`${a.name}, ${a.asset_tag}`}>
                   <b>{a.name}</b>
@@ -167,7 +167,7 @@ function GroupSection({ title, sub, items, staggerBase, assetById, isAdmin, exte
                   {extendErr}
                 </p>
               )}
-              </li>
+              </div>
             );
           }}
         />
