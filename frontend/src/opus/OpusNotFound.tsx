@@ -1,13 +1,15 @@
 import { Link } from 'react-router-dom';
 import { FileQuestion } from 'lucide-react';
+import { EmptyReveal } from '@/motion';
 
 /**
  * Opus NotFound — parity with views/NotFound.tsx: same copy and the dashboard
- * link back. Renders inside OpusShell (`.op-main`).
+ * link back. Renders inside OpusShell (`.op-main`). Motion (C9): shared
+ * EmptyReveal sequence (static in reduced/off).
  */
 export default function OpusNotFound() {
   return (
-    <div className="op-center">
+    <EmptyReveal className="op-center">
       <span className="op-center-icon accent" aria-hidden="true">
         <FileQuestion className="h-8 w-8" />
       </span>
@@ -19,6 +21,6 @@ export default function OpusNotFound() {
       <Link to="/" className="op-btn primary op-center-cta">
         Back to dashboard
       </Link>
-    </div>
+    </EmptyReveal>
   );
 }

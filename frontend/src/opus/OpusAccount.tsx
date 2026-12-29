@@ -6,6 +6,8 @@ import { changePassword, getCachedUser, getRoles } from '@/api/client';
 import { roleLabel } from '@/lib/roleLabel';
 import { useWhatsNew } from '@/lib/whatsNew';
 import { errProps } from '@/components/FieldError';
+import { staggerProps } from '@/motion';
+import { AnimatedCheck } from './ui';
 
 /** Opus Account (F10, #456) — port of the fixed Calm account view + glass
  *  copy/validation: cached-user profile with the role DISPLAY NAME from
@@ -15,9 +17,14 @@ import { errProps } from '@/components/FieldError';
  *  (the glass eye buttons lacked `disabled` — that defect class must not
  *  return). Fields clear on success and on unmount.
  *
- *  Decision (parity with Calm/Console/Neu and the F10 card): NO theme
- *  picker here — theme selection lives in Settings → ThemeManager and
- *  the shell ThemeToggle. */
+ * Decision (parity with Calm/Console/Neu and the F10 card): NO theme
+ * picker here — theme selection lives in Settings → ThemeManager and
+ * the shell ThemeToggle.
+ *
+ * Motion (C9): header -> profile -> What's new -> password form cascade
+ * via the shared staggerProps binding (fixed indexes, ≤12 cap, static in
+ * reduced/off); a saved password shows the shared drawn tick beside its
+ * status text. */
 export default function OpusAccount() {
   const [cur, setCur] = useState('');
   const [pw, setPw] = useState('');
@@ -92,20 +99,20 @@ export default function OpusAccount() {
 
   return (
     <div className="op-acct">
-      <div className="op-page-head">
+      <div className="op-page-head" {...staggerProps(0)}>
         <div style={{ minWidth: 0 }}>
           <h1>Account</h1>
           <p>Update your sign-in password.</p>
         </div>
       </div>
       {user && (
-        <section className="op-acct-panel" aria-label="Profile">
+        <section className="op-acct-panel" aria-label="Profile" {...staggerProps(1)}>
           <p className="op-acct-name">{user.name}</p>
           <p className="op-acct-email">{user.email}</p>
           <p className="op-acct-role">{roleLabel(user.role, roles.data)}</p>
         </section>
       )}
-      <section className="op-acct-panel" aria-label="What's new">
+      <section className="op-acct-panel" aria-label="What's new" {...staggerProps(2)}>
         <p className="op-acct-name">What&apos;s new</p>
         <p className="op-acct-email">build {whatsNewBuild}</p>
         <button type="button" className="op-btn" onClick={() => void openManual()} style={{ marginTop: 8 }}>
@@ -118,6 +125,7 @@ export default function OpusAccount() {
       <form
         className="op-acct-panel op-acct-form"
         noValidate
+        {...staggerProps(3)}
         onSubmit={(e) => {
           e.preventDefault();
           const errs: { cur?: string; pw?: string; pw2?: string } = {};
@@ -157,7 +165,7 @@ export default function OpusAccount() {
           onChange: (v) => { setPw2(v); clearError('pw2'); },
         })}
         {err && <p role="alert" className="op-acct-alert">{err}</p>}
-        {ok && <p role="status" className="op-acct-saved">Password updated.</p>}
+        {ok && <p role="status" className="op-acct-saved"><AnimatedCheck /> Password updated.</p>}
         <button type="submit" className="op-btn primary" disabled={pending} style={{ justifyContent: 'center' }}>
           {pending ? 'Changing…' : 'Change password'}
         </button>

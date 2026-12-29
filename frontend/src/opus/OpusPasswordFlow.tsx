@@ -4,6 +4,8 @@ import { useMutation } from '@tanstack/react-query';
 import { forgotPassword, resetPassword } from '@/api/client';
 import { errProps } from '@/components/FieldError';
 import { Button } from '@/components/Button';
+import { Reveal } from '@/motion';
+import { AnimatedCheck } from './ui';
 
 /**
  * Opus password flow — behaviour parity with views/PasswordFlow.tsx (via the
@@ -13,6 +15,9 @@ import { Button } from '@/components/Button';
  * focus-first-invalid, trimmed email, expired-link mapping, passwords
  * cleared on success/unmount, and the 1800ms redirect to /login.
  * Presentation is Opus only; the shared Button resolves via --t-* tokens.
+ * Motion (C9): the card reveals via the shared Reveal (static in reduced/
+ * off), and each success panel carries the shared drawn tick
+ * (AnimatedCheck) alongside its text. Errors keep their role="alert".
  */
 export default function OpusPasswordFlow() {
   const [params] = useSearchParams();
@@ -44,7 +49,8 @@ function OpusForgotForm({ onDone, done }: { onDone: () => void; done: boolean })
   if (done) {
     return (
       <OpusAuthShell>
-        <div className="op-authcard op-authcenter">
+        <Reveal className="op-authcard op-authcenter">
+          <AnimatedCheck />
           <p className="op-auth-title">Check your notifications</p>
           <p className="op-auth-sub">
             If an account exists for <span className="op-auth-emphasis">{email}</span>, a
@@ -54,14 +60,14 @@ function OpusForgotForm({ onDone, done }: { onDone: () => void; done: boolean })
           <Link to="/login" className="op-btn primary op-auth-cta">
             Back to sign in
           </Link>
-        </div>
+        </Reveal>
       </OpusAuthShell>
     );
   }
 
   return (
     <OpusAuthShell>
-      <div className="op-authcard">
+      <Reveal className="op-authcard">
         <h1 className="op-auth-title">Reset your password</h1>
         <p className="op-auth-sub">
           Enter your ITMS email and we&apos;ll send you a reset link (valid 30 minutes).
@@ -125,7 +131,7 @@ function OpusForgotForm({ onDone, done }: { onDone: () => void; done: boolean })
         <Link to="/login" className="op-auth-link">
           ← Back to sign in
         </Link>
-      </div>
+      </Reveal>
     </OpusAuthShell>
   );
 }
@@ -157,17 +163,18 @@ function OpusResetForm({ token, onDone, done }: { token: string; onDone: () => v
   if (done) {
     return (
       <OpusAuthShell>
-        <div className="op-authcard op-authcenter">
+        <Reveal className="op-authcard op-authcenter">
+          <AnimatedCheck />
           <p className="op-auth-title">Password updated</p>
           <p className="op-auth-sub">Signing you in shortly…</p>
-        </div>
+        </Reveal>
       </OpusAuthShell>
     );
   }
 
   return (
     <OpusAuthShell>
-      <div className="op-authcard">
+      <Reveal className="op-authcard">
         <h1 className="op-auth-title">Set a new password</h1>
         <p className="op-auth-sub">At least 12 characters. Link valid 30 minutes.</p>
         <form
@@ -258,7 +265,7 @@ function OpusResetForm({ token, onDone, done }: { token: string; onDone: () => v
             Update password
           </Button>
         </form>
-      </div>
+      </Reveal>
     </OpusAuthShell>
   );
 }

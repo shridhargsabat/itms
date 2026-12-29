@@ -2,11 +2,13 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import OpusOffline from './OpusOffline';
+import { setMotionMode } from '@/motion/testing';
 
 // RTL auto-cleanup needs globals (off in this repo), so clean up explicitly.
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  setMotionMode('off');
 });
 
 describe('OpusOffline', () => {
@@ -22,6 +24,8 @@ describe('OpusOffline', () => {
       screen.getByText(/The app shell is cached and works without a connection/),
     ).toBeInTheDocument();
     expect(container.querySelector('.op-center')).not.toBeNull();
+    // C9: content rides the shared EmptyReveal sequence.
+    expect(container.querySelector('[data-mo-empty]')).not.toBeNull();
     expect(container.querySelector('.op-center-icon.warn')).not.toBeNull();
     // No glass surfaces leak into the Opus page.
     expect(container.querySelector('.glass-card')).toBeNull();

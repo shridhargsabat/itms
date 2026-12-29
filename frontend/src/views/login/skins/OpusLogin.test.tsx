@@ -7,6 +7,7 @@ import Login from '@/views/Login';
 import * as api from '@/api/client';
 import { setThemeModeLocal } from '@/lib/theme';
 import { skinForTheme } from '@/lib/theme-registry';
+import { setMotionMode } from '@/motion/testing';
 
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
@@ -26,6 +27,7 @@ afterEach(() => {
   document.documentElement.removeAttribute('data-family');
   window.history.pushState(null, '', '/');
   vi.restoreAllMocks();
+  setMotionMode('off');
 });
 
 const wrap = (ui: React.ReactNode) =>
@@ -136,5 +138,59 @@ describe('opus login skin', () => {
     expect(await screen.findByRole('heading', { name: 'Sign in to ITMS' })).toBeInTheDocument();
     expect(calm.container.querySelector('.op-login')).toBeNull();
     expect(calm.container.querySelector('.calm-login')).not.toBeNull();
+  });
+});
+
+describe('opus login motion (C9)', () => {
+  it('full mode stages wordmark -> card -> fields, and the first field accepts typing during the entrance', async () => {
+    setMotionMode('full');
+    const { container } = wrap(<OpusLogin />);
+    const email = await screen.findByLabelText(/email/i);
+    // Staged reveal hooks: wordmark(0) -> card(1) -> email(2) -> password(3).
+    const items = container.querySelectorAll('[data-mo-item]');
+    expect(items.length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelector('.op-login-wordmark')).toHaveAttribute('data-mo-item');
+    expect(container.querySelector('.op-authcard')).toHaveAttribute('data-mo-item');
+    // Nothing blocks input during the entrance: not disabled, typing lands.
+    expect(email).not.toBeDisabled();
+    fireEvent.change(email, { target: { value: 'during@entrance.dev' } });
+    expect(email).toHaveValue('during@entrance.dev');
+    const pw = screen.getByLabelText(/^password$/i);
+    fireEvent.change(pw, { target: { value: 'typed-early' } });
+    expect(pw).toHaveValue('typed-early');
+  });
+
+  it('reduced mode renders no entrance items and keeps every field present and enabled', async () => {
+    setMotionMode('reduced');
+    const { container } = wrap(<OpusLogin />);
+    const email = await screen.findByLabelText(/email/i);
+    expect(container.querySelectorAll('[data-mo-item]').length).toBe(0);
+    expect(email).not.toBeDisabled();
+    expect(screen.getByText('Sign in to ITMS')).toBeInTheDocument();
+  });
+
+  it('a failed sign-in still announces via role="alert" and carries the shared mo-pop nudge', async () => {
+    vi.mocked(api.login).mockRejectedValue(new Error('invalid_credentials'));
+    wrap(<OpusLogin />);
+    fireEvent.change(await screen.findByLabelText(/email/i), { target: { value: 'a@b.c' } });
+    fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'wrong' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Invalid email or password.');
+    expect(alert.className).toContain('mo-pop');
+    expect(alert).toHaveAttribute('data-mo-nudge');
+  });
+
+  it('pending submit morphs to the shared Button spinner (aria-busy + svg)', async () => {
+    vi.mocked(api.login).mockReturnValue(new Promise(() => {}));
+    wrap(<OpusLogin />);
+    fireEvent.change(await screen.findByLabelText(/email/i), { target: { value: 'a@b.c' } });
+    fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'secret123' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    const btn = await screen.findByRole('button', { name: 'Sign in' });
+    await waitFor(() => expect(btn).toHaveAttribute('aria-busy', 'true'));
+    expect(btn.querySelector('svg')).not.toBeNull();
   });
 });

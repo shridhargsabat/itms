@@ -3,11 +3,49 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import OpusLicenses from './OpusLicenses';
+import { setMotionMode } from '@/motion/testing';
 import type { License, LicenseAllocation } from '@/api/types';
+
+let restoreRaf: (() => void) | null = null;
+
+/**
+ * Deterministic rAF for AnimatedNumber tests: jsdom frame timestamps lag
+ * performance.now() under load, so capture callbacks and flush one frame
+ * past the duration on demand (same helper as the C5 dashboard tests).
+ */
+function stubRaf(): { flush: () => void } {
+  const origR = window.requestAnimationFrame;
+  const origC = window.cancelAnimationFrame;
+  const pending = new Map<number, FrameRequestCallback>();
+  let id = 0;
+  window.requestAnimationFrame = (cb) => {
+    const i = ++id;
+    pending.set(i, cb);
+    return i;
+  };
+  window.cancelAnimationFrame = (i) => {
+    pending.delete(i);
+  };
+  restoreRaf = () => {
+    window.requestAnimationFrame = origR;
+    window.cancelAnimationFrame = origC;
+  };
+  return {
+    flush() {
+      const cbs = [...pending.values()];
+      pending.clear();
+      const ts = performance.now() + 5000;
+      for (const cb of cbs) cb(ts);
+    },
+  };
+}
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  setMotionMode('off');
+  restoreRaf?.();
+  restoreRaf = null;
   vi.resetAllMocks();
 });
 
@@ -190,11 +228,18 @@ describe('OpusLicenses', () => {
     // Figma (15 free + 2 aging) × 2000 = 34,000; Notion 6 × 500 = 3,000;
     // Slack over-limit contributes 0; Zoom balanced contributes 0.
     // Audit #16: the page <h1> is "Licenses" (shared page-head); the savings
-    // figure below it is plain text, never a heading.
+    // figure below it is plain text, never a heading. C8: the figure is an
+    // AnimatedNumber — its span carries the exact API text, the <p> wraps it.
     expect(screen.getByRole('heading', { level: 1, name: 'Licenses' })).toBeTruthy();
-    const hero = await screen.findByText(/₹37,000/);
-    expect(hero.tagName).not.toBe('H1');
-    expect(hero.textContent).toContain('a year');
+    const heroFig = await waitFor(() => {
+      const el = document.querySelector('.op-lic-hero-fig') as HTMLElement | null;
+      expect(el?.textContent).toContain('₹37,000');
+      return el!;
+    });
+    expect(heroFig.tagName).toBe('P');
+    expect(heroFig.textContent).toContain('₹37,000');
+    expect(heroFig.textContent).toContain('a year');
+    expect(screen.getByText('₹37,000')).toBeTruthy();
     expect(screen.getAllByText(/assigned 60\+ days ago/).length).toBeGreaterThan(0);
     // Honesty: no "unused" claim anywhere (last_used_at is never populated).
     expect(document.body.textContent?.toLowerCase()).not.toContain('unused');
@@ -423,5 +468,82 @@ describe('OpusLicenses', () => {
     mockLicenses.mockImplementation(() => new Promise(() => {}));
     renderLicenses();
     expect(await screen.findByText('Loading licenses…')).toBeTruthy();
+  });
+
+  it('full motion: savings counts to the exact API text, rows cascade (≤12), seat meters grow by transform', async () => {
+    setMotionMode('full');
+    const raf = stubRaf();
+    renderLicenses();
+    await screen.findByRole('button', { name: /Figma,/ });
+    raf.flush();
+    // AnimatedNumber final frame == the API-derived saving, formatted once.
+    expect(
+      [...document.querySelectorAll('[data-mo-number]')].map((el) => el.textContent),
+    ).toEqual(['₹37,000']);
+    // Row cascade via the shared stagger: all 4 rows animate (cap is 12).
+    const items = document.querySelectorAll('ul.op-lic-rows [data-mo-item]');
+    expect(items.length).toBe(4);
+    expect(items[0].getAttribute('style') ?? '').toContain('--mo-i');
+    // Seat meters: the shared Meter fills are transform-grown (mo-grow-bar
+    // scaleX keyframes in shared motion CSS) at their FINAL widths — no
+    // inline width/height animation, no transition in the view.
+    const figmaRow = screen.getByRole('button', { name: /Figma,/ }).closest('li');
+    expect(figmaRow).not.toBeNull();
+    const fills = [...figmaRow!.querySelectorAll('.op-meter .mo-grow-bar')] as HTMLElement[];
+    expect(fills).toHaveLength(2);
+    expect(fills.map((f) => f.style.width)).toEqual(['15%', '10%']);
+    for (const fill of fills) {
+      expect(fill.getAttribute('data-axis')).toBe('x');
+      expect(fill.style.getPropertyValue('--mo-ratio')).toBe('1');
+      expect(fill.style.transition).toBe('');
+      expect(fill.style.animationName).toBe('');
+    }
+    // Tab pill: one indicator glides between tabs (shared Choice binding).
+    const tabs = screen.getByRole('group', { name: 'License views' });
+    expect(tabs.querySelectorAll('[data-mo-indicator]')).toHaveLength(1);
+    expect(tabs.querySelectorAll('[data-mo-key]')).toHaveLength(3);
+  });
+
+  it('reduced motion: no entrances, content and exact savings text present', async () => {
+    setMotionMode('reduced');
+    renderLicenses();
+    await screen.findByRole('button', { name: /Figma,/ });
+    // No cascade items in reduced mode; rows still render.
+    expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: /Slack,/ })).toBeTruthy();
+    // AnimatedNumber settles synchronously on the exact text.
+    expect(
+      [...document.querySelectorAll('[data-mo-number]')].map((el) => el.textContent),
+    ).toEqual(['₹37,000']);
+    // Selected tab is carried by aria-pressed (the pill is CSS-hidden when
+    // not full motion — same fallback as the shared Choice).
+    expect(screen.getByRole('button', { name: /All Licenses/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('[data-mo-indicator]')).not.toBeNull();
+  });
+
+  it('tab change holds previous rows and never flashes "Loading licenses…"', async () => {
+    const base = mockLicenses.getMockImplementation() as (
+      p?: { search?: string; scope?: string; limit?: number; offset?: number },
+    ) => Promise<{ items: License[]; total: number }>;
+    let resolveExpired!: (v: { items: License[]; total: number }) => void;
+    mockLicenses.mockImplementation(
+      (params?: { search?: string; scope?: string; limit?: number; offset?: number }) =>
+        params?.scope === 'expired'
+          ? new Promise<{ items: License[]; total: number }>((res) => {
+              resolveExpired = res;
+            })
+          : base(params),
+    );
+    renderLicenses();
+    await screen.findByRole('button', { name: /Slack,/ });
+    fireEvent.click(screen.getByRole('button', { name: /Expired \(0\)/ }));
+    // While the expired refetch is in flight the All rows stay put and the
+    // cold-load text never appears (placeholderData: keepPreviousData).
+    expect(screen.queryByText('Loading licenses…')).toBeNull();
+    expect(screen.getByRole('button', { name: /Slack,/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Expired \(0\)/ }).getAttribute('aria-pressed')).toBe('true');
+    resolveExpired({ items: [], total: 0 });
+    expect(await screen.findByText('No expired licenses')).toBeTruthy();
+    expect(screen.queryByText('Loading licenses…')).toBeNull();
   });
 });
