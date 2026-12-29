@@ -92,6 +92,19 @@ describe('opus.css family scoping', () => {
     expect(css).toContain('--op-accent: #ffc2b0;');
   });
 
+  it('Outfit is scoped to brand/titles/heroes only (D1, DECISION-D1-D4)', () => {
+    // Kept (brand + page titles + heroes):
+    expect(css).toMatch(/\.op-brand-name\s*{[^}]*"Outfit Variable"/s);
+    expect(css).toMatch(/\.op-page-head h1\s*{[^}]*"Outfit Variable"/s);
+    expect(css).toMatch(/\.op-kb-hero h2\s*{[^}]*"Outfit Variable"/s);
+    // Removed (person/device/app/report names etc. inherit Instrument Sans):
+    for (const sel of ['.op-holder > h2', '.op-asset-part h3', '.op-warr-group-head h2', '.op-ppl-name', '.op-apps-name', '.op-apps-group h2', '.op-kb-card-title', '.op-reports-panel h2', '.op-cmdb-roottitle']) {
+      const body = css.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*{([^}]*)}'))?.[1] ?? '';
+      expect(body, sel).not.toContain('Outfit Variable');
+      expect(body, sel).not.toBe('');
+    }
+  });
+
   it('uses Instrument Sans body + Outfit display and 44px controls', () => {
     expect(css).toContain('"Instrument Sans Variable"');
     expect(css).toContain('"Outfit Variable"');
@@ -387,7 +400,6 @@ describe('opus.css a11y polish (QA baseline D1+D2)', () => {
     expect(field).toBe('#ffcdbd');
     expect(contrastRatio(soft, field)).toBeGreaterThanOrEqual(4.5);
     // The other light surfaces .op-quiet sits on must stay AA too.
-    expect(contrastRatio(soft, '#fff6f1')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(soft, '#ffffff')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(soft, '#f8e9ee')).toBeGreaterThanOrEqual(4.5);
     // Workspace light+dark, then portal light+dark (t_ff6dc5af scope).
@@ -582,8 +594,9 @@ describe('opus.css portal block (F12, #458)', () => {
     // also match in opus mode (html has no theme-* class there).
     expect(css).toMatch(/:root:not\(\.dark\):not\(\.theme-paper\)[^}]*\[data-family="opus"\] body\s*{\s*background:\s*var\(--op-bg\);\s*}/s);
     expect(css).toMatch(/\.dark:not\(\.theme-console\)[^}]*\[data-family="opus"\] body\s*{\s*background:\s*var\(--op-bg\);\s*}/s);
-    // Workspace token blocks keep peach/aubergine when no portal is mounted.
-    expect(css).toMatch(/^\[data-family="opus"\] \{\s*--op-bg:\s*#fff6f1;/m);
+    // Workspace token blocks keep white/aubergine when no portal is mounted (D2
+    // white-canvas revert, DECISION-D1-D4).
+    expect(css).toMatch(/^\[data-family="opus"\] \{\s*--op-bg:\s*#ffffff;/m);
     expect(css).toMatch(/\.dark\[data-family="opus"\] \{\s*--op-bg:\s*#1c1120;/m);
   });
 
@@ -668,10 +681,11 @@ describe('opus.css F13 completeness audits (#459)', () => {
     expect(hits).toEqual([]);
   });
 
-  it('token audit vs prototype workspace palette: parity except two documented deviations', () => {
+  it('token audit vs prototype workspace palette: parity except documented deviations (D2 white canvas)', () => {
     // Prototype: styles/workspace.css (light-dark pairs) + base.css
-    // (good/warn/bad). Deviations (intentional, shipped F1/D1):
-    //  - light --op-bg #fff6f1 vs prototype #ffffff (warm paper field)
+    // (good/warn/bad). Deviations (documented, shipped F1/D1; D2 of
+    // DECISION-D1-D4 reverts the former cream field to prototype white):
+    //  - light --op-bg #ffffff now equals the prototype (D2 revert)
     //  - light --op-soft #6d4f66 vs prototype #75566f (D1 AA fix: 4.44→≈5:1
     //    on the peach --op-field hero band; pinned by the D1 test above)
     //  - dark --op-s1 #e796d3 (the prototype violet) equals --op-data so the
@@ -705,7 +719,7 @@ describe('opus.css F13 completeness audits (#459)', () => {
       expect(light[token], `${token} light`).toBe(l);
       expect(dark[token], `${token} dark`).toBe(d);
     }
-    expect(light['--op-bg']).toBe('#fff6f1');
+    expect(light['--op-bg']).toBe('#ffffff');
     expect(dark['--op-bg']).toBe('#1c1120');
     expect(light['--op-soft']).toBe('#6d4f66');
     expect(dark['--op-soft']).toBe('#c3a6bb');
@@ -859,9 +873,17 @@ describe('opus.css custom checkbox (audit #13)', () => {
 describe('opus.css table surfaces (audit #1 P0)', () => {
   const dir = dirname(fileURLToPath(import.meta.url));
 
-  it('defines the Clarity header-band token in both schemes', () => {
-    expect(css).toContain('--op-table-head: #fbeae4;');
-    expect(css).toContain('--op-table-head: #32203a;');
+  it('has no header band in either scheme (D4: transparent --op-table-head, strong hairline)', () => {
+    expect(css).toContain('--op-table-head: transparent;');
+    expect(css).not.toContain('--op-table-head: #fbeae4;');
+    expect(css).not.toContain('--op-table-head: #32203a;');
+    // Both thead guard-chain rules separate the header with the strong line.
+    expect(css.match(/background-color:\s*var\(--op-table-head\);\s*border-color:\s*var\(--op-line-strong\);/g)).toHaveLength(2);
+  });
+
+  it('table header cells are 44px tall (D28 height, DECISION-D1-D4)', () => {
+    expect(css).toMatch(/\.op-tkt-table th\s*{[^}]*height:\s*44px;[^}]*padding-block:\s*4px;/s);
+    expect(css).toMatch(/\.op-mst-tbl th\s*{[^}]*height:\s*44px;[^}]*padding-block:\s*4px;/s);
   });
 
   it('re-paints the glass hardcoded slate table washes with opus tokens in both guard chains', () => {
@@ -880,7 +902,7 @@ describe('opus.css table surfaces (audit #1 P0)', () => {
     expect(css).not.toContain('rgb(248 250 252');
   });
 
-  it('clips the tinted header inside the rounded Masters/Labels card', () => {
+  it('clips the header inside the rounded Masters/Labels card (D4 frame kept, band dropped)', () => {
     expect(ruleBody('op-mst-tblwrap')).toContain('overflow: hidden');
     expect(ruleBody('op-mst-tblwrap')).toContain('border-radius: var(--op-radius-lg)');
   });
@@ -983,8 +1005,10 @@ describe('opus.css unified semantic badge (audit #9/#10, t_56f7e924)', () => {
   it('defines the five semantic tone pairs at the measured AA hexes in both themes', () => {
     // Every fg-on-bg pair measures ≥4.5:1 (success light 6.11:1) — pin the
     // hexes so a palette retune cannot silently drop CMDB back to ~2:1.
+    // D3 (DECISION-D1-D4): neutral bg is transparent in BOTH schemes (listed
+    // twice below, once per block); its fg clears AA on the surface it sits on.
     for (const token of [
-      '--op-badge-neutral-bg: #f8e9ee;',
+      '--op-badge-neutral-bg: transparent;',
       '--op-badge-neutral-fg: #6d4f66;',
       '--op-badge-info-bg: #f3e2f0;',
       '--op-badge-info-fg: #5b1f52;',
@@ -994,7 +1018,7 @@ describe('opus.css unified semantic badge (audit #9/#10, t_56f7e924)', () => {
       '--op-badge-warning-fg: #8a4b00;',
       '--op-badge-danger-bg: #fde3e1;',
       '--op-badge-danger-fg: #b3201f;',
-      '--op-badge-neutral-bg: #3a2640;',
+      '--op-badge-neutral-bg: transparent;',
       '--op-badge-neutral-fg: #c3a6bb;',
       '--op-badge-info-bg: #43284a;',
       '--op-badge-info-fg: #f0b8e2;',
@@ -1016,6 +1040,14 @@ describe('opus.css unified semantic badge (audit #9/#10, t_56f7e924)', () => {
       expect(css).toMatch(new RegExp(`\\.op-badge\\.${tone}\\s*{[^}]*var\\(--op-badge-${tone}-fg\\)[^}]*var\\(--op-badge-${tone}-bg\\)`, 's'));
     }
     expect(css).not.toMatch(/\.op-badge\.(good|warn|bad|mute)\b/);
+  });
+
+  it('neutral badge is unfilled with 500 weight (D3)', () => {
+    expect(css).toMatch(/\.op-badge\.neutral\s*{[^}]*background:\s*var\(--op-badge-neutral-bg\)[^}]*font-weight:\s*500;/s);
+  });
+
+  it('info badge sits on --op-surface on tinted/selected surfaces (D33)', () => {
+    expect(css).toContain('[data-family="opus"] .op-tkt-row.on .op-badge.info, [data-family="opus"] .op-tkt-card .op-badge.info, [data-family="opus"] .op-ppl-move .op-badge.info { background: var(--op-surface); }');
   });
 
   it('retires the five drifting badge classes from the stylesheet', () => {
