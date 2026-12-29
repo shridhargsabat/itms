@@ -51,10 +51,12 @@ if (!DIST && !process.env.PREVIEW_BASE) {
 const server = DIST
   ? http.createServer((req, res) => {
       const urlPath = decodeURIComponent(req.url.split('?')[0]);
-      let file = path.join(DIST, urlPath === '/' ? 'index.html' : urlPath);
-      if (!file.startsWith(DIST) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
-        file = path.join(DIST, 'index.html');
-      }
+      const resolved = path.resolve(DIST, '.' + (urlPath === '/' ? '/index.html' : urlPath));
+      const safe = resolved.startsWith(DIST + path.sep);
+      const file =
+        safe && fs.existsSync(resolved) && !fs.statSync(resolved).isDirectory()
+          ? resolved
+          : path.join(DIST, 'index.html');
       res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
       fs.createReadStream(file).pipe(res);
     })
