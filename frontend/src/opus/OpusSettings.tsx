@@ -6,6 +6,7 @@ import type { OAuthConfig } from '@/api/types';
 import ThemeManager, { THEMES } from '@/components/ThemeManager';
 import { getThemeMode, onThemeChanged, type ThemeMode } from '@/lib/theme';
 import { cn } from '@/lib/utils';
+import { Collapsible } from '@/motion';
 
 function CurrentThemeSummary() {
   const [mode, setMode] = useState<ThemeMode>(getThemeMode());
@@ -30,7 +31,14 @@ function CurrentThemeSummary() {
  *  overrides start undefined so `?? cfg.*` hydration works (R3-FE-01): an
  *  untouched Save round-trips the server config instead of flashing the
  *  phantom-OFF/empty form. The client secret is write-only — GET returns
- *  `has_secret` only, empty on save means keep the stored secret. */
+ * `has_secret` only, empty on save means keep the stored secret.
+ *
+ * Motion (C9): the SSO switch knob rides the shared C2 transform binding
+ * (translateX, token-timed in opus.css — no `left` animation, no native
+ * control beyond the existing checkbox). The dependent config fields live
+ * in the shared Collapsible, open only while SSO is enabled; the banner,
+ * error/saved feedback and the Save action stay outside it so disabling
+ * SSO (or saving untouched) remains reachable with the fields collapsed. */
 export default function OpusSettings() {
   const qc = useQueryClient();
   const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['admin-oauth'], queryFn: getOAuthAdmin });
@@ -155,7 +163,7 @@ export default function OpusSettings() {
               onChange={(e) => setEnabled(e.target.checked)}
               className="op-set-switchinput"
             />
-            <span className={cn('op-set-switch', effectiveEnabled && 'on')} aria-hidden="true"><span className="op-set-switchknob" /></span>
+            <span className={cn('op-set-switch', effectiveEnabled && 'on')} data-mo-switch="" aria-hidden="true"><span className="op-set-switchknob" /></span>
           </label>
         </div>
 
@@ -165,7 +173,7 @@ export default function OpusSettings() {
           </p>
         ) : (
           <p className="op-set-banner off">
-            Disabled — local accounts remain the only way in. (Recommended until you&apos;ve added your Google client below.)
+            Disabled — local accounts remain the only way in. (Recommended until you&apos;ve added your Google client.)
           </p>
         )}
 
@@ -183,6 +191,8 @@ export default function OpusSettings() {
             });
           }}
         >
+          <Collapsible open={effectiveEnabled} id="opus-oauth-config-fields">
+            <div style={{ display: 'grid', gap: 16, minWidth: 0 }}>
           <label className="op-set-field" htmlFor="opus-oauth-client-id">
             OAuth Client ID
             <input
@@ -255,6 +265,8 @@ export default function OpusSettings() {
             add the redirect URI above → paste the client ID + secret here → enable SSO. First sign-in test: use a Google
             account whose email already exists in ITMS (admin creates the account first if needed).
           </p>
+            </div>
+          </Collapsible>
 
           {error && (
             <p role="alert" className="op-set-alert">
