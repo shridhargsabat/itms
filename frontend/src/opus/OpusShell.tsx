@@ -830,7 +830,7 @@ export default function OpusShell() {
                   <span className="relative inline-flex" style={{ overflow: 'visible' }} aria-hidden="true">
                     <Icon className="h-5 w-5" />
                     {p.to === '/tickets' && (
-                      <TicketCountBadge count={openTickets} className="absolute -top-1 -right-2" />
+                      <TicketCountBadge count={openTickets} className="absolute -top-2 left-3" />
                     )}
                   </span>
                   <span>{p.label}</span>

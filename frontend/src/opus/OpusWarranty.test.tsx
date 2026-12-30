@@ -158,6 +158,12 @@ describe('OpusWarranty', () => {
     expect(screen.getByText('Lenovo ThinkPad T14')).toBeTruthy();
     // Enrichment: owner shown on the row.
     expect(screen.getByText(/AST-1001 · Priya Sharma/)).toBeTruthy();
+    // N1: the 60-days-left row (Next three months group) badges amber
+    // "Ending soon" like Devices/Dashboard (90-day cover rule), not green.
+    const midRow = screen.getByText('HP ProBook 450').closest('.op-warr-row');
+    expect(midRow).not.toBeNull();
+    expect(within(midRow as HTMLElement).getByText('Ending soon')).toBeTruthy();
+    expect(within(midRow as HTMLElement).queryByText('Covered')).toBeNull();
   });
 
   it('extends cover for a normal row and toasts on success', async () => {

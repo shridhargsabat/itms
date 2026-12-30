@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import OpusToday from './OpusToday';
+import OpusToday, { todayCountWord } from './OpusToday';
 import { mockIntersectionObserver, setMotionMode } from '@/motion/testing';
 import type { TodayResponse } from '@/api/types';
 
@@ -12,10 +12,10 @@ let restoreIO: (() => void) | null = null;
 let restoreRaf: (() => void) | null = null;
 
 /**
- * Deterministic rAF for AnimatedNumber tests: jsdom frame timestamps lag
- * performance.now() under load, which makes count-up frames transiently
- * overshoot negative and the wait for final text load-sensitive. Capture
- * callbacks instead and flush one frame past the duration on demand.
+ * Deterministic rAF: jsdom frame timestamps lag
+ * performance.now() under load, which makes animated final-text waits
+ * load-sensitive. Capture callbacks instead and flush one frame past
+ * the duration on demand.
  */
 function stubRaf(): { flush: () => void } {
   const origR = window.requestAnimationFrame;
@@ -117,7 +117,7 @@ beforeEach(() => {
 describe('OpusToday', () => {
   it('renders headline with count, items, topic counts and savings honesty wording', async () => {
     renderToday();
-    expect(await screen.findByRole('heading', { name: '3 things need you today' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Three things need you today' })).toBeTruthy();
     expect(screen.getByText('Printer on floor 3 is down')).toBeTruthy();
     expect(screen.getByText('Sam Chen, overdue')).toBeTruthy();
     // assigned basis — never "unused"
@@ -222,7 +222,25 @@ describe('OpusToday', () => {
   it('singular headline for one item', async () => {
     mockToday.mockResolvedValue({ savings_basis: 'assigned', items: [DATA.items[0]], upcoming: [] });
     renderToday();
-    expect(await screen.findByRole('heading', { name: '1 thing needs you today' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'One thing needs you today' })).toBeTruthy();
+  });
+
+  it('plural headline for two items', async () => {
+    mockToday.mockResolvedValue({ savings_basis: 'assigned', items: [DATA.items[0], DATA.items[1]], upcoming: [] });
+    renderToday();
+    expect(await screen.findByRole('heading', { name: 'Two things need you today' })).toBeTruthy();
+  });
+
+  // D25: prototype NUMBER list — 0–10 spelled capitalised, else numeral.
+  it('todayCountWord spells 0–10 and falls back to the numeral above ten', () => {
+    expect(todayCountWord(0)).toBe('No');
+    expect(todayCountWord(1)).toBe('One');
+    expect(todayCountWord(2)).toBe('Two');
+    expect(todayCountWord(7)).toBe('Seven');
+    expect(todayCountWord(9)).toBe('Nine');
+    expect(todayCountWord(10)).toBe('Ten');
+    expect(todayCountWord(11)).toBe('11');
+    expect(todayCountWord(42)).toBe('42');
   });
 
   it('empty state: nothing-needs-you headline + caught-up row, Coming up section present at zero', async () => {
@@ -263,7 +281,7 @@ describe('OpusToday', () => {
 
   it('hero date uses ink, not op-quiet soft (R6 Today half)', async () => {
     renderToday();
-    const heading = await screen.findByRole('heading', { name: '3 things need you today' });
+    const heading = await screen.findByRole('heading', { name: 'Three things need you today' });
     const date = heading.closest('header')?.querySelector('p');
     expect(date).not.toBeNull();
     expect(date?.className ?? '').not.toContain('op-quiet');
@@ -276,20 +294,21 @@ describe('OpusToday', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toMatch(/couldn’t load/i);
     fireEvent.click(screen.getByRole('button', { name: /retry/i }));
-    expect(await screen.findByRole('heading', { name: '3 things need you today' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Three things need you today' })).toBeTruthy();
   });
 
-  it('full motion: hero PageReveal, AnimatedNumber ends on the exact API count, to-dos stagger', async () => {
+  it('full motion: hero PageReveal, spelled headline word, to-dos stagger', async () => {
     setMotionMode('full');
     restoreIO = mockIntersectionObserver();
     const raf = stubRaf();
     renderToday();
-    const heading = await screen.findByRole('heading', { name: '3 things need you today' });
+    const heading = await screen.findByRole('heading', { name: 'Three things need you today' });
     expect(heading.closest('[data-mo-page-reveal]')).not.toBeNull();
-    // React renders the final text; one flushed final frame proves the
-    // count-up lands exactly on the API value (no rounding drift).
+    // D25: the headline count is the spelled prototype word, rendered
+    // directly (no count-up numeral element to settle).
     raf.flush();
-    expect(document.querySelector('[data-mo-number]')?.textContent).toBe('3');
+    expect(document.querySelector('[data-mo-number]')).toBeNull();
+    expect(heading.textContent).toBe('Three things need you today');
     const items = [...document.querySelectorAll('[data-mo-item]')];
     expect(items).toHaveLength(3);
     expect(items.map((el) => (el as HTMLElement).style.getPropertyValue('--mo-i'))).toEqual(['0', '1', '2']);
@@ -348,8 +367,8 @@ describe('OpusToday', () => {
     setMotionMode('reduced');
     restoreIO = mockIntersectionObserver();
     renderToday();
-    expect(await screen.findByRole('heading', { name: '3 things need you today' })).toBeTruthy();
-    expect(document.querySelector('[data-mo-number]')?.textContent).toBe('3');
+    expect(await screen.findByRole('heading', { name: 'Three things need you today' })).toBeTruthy();
+    expect(document.querySelector('[data-mo-number]')).toBeNull();
     expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
     expect(screen.getByText('Printer on floor 3 is down')).toBeTruthy();
     // Panel still toggles in reduced mode (layout exception, not an entrance).
