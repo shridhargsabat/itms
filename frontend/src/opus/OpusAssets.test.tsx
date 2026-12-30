@@ -197,6 +197,40 @@ describe('OpusAssets', () => {
     expect(screen.getByText('Ending soon')).toBeTruthy();
   });
 
+  it('R18: on phone the filter selects collapse behind one Filters button (sheet)', async () => {
+    // Force the ≤640px branch for this test only (Tickets pattern).
+    vi.stubGlobal(
+      'matchMedia',
+      ((query: string) => ({
+        matches: query.includes('max-width'),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      })) as unknown as typeof window.matchMedia,
+    );
+    try {
+      renderAssets();
+      await screen.findByRole('button', { name: /Dell Latitude 7440/ });
+      // Inline selects are gone from the toolbar; one Filters button remains.
+      expect(screen.queryByRole('button', { name: 'Category' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Sort assets' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /^Filters$/ }));
+      const drawer = await screen.findByRole('dialog', { name: 'Filters' });
+      expect(within(drawer).getByRole('button', { name: 'Category' })).toBeTruthy();
+      expect(within(drawer).getByRole('button', { name: 'Status' })).toBeTruthy();
+      expect(within(drawer).getByRole('button', { name: 'Location' })).toBeTruthy();
+      expect(within(drawer).getByRole('button', { name: 'Sort assets' })).toBeTruthy();
+      fireEvent.click(within(drawer).getByRole('button', { name: 'Done' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Filters' })).toBeNull());
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('filters by person via Find (debounced into the search param)', async () => {
     renderAssets();
     await screen.findByRole('button', { name: /Dell Latitude 7440/ });

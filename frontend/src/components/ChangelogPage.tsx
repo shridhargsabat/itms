@@ -125,7 +125,7 @@ export default function ChangelogPage() {
         }
         pumpReveals();
       },
-      { threshold: 0.15 },
+      { threshold: 0 },
     );
     for (const group of groups) {
       const gid = group.label || 'undated';

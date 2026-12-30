@@ -1552,6 +1552,48 @@ describe('opus.css page composition D5/D10/D11 (prototype parity)', () => {
   });
 });
 
+describe('opus.css parity residuals Card B R15/R13/R18 (post-opus verify)', () => {
+  it('R15: ticket title cell has no width cap or ellipsis; ID+requester sub-line exists', () => {
+    const title = css.match(/\[data-family="opus"\] \.op-tkt-titlecell\s*{([^}]*)}/)?.[1] ?? '';
+    expect(title).toContain('overflow-wrap: anywhere;');
+    expect(title).not.toContain('max-width: 260px');
+    expect(title).not.toContain('text-overflow: ellipsis');
+    expect(title).not.toContain('white-space: nowrap');
+    const sub = css.match(/\[data-family="opus"\] \.op-tkt-title-sub\s*{([^}]*)}/)?.[1] ?? '';
+    expect(sub).toContain('display: block;');
+    expect(sub).toContain('color: var(--op-soft);');
+    // Assignee names stay on one line now the title column takes the slack.
+    expect(css).toMatch(/\[data-family="opus"\] \.op-tkt-table \.op-who\s*{\s*white-space:\s*nowrap;\s*}/);
+  });
+
+  it('R13: settings head rows never wrap; text shrinks beside a fixed control', () => {
+    const headrow = css.match(/\[data-family="opus"\] \.op-set-headrow\s*{([^}]*)}/)?.[1] ?? '';
+    expect(headrow).toContain('display: flex;');
+    expect(headrow).not.toContain('flex-wrap: wrap');
+    const headtext = css.match(/\[data-family="opus"\] \.op-set-headtext\s*{([^}]*)}/)?.[1] ?? '';
+    expect(headtext).toContain('flex: 1;');
+    expect(headtext).toContain('min-width: 0;');
+    const ssotitle = css.match(/\[data-family="opus"\] \.op-set-ssotitle\s*{([^}]*)}/)?.[1] ?? '';
+    expect(ssotitle).toContain('flex: 1;');
+    expect(ssotitle).toContain('min-width: 0;');
+    const btn = css.match(/\[data-family="opus"\] \.op-set-headrow > \.op-btn\s*{([^}]*)}/)?.[1] ?? '';
+    expect(btn).toContain('flex: none;');
+  });
+
+  it('R18: device rows start flush, category icons are ink, person count aligns under the name', () => {
+    const row = css.match(/\[data-family="opus"\] \.op-asset-row\s*{([^}]*)}/)?.[1] ?? '';
+    expect(row).toContain('padding-inline-start: 0;');
+    const icon = css.match(/\[data-family="opus"\] \.op-asset-cat-icon\s*{([^}]*)}/)?.[1] ?? '';
+    expect(icon).toContain('color: var(--op-ink);');
+    expect(icon).not.toContain('var(--op-soft)');
+    expect(css).toMatch(
+      /\[data-family="opus"\] \.op-holder > h2:has\(> \.op-who\) small\s*{[^}]*flex-basis:\s*100%;[^}]*margin-inline-start:\s*32px;/s,
+    );
+    const sheet = css.match(/\[data-family="opus"\] \.op-asset-filter-sheet\s*{([^}]*)}/)?.[1] ?? '';
+    expect(sheet).toContain('display: grid;');
+  });
+});
+
 describe('opus.css Today full-height panel (prototype-literal hero)', () => {
   it('desktop-only (>860px) .op-today min-height fills the viewport below the top bar (no 212px reservation)', () => {
     expect(css).toMatch(

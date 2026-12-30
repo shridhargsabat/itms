@@ -13,6 +13,7 @@ import {
   Package,
   Plus,
   Server,
+  SlidersHorizontal,
   Tags,
   TriangleAlert,
   Trash2,
@@ -771,6 +772,24 @@ export function OpusAssetDrawer({ asset: assetProp, onClose, onToast }: DrawerPr
 
 type BulkAction = 'status' | 'assign' | 'delete' | null;
 
+/** ≤640px branch (same matchMedia pattern as OpusTickets): the filter
+ *  selects move behind a Filters sheet instead of stacking in the toolbar. */
+function useIsMobile(): boolean {
+  const [mobile, setMobile] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 640px)').matches
+      : false,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 640px)');
+    const on = () => setMobile(mq.matches);
+    on();
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return mobile;
+}
+
 export default function OpusAssets() {
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -786,6 +805,8 @@ export default function OpusAssets() {
   const openParam = params.get('open');
 
   const [searchInput, setSearchInput] = useState(search);
+  const mobile = useIsMobile();
+  const [filtersOpen, setFiltersOpen] = useState(false);
   useEffect(() => {
     setSearchInput(search);
   }, [search]);
@@ -1062,6 +1083,23 @@ export default function OpusAssets() {
     );
   };
 
+  // Filter selects: inline on desktop, behind the Filters drawer on
+  // mobile (one copy in the DOM at a time — Tickets pattern).
+  const filterFieldCount = [category, status, location, sortValue].filter(Boolean).length;
+  const filterFields = (
+    <>
+      <Select ariaLabel="Category" value={category} onChange={(v) => updateParam('category', v)} options={[{ value: '', label: 'All Categories' }, ...categoryOptions]} />
+      <Select ariaLabel="Status" value={status} onChange={(v) => updateParam('status', v)} options={[{ value: '', label: 'All Statuses' }, ...ASSET_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))]} />
+      <Select
+        ariaLabel="Location"
+        value={location}
+        onChange={(v) => updateParam('location', v)}
+        options={[{ value: '', label: 'All Locations' }, ...(locationsQ.data ?? []).map((l) => ({ value: l.id, label: [l.site, l.building, l.floor, l.room].filter(Boolean).join(' / ') || '—' }))]}
+      />
+      <Select ariaLabel="Sort assets" value={sortValue} onChange={onSortChange} options={SORT_OPTIONS} />
+    </>
+  );
+
   return (
     <div className="op-assets">
       <header className="op-page-head">
@@ -1113,16 +1151,34 @@ export default function OpusAssets() {
 
       <div className="op-asset-filters">
         <Find label="Find a person or device" value={searchInput} onChange={setSearchInput} />
-        <Select ariaLabel="Category" value={category} onChange={(v) => updateParam('category', v)} options={[{ value: '', label: 'All Categories' }, ...categoryOptions]} />
-        <Select ariaLabel="Status" value={status} onChange={(v) => updateParam('status', v)} options={[{ value: '', label: 'All Statuses' }, ...ASSET_STATUSES.map((s) => ({ value: s, label: STATUS_LABEL[s] }))]} />
-        <Select
-          ariaLabel="Location"
-          value={location}
-          onChange={(v) => updateParam('location', v)}
-          options={[{ value: '', label: 'All Locations' }, ...(locationsQ.data ?? []).map((l) => ({ value: l.id, label: [l.site, l.building, l.floor, l.room].filter(Boolean).join(' / ') || '—' }))]}
-        />
-        <Select ariaLabel="Sort assets" value={sortValue} onChange={onSortChange} options={SORT_OPTIONS} />
+        {!mobile && filterFields}
+        {mobile && (
+          <button
+            type="button"
+            className="op-btn"
+            aria-haspopup="dialog"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(true)}
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            Filters{filterFieldCount > 0 ? ` (${filterFieldCount})` : ''}
+          </button>
+        )}
       </div>
+
+      {mobile && filtersOpen && (
+        <OpusDrawer label="Filters" onClose={() => setFiltersOpen(false)}>
+          <div className="op-asset-filter-sheet">
+            {filterFields}
+            {hasActiveFilters && (
+              <button type="button" className="op-btn" onClick={clearFilters}>Clear all</button>
+            )}
+            <button type="button" className="op-btn primary" onClick={() => setFiltersOpen(false)}>
+              Done
+            </button>
+          </div>
+        </OpusDrawer>
+      )}
 
       {isAdmin && selectedIds.size > 0 && (
         // mo-sheet: the shared in-place entrance (transform/opacity only,
