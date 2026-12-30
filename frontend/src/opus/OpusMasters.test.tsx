@@ -352,6 +352,32 @@ describe('OpusMasters tabs (audit #8)', () => {
     expect(new Set(tabs.map(iconOf)).size).toBe(10);
     expect(tabs.some((t) => (t.querySelector('svg')?.getAttribute('class') ?? '').includes('lucide-database'))).toBe(false);
   });
+
+  it('R20/D21: edge fades track the phone scroller position (right at rest, left at end, none when not overflowing)', async () => {
+    renderMasters();
+    await screen.findByText('Ada Lovelace');
+    const tablist = screen.getByRole('tablist', { name: 'Master data' }) as HTMLElement;
+    // jsdom has no layout: stub the strip geometry the fade math reads.
+    let scrollLeft = 0;
+    Object.defineProperties(tablist, {
+      scrollWidth: { value: 1200, configurable: true },
+      clientWidth: { value: 390, configurable: true },
+      scrollLeft: { get: () => scrollLeft, set: (v: number) => { scrollLeft = v; }, configurable: true },
+    });
+    fireEvent.scroll(tablist);
+    expect(tablist.className).toContain('op-mst-fade-right');
+    expect(tablist.className).not.toContain('op-mst-fade-left');
+    scrollLeft = 810; // 810 + 390 = 1200 = scrollWidth: scrolled to the end
+    fireEvent.scroll(tablist);
+    expect(tablist.className).toContain('op-mst-fade-left');
+    expect(tablist.className).not.toContain('op-mst-fade-right');
+    // A non-overflowing strip (desktop) fades neither edge.
+    Object.defineProperty(tablist, 'scrollWidth', { value: 390, configurable: true });
+    scrollLeft = 0;
+    fireEvent.scroll(tablist);
+    expect(tablist.className).not.toContain('op-mst-fade-left');
+    expect(tablist.className).not.toContain('op-mst-fade-right');
+  });
 });
 
 describe('OpusMasters shared MasterToolbar', () => {

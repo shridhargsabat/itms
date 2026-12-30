@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Building, CircleDot, ClipboardList, Database, Flag, Layers, MapPin, Pencil, Plus, Save, ShieldAlert, ShieldCheck, Ticket, Trash2, Truck, UserPlus, Users } from 'lucide-react';
@@ -24,6 +24,7 @@ import type {
 } from '@/api/types';
 import { TICKET_TYPES } from '@/api/types';
 import { OpusDrawer, OpusModal } from './OpusDialog';
+import { navEdgeFades } from './OpusShell';
 import { Badge, OpusCheckbox, OpusPagination, plural } from './ui';
 import { Collapsible, staggerProps, useMotionMode, useSlidingIndicator, type MotionMode } from '@/motion';
 import { AnimatedList } from '@/motion/AnimatedList';
@@ -85,8 +86,49 @@ function AdminOnly() {
 function MastersTabs({ tab, motionMode, onSelect }: { tab: TabId; motionMode: MotionMode; onSelect: (t: TabId) => void }) {
   const tabsRef = useRef<HTMLDivElement | null>(null);
   useSlidingIndicator(tabsRef, tab);
+  // R20/D21: on phone the strip is a sideways scroller (opus.css ≤640px);
+  // fade only the overflowing edge(s) with the shared nav idiom. A
+  // non-overflowing strip (desktop wrap) fades neither edge.
+  const [fades, setFades] = useState({ left: false, right: false });
+  const updateFades = useCallback(() => {
+    const el = tabsRef.current;
+    if (!el) return;
+    const next = navEdgeFades(el.scrollLeft, el.clientWidth, el.scrollWidth);
+    setFades((prev) => (prev.left === next.left && prev.right === next.right ? prev : next));
+  }, []);
+  useEffect(() => {
+    const el = tabsRef.current;
+    updateFades();
+    if (!el) return;
+    el.addEventListener('scroll', updateFades, { passive: true });
+    window.addEventListener('resize', updateFades);
+    return () => {
+      el.removeEventListener('scroll', updateFades);
+      window.removeEventListener('resize', updateFades);
+    };
+  }, [updateFades]);
+  // Keep the selected tab in view inside the phone scroller (a deep-linked
+  // or keyboard-selected tab can sit past the right edge); only when the
+  // strip actually overflows, so the desktop wrap layout is untouched.
+  useEffect(() => {
+    const el = tabsRef.current;
+    const btn = el?.querySelector<HTMLElement>(`[data-mo-key="${tab}"]`);
+    if (!el || !btn || el.scrollWidth <= el.clientWidth + 1) return;
+    if (typeof btn.scrollIntoView === 'function') {
+      try {
+        btn.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+      } catch {
+        /* jsdom has no layout scrolling — the scroll listener refreshes fades in real browsers */
+      }
+    }
+    updateFades();
+  }, [tab, updateFades]);
   return (
-    <div ref={tabsRef} className="op-choice op-mst-tabs" role="tablist" aria-label="Master data" style={{ marginBottom: 16 }}>
+    <div
+      ref={tabsRef}
+      className={`op-choice op-mst-tabs${fades.left ? ' op-mst-fade-left' : ''}${fades.right ? ' op-mst-fade-right' : ''}`}
+      role="tablist" aria-label="Master data" style={{ marginBottom: 16 }}
+    >
       <span className="mo-indicator op-choice-pill" data-mo-indicator="" aria-hidden="true" />
       {TABS.map((t) => {
         const Icon = t.icon;
