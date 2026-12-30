@@ -65,9 +65,9 @@ fn relative_days(days_until: i32) -> String {
     }
 }
 
-/// Prototype `fmtShort`: "Dec 24" (no year).
+/// Day-first short date: "24 Dec" (no year, en-GB — matches reports.rs).
 fn fmt_short(d: NaiveDate) -> String {
-    format!("{} {}", d.format("%b"), d.day())
+    format!("{} {}", d.day(), d.format("%b"))
 }
 
 /// Money string in the licence's own currency: `₹` + en-IN for INR
@@ -845,7 +845,15 @@ mod tests {
         assert_eq!(fmt_money_currency(1234567.0, "USD"), "$1,234,567");
         assert_eq!(fmt_money_currency(1234567.0, "EUR"), "EUR 12,34,567");
         assert_eq!(fmt_money_currency(96.0, "EUR"), "EUR 96");
-        assert_eq!(fmt_short(NaiveDate::from_ymd_opt(2026, 12, 24).unwrap()), "Dec 24");
+        assert_eq!(
+            fmt_short(NaiveDate::from_ymd_opt(2026, 12, 24).unwrap()),
+            "24 Dec"
+        );
+        // Day-first, no leading zero (R21/D24): "9 Jan", never "Jan 9".
+        assert_eq!(
+            fmt_short(NaiveDate::from_ymd_opt(2027, 1, 9).unwrap()),
+            "9 Jan"
+        );
         assert_eq!(encode_query_value("AST 1/+"), "AST%201%2F%2B");
         assert_eq!(lower_first("Uses SSO"), "uses SSO");
         assert_eq!(lower_first(""), "");

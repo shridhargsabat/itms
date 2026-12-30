@@ -502,13 +502,59 @@ fn app_verdict(status: &str) -> (&'static str, &'static str) {
     }
 }
 
+/// Human label for a licence `license_type` code — mirrors the frontend
+/// `licenseTypeLabel` (opus/ui.tsx) exactly, so the client fallback is a
+/// no-op on these values and can be retired later. Only the display-only
+/// `what` field of an app-check row is normalised this way; the canonical
+/// `license_type` code fields (licenses/portal APIs) stay raw codes.
+/// The DB CHECK limits codes to SUBSCRIPTION/PERPETUAL/OPEN_SOURCE; an
+/// unknown ALL-CAPS code with an underscore is prettified ("PER_USER" →
+/// "Per user"); anything else passes through trimmed.
+fn license_type_label(t: &str) -> String {
+    let raw = t.trim();
+    match raw.to_uppercase().as_str() {
+        "SUBSCRIPTION" => return "Subscription".to_string(),
+        "PERPETUAL" => return "Perpetual".to_string(),
+        "OPEN_SOURCE" | "OPEN SOURCE" | "OPENSOURCE" => return "Open source".to_string(),
+        _ => {}
+    }
+    let is_code = raw.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+        && raw
+            .chars()
+            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+        && raw.contains('_');
+    if is_code {
+        let words: Vec<String> = raw
+            .to_lowercase()
+            .split('_')
+            .filter(|w| !w.is_empty())
+            .enumerate()
+            .map(|(i, w)| {
+                if i == 0 {
+                    let mut chars = w.chars();
+                    match chars.next() {
+                        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                        None => String::new(),
+                    }
+                } else {
+                    w.to_string()
+                }
+            })
+            .collect();
+        if !words.is_empty() {
+            return words.join(" ");
+        }
+    }
+    raw.to_string()
+}
+
 #[derive(Debug, Deserialize)]
 pub struct CheckQuery {
     pub q: Option<String>,
 }
 
 /// GET /apps/check?q= — ANY authenticated user. Case-insensitive substring
-/// match on license names (verdict YES, what = license_type) and
+/// match on license names (verdict YES, what = licence-type label) and
 /// discovered-app names (verdict by status, what = purpose), sorted by name,
 /// max 50 rows. Empty/missing/whitespace `q` returns `[]` by definition:
 /// an empty substring would match the whole catalogue and answer a question
@@ -526,7 +572,8 @@ pub async fn check_app(
 
 /// Shared "Can I use this app?" catalogue read (B1 #442): case-insensitive
 /// substring match on license names (verdict YES — licensed for work by
-/// definition) UNION discovered-app names (verdict by status, what =
+/// definition; `what` is the licence-type label, e.g. "Subscription")
+/// UNION discovered-app names (verdict by status, what =
 /// purpose), sorted by name, capped at `limit`. `app_verdict` is the single
 /// verdict/reason source. An empty needle matches the whole catalogue
 /// (`%%`) — callers decide whether that is the right answer: `/apps/check`
@@ -543,14 +590,15 @@ pub(crate) async fn fetch_app_checks(
         name: String,
         what: String,
         status: String,
+        is_license: bool,
     }
     let rows = sqlx::query_as::<_, RawRow>(
-        "SELECT name, what, status FROM ( \
-             SELECT name, license_type AS what, 'APPROVED' AS status \
+        "SELECT name, what, status, is_license FROM ( \
+             SELECT name, license_type AS what, 'APPROVED' AS status, TRUE AS is_license \
              FROM licenses \
              WHERE active = TRUE AND name ILIKE $1 ESCAPE '\\' \
              UNION ALL \
-             SELECT name, purpose AS what, status \
+             SELECT name, purpose AS what, status, FALSE AS is_license \
              FROM discovered_apps \
              WHERE name ILIKE $1 ESCAPE '\\' \
          ) matched \
@@ -567,7 +615,11 @@ pub(crate) async fn fetch_app_checks(
             let (verdict, reason) = app_verdict(&r.status);
             AppCheckResult {
                 name: r.name,
-                what: r.what,
+                what: if r.is_license {
+                    license_type_label(&r.what)
+                } else {
+                    r.what
+                },
                 verdict: verdict.to_string(),
                 reason: reason.to_string(),
             }
@@ -630,6 +682,17 @@ mod tests {
         assert_eq!(app_verdict("NEW"), ("NOT_YET", "Nobody has checked it yet."));
         // Unknown status never claims YES.
         assert_eq!(app_verdict("BOGUS").0, "NOT_YET");
+    }
+
+    #[test]
+    fn license_type_label_matches_frontend_mapping() {
+        // N9: mirrors frontend `licenseTypeLabel` (opus/ui.tsx) exactly.
+        assert_eq!(license_type_label("SUBSCRIPTION"), "Subscription");
+        assert_eq!(license_type_label("PERPETUAL"), "Perpetual");
+        assert_eq!(license_type_label("OPEN_SOURCE"), "Open source");
+        assert_eq!(license_type_label("PER_USER"), "Per user");
+        assert_eq!(license_type_label("  SUBSCRIPTION  "), "Subscription");
+        assert_eq!(license_type_label("file sharing"), "file sharing");
     }
 
     #[test]
@@ -1094,7 +1157,7 @@ mod tests {
         expect("inreview", "NOT_YET", "IT is checking it now.", "notes");
         expect("new", "NOT_YET", "Nobody has checked it yet.", "chat");
         expect("b1app", "NO", "Please stop using it.", "team chat");
-        expect("license", "YES", "Approved for work.", "SUBSCRIPTION");
+        expect("license", "YES", "Approved for work.", "Subscription");
         // Sorted by name ASC (case-insensitive needle still matched).
         let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
         let mut sorted = names.clone();
