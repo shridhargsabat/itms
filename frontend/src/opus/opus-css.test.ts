@@ -563,7 +563,10 @@ describe('opus.css portal block (F12, #458)', () => {
     expect(css).toMatch(/\.op-portal h1,\s*\[data-family="opus"\] \.op-portal h2,[^}]*"Outfit Variable"/s);
     // Same h1 size token as the admin page head (.op-page-head h1).
     expect(css).toMatch(/\.op-page-head h1\s*{[^}]*clamp\(30px, 4vw, 44px\)/s);
-    expect(css).toMatch(/\.op-p-head h1\s*{[^}]*clamp\(30px, 4vw, 44px\)/s);
+    // Portal inner titles follow the prototype .portal h1 (portal.css:9):
+    // clamp(32px, 4.2vw, 48px) at weight 550 (D29/R26) — the hello hero
+    // (.op-p-hello h1) already matches its prototype rule and stays put.
+    expect(css).toMatch(/\.op-p-head h1\s*{[^}]*clamp\(32px, 4\.2vw, 48px\)[^}]*font-weight:\s*550/s);
     // Portal body font is no longer Outfit.
     expect(css).not.toMatch(/\.op-portal\s*{[^}]*--t-font-body:\s*"Outfit/s);
   });
@@ -612,6 +615,20 @@ describe('opus.css portal block (F12, #458)', () => {
     expect(css).toMatch(/\.op-p-covers > li\s*{[^}]*grid-template-columns:\s*140px/s);
     expect(css).toMatch(/\.op-p-rows > li\s*{[^}]*border-top:\s*1px solid var\(--op-line\)/s);
     expect(css).toMatch(/\.op-p-verdicts strong\s*{[^}]*font-size:\s*28px/s);
+  });
+
+  it('portal links read as links and phone tabs at audit size (D29/R26)', () => {
+    // "See all" (and the notice link, same prototype <a> shape): ink +
+    // underline per prototype, never bare accent text; visible focus ring.
+    expect(css).toMatch(/\.op-p-sec-head a\s*{[^}]*color:\s*var\(--op-ink\)[^}]*text-decoration:\s*underline/s);
+    expect(css).toMatch(/\.op-p-sec-head a:focus-visible\s*{[^}]*outline:\s*2px solid var\(--op-focus\)/s);
+    expect(css).toMatch(/\.op-p-notice a\s*{[^}]*color:\s*var\(--op-ink\)[^}]*text-decoration:\s*underline/s);
+    expect(css).toMatch(/\.op-p-notice a:focus-visible\s*{[^}]*outline:\s*2px solid var\(--op-focus\)/s);
+    expect(css).not.toMatch(/\.op-p-sec-head a\s*{[^}]*var\(--op-accent\)/s);
+    // Phone tab labels: 11px per the D29 smallest fix (shell labels are
+    // 12px but the portal bar carries more tabs); span ellipsises per the
+    // shared .op-tab span rule, so 320px cannot overflow.
+    expect(css).toMatch(/\.op-p-tabbar \.op-tab span\s*{[^}]*font-size:\s*11px/s);
   });
 
   it('one portal container: bar, home sections and inner pages share the --op-p-pad gutter with no centred cap (audit #21)', () => {
