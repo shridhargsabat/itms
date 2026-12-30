@@ -262,15 +262,18 @@
 /* Edge-fade affordance: only the overflowing edge(s) fade (classes toggled
    from OpusShell by scrollLeft/scrollWidth). A non-overflowing nav — the
    desktop case — carries neither class and renders unchanged. */
-[data-family="opus"] .op-nav.op-nav-fade-right {
+[data-family="opus"] .op-nav.op-nav-fade-right,
+[data-family="opus"] .op-mst-tabs.op-mst-fade-right {
   -webkit-mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
   mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
 }
-[data-family="opus"] .op-nav.op-nav-fade-left {
+[data-family="opus"] .op-nav.op-nav-fade-left,
+[data-family="opus"] .op-mst-tabs.op-mst-fade-left {
   -webkit-mask-image: linear-gradient(to right, transparent, black 28px);
   mask-image: linear-gradient(to right, transparent, black 28px);
 }
-[data-family="opus"] .op-nav.op-nav-fade-left.op-nav-fade-right {
+[data-family="opus"] .op-nav.op-nav-fade-left.op-nav-fade-right,
+[data-family="opus"] .op-mst-tabs.op-mst-fade-left.op-mst-fade-right {
   -webkit-mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
   mask-image: linear-gradient(to right, transparent, black 28px, black calc(100% - 28px), transparent);
 }
@@ -1576,9 +1579,20 @@
 /* Audit #8: each tab's icon sits 8px clear of its label — the base
    `.op-choice button` is a gapless inline-flex, so icons touched labels.
    PR #520 round 2: the strip WRAPS (never clips a label mid-word, never a
-   hidden scroller) once the 10 tabs + 8px gaps exceed the row at ~1280px. */
+   hidden scroller) once the 10 tabs + 8px gaps exceed the row at ~1280px.
+   R20/D21 (owner decision 2026-12-30): on PHONE only (≤640px) the strip is
+   instead a single-row sideways scroller like the other `.op-choice` rows —
+   no five-row wrap; ≥641px keeps the wrap above. */
 [data-family="opus"] .op-mst-tabs { margin-bottom: 16px; max-width: 100%; flex-wrap: wrap; row-gap: 8px; overflow-x: visible; }
 [data-family="opus"] .op-mst-tabs button { gap: 8px; }
+@media (max-width: 640px) {
+  /* position:relative anchors the gliding pill inside the scrolled content;
+     edge fades reuse the .op-nav mask idiom (classes toggled in
+     MastersTabs via navEdgeFades); buttons keep the base 44px min-height
+     (--op-ctl) and flex:none, so labels never shrink or clip. */
+  [data-family="opus"] .op-mst-tabs { position: relative; flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; }
+  [data-family="opus"] .op-mst-tabs button { white-space: nowrap; scroll-snap-align: start; }
+}
 [data-family="opus"] .op-choice button[aria-selected="true"] { background: var(--op-ink); color: var(--op-bg); }
 [data-family="opus"] .op-btn.danger { color: var(--op-bad); border-color: var(--op-bad); background: var(--op-surface); }
 [data-family="opus"] .op-btn.danger:hover { background: var(--op-tint); }

@@ -1014,6 +1014,29 @@ describe('opus.css Masters tab strip (audit #8)', () => {
     expect(body).toContain('overflow-x: visible');
     expect(body).toContain('max-width: 100%');
   });
+
+  it('R20/D21: on phone (≤640px) the strip is a single-row sideways scroller, desktop wrap untouched', () => {
+    // Owner decision 2026-12-30 supersedes the round-2 wrap ON PHONE ONLY:
+    // the ≤640px block must come after the base wrap rule (cascade) and turn
+    // the strip into a no-wrap scroller anchored for the gliding pill, with
+    // nowrap snap-aligned tabs (labels can never shrink/clip mid-word).
+    const phone = css.match(
+      /@media \(max-width: 640px\) \{\s*\/\*[^*]*position:relative anchors[^*]*\*\/\s*\[data-family="opus"\] \.op-mst-tabs \{([^}]*)\}/s,
+    )?.[1] ?? '';
+    expect(phone, 'phone .op-mst-tabs scroller rule').toContain('position: relative');
+    expect(phone).toContain('flex-wrap: nowrap');
+    expect(phone).toContain('overflow-x: auto');
+    expect(phone).toContain('scroll-snap-type: x proximity');
+    expect(css).toMatch(/\.op-mst-tabs button\s*{[^}]*white-space:\s*nowrap; scroll-snap-align:\s*start/);
+    // The phone block must sit AFTER the base wrap rule so it wins at ≤640px.
+    expect(css.indexOf('position: relative; flex-wrap: nowrap')).toBeGreaterThan(
+      css.indexOf('[data-family="opus"] .op-mst-tabs { margin-bottom: 16px;'),
+    );
+    // Edge-fade masks reuse the .op-nav idiom for the Masters strip.
+    expect(css).toContain('.op-mst-tabs.op-mst-fade-right');
+    expect(css).toContain('.op-mst-tabs.op-mst-fade-left');
+    expect(css).toContain('.op-mst-tabs.op-mst-fade-left.op-mst-fade-right');
+  });
 });
 
 describe('opus.css unified semantic badge (audit #9/#10, t_56f7e924)', () => {
