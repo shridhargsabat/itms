@@ -291,6 +291,66 @@ describe('ChangelogPage group reveal cap', () => {
     expect(ioSpy).not.toHaveBeenCalled();
   });
 
+  it('reveals a tall group on first intersection (threshold 0, not 15%)', async () => {
+    setMotionMode('full');
+    // One date group taller than any viewport: 15% of it can never be on
+    // screen at once, so the old threshold left it faded forever (R2).
+    const items = Array.from({ length: 40 }, (_, i) => ({
+      sha: `tall${i}`,
+      pr: 400 + i,
+      title: `feat: tall change ${i}`,
+      date: '2026-12-28',
+    }));
+    stubFetch({ build: 'itms-test', generatedAt: '2026-12-28T00:00:00.000Z', items });
+
+    let ioCallback: IntersectionObserverCallback | null = null;
+    let ioOptions: IntersectionObserverInit | undefined;
+    class CaptureIO {
+      constructor(cb: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        ioCallback = cb;
+        ioOptions = options;
+      }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    }
+    vi.stubGlobal('IntersectionObserver', CaptureIO);
+
+    const { container } = render(<ChangelogPage />);
+    expect(await screen.findByText('Tall change 0')).toBeTruthy();
+    const section = container.querySelector('[data-changelog-group]');
+    expect(section).not.toBeNull();
+    expect(section?.getAttribute('data-mo-state')).toBe('pending');
+    // First-intersection reveal: the observer must ask for threshold 0 so a
+    // tall group fires as soon as any pixel of it enters the viewport.
+    expect(ioOptions?.threshold).toBe(0);
+
+    // Simulate that first pixel entering (intersectionRatio far below 0.15).
+    act(() => {
+      ioCallback?.(
+        [{ isIntersecting: true, intersectionRatio: 0.01, target: section } as IntersectionObserverEntry],
+        {} as IntersectionObserver,
+      );
+    });
+    expect(section?.getAttribute('data-mo-state')).toBe('revealed');
+    expect((section as HTMLElement).style.opacity).toBe('');
+  });
+
+  it('renders groups at full opacity with no fade style in reduced mode', async () => {
+    setMotionMode('reduced');
+    stubFetch(manifestWithGroups(3));
+    const { container } = render(<ChangelogPage />);
+    expect(await screen.findByText('Change number 0')).toBeTruthy();
+    for (const section of Array.from(container.querySelectorAll<HTMLElement>('[data-changelog-group]'))) {
+      expect(section.getAttribute('data-mo-state')).toBe('static');
+      expect(section.style.opacity).toBe('');
+      expect(section.className).not.toContain('mo-reveal');
+    }
+  });
+
   it('keeps filter chips working (aria-pressed) alongside the motion bindings', async () => {
     setMotionMode('off');
     stubFetch(manifestWithGroups(3));

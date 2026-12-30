@@ -228,6 +228,20 @@ describe('OpusTickets list view', () => {
     );
   });
 
+  it('R15: title cell carries ID + requester underneath; no separate Requester column', async () => {
+    renderTickets();
+    const title = await screen.findByText('Printer on fire');
+    // Eight columns now (Requester dropped): Ticket, Priority, Status,
+    // Due/SLA, Type, Assignee, Asset, Updated.
+    expect(screen.queryByRole('columnheader', { name: 'Requester' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader')).toHaveLength(8);
+    // The requester name and ticket ID stay visible, moved under the title.
+    const cell = title.closest('td')!;
+    expect(cell.querySelector('.op-tkt-title-sub')).toHaveTextContent('INC-1001');
+    expect(cell.querySelector('.op-tkt-title-sub')).toHaveTextContent('Rita Requester');
+    expect(screen.getAllByText(/Rita Requester/).length).toBeGreaterThan(0);
+  });
+
   it('audit #17: status/type render as human phrases, raw codes only in tooltips', async () => {
     renderTickets();
     await screen.findByText('Printer on fire');

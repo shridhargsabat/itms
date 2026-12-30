@@ -844,6 +844,7 @@ export default function OpusTickets() {
                           {t.source === 'EMAIL' && <span className="op-tkt-email">Email</span>}
                         </span>
                         <b>{t.title}</b>
+                        {t.requester_name && <Who name={t.requester_name} />}
                         <span className="op-tkt-card-tags">
                           <Badge v={t.status} />
                           <Badge v={PRIO_BADGE[t.priority] ?? formatEnumSentence(t.priority)} />
@@ -866,7 +867,6 @@ export default function OpusTickets() {
                     <SortTh col={SORTABLE[2]} sort={sort} order={order} onToggle={toggleSort} />
                     <SortTh col={SORTABLE[3]} sort={sort} order={order} onToggle={toggleSort} />
                     <SortTh col={SORTABLE[4]} sort={sort} order={order} onToggle={toggleSort} />
-                    <th scope="col">Requester</th>
                     <th scope="col">Assignee</th>
                     <th scope="col">Asset</th>
                     <SortTh col={SORTABLE[5]} sort={sort} order={order} onToggle={toggleSort} />
@@ -884,22 +884,24 @@ export default function OpusTickets() {
                       onKeyDown={(e) => onRowKeyDown(e, t)}
                     >
                       <td>
-                        <span className="op-tkt-num">{t.ticket_number}</span>
                         <span className="op-tkt-titlecell" title={t.title}>{t.title}</span>
+                        <span className="op-tkt-title-sub">
+                          <span className="op-tkt-num-inline">{t.ticket_number}</span>
+                          {t.requester_name ? <> · {t.requester_name}</> : null}
+                        </span>
                         {t.source === 'EMAIL' && <span className="op-tkt-email">Email</span>}
                       </td>
                       <td><Badge v={PRIO_BADGE[t.priority] ?? formatEnumSentence(t.priority)} /></td>
                       <td><Badge v={t.status} /></td>
                       <td><SlaBadge dueAt={t.sla_due_at} policyHours={slaHours(t.priority)} status={t.status} /></td>
                       <td><span className="op-tkt-cell" title={t.ticket_type}>{formatEnumSentence(t.ticket_type)}</span></td>
-                      <td><Who name={t.requester_name} /></td>
                       <td>{t.assignee_name ? <Who name={t.assignee_name} /> : <span className="op-quiet">—</span>}</td>
                       <td>{t.asset_tag ? <span className="op-tkt-num">{t.asset_tag}</span> : <span className="op-quiet">—</span>}</td>
                       <td><span className="op-tkt-cell" title={formatDate(t.updated_at)}>{formatRelative(t.updated_at)}</span></td>
                     </tr>
                   ))}
                   {rows.length === 0 && !isLoading && (
-                    <tr><td colSpan={9}><OpusEmptyState compact icon={TicketIcon} title="No tickets match the current filters" description="Adjust the filters or create a new ticket." /></td></tr>
+                    <tr><td colSpan={8}><OpusEmptyState compact icon={TicketIcon} title="No tickets match the current filters" description="Adjust the filters or create a new ticket." /></td></tr>
                   )}
                 </tbody>
               </table>
