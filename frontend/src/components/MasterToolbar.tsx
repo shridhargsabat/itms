@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Search } from 'lucide-react';
 import { cn, inputCls } from '@/lib/utils';
 import FilterBar from '@/components/FilterBar';
 import Select, { type SelectOption } from '@/components/Select';
@@ -10,6 +11,8 @@ export interface MasterToolbarSearch {
   /** Accessible name for the search input (aria-label). */
   label?: string;
   name?: string;
+  /** Render a leading search icon inside the input (opus Masters, R27). */
+  icon?: boolean;
 }
 
 export interface MasterToolbarFilter {
@@ -42,20 +45,28 @@ interface MasterToolbarProps {
  * its own full-width row, so nothing overflows horizontally.
  */
 export default function MasterToolbar({ search, filters, actions, className }: MasterToolbarProps) {
+  const searchInput = search ? (
+    <input
+      name={search.name ?? 'search'}
+      type="search"
+      inputMode="search"
+      aria-label={search.label}
+      className={cn(inputCls, 'master-search min-w-0 w-full', search.icon ? 'pl-10' : 'sm:w-56')}
+      placeholder={search.placeholder}
+      value={search.value}
+      onChange={(e) => search.onChange(e.target.value)}
+    />
+  ) : null;
   return (
     <FilterBar className={cn('master-toolbar', className)}>
       {search && (
         <form role="search" onSubmit={(e) => e.preventDefault()} className="contents">
-          <input
-            name={search.name ?? 'search'}
-            type="search"
-            inputMode="search"
-            aria-label={search.label}
-            className={cn(inputCls, 'master-search min-w-0 w-full sm:w-56')}
-            placeholder={search.placeholder}
-            value={search.value}
-            onChange={(e) => search.onChange(e.target.value)}
-          />
+          {search.icon ? (
+            <span className="relative block w-full min-w-0 sm:w-56">
+              <Search aria-hidden="true" className="master-search-icon pointer-events-none absolute top-1/2 left-3 h-4 w-4 shrink-0 -translate-y-1/2" />
+              {searchInput}
+            </span>
+          ) : searchInput}
         </form>
       )}
       {filters?.map((f, i) => (

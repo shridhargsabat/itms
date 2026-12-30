@@ -46,7 +46,7 @@ describe('Opus Badge semantic tones (audit #9)', () => {
     expect(badge('Low')).toHaveClass('neutral');
   });
 
-  it('keeps the same asset status meaning on every page (In stock / In use = info)', () => {
+  it('keeps the same asset status meaning on every page (In stock = info, In use = good)', () => {
     render(
       <>
         <Badge v="IN_STOCK" />
@@ -60,7 +60,7 @@ describe('Opus Badge semantic tones (audit #9)', () => {
     // used to disagree (grey vs green) for the same "In stock".
     expect(screen.getAllByText('In stock')).toHaveLength(2);
     for (const el of screen.getAllByText('In stock')) expect(el).toHaveClass('info');
-    expect(badge('In use')).toHaveClass('info');
+    expect(badge('In use')).toHaveClass('success');
     expect(badge('In repair')).toHaveClass('warning');
     expect(badge('Retired')).toHaveClass('neutral');
   });

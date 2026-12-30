@@ -257,6 +257,7 @@ function UsersTab() {
           onChange: setSearchInput,
           placeholder: 'Search name or email…',
           label: 'Search users',
+          icon: true,
         }}
         filters={[
           {
@@ -492,6 +493,7 @@ function LookupTab({ family, options, loading, isError, error, onRetry }: {
           onChange: setSearch,
           placeholder: 'Search label or code…',
           label: 'Search options',
+          icon: true,
         }}
       />
       {(saveMut.isError || delMut.isError) && (
@@ -669,6 +671,7 @@ function TemplatesTab() {
           onChange: setSearch,
           placeholder: 'Search templates by name or type…',
           label: 'Search templates',
+          icon: true,
         }}
         actions={(
           <Button type="button" variant="primary" className="op-mst-cta" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={() => { resetForm(); document.getElementById('opus-template-name')?.focus(); }}>
@@ -944,6 +947,7 @@ function VendorsTab() {
           onChange: setSearch,
           placeholder: 'Search vendor, contact or email…',
           label: 'Search vendors',
+          icon: true,
         }}
         actions={(
           <Button type="button" variant="primary" size="sm" className="op-mst-cta" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />} onClick={openCreate}>
@@ -1113,6 +1117,7 @@ function LocationsTab() {
           onChange: setSearchInput,
           placeholder: 'Search site / building / floor / room…',
           label: 'Search locations',
+          icon: true,
         }}
         actions={(
           <Button type="button" variant="primary" className="op-mst-cta" leftIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
