@@ -47,7 +47,9 @@ describe('OpusPortalApps', () => {
     expect(screen.getByText('Yes')).toBeTruthy();
     expect(screen.getByText('No')).toBeTruthy();
     expect(screen.getByText('Not yet')).toBeTruthy();
-    expect(screen.getByText(/SUBSCRIPTION\. Approved for work\./)).toBeTruthy();
+    // fin3/N9: the raw licence-type code renders as its human label.
+    expect(screen.getByText(/Subscription\. Approved for work\./)).toBeTruthy();
+    expect(screen.queryByText(/SUBSCRIPTION/)).toBeNull();
     expect(screen.getByText('Nobody has checked it yet.')).toBeTruthy();
   });
 

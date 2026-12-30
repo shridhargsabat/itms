@@ -50,10 +50,12 @@ const KIND_BY_PREFIX: Record<string, WhatsNewKind> = {
  */
 const PREFIX_RE = /^(feat|feature|fix|hotfix|chore|perf|refactor|style|test|docs|build|ci|polish)(?:\([^)]*\))?!?:\s+(.+)$/i;
 
-/** Format a manifest ISO date for display with a stable locale, anchored
- * at UTC midnight (timeZone:'UTC') so the calendar day never shifts with
- * the viewer's timezone. Returns the raw string when unparseable. */
-const WHATS_NEW_DATE_FMT = new Intl.DateTimeFormat('en-US', {
+/** Format a manifest ISO date for display day-first ("30 Dec 2026", the
+ * app-wide R21/D24 convention — en-GB like lib/utils formatDateOnly),
+ * anchored at UTC midnight (timeZone:'UTC') so the calendar day never
+ * shifts with the viewer's timezone. Returns the raw string when
+ * unparseable. */
+const WHATS_NEW_DATE_FMT = new Intl.DateTimeFormat('en-GB', {
   year: 'numeric',
   month: 'short',
   day: 'numeric',

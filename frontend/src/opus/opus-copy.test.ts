@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fmtDateGB, plural } from './ui';
+import { fmtDateGB, licenseTypeLabel, plural } from './ui';
 
 // Audit #30 (copy/formatting pass): the defect classes pinned here are
 // mixed-capitalisation CTAs ("New Request" beside "New ticket"), unpluralised
@@ -15,6 +15,21 @@ const dir = dirname(fileURLToPath(import.meta.url));
 const viewFiles = readdirSync(dir).filter(
   (f) => f.endsWith('.tsx') && !f.endsWith('.test.tsx'),
 );
+
+// fin3/R21: the US-order guard above only scanned opus view files, which
+// is how lib/whatsNew.ts (en-US DateTimeFormat) slipped through. Walk the
+// whole frontend src tree (non-test .ts/.tsx) for month-first formatters.
+const allSourceFiles: string[] = [];
+function walkSrc(d: string): void {
+  for (const e of readdirSync(d, { withFileTypes: true })) {
+    const p = join(d, e.name);
+    if (e.isDirectory()) walkSrc(p);
+    else if ((e.name.endsWith('.ts') || e.name.endsWith('.tsx')) && !e.name.includes('.test.')) {
+      allSourceFiles.push(p);
+    }
+  }
+}
+walkSrc(join(dir, '..'));
 
 describe('plural / fmtDateGB helpers', () => {
   it('pluralises count + noun', () => {
@@ -106,6 +121,33 @@ describe('opus copy guard (audit #30)', () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it('no US-order date formatters anywhere in frontend source (fin3/R21)', () => {
+    expect(allSourceFiles.length).toBeGreaterThan(50);
+    const offenders: string[] = [];
+    for (const p of allSourceFiles) {
+      const src = readFileSync(p, 'utf8');
+      const rel = p.slice(p.indexOf('/src/') + 5);
+      if (/DateTimeFormat\(\s*['"]en-US['"]/.test(src)) offenders.push(`${rel}: en-US DateTimeFormat`);
+      if (/toLocaleDateString\(\s*['"]en-US['"]/.test(src)) offenders.push(`${rel}: en-US toLocaleDateString`);
+      // toLocaleString('en-US', {month/day/year…}) is a date, not a number
+      // grouping (bare toLocaleString('en-US') counts stay legitimate).
+      if (/toLocaleString\(\s*['"]en-US['"]\s*,\s*\{[\s\S]{0,200}?\b(?:month|day|year)\s*:/.test(src)) {
+        offenders.push(`${rel}: en-US toLocaleString date options`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('licenseTypeLabel maps API codes to the workspace labels (fin3/N9)', () => {
+    expect(licenseTypeLabel('SUBSCRIPTION')).toBe('Subscription');
+    expect(licenseTypeLabel('PERPETUAL')).toBe('Perpetual');
+    expect(licenseTypeLabel('OPEN_SOURCE')).toBe('Open source');
+    expect(licenseTypeLabel('PER_USER')).toBe('Per user');
+    // Free-text purposes (portal app `what`) pass through untouched.
+    expect(licenseTypeLabel('file sharing')).toBe('file sharing');
+    expect(licenseTypeLabel('  SUBSCRIPTION  ')).toBe('Subscription');
   });
 
   it('no unpluralised "{count} <plural noun>" summaries', () => {

@@ -36,7 +36,7 @@ const DATA: PortalLicenses = {
   ],
   catalogue: [
     { id: 'lic-unused', name: 'Miro', vendor: 'Miro', license_type: 'SUBSCRIPTION', seats_total: 10, seats_used: 9, free_seats: 1, cost_per_seat: 96, currency: 'EUR', pending_request_ticket_id: null },
-    { id: 'lic-free', name: 'Notion', vendor: 'Notion', license_type: 'PER_USER', seats_total: 20, seats_used: 12, free_seats: 8, cost_per_seat: 120, currency: 'USD', pending_request_ticket_id: null },
+    { id: 'lic-free', name: 'Notion', vendor: 'Notion', license_type: 'SUBSCRIPTION', seats_total: 20, seats_used: 12, free_seats: 8, cost_per_seat: 120, currency: 'USD', pending_request_ticket_id: null },
     { id: 'lic-full', name: 'CRM Pro', vendor: 'Salesforce', license_type: 'PER_USER', seats_total: 5, seats_used: 5, free_seats: 0, cost_per_seat: null, currency: 'USD', pending_request_ticket_id: 't-pending-1' },
   ],
 };
@@ -96,6 +96,10 @@ describe('OpusPortalSoftware', () => {
   it('catalogue: free seats line, pending deep-links, ask preset carries license_id + ACCESS', async () => {
     renderSoftware();
     expect(await screen.findByText(/8 seats free now/)).toBeTruthy();
+    // fin3/N9: catalogue rows show the human type label, never the raw code.
+    expect(screen.getByText(/Subscription, 8 seats free now/)).toBeTruthy();
+    expect(screen.getByText(/Per user, no free seats, so it needs approval/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('SUBSCRIPTION');
     expect(screen.getByText(/no free seats, so it needs approval/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Asked for CRM Pro, see progress' }));
     expect(await screen.findByText('requests page')).toBeTruthy();

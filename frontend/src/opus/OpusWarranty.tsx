@@ -153,7 +153,7 @@ function GroupSection({ title, sub, items, staggerBase, assetById, isAdmin, exte
                 ) : (
                   <button
                     type="button"
-                    className="op-btn primary"
+                    className="op-btn"
                     aria-label={`Extend cover for ${a.name}, ${a.asset_tag}`}
                     disabled={extending || extendPending}
                     onClick={() => onExtend(a)}

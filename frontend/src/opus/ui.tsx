@@ -220,6 +220,33 @@ export function fmtDateGB(value: string | null | undefined): string {
   return dateOnlyFmt.format(d);
 }
 
+/**
+ * Human label for a licence-type code ("Subscription", "Perpetual",
+ * "Open source") — the single definition shared by the Licenses
+ * workspace and the portal (fin3/N9: the portal used to render the raw
+ * `SUBSCRIPTION` code the API sends). An unknown ALL-CAPS code with an
+ * underscore is prettified ("PER_USER" → "Per user"); anything else
+ * (free-text purposes such as "file sharing") passes through trimmed.
+ */
+export function licenseTypeLabel(t: string): string {
+  const raw = t.trim();
+  switch (raw.toUpperCase()) {
+    case 'SUBSCRIPTION':
+      return 'Subscription';
+    case 'PERPETUAL':
+      return 'Perpetual';
+    case 'OPEN_SOURCE':
+    case 'OPEN SOURCE':
+    case 'OPENSOURCE':
+      return 'Open source';
+  }
+  if (/^[A-Z][A-Z0-9_]*$/.test(raw) && raw.includes('_')) {
+    const words = raw.toLowerCase().split('_').filter(Boolean);
+    return words.map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(' ');
+  }
+  return raw;
+}
+
 export function Who({ name, bare }: { name?: string | null; bare?: boolean }) {
   return (
     <span className="op-who">

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getPortalApps } from '@/api/client';
 import type { AppCheckResult } from '@/api/types';
 import { LayoutGrid } from 'lucide-react';
-import { Find, OpusEmptyState } from './ui';
+import { Find, OpusEmptyState, licenseTypeLabel } from './ui';
 import { Reveal, staggerProps } from '@/motion';
 import { AskItDialog, type AskPreset, PortalError, PortalHead, PortalLoading, useDebounced } from './OpusPortalShared';
 
@@ -63,7 +63,7 @@ export default function OpusPortalApps() {
                 <div>
                   <h2>{a.name}</h2>
                   <p>
-                    {a.what ? `${a.what}. ` : ''}
+                    {a.what ? `${licenseTypeLabel(a.what)}. ` : ''}
                     {a.reason}
                   </p>
                 </div>
