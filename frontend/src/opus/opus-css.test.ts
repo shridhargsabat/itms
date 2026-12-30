@@ -1391,7 +1391,7 @@ describe('opus.css dashboard KPI tiles + header row (audit #28)', () => {
     expect(seg640).not.toContain('.op-head-tools { flex-wrap: nowrap');
   });
 
-  it('changelog page carries scoped .op-changelog-* rules (36px chips, 44px coarse, wrap-anywhere titles)', () => {
+  it('changelog page carries scoped .op-changelog-* rules (Choice-mirrored filters, wrap-anywhere titles)', () => {
     for (const cls of [
       '.op-changelog {',
       '.op-changelog-filters {',
@@ -1408,16 +1408,79 @@ describe('opus.css dashboard KPI tiles + header row (audit #28)', () => {
     ]) {
       expect(css, cls).toContain(`[data-family="opus"] ${cls}`);
     }
-    // Fine-pointer chips ride the 36px compact tier; coarse pointers step
-    // up to the 44px default tier. Removing either rule must fail here.
+    // R12/D19: chips mirror the shared Choice button — 12px radius token,
+    // transparent + ink when pressed, --op-ctl tier (no 999px/accent one-off).
+    // Removing any of these must fail here.
     const chipBody = css.match(/\[data-family="opus"\] \.op-changelog-chip\s*{([^}]*)}/)?.[1] ?? '';
-    expect(chipBody).toContain('min-height: var(--op-ctl-compact)');
-    const coarse = css.slice(css.indexOf('@media (pointer: coarse)'));
-    expect(coarse).toContain('[data-family="opus"] .op-changelog-chip { min-height: var(--op-ctl); }');
+    expect(chipBody).toContain('min-height: var(--op-ctl)');
+    expect(chipBody).toContain('border-radius: var(--op-radius)');
+    expect(chipBody).toContain('background: transparent');
+    expect(chipBody).not.toContain('999px');
+    const pressedBody = css.match(/\[data-family="opus"\] \.op-changelog-chip\[aria-pressed="true"\]\s*{([^}]*)}/)?.[1] ?? '';
+    expect(pressedBody).toContain('background: var(--op-ink)');
+    expect(pressedBody).toContain('color: var(--op-bg)');
+    const filtersBody = css.match(/\[data-family="opus"\] \.op-changelog-filters\s*{([^}]*)}/)?.[1] ?? '';
+    expect(filtersBody).toContain('gap: 2px');
+    expect(filtersBody).toContain('overflow-x: auto');
     // Long titles wrap instead of forcing horizontal overflow at 390px.
     const labelBody = css.match(/\[data-family="opus"\] \.op-changelog-label\s*{([^}]*)}/)?.[1] ?? '';
     expect(labelBody).toContain('overflow-wrap: anywhere');
     expect(labelBody).toContain('min-width: 0');
+  });
+});
+
+describe('opus parity Card D residuals (R5/R11/R24)', () => {
+  it('R5: People email is its own line (break-word, no anywhere split) and the caption sits under a full-width bar', () => {
+    const emailBody = css.match(/\[data-family="opus"\] \.op-ppl-email\s*{([^}]*)}/)?.[1] ?? '';
+    expect(emailBody).toContain('display: block');
+    expect(emailBody).toContain('overflow-wrap: break-word');
+    expect(emailBody).not.toContain('anywhere');
+    const datelineBody = css.match(/\[data-family="opus"\] \.op-ppl-dateline\s*{([^}]*)}/)?.[1] ?? '';
+    expect(datelineBody).not.toContain('anywhere');
+    const rowBody = css.match(/\[data-family="opus"\] \.op-ppl-meterrow\s*{([^}]*)}/)?.[1] ?? '';
+    expect(rowBody).toContain('display: grid');
+    const meterBody = css.match(/\[data-family="opus"\] \.op-ppl-meterrow \.op-meter\s*{([^}]*)}/)?.[1] ?? '';
+    expect(meterBody).toContain('width: 100%');
+    // Markup must actually use the email class (no inline anywhere left).
+    const onboardingSrc = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'OpusOnboarding.tsx'), 'utf8');
+    expect(onboardingSrc).toContain('className="op-ppl-email"');
+    const datelineAt = onboardingSrc.indexOf('op-ppl-dateline');
+    expect(onboardingSrc.slice(datelineAt, datelineAt + 400)).not.toContain('overflowWrap');
+  });
+
+  it('R11: the lane ink rule is dropped at phone width only (desktop lanes keep border-top)', () => {
+    // Base lane rule still carries the rule (641–860px board).
+    const laneBody = css.match(/\[data-family="opus"\] \.op-tkt-lane\s*{([^}]*)}/)?.[1] ?? '';
+    expect(laneBody).toContain('border-top: 2px solid var(--op-ink)');
+    // The ≤640px block zeroes it.
+    const phoneStart = css.indexOf('@media (max-width: 640px) {\n  [data-family="opus"] .op-tkt-lanepick');
+    expect(phoneStart).toBeGreaterThan(-1);
+    expect(css.slice(phoneStart, phoneStart + 600)).toContain('.op-tkt-lane { border-top: 0; }');
+  });
+
+  it('R24: no monospace stacks remain in opus.css; every ID class uses body font + tabular figures', () => {
+    expect(css).not.toContain('ui-monospace');
+    expect(css).not.toContain('SF Mono');
+    for (const cls of [
+      'op-rep-tag',
+      'op-audit-mono',
+      'op-cmdb-tag',
+      'op-mst-mono',
+      'op-mst-tag',
+      'op-set-mono',
+      'op-scan-mono-sub',
+      'op-scan-maninput',
+      'op-scan-targettag',
+      'op-asset-tag',
+    ]) {
+      const body = css.match(new RegExp(`\\[data-family="opus"\\] \\.${cls}\\s*{([^}]*)}`))?.[1] ?? '';
+      expect(body, cls).toContain('font-variant-numeric: tabular-nums');
+      expect(body, cls).not.toContain('monospace');
+    }
+    // Labels print preview + table tags ride Tailwind tabular-nums, not font-mono.
+    const labelsSrc = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), 'OpusLabels.tsx'), 'utf8');
+    expect(labelsSrc).not.toContain('font-mono');
+    expect(labelsSrc).toContain('tabular-nums');
   });
 });
 

@@ -276,7 +276,7 @@ export default function OpusLabels() {
             <LabelPrinter.Root stage={printStage}>
               <LabelPrinter.Machine>
                 <LabelPrinter.Header>
-                  <span className="mt-1 font-mono text-[10px] uppercase tracking-widest text-secondary">ITMS · Label printer</span>
+                  <span className="mt-1 tabular-nums text-[10px] uppercase tracking-widest text-secondary">ITMS · Label printer</span>
                 </LabelPrinter.Header>
                 <LabelPrinter.Screen>
                   <div className="flex min-w-0 items-center justify-between gap-3">
@@ -292,10 +292,10 @@ export default function OpusLabels() {
                 <LabelPrinter.Paper className="flex items-center gap-3">
                   <QrCanvas asset={printAsset} width={112} className="h-16 w-16 shrink-0" />
                   <div className="min-w-0">
-                    <div className="truncate font-mono text-sm font-bold">{printAsset.asset_tag}</div>
+                    <div className="truncate tabular-nums text-sm font-bold">{printAsset.asset_tag}</div>
                     <div className="truncate text-[11px] text-slate-600">{printAsset.name}</div>
                     {printAsset.serial_number ? (
-                      <div className="truncate font-mono text-[10px] text-slate-400">{printAsset.serial_number}</div>
+                      <div className="truncate tabular-nums text-[10px] text-slate-400">{printAsset.serial_number}</div>
                     ) : null}
                   </div>
                 </LabelPrinter.Paper>
@@ -316,7 +316,7 @@ export default function OpusLabels() {
             <LabelPrinter.Root stage={batchStage}>
               <LabelPrinter.Machine>
                 <LabelPrinter.Header>
-                  <span className="mt-1 font-mono text-[10px] uppercase tracking-widest text-secondary">ITMS · Label printer</span>
+                  <span className="mt-1 tabular-nums text-[10px] uppercase tracking-widest text-secondary">ITMS · Label printer</span>
                 </LabelPrinter.Header>
                 <LabelPrinter.Screen>
                   <div className="flex min-w-0 items-center justify-between gap-3">
@@ -337,14 +337,14 @@ export default function OpusLabels() {
                       <div key={a.id} className="flex min-w-0 items-center gap-1.5">
                         <QrCanvas asset={a} width={64} className="h-9 w-9 shrink-0" />
                         <div className="min-w-0">
-                          <div className="truncate font-mono text-[9px] font-bold">{a.asset_tag}</div>
+                          <div className="truncate tabular-nums text-[9px] font-bold">{a.asset_tag}</div>
                           <div className="truncate text-[8px] text-slate-500">{a.name}</div>
                         </div>
                       </div>
                     ))}
                   </div>
                   {printBatch.length > PAPER_PREVIEW_MAX && (
-                    <p className="mt-2 text-center font-mono text-[10px] text-slate-500">
+                    <p className="mt-2 text-center tabular-nums text-[10px] text-slate-500">
                       … and {printBatch.length - PAPER_PREVIEW_MAX} more
                     </p>
                   )}
@@ -365,7 +365,7 @@ export default function OpusLabels() {
           <div className="flex items-center gap-3 p-2">
             <QrCanvas asset={printAsset} width={92} className="h-[92px] w-[92px]" />
             <div className="min-w-0">
-              <div className="font-mono text-sm font-bold">{printAsset.asset_tag}</div>
+              <div className="tabular-nums text-sm font-bold">{printAsset.asset_tag}</div>
               <div className="text-xs">{printAsset.name}</div>
             </div>
           </div>
@@ -424,9 +424,9 @@ function LabelCard({ asset }: { asset: Asset }) {
     <div className="flex items-center gap-2 rounded-lg border border-edge2 p-2 print:break-inside-avoid" title={asset.serial_number ?? ''}>
       <canvas ref={canvasRef} className="h-[46px] w-[46px] shrink-0 print:h-[92px] print:w-[92px]" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <div className="truncate font-mono text-[10px] font-semibold print:text-xs">{asset.asset_tag}</div>
+        <div className="truncate tabular-nums text-[10px] font-semibold print:text-xs">{asset.asset_tag}</div>
         <div className="truncate text-[10px] text-secondary print:text-[11px]">{asset.name}</div>
-        <div className="truncate font-mono text-[9px] text-muted print:hidden">{asset.serial_number ?? ''}</div>
+        <div className="truncate tabular-nums text-[9px] text-muted print:hidden">{asset.serial_number ?? ''}</div>
         <button onClick={download} disabled={downloading} className="mt-0.5 hidden items-center gap-1 text-[10px] text-accent hover:underline print:hidden sm:flex">
           <Download className="h-3 w-3" /> PNG
         </button>

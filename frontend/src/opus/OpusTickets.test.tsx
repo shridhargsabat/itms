@@ -336,6 +336,39 @@ describe('OpusTickets board view', () => {
     expect(screen.getByRole('button', { name: /INC-1002: VPN drops/ })).toBeInTheDocument();
   });
 
+  it('R11: board sort sits inline on desktop and inside the Filters sheet on phone', async () => {
+    // Desktop (default jsdom): the sort control is inline, no Filters button.
+    renderTickets('/tickets?view=kanban');
+    expect(await screen.findByRole('button', { name: 'Sort board tickets' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Filters/ })).toBeNull();
+    cleanup();
+    // Phone: no inline sort row; the same control lives in the Filters sheet.
+    vi.stubGlobal(
+      'matchMedia',
+      ((query: string) => ({
+        matches: query.includes('max-width'),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      })) as unknown as typeof window.matchMedia,
+    );
+    try {
+      renderTickets('/tickets?view=kanban');
+      expect(await screen.findByRole('button', { name: /^Filters/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Sort board tickets' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: /^Filters/ }));
+      const drawer = await screen.findByRole('dialog', { name: 'Filters' });
+      expect(within(drawer).getByRole('button', { name: 'Sort board tickets' })).toBeInTheDocument();
+      expect(within(drawer).getByRole('button', { name: 'Filter tickets by priority' })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('switches Board → List via the view Choice', async () => {
     renderTickets('/tickets?view=kanban');
     await screen.findByRole('button', { name: /INC-1001: Printer on fire/ });

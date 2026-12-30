@@ -634,6 +634,12 @@ export default function OpusTickets() {
   // supported — tabs derive from them and onShowChange writes them — so
   // deep links keep working; they just can't be set twice any more.
   const filterFieldCount = [priority, type].filter(Boolean).length;
+  // R11: the board sort follows the same one-copy pattern — inline in the
+  // desktop subtoolbar, inside the Filters sheet on mobile (no separate
+  // sort row under the phone toolbar).
+  const boardSort = (
+    <Select ariaLabel="Sort board tickets" value={kanbanSortValue} onChange={onBoardSortChange} options={BOARD_SORT_OPTIONS} />
+  );
   const filterFields = (
     <>
       <Select
@@ -716,6 +722,7 @@ export default function OpusTickets() {
         <OpusDrawer label="Filters" onClose={() => setFiltersOpen(false)}>
           <div className="op-tkt-filter-sheet">
             {filterFields}
+            {view === 'board' && boardSort}
             {activeFilterCount > 0 && (
               <button type="button" className="op-btn" onClick={clearFilters}>Clear all</button>
             )}
@@ -764,9 +771,7 @@ export default function OpusTickets() {
             />
           </div>
         )}
-        {view === 'board' && (
-          <Select ariaLabel="Sort board tickets" value={kanbanSortValue} onChange={onBoardSortChange} options={BOARD_SORT_OPTIONS} />
-        )}
+        {view === 'board' && !mobile && boardSort}
         {activeFilterCount > 0 && (
           <span className="op-tkt-filters-active" role="status">
             {activeFilterCount} filter{activeFilterCount === 1 ? '' : 's'} active
