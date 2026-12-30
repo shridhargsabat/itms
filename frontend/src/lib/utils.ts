@@ -15,11 +15,18 @@ export const labelCls = 'mb-1.5 block text-xs font-medium uppercase tracking-wid
  *  inline FieldError instead of a generic 500 from Postgres. */
 export const SUBJECT_MAX_LENGTH = 255;
 
+/**
+ * R21/D24: dates render day-first, pinned to en-GB — never the browser
+ * default locale (an en-US browser read "Dec 28, 2026"). Mirrors the
+ * opus `fmtDateGB` / DatePicker en-GB precedent; options unchanged.
+ */
+const DATE_LOCALE = 'en-GB';
+
 export function formatDate(value: string | null): string {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleString(undefined, {
+  return d.toLocaleString(DATE_LOCALE, {
     year: 'numeric',
     month: 'short',
     day: '2-digit',
@@ -32,7 +39,7 @@ export function formatDateOnly(value: string | null): string {
   if (!value) return '—';
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: '2-digit' });
+  return d.toLocaleDateString(DATE_LOCALE, { year: 'numeric', month: 'short', day: '2-digit' });
 }
 
 export function pretty(value: unknown): string {
