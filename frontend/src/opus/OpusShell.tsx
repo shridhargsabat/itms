@@ -16,7 +16,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { getRoles } from '@/api/client';
+import { getDashboardMetrics, getRoles } from '@/api/client';
 import { useMe } from '@/lib/useMe';
 import { isStaffUser } from '@/lib/roleLabel';
 import { visibleNavGroups, type NavChild } from '@/lib/nav';
@@ -90,6 +90,33 @@ const PRIMARY_FALLBACK_ICONS: Record<string, LucideIcon> = {
 };
 
 const PHONE_NAV_QUERY = '(max-width: 640px)';
+
+/**
+ * Open-ticket count pill for the Tickets nav item (D6): reuses the
+ * shared ['metrics'] query the Calm/Neu shells read (same key +
+ * queryFn + staleTime, so TanStack dedupes — no extra request),
+ * hidden at 0/undefined. aria-hidden keeps the link's accessible
+ * name exactly "Tickets" — the pill is visual-only.
+ *
+ * The inline maxWidth/overflow exemption overrides opus.css's
+ * `.op-tab span { max-width: 100%; overflow: hidden }` label rule:
+ * on the phone tab the badge is a span inside .op-tab, so without
+ * it the pill would be capped to the 20px icon wrapper and counts
+ * ≥10 would clip to one digit (gate t_ff89e353). Harmless on the
+ * desktop strip, where that rule does not apply.
+ */
+function TicketCountBadge({ count, className }: { count: number | undefined; className?: string }) {
+  if (!count) return null;
+  return (
+    <span
+      className={className ? `op-count ${className}` : 'op-count'}
+      style={{ maxWidth: 'none', overflow: 'visible' }}
+      aria-hidden="true"
+    >
+      {count}
+    </span>
+  );
+}
 
 /**
  * True at phone widths. The matchMedia gate mounts exactly ONE Primary
@@ -404,6 +431,9 @@ export default function OpusShell() {
   const [navFades, setNavFades] = useState({ left: false, right: false });
   const user = useMe();
   const roles = useQuery({ queryKey: ['roles'], queryFn: getRoles, staleTime: 30_000 });
+  // D6: open-ticket count from the existing shared metrics query (see TicketCountBadge).
+  const metrics = useQuery({ queryKey: ['metrics'], queryFn: getDashboardMetrics, staleTime: 60_000 });
+  const openTickets = metrics.data?.open_tickets;
   const groups = visibleNavGroups(user, roles.data);
   const visibleByPath = new Map<string, NavChild>();
   for (const g of groups) for (const c of g.children) visibleByPath.set(c.to, c);
@@ -622,6 +652,7 @@ export default function OpusShell() {
                 aria-current={current ? 'page' : undefined}
               >
                 {p.label}
+                {p.to === '/tickets' && <TicketCountBadge count={openTickets} />}
               </NavLink>
             );
           })}
@@ -796,7 +827,12 @@ export default function OpusShell() {
                   className={({ isActive }) => (isActive ? 'op-tab on' : 'op-tab')}
                   aria-current={current ? 'page' : undefined}
                 >
-                  <Icon className="h-5 w-5" aria-hidden="true" />
+                  <span className="relative inline-flex" style={{ overflow: 'visible' }} aria-hidden="true">
+                    <Icon className="h-5 w-5" />
+                    {p.to === '/tickets' && (
+                      <TicketCountBadge count={openTickets} className="absolute -top-1 -right-2" />
+                    )}
+                  </span>
                   <span>{p.label}</span>
                 </NavLink>
               );

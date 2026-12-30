@@ -22,16 +22,18 @@ afterEach(() => {
   window.matchMedia = origMatchMedia;
 });
 
-const { mockRoles, mockMe, mockFamily } = vi.hoisted(() => ({
+const { mockRoles, mockMe, mockFamily, mockMetrics } = vi.hoisted(() => ({
   mockRoles: vi.fn(),
   mockMe: vi.fn(),
   mockFamily: vi.fn(),
+  mockMetrics: vi.fn(),
 }));
 vi.mock('@/api/client', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/api/client')>();
   return {
     ...mod,
     getRoles: (...a: unknown[]) => mockRoles(...a),
+    getDashboardMetrics: (...a: unknown[]) => mockMetrics(...a),
     me: (...a: unknown[]) => mockMe(...a),
   };
 });
@@ -140,6 +142,8 @@ function renderPortal(path = '/portal') {
 beforeEach(() => {
   mockRoles.mockResolvedValue(ROLES);
   mockMe.mockRejectedValue(new TypeError('Failed to fetch'));
+  // D6 nav count query: resolve 0 (pill hidden) so motion tests never fetch.
+  mockMetrics.mockResolvedValue({ open_tickets: 0 });
   mockFamily.mockReturnValue('opus');
   localStorage.clear();
   sessionStorage.clear();
