@@ -43,8 +43,8 @@ describe('WhatsNewSheet', () => {
     expect(screen.getByText('Fix')).toBeTruthy();
     expect(screen.getByText('Feature')).toBeTruthy();
     // Grouped by Intl-formatted date (never raw ISO).
-    expect(screen.getByText('Dec 26, 2026')).toBeTruthy();
-    expect(screen.getByText('Dec 25, 2026')).toBeTruthy();
+    expect(screen.getByText('26 Dec 2026')).toBeTruthy();
+    expect(screen.getByText('25 Dec 2026')).toBeTruthy();
     expect(screen.queryByText('2026-12-26')).toBeNull();
     expect(screen.queryByText('2026-12-25')).toBeNull();
     // Escape hatch to the full-history page.
@@ -62,8 +62,8 @@ describe('WhatsNewSheet', () => {
       { sha: 'cc3', pr: 3, title: 'older change', date: '2026-12-24' },
     ];
     renderSheet(<WhatsNewSheet open build="itms-x" items={mixed} onClose={vi.fn()} />);
-    expect(screen.getAllByText('Dec 26, 2026')).toHaveLength(1);
-    expect(screen.getByText('Dec 24, 2026')).toBeTruthy();
+    expect(screen.getAllByText('26 Dec 2026')).toHaveLength(1);
+    expect(screen.getByText('24 Dec 2026')).toBeTruthy();
     expect(screen.getByText('First change')).toBeTruthy();
     expect(screen.getByText('Second change')).toBeTruthy();
   });

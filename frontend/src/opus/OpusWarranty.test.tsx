@@ -169,6 +169,8 @@ describe('OpusWarranty', () => {
   it('extends cover for a normal row and toasts on success', async () => {
     renderWarranty();
     const btn = await screen.findByRole('button', { name: /Extend cover for Dell Latitude 7440/ });
+    // fin3/N6: Extend is the outline button (prototype), never filled primary.
+    expect(btn.className).not.toContain('primary');
     fireEvent.click(btn);
     await waitFor(() => expect(mockExtend).toHaveBeenCalled());
     expect((mockExtend.mock.calls[0] as unknown[])[0]).toBe('w1');

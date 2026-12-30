@@ -5,7 +5,7 @@ import { ApiError, getPortalLicenses, releasePortalSeat } from '@/api/client';
 import type { PortalSeat } from '@/api/types';
 import { KeyRound } from 'lucide-react';
 import { OpusModal } from './OpusDialog';
-import { OpusEmptyState } from './ui';
+import { OpusEmptyState, licenseTypeLabel } from './ui';
 import {
   AskItDialog,
   type AskPreset,
@@ -97,7 +97,7 @@ export default function OpusPortalSoftware() {
                     <div>
                       <h2>{l.name}</h2>
                       <p>
-                        {l.license_type},{' '}
+                        {licenseTypeLabel(l.license_type)},{' '}
                         {l.free_seats > 0 ? `${l.free_seats} seat${l.free_seats === 1 ? '' : 's'} free now` : 'no free seats, so it needs approval'}
                       </p>
                     </div>

@@ -48,7 +48,7 @@ describe('Changelog (glass fallback view)', () => {
     // Newest-first date groups as h2s (Dec 28 before Dec 26 despite the
     // unsorted manifest), formatted, never raw ISO.
     const dateHeadings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(dateHeadings).toEqual(['Dec 28, 2026', 'Dec 26, 2026']);
+    expect(dateHeadings).toEqual(['28 Dec 2026', '26 Dec 2026']);
     expect(screen.queryByText('2026-12-28')).toBeNull();
 
     // Kind chips + PR refs; the no-kind item carries no chip.

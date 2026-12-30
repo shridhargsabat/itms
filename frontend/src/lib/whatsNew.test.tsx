@@ -88,8 +88,8 @@ describe('humaniseWhatsNewTitle', () => {
 
 describe('formatWhatsNewDate', () => {
   it('formats ISO dates with a stable Intl locale (no raw ISO in the UI)', () => {
-    expect(formatWhatsNewDate('2026-12-26')).toBe('Dec 26, 2026');
-    expect(formatWhatsNewDate('2026-01-05')).toBe('Jan 5, 2026');
+    expect(formatWhatsNewDate('2026-12-26')).toBe('26 Dec 2026');
+    expect(formatWhatsNewDate('2026-01-05')).toBe('5 Jan 2026');
   });
 
   it('same calendar day from a timestamp formats identically (grouping key)', () => {
@@ -112,7 +112,7 @@ describe('groupWhatsNewByDate + filterWhatsNewByKind (changelog page)', () => {
 
   it('groups by displayed date, newest first, undated last, preserving same-day order', () => {
     const groups = groupWhatsNewByDate(items);
-    expect(groups.map((g) => g.label)).toEqual(['Dec 28, 2026', 'Dec 26, 2026', '']);
+    expect(groups.map((g) => g.label)).toEqual(['28 Dec 2026', '26 Dec 2026', '']);
     expect(groups[0].items.map((i) => i.sha)).toEqual(['a1', 'c3']);
   });
 

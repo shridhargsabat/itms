@@ -20,7 +20,7 @@ import DatePicker from '@/components/DatePicker';
 import { FieldError, errProps } from '@/components/FieldError';
 import { OpusDrawer, OpusModal } from '@/opus/OpusDialog';
 import { AnimatedNumber, staggerProps, useMotionMode, useSlidingIndicator } from '@/motion';
-import { Badge, Find, Meter, OpusCheckbox, OpusEmptyState, OpusPagination, OpusToast, Who, fmtDateGB, useOpusToast } from '@/opus/ui';
+import { Badge, Find, Meter, OpusCheckbox, OpusEmptyState, OpusPagination, OpusToast, Who, fmtDateGB, licenseTypeLabel, useOpusToast } from '@/opus/ui';
 import { money } from '@/opus/money';
 import { useServerPagination } from '@/lib/usePagination';
 
@@ -57,9 +57,6 @@ const CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'JPY', 'AUD', 'SGD', 'AED'];
 const TYPES: LicenseType[] = ['SUBSCRIPTION', 'PERPETUAL', 'OPEN_SOURCE'];
 
 type Tab = 'all' | 'expiring' | 'expired';
-
-const typeLabel = (t: LicenseType) =>
-  t === 'OPEN_SOURCE' ? 'Open source' : t === 'PERPETUAL' ? 'Perpetual' : 'Subscription';
 
 const fmtMoney = (n: number | null | undefined, cur: string) =>
   n == null ? '—' : money(n, cur);
@@ -624,7 +621,7 @@ function LicenseRow({
         />
         <p className="op-lic-summary">{summary}</p>
         <p className="op-lic-factsline">
-          {[l.vendor, typeLabel(l.license_type), l.cost_per_seat != null ? `${fmtMoney(l.cost_per_seat, l.currency)}/seat` : null, expiryText, !l.active ? 'Inactive' : null]
+          {[l.vendor, licenseTypeLabel(l.license_type), l.cost_per_seat != null ? `${fmtMoney(l.cost_per_seat, l.currency)}/seat` : null, expiryText, !l.active ? 'Inactive' : null]
             .filter(Boolean)
             .join(' · ')}
         </p>
@@ -824,7 +821,7 @@ function LicenseDetailDrawer({
 
         <dl className="facts">
           <div><dt>Vendor</dt><dd>{fresh.vendor ?? '—'}</dd></div>
-          <div><dt>Type</dt><dd>{typeLabel(fresh.license_type)}</dd></div>
+          <div><dt>Type</dt><dd>{licenseTypeLabel(fresh.license_type)}</dd></div>
           <div><dt>Seats</dt><dd>{f.used}/{f.total} used</dd></div>
           <div>
             <dt>Cost per seat</dt>
@@ -1272,7 +1269,7 @@ function LicenseFormModal({
               value={type}
               disabled={pending}
               onChange={(v) => setType(v as LicenseType)}
-              options={TYPES.map((t) => ({ value: t, label: typeLabel(t) }))}
+              options={TYPES.map((t) => ({ value: t, label: licenseTypeLabel(t) }))}
             />
           </label>
         </div>

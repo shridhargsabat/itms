@@ -43,7 +43,7 @@ describe('OpusChangelog', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Changelog' })).toBeTruthy();
     expect(screen.getByText(/3 of 3 changes · build itms-abcdef12/)).toBeTruthy();
     const dates = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(dates).toEqual(['Dec 28, 2026', 'Dec 26, 2026']);
+    expect(dates).toEqual(['28 Dec 2026', '26 Dec 2026']);
     // Raw conventional prefix never renders.
     expect(screen.queryByText(/fix\(opus\):/)).toBeNull();
   });
