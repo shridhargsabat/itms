@@ -451,6 +451,10 @@
 [data-family="opus"] .op-btn.primary { background: var(--op-accent); color: var(--op-on-accent); border-color: var(--op-accent); }
 [data-family="opus"] .op-btn.primary:hover { filter: brightness(1.12); }
 [data-family="opus"] .op-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+/* R17/D16: ONE button-icon size (prototype base.css every icon 1.15em) —
+   outranks the h-4/h-5 utilities and lucide's 24px default so Devices,
+   Reports and Tickets buttons read the same. */
+[data-family="opus"] .op-btn svg { width: 1.15em; height: 1.15em; flex: none; }
 /* Control heights (audit #22): ONE height scale for every opus control —
    44px default (--op-ctl), 36px compact (--op-ctl-compact, toolbars and
    inline table/dismiss actions), one 12px radius (--op-radius). The shared
@@ -532,7 +536,11 @@
 }
 .dark[data-family="opus"] .op-login-google:hover { background: #1f1f1f !important; }
 [data-family="opus"] .op-badge { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-weight: 600; font-size: 13px; line-height: 1.25; border-radius: 999px; padding: 3px 10px; max-width: 100%; flex: none; }
-[data-family="opus"] .op-badge.neutral { color: var(--op-badge-neutral-fg); background: var(--op-badge-neutral-bg); font-weight: 500; }
+/* R1/D3 side effect: the unfilled neutral tone carries NO inline pill
+   padding, so its text aligns with the column header / card edge (filled
+   tones keep 3px 10px). This also retires the ticket-card first-badge
+   -10px compensation margin that existed only to cancel that padding. */
+[data-family="opus"] .op-badge.neutral { color: var(--op-badge-neutral-fg); background: var(--op-badge-neutral-bg); font-weight: 500; padding-inline: 0; }
 [data-family="opus"] .op-badge.info { color: var(--op-badge-info-fg); background: var(--op-badge-info-bg); }
 [data-family="opus"] .op-badge.success { color: var(--op-badge-success-fg); background: var(--op-badge-success-bg); }
 [data-family="opus"] .op-badge.warning { color: var(--op-badge-warning-fg); background: var(--op-badge-warning-bg); }
@@ -701,8 +709,8 @@
   overflow-wrap: anywhere;
 }
 [data-family="opus"] .op-text-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
-[data-family="opus"] .op-page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; margin-bottom: 28px; }
-[data-family="opus"] .op-page-head h1 { font-family: "Outfit Variable", sans-serif; font-size: clamp(30px, 4vw, 44px); font-weight: 600; letter-spacing: -0.02em; margin: 0; }
+[data-family="opus"] .op-page-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 24px; margin-bottom: 28px; }
+[data-family="opus"] .op-page-head h1 { font-family: "Outfit Variable", sans-serif; font-size: clamp(30px, 4vw, 44px); font-weight: 600; line-height: 1.15; letter-spacing: -0.02em; margin: 0; }
 [data-family="opus"] .op-page-head p { color: var(--op-soft); max-width: 60ch; margin: 6px 0 0; }
 [data-family="opus"] .op-alert {
   display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
@@ -961,7 +969,6 @@
 [data-family="opus"] .op-tkt-filter-sheet { display: grid; gap: 12px; }
 [data-family="opus"] .op-tkt-showtabs { min-width: 0; }
 [data-family="opus"] .op-tkt-card-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; color: var(--op-soft); }
-[data-family="opus"] .op-tkt-card-tags > .op-badge.neutral:first-child { margin-inline-start: -10px; }
 [data-family="opus"] .op-tkt-trunc { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; }
 [data-family="opus"] .op-tkt-trunc .op-text-btn { display: inline; }
 
@@ -1490,7 +1497,7 @@
 [data-family="opus"] .op-cmdb-panel { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); padding: 16px 18px; min-width: 0; box-sizing: border-box; }
 [data-family="opus"] .op-cmdb-side { display: grid; gap: 16px; min-width: 0; }
 [data-family="opus"] .op-cmdb-panelhead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-width: 0; }
-[data-family="opus"] .op-cmdb-panelhead h2 { font-size: 13px; font-weight: 650; margin: 0; }
+[data-family="opus"] .op-cmdb-panelhead h2 { font-size: 19px; font-weight: 600; color: var(--op-ink); margin: 0; }
 [data-family="opus"] .op-cmdb-relhead { padding-bottom: 12px; border-bottom: 1px solid var(--op-line); }
 [data-family="opus"] .op-cmdb-relcount { margin-inline-start: auto; font-size: 12px; white-space: nowrap; }
 [data-family="opus"] .op-cmdb-stack { margin-top: 12px; min-width: 0; }
@@ -1592,7 +1599,7 @@
 [data-family="opus"] .op-set-state-title { margin: 0; font-weight: 600; color: var(--op-ink); }
 [data-family="opus"] .op-set-headrow { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-width: 0; }
 [data-family="opus"] .op-set-headtext { min-width: 0; }
-[data-family="opus"] .op-set-h2 { font-size: 14px; font-weight: 650; margin: 0 0 8px; }
+[data-family="opus"] .op-set-h2 { font-size: 19px; font-weight: 600; margin: 0 0 8px; }
 [data-family="opus"] .op-set-theme { display: flex; align-items: center; gap: 10px; min-width: 0; }
 [data-family="opus"] .op-set-themeicon { width: 20px; height: 20px; color: var(--op-accent); flex: none; }
 [data-family="opus"] .op-set-themetext { min-width: 0; }
@@ -1671,7 +1678,7 @@
 [data-family="opus"] .op-acct { display: grid; gap: 16px; max-width: 448px; width: 100%; min-width: 0; }
 [data-family="opus"] .op-acct .op-page-head { margin-bottom: 0; }
 [data-family="opus"] .op-acct-panel { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); padding: 16px 20px; min-width: 0; box-sizing: border-box; }
-[data-family="opus"] .op-acct-name { font-size: 14px; font-weight: 650; margin: 0; overflow-wrap: anywhere; }
+[data-family="opus"] .op-acct-name { font-size: 19px; font-weight: 600; margin: 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-acct-email { color: var(--op-soft); margin: 2px 0 0; font-size: 12px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-acct-role { color: var(--op-soft); margin: 2px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; overflow-wrap: anywhere; }
 [data-family="opus"] .op-acct-form { display: grid; gap: 16px; padding: 20px; box-sizing: border-box; }
@@ -1733,7 +1740,7 @@
 [data-family="opus"] .op-scan-manbtn { flex-shrink: 0; min-height: 44px; }
 [data-family="opus"] .op-scan-run { padding: 16px 18px; }
 [data-family="opus"] .op-scan-runhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-[data-family="opus"] .op-scan-h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--op-soft); margin: 0; display: flex; align-items: center; gap: 6px; }
+[data-family="opus"] .op-scan-h2 { font-size: 19px; font-weight: 600; color: var(--op-ink); margin: 0; display: flex; align-items: center; gap: 6px; }
 [data-family="opus"] .op-scan-endbtn { min-height: var(--op-ctl-compact); padding: 4px 12px; }
 [data-family="opus"] .op-scan-stats { margin-top: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; text-align: center; min-width: 0; }
 [data-family="opus"] .op-scan-stat { border: 1px solid var(--op-line); border-radius: var(--op-radius); background: var(--op-surface); padding: 12px; min-width: 0; box-sizing: border-box; }
@@ -1784,7 +1791,7 @@
 [data-family="opus"] .op-auth-link:hover { text-decoration: underline; }
 [data-family="opus"] .op-auth-cta { text-decoration: none; justify-content: center; width: 100%; box-sizing: border-box; margin-top: 8px; }
 [data-family="opus"] .op-authfield { display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--op-ink); font-weight: 600; min-width: 0; }
-[data-family="opus"] .op-authinput { background: var(--op-surface); border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); padding: 8px 12px; font-size: 16px; color: var(--op-ink); width: 100%; min-height: var(--op-ctl); box-sizing: border-box; min-width: 0; font-family: inherit; }
+[data-family="opus"] .op-authinput { background: var(--op-surface); border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); padding: 8px 12px; font-size: 16px; color: var(--op-ink); width: 100%; min-height: var(--op-ctl); box-sizing: border-box; min-width: 0; font-family: inherit; font-weight: 400; }
 [data-family="opus"] .op-authinput:focus-visible { outline: 2px solid var(--op-focus); outline-offset: 1px; }
 [data-family="opus"] .op-authinput:disabled { opacity: 0.55; cursor: not-allowed; }
 [data-family="opus"] .op-authinput[aria-invalid="true"] { border-color: var(--op-bad); }
