@@ -359,7 +359,7 @@ export default function OpusOnboarding() {
                   {ev.person_name}
                 </button>
                 <p className="op-ppl-dateline">
-                  {dateLine(ev)} · <span className="op-ppl-email">{ev.person_email}</span>
+                  {dateLine(ev)} <span className="op-ppl-email">{ev.person_email}</span>
                 </p>
               </div>
               <span className="op-ppl-badges">

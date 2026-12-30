@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getInsightsToday } from '@/api/client';
 import type { TodayItem, UpcomingItem } from '@/api/types';
-import { AnimatedNumber, Collapsible, EmptyReveal, PageReveal, Stagger } from '@/motion';
+import { Collapsible, EmptyReveal, PageReveal, Stagger } from '@/motion';
 import { Choice } from '@/opus/ui';
 import { money } from '@/opus/money';
 
@@ -33,6 +33,17 @@ const TOPIC_LABELS: Record<string, string> = {
 
 /** Canonical chip key: the two People spellings collapse to one chip. */
 const canonicalTopic = (t: string) => (t === 'ONBOARDING' ? 'PEOPLE' : t);
+
+/**
+ * Headline count word, prototype-literal (Workspace.tsx NUMBER list):
+ * 0–10 spell out capitalised, larger counts fall back to the numeral.
+ * The 0 headline branch never renders the word ("Nothing needs you
+ * right now"), so 'No' only surfaces for direct helper callers.
+ */
+const NUMBER_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+export function todayCountWord(n: number): string {
+  return NUMBER_WORDS[n] ?? String(n);
+}
 
 const topicLabel = (t: string) => TOPIC_LABELS[t] ?? TOPIC_LABELS[canonicalTopic(t)] ?? t;
 
@@ -152,10 +163,7 @@ export default function OpusToday() {
               'Nothing needs you right now'
             ) : (
               <>
-                {/* Final text is the API count exactly (String format: no
-                    grouping drift); the effect only rewrites it per frame. */}
-                <AnimatedNumber value={n} format={String} />{' '}
-                {n === 1 ? 'thing needs you today' : 'things need you today'}
+                {todayCountWord(n)} {n === 1 ? 'thing needs you today' : 'things need you today'}
               </>
             )}
           </h1>

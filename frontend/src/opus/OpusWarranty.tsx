@@ -145,7 +145,7 @@ function GroupSection({ title, sub, items, staggerBase, assetById, isAdmin, exte
                     {note ? ` · ${note}` : ''}
                   </small>
                 </span>
-                <Badge v={a.days_left === null ? 'Ending soon' : a.days_left < 0 ? 'Expired' : a.days_left <= 30 ? 'Ending soon' : 'Covered'} />
+                <Badge v={a.days_left === null ? 'Ending soon' : a.days_left < 0 ? 'Expired' : a.days_left <= 90 ? 'Ending soon' : 'Covered'} />
                 {old || !isAdmin ? (
                   <button type="button" className="op-btn" onClick={() => onOpen(a)}>
                     {old ? 'Plan replacement' : 'View asset'}

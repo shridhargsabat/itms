@@ -490,6 +490,11 @@ describe('OpusShell phone bottom tab bar (#485)', () => {
     expect(badge).toBeTruthy();
     expect(badge?.style.maxWidth).toBe('none');
     expect(badge?.style.overflow).toBe('visible');
+    // N2: the pill anchors at the icon's upper-right (left/top), not
+    // right-anchored across the glyph, so the Tickets icon stays visible.
+    expect(badge?.className).toContain('left-3');
+    expect(badge?.className).toContain('-top-2');
+    expect(badge?.className).not.toContain('-right-2');
   });
 
   it('non-staff drops the Licenses tab and never gets Dashboard/Apps/Reports, even in the sheet', async () => {

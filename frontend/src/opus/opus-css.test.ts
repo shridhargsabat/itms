@@ -1486,6 +1486,9 @@ describe('opus parity Card D residuals (R5/R11/R24)', () => {
     expect(onboardingSrc).toContain('className="op-ppl-email"');
     const datelineAt = onboardingSrc.indexOf('op-ppl-dateline');
     expect(onboardingSrc.slice(datelineAt, datelineAt + 400)).not.toContain('overflowWrap');
+    // N3: the email span is display:block, so a " · " separator before
+    // it dangles at the end of the dateline — no separator may render.
+    expect(onboardingSrc.slice(datelineAt, datelineAt + 400)).not.toContain('· <span className="op-ppl-email"');
   });
 
   it('R11: the lane ink rule is dropped at phone width only (desktop lanes keep border-top)', () => {
@@ -1807,5 +1810,31 @@ describe('opus.css D12 group layout (prototype .group + .decide)', () => {
     expect(block).toContain('.op-warr-group > .op-pager { grid-column: 1; }');
     expect(block).toContain('.op-apps-row { grid-template-columns: minmax(0, 1fr); }');
     expect(block).toContain('.op-apps-group { grid-template-columns: minmax(0, 1fr); }');
+  });
+});
+
+describe('final review fixes 1 (D20/N2)', () => {
+  it('D20: What\'s-new sheet uses only defined tokens (no --op-muted / --op-ink-2)', () => {
+    expect(css).not.toContain('--op-muted');
+    expect(css).not.toContain('--op-ink-2');
+    // The replacement token is really defined in the token block(s).
+    expect(css).toMatch(/--op-soft:\s*#[0-9a-fA-F]{3,8}/);
+    for (const sel of ['.op-wn-build', '.op-wn-empty', '.op-wn-date', '.op-wn-pr']) {
+      const body = css.match(new RegExp(`\\[data-family="opus"\\] \\${sel}\\s*{([^}]*)}`))?.[1] ?? '';
+      expect(body, sel).toContain('color: var(--op-soft)');
+    }
+    // Items keep full ink — the date/build text reads quieter than them.
+    const itemBody = css.match(/\[data-family="opus"\] \.op-wn-item\s*{([^}]*)}/)?.[1] ?? '';
+    expect(itemBody).toContain('color: var(--op-ink)');
+  });
+
+  it('N2: phone tab count pill is smaller than the desktop nav pill', () => {
+    const tabBody = css.match(/\[data-family="opus"\] \.op-tabbar \.op-count\s*{([^}]*)}/)?.[1] ?? '';
+    expect(tabBody).toContain('font-size: 10px');
+    expect(tabBody).toContain('padding: 1px 5px');
+    // Desktop pill size is unchanged.
+    const baseBody = css.match(/\[data-family="opus"\] \.op-count\s*{([^}]*)}/)?.[1] ?? '';
+    expect(baseBody).toContain('font-size: 13px');
+    expect(baseBody).toContain('padding: 1px 7px');
   });
 });

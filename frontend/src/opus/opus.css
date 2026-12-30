@@ -304,6 +304,11 @@
   margin-inline-start: 2px; padding: 1px 7px; border-radius: 10px;
   background: var(--op-accent); color: var(--op-on-accent); font-size: 13px; font-weight: 600;
 }
+/* Phone tab count (N2): a smaller pill anchored at the tab icon's
+   upper-right (the badge's left/top utilities position it there) so a
+   two-digit count overlaps only the icon corner instead of covering
+   the whole glyph. Desktop nav keeps the base .op-count size. */
+[data-family="opus"] .op-tabbar .op-count { font-size: 10px; padding: 1px 5px; line-height: 1.5; }
 [data-family="opus"] .op-iconbtn {
   display: grid; place-items: center; width: var(--op-ctl); height: var(--op-ctl);
   border-radius: var(--op-radius); color: var(--op-ink); background: transparent; border: 0; cursor: pointer; flex: none;
@@ -658,14 +663,14 @@
 [data-family="opus"] .op-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 
 /* — What's new sheet (WhatsNewSheet) — */
-[data-family="opus"] .op-wn-build { margin: 0; font-size: 12px; color: var(--op-muted); }
-[data-family="opus"] .op-wn-empty { margin: 0; font-size: 14px; color: var(--op-ink-2, var(--op-muted)); }
+[data-family="opus"] .op-wn-build { margin: 0; font-size: 12px; color: var(--op-soft); }
+[data-family="opus"] .op-wn-empty { margin: 0; font-size: 14px; color: var(--op-soft); }
 [data-family="opus"] .op-wn-list { display: grid; gap: 16px; max-height: min(58dvh, 520px); overflow-y: auto; padding-right: 4px; }
-[data-family="opus"] .op-wn-date { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--op-muted); }
+[data-family="opus"] .op-wn-date { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--op-soft); }
 [data-family="opus"] .op-wn-items { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
 [data-family="opus"] .op-wn-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; font-size: 14px; line-height: 1.45; color: var(--op-ink); }
 [data-family="opus"] .op-wn-chip { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--op-tint); color: var(--op-ink); border: 1px solid var(--op-line, var(--op-tint)); }
-[data-family="opus"] .op-wn-pr { font-size: 12px; color: var(--op-muted); }
+[data-family="opus"] .op-wn-pr { font-size: 12px; color: var(--op-soft); }
 
 /* — Today (landing) — */
 [data-family="opus"] .op-today { display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; }
