@@ -156,12 +156,49 @@ describe('OpusToday', () => {
     expect(await screen.findByRole('heading', { name: '1 thing needs you today' })).toBeTruthy();
   });
 
-  it('empty state: nothing-needs-you headline + caught-up row', async () => {
+  it('empty state: nothing-needs-you headline + caught-up row, Coming up section present at zero', async () => {
     mockToday.mockResolvedValue({ savings_basis: 'assigned', items: [], upcoming: [] });
     renderToday();
     expect(await screen.findByRole('heading', { name: 'Nothing needs you right now' })).toBeTruthy();
     expect(screen.getByText('You are all caught up')).toBeTruthy();
-    expect(screen.queryByText('Coming up in the next two weeks')).toBeNull();
+    // R22: section renders even with no upcoming items (heading + empty list).
+    expect(screen.getByText('Coming up in the next two weeks')).toBeTruthy();
+    expect(document.querySelector('[data-mo-check]')).toBeNull();
+  });
+
+  it('empty state: canonical topic chip row renders with 0 counts and All pressed', async () => {
+    mockToday.mockResolvedValue({ savings_basis: 'assigned', items: [], upcoming: [] });
+    renderToday();
+    await screen.findByRole('heading', { name: 'Nothing needs you right now' });
+    const all = screen.getByRole('button', { name: /all\s*0/i });
+    expect(all.getAttribute('aria-pressed')).toBe('true');
+    for (const label of ['People', 'Tickets', 'Licenses', 'Warranty', 'Apps']) {
+      const chip = screen.getByRole('button', { name: new RegExp(`${label}\\s*0`, 'i') });
+      expect(chip.getAttribute('aria-pressed')).toBe('false');
+    }
+  });
+
+  it('empty state: selecting a zero-count topic is inert-safe and All returns', async () => {
+    mockToday.mockResolvedValue({ savings_basis: 'assigned', items: [], upcoming: [] });
+    renderToday();
+    await screen.findByRole('heading', { name: 'Nothing needs you right now' });
+    fireEvent.click(screen.getByRole('button', { name: /people\s*0/i }));
+    // No crash / blank page: empty state + chip row still reachable.
+    expect(screen.getByRole('heading', { name: 'Nothing needs you right now' })).toBeTruthy();
+    expect(screen.getByText('You are all caught up')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /people\s*0/i }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /all\s*0/i }));
+    expect(screen.getByRole('button', { name: /all\s*0/i }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('You are all caught up')).toBeTruthy();
+  });
+
+  it('hero date uses ink, not op-quiet soft (R6 Today half)', async () => {
+    renderToday();
+    const heading = await screen.findByRole('heading', { name: '3 things need you today' });
+    const date = heading.closest('header')?.querySelector('p');
+    expect(date).not.toBeNull();
+    expect(date?.className ?? '').not.toContain('op-quiet');
+    expect(date?.textContent ?? '').not.toBe('');
   });
 
   it('error state: inline role=alert with retry inside the page', async () => {
@@ -228,19 +265,17 @@ describe('OpusToday', () => {
     expect(panel?.hasAttribute('inert')).toBe(false);
   });
 
-  it('full motion: all-caught-up empty state carries the drawn tick inside EmptyReveal', async () => {
+  it('full motion: all-caught-up empty state has no check icon (R22) inside EmptyReveal', async () => {
     setMotionMode('full');
     restoreIO = mockIntersectionObserver();
     mockToday.mockResolvedValue({ savings_basis: 'assigned', items: [], upcoming: [] });
     renderToday();
     expect(await screen.findByText('You are all caught up')).toBeTruthy();
-    const check = document.querySelector('[data-mo-check]');
-    expect(check).not.toBeNull();
-    expect(check?.querySelector('path.mo-draw-path')).not.toBeNull();
-    expect(check?.closest('[data-mo-empty]')).not.toBeNull();
+    expect(document.querySelector('[data-mo-check]')).toBeNull();
+    expect(screen.getByText('You are all caught up').closest('[data-mo-empty]')).not.toBeNull();
   });
 
-  it('reduced motion: no stagger items, exact count text, content present, tick static-by-CSS', async () => {
+  it('reduced motion: no stagger items, exact count text, content present', async () => {
     setMotionMode('reduced');
     restoreIO = mockIntersectionObserver();
     renderToday();
@@ -253,12 +288,13 @@ describe('OpusToday', () => {
     expect(document.getElementById('op-today-upcoming')?.getAttribute('data-open')).toBe('false');
   });
 
-  it('reduced motion: empty state shows the tick and copy with no entrance items', async () => {
+  it('reduced motion: empty state shows copy with no check icon and no entrance items', async () => {
     setMotionMode('reduced');
     mockToday.mockResolvedValue({ savings_basis: 'assigned', items: [], upcoming: [] });
     renderToday();
     expect(await screen.findByText('You are all caught up')).toBeTruthy();
-    expect(document.querySelector('[data-mo-check] path')).not.toBeNull();
+    expect(document.querySelector('[data-mo-check]')).toBeNull();
+    expect(document.querySelector('path.mo-draw-path')).toBeNull();
     expect(document.querySelectorAll('[data-mo-item]')).toHaveLength(0);
     expect(document.querySelector('[data-mo-number]')).toBeNull();
   });

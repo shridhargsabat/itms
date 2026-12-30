@@ -651,6 +651,18 @@
 
 /* — Today (landing) — */
 [data-family="opus"] .op-today { display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; }
+/* Desktop-only full-height panel: at zero items the content-driven row
+   collapsed to ~57% of the viewport. The min-height fills the viewport
+   below the sticky top bar (row --op-ctl + 10px top/bottom padding + 1px
+   border = +21px, plus the safe-area top inset the bar carries), minus
+   the always-rendered Coming-up section below it at zero items
+   (.op-ahead padding 56px + 96px, h2 26px line + 20px margin ≈ 212px) —
+   so the empty page ends exactly at the viewport bottom with no added
+   scrollbar. Gated >860px, where the 2-col grid lives; the ≤860px
+   single-column layout (incl. phones) is untouched. */
+@media (min-width: 861px) {
+  [data-family="opus"] .op-today { min-height: calc(100dvh - (var(--op-ctl) + 21px + env(safe-area-inset-top, 0px)) - 212px); }
+}
 [data-family="opus"] .op-today > header {
   background: var(--op-field); color: var(--op-ink);
   padding: clamp(32px, 6vw, 88px) max(4vw, 16px);
