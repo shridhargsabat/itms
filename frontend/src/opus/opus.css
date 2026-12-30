@@ -659,6 +659,17 @@
 
 /* — Today (landing) — */
 [data-family="opus"] .op-today { display: grid; grid-template-columns: minmax(300px, 5fr) 7fr; }
+/* Desktop-only full-height panel (prototype-literal ruling): the peach
+   hero fills the viewport below the sticky top bar (row --op-ctl + 10px
+   top/bottom padding + 1px border = +21px, plus the safe-area top inset
+   the bar carries) in BOTH the empty and populated states. The
+   always-rendered Coming-up section (.op-ahead) then sits BELOW the fold
+   and the page scrolls to it — it is not reserved for in the min-height.
+   Gated >860px, where the 2-col grid lives; the ≤860px single-column
+   layout (incl. phones) is untouched. */
+@media (min-width: 861px) {
+  [data-family="opus"] .op-today { min-height: calc(100dvh - (var(--op-ctl) + 21px + env(safe-area-inset-top, 0px))); }
+}
 [data-family="opus"] .op-today > header {
   background: var(--op-field); color: var(--op-ink);
   padding: clamp(32px, 6vw, 88px) max(4vw, 16px);

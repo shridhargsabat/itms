@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getInsightsToday } from '@/api/client';
 import type { TodayItem, UpcomingItem } from '@/api/types';
 import { AnimatedNumber, Collapsible, EmptyReveal, PageReveal, Stagger } from '@/motion';
-import { AnimatedCheck, Choice } from '@/opus/ui';
+import { Choice } from '@/opus/ui';
 import { money } from '@/opus/money';
 
 /**
@@ -14,15 +14,32 @@ import { money } from '@/opus/money';
  * consume in later slices (glass Tickets already does).
  */
 
+/**
+ * Every topic/kind string `backend/src/routes/insights.rs` can emit:
+ * item topics PEOPLE/TICKETS/LICENSES/WARRANTY/APPS and upcoming kinds
+ * ONBOARDING/RENEWAL/WARRANTY. Both PEOPLE (item spelling) and
+ * ONBOARDING (upcoming spelling) label as "People"; RENEWAL labels as
+ * "Renewals" — no raw enum may reach the UI.
+ */
 const TOPIC_LABELS: Record<string, string> = {
+  PEOPLE: 'People',
+  ONBOARDING: 'People',
   TICKETS: 'Tickets',
   LICENSES: 'Licenses',
   WARRANTY: 'Warranty',
   APPS: 'Apps',
-  ONBOARDING: 'People',
+  RENEWAL: 'Renewals',
 };
 
-const topicLabel = (t: string) => TOPIC_LABELS[t] ?? t;
+/** Canonical chip key: the two People spellings collapse to one chip. */
+const canonicalTopic = (t: string) => (t === 'ONBOARDING' ? 'PEOPLE' : t);
+
+const topicLabel = (t: string) => TOPIC_LABELS[t] ?? TOPIC_LABELS[canonicalTopic(t)] ?? t;
+
+/** Canonical chip row at zero items (prototype screenshot): every topic
+ *  shown with a 0 count so the filter row never disappears. Keys are the
+ *  backend item-topic spellings (PEOPLE first, matching insights order). */
+const EMPTY_TOPICS = ['PEOPLE', 'TICKETS', 'LICENSES', 'WARRANTY', 'APPS'];
 
 function savingsLine(item: TodayItem): string | null {
   if (item.savings == null) return null;
@@ -78,14 +95,19 @@ export default function OpusToday() {
   const q = useQuery({ queryKey: ['insights-today'], queryFn: getInsightsToday });
 
   const items = useMemo(() => q.data?.items ?? [], [q.data]);
-  const topics = useMemo(() => [...new Set(items.map((i) => i.topic))], [items]);
-  const current = topic !== 'All' && topics.includes(topic) ? topic : 'All';
-  const shown = items.filter((i) => current === 'All' || i.topic === current);
+  const topics = useMemo(() => [...new Set(items.map((i) => canonicalTopic(i.topic)))], [items]);
+  // At zero items the observed set is empty; fall back to the canonical
+  // topics so the chip row renders (all counts 0). Selecting one only
+  // filters `shown` (still empty) — the n===0 empty state below is keyed
+  // on the item count, not the filter, so it can never blank the page.
+  const displayTopics = items.length === 0 ? EMPTY_TOPICS : topics;
+  const current = topic !== 'All' && displayTopics.includes(topic) ? topic : 'All';
+  const shown = items.filter((i) => current === 'All' || canonicalTopic(i.topic) === current);
   const counts = useMemo(() => {
     const c: Partial<Record<string, number>> = { All: items.length };
-    for (const t of topics) c[t] = items.filter((i) => i.topic === t).length;
+    for (const t of displayTopics) c[t] = items.filter((i) => canonicalTopic(i.topic) === t).length;
     return c;
-  }, [items, topics]);
+  }, [items, displayTopics]);
   const groups = useMemo(() => groupUpcoming(q.data?.upcoming ?? []), [q.data]);
 
   if (q.isPending) {
@@ -122,7 +144,7 @@ export default function OpusToday() {
     <>
       <div className="op-today">
         <PageReveal as="header">
-          <p className="op-quiet" style={{ margin: 0 }}>
+          <p style={{ margin: 0 }}>
             {new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
           </p>
           <h1>
@@ -137,16 +159,14 @@ export default function OpusToday() {
               </>
             )}
           </h1>
-          {n > 0 && (
-            <Choice
-              label="Topic"
-              options={['All', ...topics]}
-              value={current}
-              onChange={setTopic}
-              counts={counts}
-              optionLabels={{ All: 'All', ...Object.fromEntries(topics.map((t) => [t, topicLabel(t)])) }}
-            />
-          )}
+          <Choice
+            label="Topic"
+            options={['All', ...displayTopics]}
+            value={current}
+            onChange={setTopic}
+            counts={counts}
+            optionLabels={{ All: 'All', ...Object.fromEntries(displayTopics.map((t) => [t, topicLabel(t)])) }}
+          />
         </PageReveal>
         {/* No replayKey: a background refetch keeps the same nodes, so the
             cascade never replays (plan B5 rule 6). Stagger caps animated
@@ -172,7 +192,6 @@ export default function OpusToday() {
           {n === 0 && (
             <li>
               <EmptyReveal>
-                <AnimatedCheck />
                 <b>You are all caught up</b>
                 <p>Overdue tickets, leavers, renewals and risky apps will appear here.</p>
               </EmptyReveal>
@@ -181,9 +200,12 @@ export default function OpusToday() {
         </Stagger>
       </div>
 
-      {groups.length > 0 && (
-        <section className="op-ahead">
-          <h2>Coming up in the next two weeks</h2>
+      {/* Always rendered (prototype parity): at zero upcoming items the
+          section is just the heading over an empty list — no invented copy.
+          The Hide/Show toggle only exists when there is something to hide. */}
+      <section className="op-ahead">
+        <h2>Coming up in the next two weeks</h2>
+        {groups.length > 0 && (
           <button
             type="button"
             className="op-text-btn"
@@ -194,7 +216,8 @@ export default function OpusToday() {
           >
             {aheadOpen ? 'Hide upcoming' : 'Show upcoming'}
           </button>
-          <Collapsible open={aheadOpen} id="op-today-upcoming">
+        )}
+        <Collapsible open={aheadOpen} id="op-today-upcoming">
             {/* Inline styles replicate opus.css `.op-ahead > ol` / `> li`
                 (direct-child selectors the Collapsible wrapper breaks;
                 opus.css is outside this card's owned files). */}
@@ -228,8 +251,7 @@ export default function OpusToday() {
               ))}
             </ol>
           </Collapsible>
-        </section>
-      )}
+      </section>
     </>
   );
 }
