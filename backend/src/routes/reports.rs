@@ -226,9 +226,9 @@ pub async fn report_by_id(
     let (columns, rows, summary) = run_report(&state.pool, meta.id, days).await?;
     let today = Utc::now().date_naive();
     let generated_for = if meta.dated {
-        format!("Last {days} days, up to {}", today.format("%b %-d, %Y"))
+        format!("Last {days} days, up to {}", today.format("%-d %b %Y"))
     } else {
-        format!("As of {}", today.format("%b %-d, %Y"))
+        format!("As of {}", today.format("%-d %b %Y"))
     };
     Ok(Json(ReportResponse {
         id: meta.id.to_string(),
@@ -1262,7 +1262,19 @@ mod tests {
         assert_eq!(tp.title, "Team performance");
         assert_eq!(tp.group, "Tickets");
         assert!(tp.dated);
-        assert!(tp.generated_for.starts_with("Last 28 days, up to "), "{}", tp.generated_for);
+        // Day-first en-GB date (R21/D24): "up to 30 Dec 2026", never
+        // month-first "Dec 30, 2026" (+1d covers a midnight-boundary run).
+        let day_first = |offset: i64| {
+            (Utc::now().date_naive() + Duration::days(offset))
+                .format("%-d %b %Y")
+                .to_string()
+        };
+        assert!(
+            tp.generated_for == format!("Last 28 days, up to {}", day_first(0))
+                || tp.generated_for == format!("Last 28 days, up to {}", day_first(1)),
+            "{}",
+            tp.generated_for
+        );
         let col_names: Vec<(&str, &str)> = tp.columns.iter().map(|c| (c.name.as_str(), c.col_type.as_str())).collect();
         assert_eq!(
             col_names,
@@ -1283,7 +1295,12 @@ mod tests {
         // 7d window still contains the recent seeds; the 40d decoy stays out.
         let tp7 = b3_call(&state, "team-performance", Some("7")).await;
         assert_eq!(b3_find(&tp7, 0, &agent_name)[1], json!(2));
-        assert!(tp7.generated_for.starts_with("Last 7 days, up to "));
+        assert!(
+            tp7.generated_for == format!("Last 7 days, up to {}", day_first(0))
+                || tp7.generated_for == format!("Last 7 days, up to {}", day_first(1)),
+            "{}",
+            tp7.generated_for
+        );
 
         // ══ problem-types ══
         let pt = b3_call(&state, "problem-types", Some("28")).await;
@@ -1321,7 +1338,12 @@ mod tests {
         let ar = b3_call(&state, "asset-register", None).await;
         assert_eq!(ar.group, "Devices");
         assert!(!ar.dated);
-        assert!(ar.generated_for.starts_with("As of "), "{}", ar.generated_for);
+        assert!(
+            ar.generated_for == format!("As of {}", day_first(0))
+                || ar.generated_for == format!("As of {}", day_first(1)),
+            "{}",
+            ar.generated_for
+        );
         let a1 = b3_find(&ar, 0, &tag1).clone();
         assert_eq!(a1[1], json!("LAPTOP"));
         assert_eq!(a1[2], json!(asset_name));
