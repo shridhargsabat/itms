@@ -1042,8 +1042,16 @@ describe('opus.css unified semantic badge (audit #9/#10, t_56f7e924)', () => {
     expect(css).not.toMatch(/\.op-badge\.(good|warn|bad|mute)\b/);
   });
 
-  it('neutral badge is unfilled with 500 weight (D3)', () => {
+  it('neutral badge is unfilled with 500 weight (D3) and zero inline padding (R1)', () => {
     expect(css).toMatch(/\.op-badge\.neutral\s*{[^}]*background:\s*var\(--op-badge-neutral-bg\)[^}]*font-weight:\s*500;/s);
+    // R1: with the fill gone the pill's 10px inline padding stepped the
+    // text ~8px right of its column header — the neutral tone drops it,
+    // while filled tones keep the shared pill padding from .op-badge.
+    expect(css).toMatch(/\.op-badge\.neutral\s*{[^}]*padding-inline:\s*0;/s);
+    expect(ruleBody('op-badge')).toContain('padding: 3px 10px');
+    for (const tone of ['info', 'success', 'warning', 'danger']) {
+      expect(css).not.toMatch(new RegExp(`\\.op-badge\\.${tone}\\s*{[^}]*padding-inline:\\s*0`));
+    }
   });
 
   it('info badge sits on --op-surface on tinted/selected surfaces (D33)', () => {
@@ -1139,6 +1147,45 @@ describe('opus.css page titles (audit #16)', () => {
     expect(src).not.toContain('.op-reports-nav h1');
     expect(css).not.toContain('.op-reports-nav h1');
     expect(css).toMatch(/\.op-reports-article > header h2 \{[^}]*font-weight: 600;/);
+  });
+});
+
+describe('opus.css parity residuals R16/R17/R19/R28 (post-opus verify)', () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+  const read = (f: string) => readFileSync(resolve(dir, f), 'utf8');
+
+  it('R16/D14: page head is top-aligned and the h1 carries line-height 1.15', () => {
+    expect(css).toMatch(/\.op-page-head\s*{[^}]*align-items:\s*flex-start;/s);
+    expect(css).not.toMatch(/\.op-page-head\s*{[^}]*align-items:\s*center;/s);
+    expect(css).toMatch(/\.op-page-head h1\s*{[^}]*line-height:\s*1\.15;/s);
+  });
+
+  it('R17/D16: one 1.15em icon rule inside .op-btn, outranking utilities', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-btn svg\s*{\s*width:\s*1\.15em;\s*height:\s*1\.15em;\s*flex:\s*none;\s*}/);
+  });
+
+  it('R17/D16: Open Assets uses the assets Monitor icon, not the done check-circle', () => {
+    const src = read('OpusWarranty.tsx');
+    expect(src).toContain('<Monitor aria-hidden="true" /> Open Assets');
+    expect(src).not.toContain('CheckCircle2');
+  });
+
+  it('R19/D18: CMDB/Settings/Account/Scan section headings are 19px/600 ink, sentence case', () => {
+    for (const sel of ['.op-cmdb-panelhead h2', '.op-set-h2', '.op-acct-name', '.op-scan-h2']) {
+      const body = css.match(new RegExp(`${sel.replace(/[.*+^${}()|[\]\\]/g, '\\$&')}\\s*{([^}]*)}`))?.[1] ?? '';
+      expect(body, sel).toContain('font-size: 19px');
+      expect(body, sel).toContain('font-weight: 600');
+      expect(body, sel).not.toContain('text-transform: uppercase');
+    }
+    // Scan heading specifically drops the uppercase/soft-label treatment.
+    expect(ruleBody('op-scan-h2')).toContain('color: var(--op-ink)');
+    expect(ruleBody('op-scan-h2')).not.toContain('letter-spacing');
+  });
+
+  it('R28/D30: login inputs render placeholder + typed text at weight 400', () => {
+    expect(css).toMatch(/\.op-authinput\s*{[^}]*font-weight:\s*400;/s);
+    // The 600 field LABEL stays — only the input itself normalises.
+    expect(ruleBody('op-authfield')).toContain('font-weight: 600');
   });
 });
 
@@ -1481,10 +1528,10 @@ describe('opus.css page composition D5/D10/D11 (prototype parity)', () => {
     expect(card).not.toContain('border: 1px solid var(--op-line)');
     expect(css).toMatch(/\[data-family="opus"\] \.op-tkt-card:hover\s*{\s*background:\s*var\(--op-field\);\s*}/);
     expect(css).toMatch(/\[data-family="opus"\] \.op-tkt-card \.op-face\s*{\s*background:\s*var\(--op-surface\);\s*}/);
-    // Phone cards: an unfilled neutral first badge has no pill edge, so its
-    // 10px pill padding would step its icon in from the title edge — pull
-    // the first neutral badge back by that padding (filled pills keep it).
-    expect(css).toMatch(/\[data-family="opus"\] \.op-tkt-card-tags > \.op-badge\.neutral:first-child\s*{\s*margin-inline-start:\s*-10px;\s*}/);
+    // R1: the unfilled neutral tone now carries zero inline padding, so
+    // the first-badge -10px compensation margin is gone (it existed only
+    // to cancel the old pill padding); filled pills keep their padding.
+    expect(css).not.toMatch(/\.op-tkt-card-tags > \.op-badge\.neutral:first-child/);
   });
 
   it('D11: above 860px board lanes are a fixed 4-column grid with no top rule or inner scroll', () => {
