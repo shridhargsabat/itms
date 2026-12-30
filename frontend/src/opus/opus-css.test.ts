@@ -1552,11 +1552,13 @@ describe('opus.css page composition D5/D10/D11 (prototype parity)', () => {
   });
 });
 
-describe('opus.css Today full-height panel (empty-state parity)', () => {
-  it('desktop-only (>860px) .op-today min-height fills the viewport below the top bar', () => {
+describe('opus.css Today full-height panel (prototype-literal hero)', () => {
+  it('desktop-only (>860px) .op-today min-height fills the viewport below the top bar (no 212px reservation)', () => {
     expect(css).toMatch(
-      /@media \(min-width: 861px\)\s*{\s*\[data-family="opus"\] \.op-today\s*{\s*min-height:\s*calc\(100dvh - \(var\(--op-ctl\) \+ 21px \+ env\(safe-area-inset-top, 0px\)\) - 212px\);\s*}\s*}/,
+      /@media \(min-width: 861px\)\s*{\s*\[data-family="opus"\] \.op-today\s*{\s*min-height:\s*calc\(100dvh - \(var\(--op-ctl\) \+ 21px \+ env\(safe-area-inset-top, 0px\)\)\);\s*}\s*}/,
     );
+    // The old Coming-up reservation is gone from the whole sheet.
+    expect(css).not.toContain('212px');
     // Exactly one .op-today min-height in the sheet, and it is the desktop one.
     expect(css.match(/\.op-today\s*{[^}]*min-height/g) ?? []).toHaveLength(1);
     // The base rule carries no min-height (content-driven below the gate).

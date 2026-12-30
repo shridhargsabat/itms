@@ -14,19 +14,32 @@ import { money } from '@/opus/money';
  * consume in later slices (glass Tickets already does).
  */
 
+/**
+ * Every topic/kind string `backend/src/routes/insights.rs` can emit:
+ * item topics PEOPLE/TICKETS/LICENSES/WARRANTY/APPS and upcoming kinds
+ * ONBOARDING/RENEWAL/WARRANTY. Both PEOPLE (item spelling) and
+ * ONBOARDING (upcoming spelling) label as "People"; RENEWAL labels as
+ * "Renewals" — no raw enum may reach the UI.
+ */
 const TOPIC_LABELS: Record<string, string> = {
+  PEOPLE: 'People',
+  ONBOARDING: 'People',
   TICKETS: 'Tickets',
   LICENSES: 'Licenses',
   WARRANTY: 'Warranty',
   APPS: 'Apps',
-  ONBOARDING: 'People',
+  RENEWAL: 'Renewals',
 };
 
-const topicLabel = (t: string) => TOPIC_LABELS[t] ?? t;
+/** Canonical chip key: the two People spellings collapse to one chip. */
+const canonicalTopic = (t: string) => (t === 'ONBOARDING' ? 'PEOPLE' : t);
+
+const topicLabel = (t: string) => TOPIC_LABELS[t] ?? TOPIC_LABELS[canonicalTopic(t)] ?? t;
 
 /** Canonical chip row at zero items (prototype screenshot): every topic
- *  shown with a 0 count so the filter row never disappears. */
-const EMPTY_TOPICS = ['ONBOARDING', 'TICKETS', 'LICENSES', 'WARRANTY', 'APPS'];
+ *  shown with a 0 count so the filter row never disappears. Keys are the
+ *  backend item-topic spellings (PEOPLE first, matching insights order). */
+const EMPTY_TOPICS = ['PEOPLE', 'TICKETS', 'LICENSES', 'WARRANTY', 'APPS'];
 
 function savingsLine(item: TodayItem): string | null {
   if (item.savings == null) return null;
@@ -82,17 +95,17 @@ export default function OpusToday() {
   const q = useQuery({ queryKey: ['insights-today'], queryFn: getInsightsToday });
 
   const items = useMemo(() => q.data?.items ?? [], [q.data]);
-  const topics = useMemo(() => [...new Set(items.map((i) => i.topic))], [items]);
+  const topics = useMemo(() => [...new Set(items.map((i) => canonicalTopic(i.topic)))], [items]);
   // At zero items the observed set is empty; fall back to the canonical
   // topics so the chip row renders (all counts 0). Selecting one only
   // filters `shown` (still empty) — the n===0 empty state below is keyed
   // on the item count, not the filter, so it can never blank the page.
   const displayTopics = items.length === 0 ? EMPTY_TOPICS : topics;
   const current = topic !== 'All' && displayTopics.includes(topic) ? topic : 'All';
-  const shown = items.filter((i) => current === 'All' || i.topic === current);
+  const shown = items.filter((i) => current === 'All' || canonicalTopic(i.topic) === current);
   const counts = useMemo(() => {
     const c: Partial<Record<string, number>> = { All: items.length };
-    for (const t of displayTopics) c[t] = items.filter((i) => i.topic === t).length;
+    for (const t of displayTopics) c[t] = items.filter((i) => canonicalTopic(i.topic) === t).length;
     return c;
   }, [items, displayTopics]);
   const groups = useMemo(() => groupUpcoming(q.data?.upcoming ?? []), [q.data]);
