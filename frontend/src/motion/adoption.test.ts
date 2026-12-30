@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url';
  * C15 motion adoption enforcement (plan B5 + §D C15).
  *
  * Fails on, outside the approved boundaries:
- * a. a `motion/react` import (allowed: src/motion/**, DataTable, LabelPrinter)
+ * a. a `motion/react` import, incl. subpaths (`motion/react/dom`) and
+ *    dynamic `import('motion/react')` (allowed: src/motion/**, DataTable,
+ *    LabelPrinter)
  * b. a `@keyframes` declaration outside src/motion/*.css
  * c. raw millisecond animation durations in TS/TSX (numeric `duration:` /
  *    `delay:`, literal animationDuration/Delay, Tailwind `duration-<n>` /
@@ -73,13 +75,18 @@ function hits(source: string, re: RegExp): number[] {
 
 const inMotionDir = (p: string) => p.startsWith('motion/');
 
-/** Rule a — motion/react imports outside src/motion + legacy presets. */
+/** Rule a — motion/react imports outside src/motion + legacy presets.
+ *  Covers static `from 'motion/react[/…]'`, side-effect imports, dynamic
+ *  `import('motion/react…')` and `require('motion/react…')`, any quote
+ *  style. `motion/reactfoo` (a different specifier, not a subpath) and
+ *  `@/motion` never match: after `react` only `/…` or the closing quote
+ *  is accepted. */
 export function findMotionReactImports(file: SourceFile): string[] {
   if (inMotionDir(file.path) || MOTION_REACT_ALLOWLIST.has(file.path)) return [];
   if (!/\.(ts|tsx)$/.test(file.path)) return [];
   const found = hits(
     stripComments(file.content),
-    /(?:from|import|require\s*\()\s*['"]motion\/react['"]/,
+    /(?:\bfrom\s*|\bimport\s*(?:\(\s*)?|\brequire\s*\(\s*)['"`]motion\/react(?:\/[^'"`]*)?['"`]/,
   );
   return found.map((n) => `${file.path}:${n}`);
 }
@@ -132,6 +139,33 @@ describe('motion adoption fixtures (each rule must bite)', () => {
     expect(findMotionReactImports({ ...bad, path: 'components/LabelPrinter.tsx' })).toEqual([]);
     expect(
       findMotionReactImports({ path: 'views/Bogus.tsx', content: `import { Reveal } from '@/motion';\n` }),
+    ).toEqual([]);
+  });
+
+  it('rule a (F4): dynamic import() and subpath forms are flagged; lookalikes are not', () => {
+    const bad: SourceFile = {
+      path: 'views/Bogus.tsx',
+      content: [
+        `import { m } from 'motion/react/dom';`,
+        `const lib = await import('motion/react');`,
+        `const dom = await import("motion/react/dom");`,
+        "const req = require(`motion/react`);",
+      ].join('\n'),
+    };
+    expect(findMotionReactImports(bad)).toEqual([
+      'views/Bogus.tsx:1',
+      'views/Bogus.tsx:2',
+      'views/Bogus.tsx:3',
+      'views/Bogus.tsx:4',
+    ]);
+    // Allowlist still applies to the widened forms, and non-subpath
+    // lookalikes (`motion/reactfoo`, a string mention) never match.
+    expect(findMotionReactImports({ ...bad, path: 'motion/Bogus.tsx' })).toEqual([]);
+    expect(
+      findMotionReactImports({
+        path: 'views/Bogus.tsx',
+        content: `import x from 'motion/reactfoo';\nconst s = "docs mention motion/react here";\n`,
+      }),
     ).toEqual([]);
   });
 

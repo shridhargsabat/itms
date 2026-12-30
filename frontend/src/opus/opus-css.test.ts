@@ -1413,3 +1413,91 @@ describe('opus motion bindings (C2)', () => {
     expect(opusMotionCss).toContain(':nth-of-type(n+13)::after');
   });
 });
+
+describe('opus.css contained defects D7/D8/D9 (prototype parity)', () => {
+  it('D7: KB empty state stretches instead of sticking to the panel start edge', () => {
+    expect(css).toMatch(/\[data-family="opus"\] \.op-kb-panel > \.op-empty\s*{\s*justify-self:\s*stretch;\s*}/);
+  });
+
+  it('D8: QR Labels status badges keep the inline-flex pill width (no flex stretch rule)', () => {
+    expect(css).not.toContain('.op-lab-tbl td .op-badge');
+    expect(css).toMatch(/\.op-badge\s*{[^}]*display:\s*inline-flex;/);
+  });
+
+  it('D9: Scan camera-off message is in-flow with a min height and >=16px inset padding', () => {
+    expect(css).toMatch(/\.op-scan-cam:has\(\.op-scan-off\)\s*{\s*aspect-ratio:\s*auto;\s*background:\s*var\(--op-surface\);\s*}/);
+    const off = css.match(/\.op-scan-off\s*{([^}]*)}/)?.[1] ?? '';
+    expect(off).toContain('min-height: 280px;');
+    expect(off).toContain('position: relative;');
+    expect(off).not.toContain('position: absolute;');
+    expect(off).toContain('max(16px,');
+  });
+});
+
+describe('opus.css page composition D5/D10/D11 (prototype parity)', () => {
+  const onboardingSrc = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), 'OpusOnboarding.tsx'),
+    'utf8',
+  );
+
+  it('D5: People moves form a 320px auto-fill card wall of borderless tint cards', () => {
+    const moves = css.match(/\[data-family="opus"\] \.op-ppl-moves\s*{([^}]*)}/)?.[1] ?? '';
+    expect(moves).toContain('grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));');
+    const move = css.match(/\[data-family="opus"\] \.op-ppl-move\s*{([^}]*)}/)?.[1] ?? '';
+    expect(move).toContain('background: var(--op-tint);');
+    expect(move).toContain('padding: 22px;');
+    expect(move).toContain('--op-track: var(--op-surface);');
+    expect(move).not.toMatch(/border:\s*1px/);
+  });
+
+  it('D5: the untickable page subtitle is cut (checklist stays in the drawer)', () => {
+    expect(onboardingSrc).not.toContain('Ticking a device or access step');
+    expect(onboardingSrc).not.toContain('Joiner checklist — assign assets');
+    expect(onboardingSrc).not.toContain('Leaver checklist — recover assets');
+  });
+
+  it('D10: Licenses hero figure uses the prototype clamp and seats form a 300px auto-fill grid', () => {
+    const fig = css.match(/\[data-family="opus"\] \.op-lic-hero-fig\s*{([^}]*)}/)?.[1] ?? '';
+    expect(fig).toContain('font-size: clamp(48px, 8vw, 104px);');
+    const rows = css.match(/\[data-family="opus"\] \.op-lic-rows\s*{([^}]*)}/)?.[1] ?? '';
+    expect(rows).toContain('display: grid;');
+    expect(rows).toContain('grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));');
+    expect(rows).toContain('gap: 36px 40px;');
+    const row = css.match(/\[data-family="opus"\] \.op-lic-row\s*{([^}]*)}/)?.[1] ?? '';
+    expect(row).toContain('flex-direction: column;');
+    expect(row).toContain('align-items: flex-start;');
+    expect(row).not.toContain('border-bottom: 1px');
+    const main = css.match(/\[data-family="opus"\] \.op-lic-main\s*{([^}]*)}/)?.[1] ?? '';
+    expect(main).toContain('flex: none;');
+    expect(main).toContain('width: 100%;');
+    expect(main).not.toContain('1 1 280px');
+  });
+
+  it('D11: ticket cards are borderless-tint 16px cards, peach on hover, avatar on surface', () => {
+    const card = css.match(/\[data-family="opus"\] \.op-tkt-card\s*{([^}]*)}/)?.[1] ?? '';
+    expect(card).toContain('background: var(--op-tint);');
+    expect(card).toContain('border-radius: 16px;');
+    expect(card).toContain('border: 1px solid transparent;');
+    expect(card).not.toContain('border: 1px solid var(--op-line)');
+    expect(css).toMatch(/\[data-family="opus"\] \.op-tkt-card:hover\s*{\s*background:\s*var\(--op-field\);\s*}/);
+    expect(css).toMatch(/\[data-family="opus"\] \.op-tkt-card \.op-face\s*{\s*background:\s*var\(--op-surface\);\s*}/);
+    // Phone cards: an unfilled neutral first badge has no pill edge, so its
+    // 10px pill padding would step its icon in from the title edge — pull
+    // the first neutral badge back by that padding (filled pills keep it).
+    expect(css).toMatch(/\[data-family="opus"\] \.op-tkt-card-tags > \.op-badge\.neutral:first-child\s*{\s*margin-inline-start:\s*-10px;\s*}/);
+  });
+
+  it('D11: above 860px board lanes are a fixed 4-column grid with no top rule or inner scroll', () => {
+    const wide = css.slice(css.indexOf('@media (min-width: 861px)'));
+    expect(wide).toContain('[data-family="opus"] .op-tkt-lanes');
+    expect(wide).toContain('grid-template-columns: repeat(4, minmax(0, 1fr));');
+    const lane = wide.match(/\[data-family="opus"\] \.op-tkt-lane\s*{([^}]*)}/)?.[1] ?? '';
+    expect(lane).toContain('min-width: 0;');
+    expect(lane).toContain('max-width: none;');
+    expect(lane).toContain('border-top: 0;');
+    expect(lane).toContain('padding-top: 0;');
+    const ul = wide.match(/\[data-family="opus"\] \.op-tkt-lane ul\s*{([^}]*)}/)?.[1] ?? '';
+    expect(ul).toContain('max-height: none;');
+    expect(ul).toContain('overflow-y: visible;');
+  });
+});
