@@ -1232,11 +1232,15 @@
 [data-family="opus"] .op-asset-bulkform .op-asset-fullselect { width: 100%; box-sizing: border-box; }
 [data-family="opus"] .op-warr-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 20px; }
 [data-family="opus"] .op-warr-toolbar .op-find { flex: 1 1 220px; min-width: 0; }
-[data-family="opus"] .op-warr-group { margin-bottom: 28px; min-width: 0; }
+/* D12: prototype .group — label column beside the rows column under a
+   strong hairline (workspace.css:22); stacked at ≤860px (workspace.css:29). */
+[data-family="opus"] .op-warr-group { display: grid; grid-template-columns: minmax(180px, 1fr) 4fr; gap: 12px 40px; padding: 28px 0; border-top: 1px solid var(--op-line-strong); min-width: 0; }
+[data-family="opus"] .op-warr-group-head { min-width: 0; }
 [data-family="opus"] .op-warr-group-head h2 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 [data-family="opus"] .op-warr-group-head h2 small { color: var(--op-soft); font-size: 14px; font-weight: 500; }
 [data-family="opus"] .op-warr-group-head p { color: var(--op-soft); margin: 2px 0 10px; }
-[data-family="opus"] .op-warr-rows { list-style: none; margin: 0; padding: 0; display: grid; }
+[data-family="opus"] .op-warr-rows { list-style: none; margin: 0; padding: 0; display: grid; min-width: 0; }
+[data-family="opus"] .op-warr-group > .op-pager { grid-column: 2; min-width: 0; }
 [data-family="opus"] .op-warr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 8px; border-bottom: 1px solid var(--op-line); min-width: 0; }
 [data-family="opus"] .op-warr-main { flex: 1 1 180px; min-width: 0; display: grid; text-align: start; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 [data-family="opus"] .op-warr-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1247,6 +1251,11 @@
   [data-family="opus"] .op-holders { columns: 1; }
   [data-family="opus"] .op-asset-editgrid { grid-template-columns: 1fr; }
   [data-family="opus"] .op-warr-exp { text-align: start; }
+}
+/* D12: prototype stacks .group at ≤860px (workspace.css:29). */
+@media (max-width: 860px) {
+  [data-family="opus"] .op-warr-group { grid-template-columns: minmax(0, 1fr); }
+  [data-family="opus"] .op-warr-group > .op-pager { grid-column: 1; }
 }
 
 /* F5 (#451): Licenses — savings hero, seat meters, reclaim dialog. */
@@ -1327,13 +1336,17 @@
 [data-family="opus"] .op-apps-toolbar .op-find { flex: 1 1 200px; min-width: 0; }
 [data-family="opus"] .op-apps-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 [data-family="opus"] .op-apps-decide { list-style: none; margin: 0 0 28px; padding: 0; display: grid; min-width: 0; }
-[data-family="opus"] .op-apps-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 16px 8px; border-bottom: 1px solid var(--op-line); min-width: 0; }
-[data-family="opus"] .op-apps-main { flex: 1 1 280px; min-width: 0; display: grid; gap: 6px; }
+/* D12: prototype .decide li is a 3-column grid — purpose / risk / actions
+   (workspace.css:27); the Decided group reuses the .group label+rows grid
+   (Workspace.tsx:143). Both stack at ≤860px (workspace.css:29). */
+[data-family="opus"] .op-apps-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) 290px; align-items: center; gap: 12px 28px; padding: 16px 8px; border-bottom: 1px solid var(--op-line); min-width: 0; }
+[data-family="opus"] .op-apps-main { min-width: 0; display: grid; gap: 6px; }
 [data-family="opus"] .op-apps-name { font-size: 19px; font-weight: 600; padding: 0; min-height: 0; }
 [data-family="opus"] .op-apps-purpose { margin: 0; color: var(--op-soft); font-size: 14px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-apps-riskline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font-size: 13px; color: var(--op-soft); min-width: 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-apps-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
-[data-family="opus"] .op-apps-group h2 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+[data-family="opus"] .op-apps-group { display: grid; grid-template-columns: minmax(180px, 1fr) 4fr; gap: 12px 40px; padding: 28px 0; border-top: 1px solid var(--op-line-strong); min-width: 0; }
+[data-family="opus"] .op-apps-group h2 { font-size: 20px; font-weight: 600; margin: 0; min-width: 0; }
 [data-family="opus"] .op-apps-decided { list-style: none; margin: 0; padding: 0; display: grid; min-width: 0; }
 [data-family="opus"] .op-apps-decidedrow { display: flex; align-items: center; gap: 12px; padding: 12px 8px; border-bottom: 1px solid var(--op-line); min-width: 0; }
 [data-family="opus"] .op-apps-decidedmain { flex: 1; min-width: 0; display: grid; padding: 0; }
@@ -1341,6 +1354,10 @@
 [data-family="opus"] .op-apps-decidedmain small { color: var(--op-soft); font-size: 13px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-apps-detail { display: grid; gap: 14px; min-width: 0; }
 [data-family="opus"] .op-apps-ai { display: flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; font-size: 14px; min-width: 0; }
+@media (max-width: 860px) {
+  [data-family="opus"] .op-apps-row { grid-template-columns: minmax(0, 1fr); }
+  [data-family="opus"] .op-apps-group { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 640px) {
   [data-family="opus"] .op-apps-actions { flex: 1 1 100%; }
   [data-family="opus"] .op-apps-actions .op-btn { flex: 1 1 0; }

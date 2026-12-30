@@ -342,12 +342,12 @@ export default function OpusApps() {
                 <p className="op-apps-purpose">
                   {a.purpose ? `${a.purpose}. ` : ''}{peopleLine(a)}{a.uses_ai ? ' Uses AI.' : ''}
                 </p>
-                <p className="op-apps-riskline">
-                  <Badge v={riskLabel(a.risk)} />
-                  {a.risk_note && <span>{a.risk_note}</span>}
-                  <Badge v={statusLabel(a.status)} />
-                </p>
               </div>
+              <p className="op-apps-riskline">
+                <Badge v={riskLabel(a.risk)} />
+                {a.risk_note && <span>{a.risk_note}</span>}
+                <Badge v={statusLabel(a.status)} />
+              </p>
               {renderActions(a)}
             </div>
           )}
