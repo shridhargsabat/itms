@@ -1535,7 +1535,10 @@ describe('opus.css page composition D5/D10/D11 (prototype parity)', () => {
   });
 
   it('D11: above 860px board lanes are a fixed 4-column grid with no top rule or inner scroll', () => {
-    const wide = css.slice(css.indexOf('@media (min-width: 861px)'));
+    // Anchor to the lanes block itself: the sheet now has several
+    // min-width:861px blocks, so the first one is not necessarily this one.
+    const lanesAt = css.indexOf('grid-template-columns: repeat(4, minmax(0, 1fr))');
+    const wide = css.slice(css.lastIndexOf('@media (min-width: 861px)', lanesAt));
     expect(wide).toContain('[data-family="opus"] .op-tkt-lanes');
     expect(wide).toContain('grid-template-columns: repeat(4, minmax(0, 1fr));');
     const lane = wide.match(/\[data-family="opus"\] \.op-tkt-lane\s*{([^}]*)}/)?.[1] ?? '';
@@ -1546,5 +1549,29 @@ describe('opus.css page composition D5/D10/D11 (prototype parity)', () => {
     const ul = wide.match(/\[data-family="opus"\] \.op-tkt-lane ul\s*{([^}]*)}/)?.[1] ?? '';
     expect(ul).toContain('max-height: none;');
     expect(ul).toContain('overflow-y: visible;');
+  });
+});
+
+describe('opus.css Today full-height panel (empty-state parity)', () => {
+  it('desktop-only (>860px) .op-today min-height fills the viewport below the top bar', () => {
+    expect(css).toMatch(
+      /@media \(min-width: 861px\)\s*{\s*\[data-family="opus"\] \.op-today\s*{\s*min-height:\s*calc\(100dvh - \(var\(--op-ctl\) \+ 21px \+ env\(safe-area-inset-top, 0px\)\) - 212px\);\s*}\s*}/,
+    );
+    // Exactly one .op-today min-height in the sheet, and it is the desktop one.
+    expect(css.match(/\.op-today\s*{[^}]*min-height/g) ?? []).toHaveLength(1);
+    // The base rule carries no min-height (content-driven below the gate).
+    const base = css.match(/\[data-family="opus"\] \.op-today\s*{([^}]*)}/)?.[1] ?? '';
+    expect(base).not.toContain('min-height');
+  });
+
+  it('phone (≤640px) block keeps the single-column layout with no .op-today min-height', () => {
+    const start = css.indexOf('@media (max-width: 640px)');
+    const end = css.indexOf('@media (max-width: 860px)', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const phone = css.slice(start, end);
+    expect(phone).toContain('[data-family="opus"] .op-main.flush');
+    expect(phone.match(/\.op-today[^}]*min-height/)?.[0] ?? '').toBe('');
+    expect(phone).not.toContain('calc(100dvh');
   });
 });
