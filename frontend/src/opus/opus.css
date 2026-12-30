@@ -1135,6 +1135,9 @@
 }
 @media (max-width: 640px) {
   [data-family="opus"] .op-tkt-lanepick { display: block; margin-bottom: 12px; }
+  /* R11: drop the lane's 2px ink top rule on phone — under the lane tabs it
+     read as a heavy divider; the shown lane needs no rule. */
+  [data-family="opus"] .op-tkt-lane { border-top: 0; }
   /* Mobile list: search + view + Filters share one row at 390px; the Show
      tabs scroll horizontally with a right-edge fade cue (not silent clip). */
   [data-family="opus"] .op-tkt-toolbar > form { flex: 1 1 120px; }
@@ -1285,11 +1288,17 @@
 [data-family="opus"] .op-ppl-move { border: 0; border-radius: var(--op-radius-lg); padding: 22px; background: var(--op-tint); --op-track: var(--op-surface); min-width: 0; }
 [data-family="opus"] .op-ppl-move-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; min-width: 0; }
 [data-family="opus"] .op-ppl-name { font-size: 20px; font-weight: 600; padding: 0; min-height: 0; }
-[data-family="opus"] .op-ppl-dateline { margin: 4px 0 0; color: var(--op-soft); font-size: 14px; overflow-wrap: anywhere; }
+[data-family="opus"] .op-ppl-dateline { margin: 4px 0 0; color: var(--op-soft); font-size: 14px; }
+/* R5: the email sits on its own line under the date — never split at a hyphen
+   (the old overflow-wrap:anywhere broke qa-demo@… after "qa-"). break-word
+   only breaks a word longer than the line itself. */
+[data-family="opus"] .op-ppl-email { display: block; overflow-wrap: break-word; }
 [data-family="opus"] .op-ppl-badges { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; max-width: 100%; }
-[data-family="opus"] .op-ppl-meterrow { display: flex; align-items: center; gap: 12px; margin-top: 12px; min-width: 0; }
-[data-family="opus"] .op-ppl-meterrow .op-meter { flex: 1 1 140px; min-width: 0; }
-[data-family="opus"] .op-ppl-meterrow small { color: var(--op-soft); font-size: 13px; white-space: nowrap; }
+/* R5: caption under the bar, full width — beside the bar it wrapped to an
+   orphan "done" on phone. */
+[data-family="opus"] .op-ppl-meterrow { display: grid; gap: 6px; margin-top: 12px; min-width: 0; }
+[data-family="opus"] .op-ppl-meterrow .op-meter { width: 100%; min-width: 0; }
+[data-family="opus"] .op-ppl-meterrow small { color: var(--op-soft); font-size: 13px; }
 [data-family="opus"] .op-ppl-panel { border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); padding: 16px 20px; display: grid; gap: 6px; justify-items: start; margin-bottom: 16px; min-width: 0; }
 [data-family="opus"] .op-ppl-detail { display: grid; gap: 14px; min-width: 0; }
 [data-family="opus"] .op-ppl-checklist { display: grid; gap: 16px; min-width: 0; }
@@ -1332,7 +1341,6 @@
 @media (max-width: 640px) {
   [data-family="opus"] .op-apps-actions { flex: 1 1 100%; }
   [data-family="opus"] .op-apps-actions .op-btn { flex: 1 1 0; }
-  [data-family="opus"] .op-ppl-meterrow small { white-space: normal; }
 }
 
 /* F7 (#453): Requests + Knowledge Base. */
@@ -1451,7 +1459,7 @@
 [data-family="opus"] .op-rep-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-weight: 600; min-width: 0; }
 [data-family="opus"] .op-rep-title span { overflow-wrap: anywhere; min-width: 0; }
 [data-family="opus"] .op-rep-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 6px; font-size: 13px; color: var(--op-soft); min-width: 0; }
-[data-family="opus"] .op-rep-tag { font-family: ui-monospace, monospace; border: 1px solid var(--op-line-strong); border-radius: 6px; padding: 1px 7px; max-width: 100%; overflow-wrap: anywhere; }
+[data-family="opus"] .op-rep-tag { font-variant-numeric: tabular-nums; border: 1px solid var(--op-line-strong); border-radius: 6px; padding: 1px 7px; max-width: 100%; overflow-wrap: anywhere; }
 [data-family="opus"] .op-rep-count { flex-shrink: 0; text-align: end; }
 [data-family="opus"] .op-rep-countnum { font-size: 22px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--op-bad); }
 [data-family="opus"] .op-rep-countlabel { font-size: 12px; color: var(--op-soft); }
@@ -1494,7 +1502,7 @@
 [data-family="opus"] .op-audit-fld > label { font-size: 14px; font-weight: 600; }
 [data-family="opus"] .op-audit-scope { font-size: 12px; margin: 0 0 12px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-audit-targetcell { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
-[data-family="opus"] .op-audit-mono { font-family: ui-monospace, "SF Mono", monospace; font-size: 13px; }
+[data-family="opus"] .op-audit-mono { font-variant-numeric: tabular-nums; font-size: 13px; }
 [data-family="opus"] .op-audit-copybtn { min-width: 44px; min-height: 44px; width: 44px; height: 44px; }
 [data-family="opus"] .op-audit table td .op-audit-mono { color: var(--op-accent); }
 /* Log density (audit): single-line rows at the 44px copy target + 1px
@@ -1524,7 +1532,7 @@
 [data-family="opus"] .op-cmdb-panel-title { font-weight: 600; color: var(--op-ink); margin: 0; }
 [data-family="opus"] .op-cmdb-tblwrap { overflow-x: auto; }
 [data-family="opus"] .op-cmdb-table { min-width: 0; }
-[data-family="opus"] .op-cmdb-tag { font-family: ui-monospace, "SF Mono", monospace; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+[data-family="opus"] .op-cmdb-tag { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 [data-family="opus"] .op-cmdb-name { font-weight: 550; color: var(--op-ink); overflow-wrap: anywhere; }
 [data-family="opus"] .op-cmdb-impacthead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
 [data-family="opus"] .op-cmdb-headright { margin-inline-start: auto; display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -1584,8 +1592,8 @@
 [data-family="opus"] .op-mst-input { width: 100%; box-sizing: border-box; min-height: 44px; padding: 7px 10px; border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); background: var(--op-surface); color: var(--op-ink); font: inherit; font-weight: 400; min-width: 0; }
 [data-family="opus"] .op-mst-input:disabled { opacity: 0.6; cursor: not-allowed; }
 [data-family="opus"] .op-mst-input[aria-invalid="true"] { border-color: var(--op-bad); }
-[data-family="opus"] .op-mst-mono { font-family: ui-monospace, "SF Mono", monospace; }
-[data-family="opus"] .op-mst-tag { display: inline-block; max-width: 100%; white-space: nowrap; font-family: ui-monospace, "SF Mono", monospace; font-size: 13px; background: var(--op-tint); color: var(--op-accent); border-radius: 6px; padding: 1px 7px; }
+[data-family="opus"] .op-mst-mono { font-variant-numeric: tabular-nums; }
+[data-family="opus"] .op-mst-tag { display: inline-block; max-width: 100%; white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 13px; background: var(--op-tint); color: var(--op-accent); border-radius: 6px; padding: 1px 7px; }
 
 [data-family="opus"] .op-mst-tblwrap { overflow: hidden; border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); min-width: 0; box-sizing: border-box; }
 [data-family="opus"] .op-mst-tblscroll { overflow-x: auto; min-width: 0; }
@@ -1641,7 +1649,7 @@
 [data-family="opus"] .op-set-fieldhint { font-weight: 400; }
 [data-family="opus"] .op-set-input { width: 100%; box-sizing: border-box; min-width: 0; min-height: 44px; padding: 7px 10px; border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); background: var(--op-surface); color: var(--op-ink); font: inherit; font-weight: 400; }
 [data-family="opus"] .op-set-input:disabled { opacity: 0.6; cursor: not-allowed; }
-[data-family="opus"] .op-set-mono { font-family: ui-monospace, "SF Mono", monospace; font-size: 13px; }
+[data-family="opus"] .op-set-mono { font-variant-numeric: tabular-nums; font-size: 13px; }
 [data-family="opus"] .op-set-secretwrap { position: relative; min-width: 0; }
 [data-family="opus"] .op-set-secretinput { padding-right: 44px; }
 [data-family="opus"] .op-set-eye { position: absolute; inset: 0 0 0 auto; width: 44px; min-height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--op-soft); cursor: pointer; border-radius: 0 var(--op-radius) var(--op-radius) 0; }
@@ -1732,7 +1740,7 @@
 [data-family="opus"] .op-scan-flash { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); background: var(--op-surface); padding: 12px 16px; font-size: 14px; overflow-wrap: anywhere; min-width: 0; box-sizing: border-box; }
 [data-family="opus"] .op-scan-flash.ok { border-color: var(--op-good); color: var(--op-good); }
 [data-family="opus"] .op-scan-flash.bad { border-color: var(--op-bad); color: var(--op-bad); }
-[data-family="opus"] .op-scan-mono-sub { margin: 2px 0 0; font-size: 13px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, "SF Mono", monospace; }
+[data-family="opus"] .op-scan-mono-sub { margin: 2px 0 0; font-size: 13px; opacity: 0.85; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 [data-family="opus"] .op-scan-banner { align-items: center; justify-content: space-between; }
 [data-family="opus"] .op-scan-bannerbtn { flex-shrink: 0; }
 [data-family="opus"] .op-scan-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; min-width: 0; }
@@ -1751,7 +1759,7 @@
 [data-family="opus"] .op-scan-panel { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); padding: 16px; min-width: 0; box-sizing: border-box; }
 [data-family="opus"] .op-scan-manlabel { display: block; font-size: 14px; font-weight: 600; margin-bottom: 8px; }
 [data-family="opus"] .op-scan-manrow { display: flex; gap: 8px; min-width: 0; }
-[data-family="opus"] .op-scan-maninput { flex: 1; min-width: 0; box-sizing: border-box; min-height: 44px; padding: 7px 10px; border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); background: var(--op-surface); color: var(--op-ink); font: inherit; font-family: ui-monospace, "SF Mono", monospace; }
+[data-family="opus"] .op-scan-maninput { flex: 1; min-width: 0; box-sizing: border-box; min-height: 44px; padding: 7px 10px; border: 1px solid var(--op-line-strong); border-radius: var(--op-radius); background: var(--op-surface); color: var(--op-ink); font: inherit; font-variant-numeric: tabular-nums; }
 [data-family="opus"] .op-scan-maninput:disabled { opacity: 0.6; cursor: not-allowed; }
 [data-family="opus"] .op-scan-manbtn { flex-shrink: 0; min-height: 44px; }
 [data-family="opus"] .op-scan-run { padding: 16px 18px; }
@@ -1768,7 +1776,7 @@
 [data-family="opus"] .op-scan-statmeta { grid-column: span 3; text-align: center; font-size: 13px; margin: 0; color: var(--op-soft); overflow-wrap: anywhere; }
 [data-family="opus"] .op-scan-targets { margin-top: 12px; display: grid; gap: 6px; min-width: 0; }
 [data-family="opus"] .op-scan-target { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--op-line); border-radius: 8px; padding: 8px 12px; font-size: 13px; min-width: 0; }
-[data-family="opus"] .op-scan-targettag { font-family: ui-monospace, "SF Mono", monospace; flex: none; }
+[data-family="opus"] .op-scan-targettag { font-variant-numeric: tabular-nums; flex: none; }
 [data-family="opus"] .op-scan-targetname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--op-soft); min-width: 0; }
 [data-family="opus"] .op-scan-foundicon { flex-shrink: 0; color: var(--op-good); }
 [data-family="opus"] .op-scan-missicon { flex-shrink: 0; color: var(--op-soft); }
@@ -2132,22 +2140,23 @@
 /* — Changelog history (/changelog, OpusChangelog) — */
 /* Hairline rows on no card background, like .op-p-rows; long titles wrap
    anywhere so a 390px phone never gains a horizontal scrollbar. Kind
-   filter chips sit on the opus 36px compact tier for fine pointers and
-   step up to the 44px default tier under coarse pointers. */
+   filters mirror the shared Choice control (.op-choice button): 12px
+   radius, transparent, ink fill when pressed — ChangelogPage is shared
+   with the glass fallback and must not import opus/ui, so the match is
+   in CSS (audit D19 smallest fix). */
 [data-family="opus"] .op-changelog { min-width: 0; box-sizing: border-box; }
 [data-family="opus"] .op-changelog-meta { font-size: 12px; margin-top: 2px; }
-[data-family="opus"] .op-changelog-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; min-width: 0; }
+[data-family="opus"] .op-changelog-filters { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; margin-bottom: 20px; min-width: 0; }
+[data-family="opus"] .op-changelog-filters::-webkit-scrollbar { display: none; }
 [data-family="opus"] .op-changelog-chip {
-  min-height: var(--op-ctl-compact); min-width: var(--op-ctl-compact); padding: 4px 14px;
-  border-radius: 999px; border: 1px solid var(--op-line-strong); background: var(--op-surface);
-  color: var(--op-ink); font: inherit; font-size: 14px; font-weight: 550; cursor: pointer;
+  flex: none; min-height: var(--op-ctl); min-width: var(--op-ctl); padding: 4px 12px;
+  border-radius: var(--op-radius); outline-offset: -2px; background: transparent; border: 0;
+  color: var(--op-ink); font: inherit; font-size: 15px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
 }
 [data-family="opus"] .op-changelog-chip:hover { background: var(--op-hover); }
-[data-family="opus"] .op-changelog-chip[aria-pressed="true"] { background: var(--op-accent); border-color: var(--op-accent); color: var(--op-on-accent); }
+[data-family="opus"] .op-changelog-chip[aria-pressed="true"] { background: var(--op-ink); color: var(--op-bg); }
 [data-family="opus"] .op-changelog-chip:focus-visible { outline: 2px solid var(--op-focus); outline-offset: 2px; }
-@media (pointer: coarse) {
-  [data-family="opus"] .op-changelog-chip { min-height: var(--op-ctl); }
-}
 [data-family="opus"] .op-changelog-groups { display: grid; gap: 28px; min-width: 0; }
 [data-family="opus"] .op-changelog-date {
   margin: 0 0 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em;

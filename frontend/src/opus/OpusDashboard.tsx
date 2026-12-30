@@ -233,6 +233,10 @@ export default function OpusDashboard() {
             </ChartCard>
 
             <ChartCard title="Warranty cover" sub={`${plural(warrantyTotal, 'device')} with warranty dates`}>
+              {/* R23/D26: "Out of cover" stays danger red on purpose (audit #25 —
+                  the worst state must look the worst, not chart teal --op-s3);
+                  pinned in OpusDashboard.test.tsx. Legend swatch uses the same
+                  colour value, so slice and legend always match. */}
               <Donut
                 word="covered"
                 parts={[
