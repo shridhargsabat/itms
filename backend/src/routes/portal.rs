@@ -193,8 +193,12 @@ struct CatalogueLicense {
     pub pending_request_ticket_id: Option<Uuid>,
 }
 
-/// GET /api/v1/portal/licenses — my seats + the active catalogue, marking
-/// licenses I already have an open seat-request ticket for.
+/// GET /api/v1/portal/licenses — my seats + the requestable catalogue,
+/// marking licenses I already have an open seat-request ticket for.
+/// Requestable = active AND not expired (`expiry_date` today or later, or
+/// NULL) — the workspace expired rule (`expiry_date < CURRENT_DATE`,
+/// licenses.rs) inverted. Held seats (`mine`) are NOT expiry-filtered, so
+/// giving back an expired licence's seat stays possible.
 async fn my_licenses(
     State(state): State<AppState>,
     Extension(actor_id): Extension<Uuid>,
@@ -212,7 +216,10 @@ async fn my_licenses(
                  WHERE t.license_id = l.id AND t.requester_id = $1 \
                    AND t.status IN ('OPEN', 'IN_PROGRESS') \
                  ORDER BY t.created_at DESC LIMIT 1) AS pending_request_ticket_id \
-         FROM licenses l WHERE l.active = TRUE ORDER BY l.name",
+         FROM licenses l \
+         WHERE l.active = TRUE \
+           AND (l.expiry_date IS NULL OR l.expiry_date >= CURRENT_DATE) \
+         ORDER BY l.name",
     )
     .bind(actor_id)
     .fetch_all(pool)
@@ -709,6 +716,31 @@ mod tests {
         .unwrap()
     }
 
+    /// Licence with an expiry offset in days from CURRENT_DATE (None = no
+    /// expiry). SQL-side arithmetic so the boundary is the DB's today.
+    async fn mk_license_expiry(
+        pool: &sqlx::PgPool,
+        marker: &str,
+        label: &str,
+        seats_total: i32,
+        expiry_offset_days: Option<i32>,
+        active: bool,
+    ) -> Uuid {
+        sqlx::query_scalar(
+            "INSERT INTO licenses (name, vendor, license_type, seats_total, expiry_date, active) \
+             VALUES ($1, 'B5Vendor', 'SUBSCRIPTION', $2, \
+                     CASE WHEN $3::int IS NULL THEN NULL ELSE CURRENT_DATE + $3 END, $4) \
+             RETURNING id",
+        )
+        .bind(format!("b5 lic {label} {marker}"))
+        .bind(seats_total)
+        .bind(expiry_offset_days)
+        .bind(active)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    }
+
     async fn mk_ticket(
         pool: &sqlx::PgPool,
         marker: &str,
@@ -862,6 +894,66 @@ mod tests {
         assert_eq!(err.status, StatusCode::NOT_FOUND, "second release: no active seat");
 
         cleanup(&pool, &marker, &[lic]).await;
+    }
+
+    /// Expired licences are never offered for request: the catalogue keeps
+    /// licences expiring TODAY (still requestable that day), in the future,
+    /// and with no expiry — but drops one that expired yesterday (and any
+    /// inactive licence). Matches the workspace expired rule
+    /// (`expiry_date < CURRENT_DATE`, licenses.rs). My held seat on the
+    /// expired licence still shows under `mine` (give-back stays possible);
+    /// only the requestable catalogue excludes it.
+    #[tokio::test]
+    async fn portal_licenses_catalogue_expiry_boundary() {
+        let Some(pool) = test_pool().await else { return };
+        let state = test_state(pool.clone());
+        let marker = Uuid::new_v4().simple().to_string();
+        let a = mk_user(&pool, &marker, "a", "EMPLOYEE", "ENG", true).await;
+        let expired = mk_license_expiry(&pool, &marker, "yday", 5, Some(-1), true).await;
+        let today = mk_license_expiry(&pool, &marker, "today", 5, Some(0), true).await;
+        let future = mk_license_expiry(&pool, &marker, "future", 5, Some(30), true).await;
+        let no_expiry = mk_license_expiry(&pool, &marker, "noexp", 5, None, true).await;
+        let inactive = mk_license_expiry(&pool, &marker, "inact", 5, Some(30), false).await;
+        // A holds a seat on the expired licence; B holds 2 seats on today's.
+        let b = mk_user(&pool, &marker, "b", "EMPLOYEE", "ENG", true).await;
+        sqlx::query("INSERT INTO license_allocations (license_id, user_id) VALUES ($1, $2)")
+            .bind(expired).bind(a).execute(&pool).await.unwrap();
+        let c = mk_user(&pool, &marker, "c", "EMPLOYEE", "ENG", true).await;
+        for user in [b, c] {
+            sqlx::query("INSERT INTO license_allocations (license_id, user_id) VALUES ($1, $2)")
+                .bind(today).bind(user).execute(&pool).await.unwrap();
+        }
+
+        let Json(v) = my_licenses(State(state.clone()), Extension(a)).await.unwrap();
+        let cat_ids: Vec<String> = v["catalogue"].as_array().unwrap().iter()
+            .filter(|r| r["name"].as_str().unwrap_or_default().contains(&marker))
+            .map(|r| r["id"].as_str().unwrap().to_string()).collect();
+        assert!(cat_ids.contains(&today.to_string()), "expires today = still requestable: {cat_ids:?}");
+        assert!(cat_ids.contains(&future.to_string()), "future expiry requestable: {cat_ids:?}");
+        assert!(cat_ids.contains(&no_expiry.to_string()), "no expiry requestable: {cat_ids:?}");
+        assert!(!cat_ids.contains(&expired.to_string()), "expired yesterday must never be offered: {cat_ids:?}");
+        assert!(!cat_ids.contains(&inactive.to_string()), "inactive licence excluded: {cat_ids:?}");
+        // Seat counts ride the same query: today's row counts its 2 holders.
+        let today_row = v["catalogue"].as_array().unwrap().iter()
+            .find(|r| r["id"] == json!(today.to_string())).expect("today catalogue row");
+        assert_eq!(today_row["seats_used"], json!(2));
+        assert_eq!(today_row["free_seats"], json!(3));
+        // Held seat on the expired licence remains in `mine` (give-back).
+        let mine = v["mine"].as_array().unwrap();
+        assert!(mine.iter().any(|s| s["license_id"] == json!(expired.to_string())),
+            "held seat on expired licence stays in mine: {mine:?}");
+
+        // The portal Apps catalogue must not verdict an expired licence YES.
+        let Json(apps) = portal_apps(
+            State(state), Query(PortalAppsQuery { q: Some(marker.clone()) }),
+        ).await.unwrap();
+        let app_names: Vec<String> = apps.iter().map(|r| r.name.clone()).collect();
+        assert!(app_names.iter().any(|n| n.contains("today") && n.contains(&marker)),
+            "today licence in portal apps: {app_names:?}");
+        assert!(!app_names.iter().any(|n| n.contains("yday")),
+            "expired licence absent from portal apps: {app_names:?}");
+
+        cleanup(&pool, &marker, &[expired, today, future, no_expiry, inactive]).await;
     }
 
     #[tokio::test]
