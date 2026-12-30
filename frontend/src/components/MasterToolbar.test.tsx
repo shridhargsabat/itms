@@ -83,6 +83,20 @@ describe('MasterToolbar', () => {
     expect(root.getAttribute('class')).toContain('glass-card');
   });
 
+  it('renders a leading search icon only when search.icon is set (R27)', () => {
+    const { container, rerender } = render(
+      <MasterToolbar search={{ value: '', onChange: () => {}, label: 'Search users' }} />,
+    );
+    expect(container.querySelector('.master-search-icon')).toBeNull();
+    rerender(<MasterToolbar search={{ value: '', onChange: () => {}, label: 'Search users', icon: true }} />);
+    const icon = container.querySelector('.master-search-icon');
+    expect(icon).toBeTruthy();
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    const box = screen.getByRole('searchbox', { name: /search users/i });
+    expect(box).toHaveClass('pl-10');
+    expect(box.parentElement).toContainElement(icon as SVGElement);
+  });
+
   it('renders with no search/filters/actions (actions-only bar)', () => {
     render(
       <MasterToolbar

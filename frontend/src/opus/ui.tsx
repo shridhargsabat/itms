@@ -85,9 +85,9 @@ const LOOK: Record<string, { tone: BadgeTone; Icon: LucideIcon; label?: string }
   'Out of cover': { tone: 'danger', Icon: ShieldX },
   'No cover date': { tone: 'neutral', Icon: ShieldAlert },
   'Cover ending': { tone: 'warning', Icon: ShieldAlert },
-  // Asset lifecycle — "In stock" and "In use" are inventory facts (info),
-  // identical on every page; neither is a success state.
-  'In use': { tone: 'info', Icon: Circle },
+  // Asset lifecycle — "In stock" is an inventory fact (info); "In use" is
+  // the good/green tone (prototype ui.tsx) so the two no longer share one colour.
+  'In use': { tone: 'success', Icon: Circle },
   'In stock': { tone: 'info', Icon: Package },
   'In repair': { tone: 'warning', Icon: Wrench },
   Retired: { tone: 'neutral', Icon: Archive },
@@ -119,7 +119,7 @@ const LOOK: Record<string, { tone: BadgeTone; Icon: LucideIcon; label?: string }
   MEDIUM: { tone: 'warning', Icon: Minus, label: 'Medium' },
   LOW: { tone: 'neutral', Icon: ArrowDown, label: 'Low' },
   IN_STOCK: { tone: 'info', Icon: Package, label: 'In stock' },
-  ASSIGNED: { tone: 'info', Icon: Circle, label: 'In use' },
+  ASSIGNED: { tone: 'success', Icon: Circle, label: 'In use' },
   MAINTENANCE: { tone: 'warning', Icon: Wrench, label: 'In repair' },
   RETIRED: { tone: 'neutral', Icon: Archive, label: 'Retired' },
   SUBMITTED: { tone: 'warning', Icon: Clock, label: 'Waiting approval' },

@@ -258,14 +258,14 @@ describe('opus.css phone top-bar nav polish (QA sweep P3)', () => {
     expect(body).toContain('overflow-y: auto');
   });
 
-  // Audit #5 jitter: the active pill must not change font weight (bolding
-  // widened the link ~2px and shifted its neighbours), and the desktop
-  // More <button> must take size/weight from .op-navlink like its sibling
-  // links — not the inherited 16px an inline `font: inherit` imposed.
-  // The button reset lives in CSS so the .on tint is not defeated inline.
-  it('navlink weight is constant across states and the More button shares the link metrics (audit #5)', () => {
-    expect(ruleBody('op-navlink')).toContain('font-weight: 600');
-    expect(ruleBody('op-navlink.on')).not.toContain('font-weight');
+  // R7 (parity Card C, supersedes audit #5): inactive nav links are regular
+  // weight; semibold only on the active item, so the active state reads at
+  // a glance. The desktop More <button> shares .op-navlink metrics — not
+  // the inherited 16px an inline `font: inherit` imposed. The button reset
+  // lives in CSS so the .on tint is not defeated inline.
+  it('inactive navlinks are regular weight and the active item is semibold (R7); More shares metrics', () => {
+    expect(ruleBody('op-navlink')).toContain('font-weight: 400');
+    expect(ruleBody('op-navlink.on')).toContain('font-weight: 600');
     expect(css).not.toMatch(/\.op-p-bar \.op-navlink\.on\s*{[^}]*font-weight/s);
     expect(css).toMatch(/button\.op-navlink\s*{[^}]*border:\s*0[^}]*background:\s*transparent[^}]*cursor:\s*pointer[^}]*font-family:\s*inherit/s);
     const rowOn = css.match(/\.op-menu-row\.on\s*{([^}]*)}/)?.[1] ?? '';
@@ -1617,5 +1617,44 @@ describe('opus.css Today full-height panel (prototype-literal hero)', () => {
     expect(phone).toContain('[data-family="opus"] .op-main.flush');
     expect(phone.match(/\.op-today[^}]*min-height/)?.[0] ?? '').toBe('');
     expect(phone).not.toContain('calc(100dvh');
+  });
+});
+
+describe('opus.css parity Card C polish (R6/R8/R10/R25/R27)', () => {
+  it('R6: Licenses peach-panel text uses ink, not the soft tone', () => {
+    expect(ruleBody('op-lic-savingsband')).toContain('color: var(--op-ink)');
+    expect(ruleBody('op-lic-savingsband')).not.toContain('var(--op-soft)');
+    expect(css).toMatch(/\.op-lic-hero \.op-quiet\s*{[^}]*color:\s*var\(--op-ink\)/s);
+    expect(css).toMatch(/\.op-lic-hero-fig small\s*{[^}]*color:\s*var\(--op-ink\)/s);
+    // Ink clears AA on the peach field in both schemes.
+    expect(contrastRatio('#33162f', '#ffcdbd')).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio('#f8eaf0', '#4a2440')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('R8: Reports nav labels pull 14px back to their headings; headings are semibold', () => {
+    const btn = css.match(/\.op-reports-nav button\s*{([^}]*)}/)?.[1] ?? '';
+    expect(btn).toContain('margin-inline-start: -14px');
+    const h2 = css.match(/\.op-reports-nav h2\s*{([^}]*)}/)?.[1] ?? '';
+    expect(h2).toContain('font-weight: 600');
+  });
+
+  it('R10: KB panel uses the standard card border and large radius', () => {
+    const panel = ruleBody('op-kb-panel');
+    expect(panel).toContain('border: 1px solid var(--op-line)');
+    expect(panel).toContain('border-radius: var(--op-radius-lg)');
+    expect(panel).not.toContain('var(--op-line-strong)');
+  });
+
+  it('R25: sortable header buttons carry zero inline padding', () => {
+    for (const cls of ['op-tkt-sortbtn', 'op-mst-sortbtn']) {
+      const body = ruleBody(cls);
+      expect(body, cls).toContain('padding: 4px 0');
+      expect(body, cls).not.toContain('4px 2px');
+    }
+  });
+
+  it('R27: one placeholder colour rule covers every opus input and textarea', () => {
+    expect(css).toMatch(/\[data-family="opus"\] input::placeholder,\s*\[data-family="opus"\] textarea::placeholder\s*{[^}]*color:\s*var\(--op-soft\); opacity:\s*1/s);
+    expect(css).toMatch(/\.master-search-icon\s*{[^}]*color:\s*var\(--op-soft\)/s);
   });
 });
