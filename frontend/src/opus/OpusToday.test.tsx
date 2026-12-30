@@ -142,6 +142,75 @@ describe('OpusToday', () => {
     expect(screen.getByText('Reclaim unused Figma seats')).toBeTruthy();
   });
 
+  it('populated PEOPLE topic renders the human "People 1" chip, never the raw enum (D1)', async () => {
+    mockToday.mockResolvedValue({
+      savings_basis: 'assigned',
+      items: [
+        {
+          key: 'p1',
+          topic: 'PEOPLE',
+          title: 'Leaver soon: Pat Example',
+          why: 'Pat Example leaves in 2 days',
+          action: 'Review leaver',
+          link: '/onboarding?tab=OFFBOARDING&open=x',
+        },
+      ],
+      upcoming: [],
+    });
+    renderToday();
+    await screen.findByText('Leaver soon: Pat Example');
+    const chip = screen.getByRole('button', { name: /^people\s*1$/i });
+    expect(chip.textContent).toContain('People');
+    expect(screen.queryByText('PEOPLE')).toBeNull();
+    // The People chip filters to the PEOPLE item (canonical key).
+    fireEvent.click(chip);
+    expect(screen.getByText('Leaver soon: Pat Example')).toBeTruthy();
+  });
+
+  it('every backend item topic has a human chip label — no raw enum reaches the UI', async () => {
+    // Mirrors insights.rs item topics: PEOPLE, TICKETS, LICENSES, WARRANTY, APPS.
+    const topics = ['PEOPLE', 'TICKETS', 'LICENSES', 'WARRANTY', 'APPS'] as const;
+    mockToday.mockResolvedValue({
+      savings_basis: 'assigned',
+      items: topics.map((topic, i) => ({
+        key: `k-${topic}`,
+        topic,
+        title: `Topic item ${i}`,
+        why: 'why',
+        action: 'Open',
+        link: '/x',
+      })),
+      upcoming: [],
+    });
+    renderToday();
+    await screen.findByText('Topic item 0');
+    for (const label of ['People', 'Tickets', 'Licenses', 'Warranty', 'Apps']) {
+      expect(screen.getByRole('button', { name: new RegExp(`^${label}\\s*1$`, 'i') })).toBeTruthy();
+    }
+    for (const raw of topics) {
+      expect(screen.queryByText(raw)).toBeNull();
+    }
+  });
+
+  it('every backend upcoming kind has a human label — no raw enum reaches the UI', async () => {
+    // Mirrors insights.rs upcoming kinds: ONBOARDING, RENEWAL, WARRANTY.
+    mockToday.mockResolvedValue({
+      savings_basis: 'assigned',
+      items: [],
+      upcoming: [
+        { date: '2099-01-05', kind: 'ONBOARDING', text: 'Joins: New Person', link: '/onboarding?tab=ONBOARDING&open=x' },
+        { date: '2099-01-06', kind: 'RENEWAL', text: 'Adobe renews', link: '/licenses?open=x' },
+        { date: '2099-01-07', kind: 'WARRANTY', text: 'Lat-1 loses cover', link: '/assets?search=LAT-1' },
+      ],
+    });
+    renderToday();
+    await screen.findByRole('button', { name: 'Adobe renews' });
+    expect(screen.getByText('Renewals')).toBeTruthy();
+    for (const raw of ['ONBOARDING', 'RENEWAL']) {
+      expect(screen.queryByText(raw)).toBeNull();
+    }
+  });
+
   it('action button navigates to the item link (open= deep link preserved)', async () => {
     renderToday();
     const btn = await screen.findByRole('button', { name: 'Reply overdue: Printer on floor 3 is down' });
