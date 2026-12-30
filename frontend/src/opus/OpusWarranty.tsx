@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, ShieldCheck } from 'lucide-react';
+import { Monitor, ShieldCheck } from 'lucide-react';
 import {
   extendAssetWarranty,
   getCachedUser,
@@ -425,7 +425,7 @@ export default function OpusWarranty() {
         </div>
         <div className="op-head-tools">
           <button type="button" className="op-btn" onClick={() => nav('/assets')}>
-            <CheckCircle2 aria-hidden="true" /> Open Assets
+            <Monitor aria-hidden="true" /> Open Assets
           </button>
         </div>
       </header>
