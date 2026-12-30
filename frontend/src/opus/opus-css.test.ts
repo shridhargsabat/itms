@@ -1838,3 +1838,53 @@ describe('final review fixes 1 (D20/N2)', () => {
     expect(baseBody).toContain('padding: 1px 7px');
   });
 });
+
+describe('final review fixes 2 (N4/N5/N7/N8)', () => {
+  it('N4: warranty/licenses/apps rows carry zero inline padding (flush with hairlines)', () => {
+    expect(ruleBody('op-warr-row')).toContain('padding: 12px 0;');
+    expect(ruleBody('op-lic-row')).toContain('padding: 16px 0;');
+    expect(ruleBody('op-apps-row')).toContain('padding: 16px 0;');
+    expect(ruleBody('op-apps-decidedrow')).toContain('padding: 12px 0;');
+    for (const cls of ['op-warr-row', 'op-lic-row', 'op-apps-row', 'op-apps-decidedrow']) {
+      expect(ruleBody(cls), cls).not.toMatch(/padding:\s*\d+px 8px/);
+    }
+  });
+
+  it('N4: undecided apps rows rule above (border-top), not below', () => {
+    const row = ruleBody('op-apps-row');
+    expect(row).toContain('border-top: 1px solid var(--op-line);');
+    expect(row).not.toContain('border-bottom');
+  });
+
+  it('N5: warranty rows are the prototype grid — name / dates / badge / button tracks', () => {
+    const row = ruleBody('op-warr-row');
+    expect(row).toContain('display: grid;');
+    expect(row).toContain('grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto;');
+    expect(row).not.toContain('display: flex');
+    const b = css.match(/\.op-warr-main b\s*{([^}]*)}/)?.[1] ?? '';
+    expect(b).toContain('overflow-wrap: anywhere;');
+    expect(b).not.toContain('ellipsis');
+    expect(b).not.toContain('nowrap');
+    const idx = css.indexOf('@media (max-width: 560px)', css.indexOf('.op-warr-row'));
+    expect(idx).toBeGreaterThan(-1);
+    expect(css.slice(idx, idx + 220)).toContain('.op-warr-row { grid-template-columns: minmax(0, 1fr);');
+  });
+
+  it('N7: warranty and apps group headings are 19px / 600 like the prototype', () => {
+    const warr = css.match(/\.op-warr-group-head h2\s*{([^}]*)}/)?.[1] ?? '';
+    expect(warr).toContain('font-size: 19px;');
+    expect(warr).toContain('font-weight: 600;');
+    expect(warr).not.toContain('22px');
+    const apps = css.match(/\.op-apps-group h2\s*{([^}]*)}/)?.[1] ?? '';
+    expect(apps).toContain('font-size: 19px;');
+    expect(apps).toContain('font-weight: 600;');
+    expect(apps).not.toContain('20px');
+  });
+
+  it('N8: KB panel carries the card surface fill in both themes', () => {
+    const panel = ruleBody('op-kb-panel');
+    expect(panel).toContain('background: var(--op-surface);');
+    expect(panel).toContain('border: 1px solid var(--op-line)');
+    expect(panel).toContain('border-radius: var(--op-radius-lg)');
+  });
+});

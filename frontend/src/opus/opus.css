@@ -1241,21 +1241,28 @@
    strong hairline (workspace.css:22); stacked at ≤860px (workspace.css:29). */
 [data-family="opus"] .op-warr-group { display: grid; grid-template-columns: minmax(180px, 1fr) 4fr; gap: 12px 40px; padding: 28px 0; border-top: 1px solid var(--op-line-strong); min-width: 0; }
 [data-family="opus"] .op-warr-group-head { min-width: 0; }
-[data-family="opus"] .op-warr-group-head h2 { font-size: 22px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+[data-family="opus"] .op-warr-group-head h2 { font-size: 19px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 [data-family="opus"] .op-warr-group-head h2 small { color: var(--op-soft); font-size: 14px; font-weight: 500; }
 [data-family="opus"] .op-warr-group-head p { color: var(--op-soft); margin: 2px 0 10px; }
 [data-family="opus"] .op-warr-rows { list-style: none; margin: 0; padding: 0; display: grid; min-width: 0; }
 [data-family="opus"] .op-warr-group > .op-pager { grid-column: 2; min-width: 0; }
-[data-family="opus"] .op-warr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 8px; border-bottom: 1px solid var(--op-line); min-width: 0; }
-[data-family="opus"] .op-warr-main { flex: 1 1 180px; min-width: 0; display: grid; text-align: start; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
-[data-family="opus"] .op-warr-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-family="opus"] .op-warr-main small { color: var(--op-soft); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* N4/N5: prototype .rows li is a grid (workspace.css:23) with no inline
+   padding and no ellipsis — name / dates / badge / button tracks, so the
+   dates share one column x; stacked to one column at ≤560px (workspace.css:30). */
+[data-family="opus"] .op-warr-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto; align-items: center; gap: 10px 16px; padding: 12px 0; border-bottom: 1px solid var(--op-line); min-width: 0; }
+[data-family="opus"] .op-warr-main { min-width: 0; display: grid; text-align: start; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+[data-family="opus"] .op-warr-main b { overflow-wrap: anywhere; }
+[data-family="opus"] .op-warr-main small { color: var(--op-soft); font-size: 13px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-warr-exp { display: grid; text-align: end; font-variant-numeric: tabular-nums; min-width: 0; }
 [data-family="opus"] .op-warr-exp small { color: var(--op-soft); font-size: 13px; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   [data-family="opus"] .op-holders { columns: 1; }
   [data-family="opus"] .op-asset-editgrid { grid-template-columns: 1fr; }
   [data-family="opus"] .op-warr-exp { text-align: start; }
+}
+/* N5: prototype .rows li stacks to one column at ≤560px (workspace.css:30). */
+@media (max-width: 560px) {
+  [data-family="opus"] .op-warr-row { grid-template-columns: minmax(0, 1fr); gap: 6px 16px; }
 }
 /* D12: prototype stacks .group at ≤860px (workspace.css:29). */
 @media (max-width: 860px) {
@@ -1273,7 +1280,7 @@
 [data-family="opus"] .op-lic-toolbar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; min-width: 0; }
 [data-family="opus"] .op-lic-toolbar .op-find { flex: 1 1 220px; min-width: 0; }
 [data-family="opus"] .op-lic-rows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 36px 40px; }
-[data-family="opus"] .op-lic-row { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px 8px; min-width: 0; }
+[data-family="opus"] .op-lic-row { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px 0; min-width: 0; }
 [data-family="opus"] .op-lic-main { flex: none; width: 100%; min-width: 0; display: grid; gap: 8px; }
 [data-family="opus"] .op-lic-name { font-size: 18px; }
 [data-family="opus"] .op-lic-summary { margin: 0; overflow-wrap: anywhere; }
@@ -1344,16 +1351,16 @@
 /* D12: prototype .decide li is a 3-column grid — purpose / risk / actions
    (workspace.css:27); the Decided group reuses the .group label+rows grid
    (Workspace.tsx:143). Both stack at ≤860px (workspace.css:29). */
-[data-family="opus"] .op-apps-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) 290px; align-items: center; gap: 12px 28px; padding: 16px 8px; border-bottom: 1px solid var(--op-line); min-width: 0; }
+[data-family="opus"] .op-apps-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) 290px; align-items: center; gap: 12px 28px; padding: 16px 0; border-top: 1px solid var(--op-line); min-width: 0; }
 [data-family="opus"] .op-apps-main { min-width: 0; display: grid; gap: 6px; }
 [data-family="opus"] .op-apps-name { font-size: 19px; font-weight: 600; padding: 0; min-height: 0; }
 [data-family="opus"] .op-apps-purpose { margin: 0; color: var(--op-soft); font-size: 14px; overflow-wrap: anywhere; }
 [data-family="opus"] .op-apps-riskline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; font-size: 13px; color: var(--op-soft); min-width: 0; overflow-wrap: anywhere; }
 [data-family="opus"] .op-apps-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
 [data-family="opus"] .op-apps-group { display: grid; grid-template-columns: minmax(180px, 1fr) 4fr; gap: 12px 40px; padding: 28px 0; border-top: 1px solid var(--op-line-strong); min-width: 0; }
-[data-family="opus"] .op-apps-group h2 { font-size: 20px; font-weight: 600; margin: 0; min-width: 0; }
+[data-family="opus"] .op-apps-group h2 { font-size: 19px; font-weight: 600; margin: 0; min-width: 0; }
 [data-family="opus"] .op-apps-decided { list-style: none; margin: 0; padding: 0; display: grid; min-width: 0; }
-[data-family="opus"] .op-apps-decidedrow { display: flex; align-items: center; gap: 12px; padding: 12px 8px; border-bottom: 1px solid var(--op-line); min-width: 0; }
+[data-family="opus"] .op-apps-decidedrow { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--op-line); min-width: 0; }
 [data-family="opus"] .op-apps-decidedmain { flex: 1; min-width: 0; display: grid; padding: 0; }
 [data-family="opus"] .op-apps-decidedmain b { font-weight: 600; overflow-wrap: anywhere; }
 [data-family="opus"] .op-apps-decidedmain small { color: var(--op-soft); font-size: 13px; overflow-wrap: anywhere; }
@@ -1407,7 +1414,7 @@
 [data-family="opus"] .op-kb-tabs { margin-bottom: 16px; }
 [data-family="opus"] .op-kb-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 16px; margin-bottom: 16px; border: 1px solid var(--op-bad); border-radius: var(--op-radius); background: var(--op-surface); color: var(--op-bad); min-width: 0; }
 [data-family="opus"] .op-kb-alert p { margin: 0; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
-[data-family="opus"] .op-kb-panel { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); padding: 20px; display: grid; gap: 8px; justify-items: start; margin-bottom: 16px; min-width: 0; }
+[data-family="opus"] .op-kb-panel { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); background: var(--op-surface); padding: 20px; display: grid; gap: 8px; justify-items: start; margin-bottom: 16px; min-width: 0; }
 [data-family="opus"] .op-kb-panel > .op-empty { justify-self: stretch; }
 [data-family="opus"] .op-kb-cards { display: grid; gap: 14px; min-width: 0; }
 [data-family="opus"] .op-kb-card { border: 1px solid var(--op-line); border-radius: var(--op-radius-lg); padding: 18px 20px; background: var(--op-surface); min-width: 0; max-width: 100%; box-sizing: border-box; cursor: pointer; }
