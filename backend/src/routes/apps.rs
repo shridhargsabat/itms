@@ -578,7 +578,10 @@ pub async fn check_app(
 /// verdict/reason source. An empty needle matches the whole catalogue
 /// (`%%`) — callers decide whether that is the right answer: `/apps/check`
 /// short-circuits it to `[]`, the employee portal catalogue
-/// (`GET /portal/apps`, F12 prep #474) browses it.
+/// (`GET /portal/apps`, F12 prep #474) browses it. Expired licences
+/// (`expiry_date < CURRENT_DATE`, the licenses.rs expired rule) never
+/// verdict YES — they are excluded from the licence branch entirely, so
+/// the portal cannot offer an out-of-term licence for use or request.
 pub(crate) async fn fetch_app_checks(
     pool: &PgPool,
     needle: &str,
@@ -597,6 +600,7 @@ pub(crate) async fn fetch_app_checks(
              SELECT name, license_type AS what, 'APPROVED' AS status, TRUE AS is_license \
              FROM licenses \
              WHERE active = TRUE AND name ILIKE $1 ESCAPE '\\' \
+               AND (expiry_date IS NULL OR expiry_date >= CURRENT_DATE) \
              UNION ALL \
              SELECT name, purpose AS what, status, FALSE AS is_license \
              FROM discovered_apps \
