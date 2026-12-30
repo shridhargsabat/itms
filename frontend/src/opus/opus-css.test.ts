@@ -1738,3 +1738,51 @@ describe('opus.css parity Card C polish (R6/R8/R10/R25/R27)', () => {
     expect(css).toMatch(/\.master-search-icon\s*{[^}]*color:\s*var\(--op-soft\)/s);
   });
 });
+
+describe('opus.css D12 group layout (prototype .group + .decide)', () => {
+  const appsSrc = readFileSync(
+    resolve(dirname(fileURLToPath(import.meta.url)), 'OpusApps.tsx'),
+    'utf8',
+  );
+
+  it('warranty groups are a label+rows grid under a strong hairline, pager in the rows column', () => {
+    const group = ruleBody('op-warr-group');
+    expect(group).toContain('display: grid;');
+    expect(group).toContain('grid-template-columns: minmax(180px, 1fr) 4fr;');
+    expect(group).toContain('gap: 12px 40px;');
+    expect(group).toContain('padding: 28px 0;');
+    expect(group).toContain('border-top: 1px solid var(--op-line-strong);');
+    expect(css).toMatch(/\.op-warr-group > \.op-pager\s*{[^}]*grid-column:\s*2;/s);
+    expect(ruleBody('op-warr-rows')).toContain('min-width: 0;');
+  });
+
+  it('apps undecided rows are the prototype 3-column grid (purpose / risk / actions)', () => {
+    const row = ruleBody('op-apps-row');
+    expect(row).toContain('display: grid;');
+    expect(row).toContain('grid-template-columns: minmax(0, 2fr) minmax(0, 1.3fr) 290px;');
+    expect(row).not.toContain('display: flex');
+    // The risk line is its own middle-column grid item, sibling of the
+    // actions — inside .op-apps-main it could never leave the first column.
+    expect(appsSrc).toMatch(/op-apps-purpose[\s\S]*?<\/div>\s*<p className="op-apps-riskline">/);
+    // Phone actions keep the 44px control tier (flex stretch of .op-btn).
+    expect(css).toMatch(/\.op-apps-actions \.op-btn\s*{[^}]*flex:\s*1 1 0/s);
+    expect(ruleBody('op-btn')).toContain('min-height: var(--op-ctl)');
+  });
+
+  it('apps Decided group reuses the same label+rows grid as warranty', () => {
+    const group = ruleBody('op-apps-group');
+    expect(group).toContain('display: grid;');
+    expect(group).toContain('grid-template-columns: minmax(180px, 1fr) 4fr;');
+    expect(group).toContain('border-top: 1px solid var(--op-line-strong);');
+    const h2 = css.match(/\[data-family="opus"\] \.op-apps-group h2\s*{([^}]*)}/)?.[1] ?? '';
+    expect(h2).toContain('margin: 0;');
+  });
+
+  it('all three grids stack to one column at ≤860px (prototype breakpoint)', () => {
+    const block = css.slice(css.indexOf('@media (max-width: 860px)', css.indexOf('.op-warr-group')));
+    expect(block).toContain('.op-warr-group { grid-template-columns: minmax(0, 1fr); }');
+    expect(block).toContain('.op-warr-group > .op-pager { grid-column: 1; }');
+    expect(block).toContain('.op-apps-row { grid-template-columns: minmax(0, 1fr); }');
+    expect(block).toContain('.op-apps-group { grid-template-columns: minmax(0, 1fr); }');
+  });
+});
