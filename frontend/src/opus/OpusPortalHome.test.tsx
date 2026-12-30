@@ -84,17 +84,15 @@ describe('OpusPortalHome', () => {
     expect(screen.getByLabelText('Progress: Sent')).toBeTruthy();
   });
 
-  it('search placeholder is the short 320px-safe copy (audit #4 round 2)', async () => {
+  it('search placeholder is the prototype worked example (D29/R26)', async () => {
     renderHome();
     await screen.findByText(/Hi Ada/);
     const input = screen.getByLabelText('Describe the problem');
-    // 320px width budget (opus.css): the input gets 320 − 2×16px (.op-p-hello
-    // padding, --op-p-pad floor) − 2×24px (.op-p-ask padding) − 24px search
-    // icon − 14px gap = 202px at the ≤860px 17px font. The previous 26-char
-    // copy rendered wider than that and clipped its final letter at 320px
-    // (proven by screenshot), so pin the exact short string — any lengthening
-    // fails here, unlike a character-count ceiling which let that copy pass.
-    expect(input.getAttribute('placeholder')).toBe("What's wrong?");
+    // Prototype Portal.tsx:56 literal. The earlier audit-#4 short copy
+    // ("What's wrong?") was deliberately vague; D29 parity supersedes it —
+    // the prototype phone shot clips this placeholder the same way at
+    // 320px, so clipping matches parity. Pin the exact string.
+    expect(input.getAttribute('placeholder')).toBe('Describe the problem, such as “VPN drops”');
   });
 
   it('move notice renders for onboarding and offboarding, null date safe', async () => {
