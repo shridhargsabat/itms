@@ -1,0 +1,2270 @@
+{
+ "approve agent in progress guard": {
+  "body": {
+   "error": "cannot approve request in state IN_PROGRESS"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "approve already approved": {
+  "body": {
+   "error": "cannot approve request in state APPROVED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "approve bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "approve emp forbidden": {
+  "body": {
+   "error": "only IT support engineers can approve"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "approve missing": {
+  "body": {
+   "error": "request not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "approve no approval required": {
+  "body": {
+   "error": "this catalog item does not require approval"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "approve ok": {
+  "body": {
+   "approved_at": "<ts>",
+   "approved_by": "<uuid:10>",
+   "assignee_id": "<uuid:15>",
+   "assignee_name": "Oli Other",
+   "catalog_code": "PARITY_LAPTOP",
+   "catalog_item_id": "<uuid:7>",
+   "catalog_name": "Parity Laptop Renamed",
+   "created_at": "<ts>",
+   "details": {
+    "employee_name": "Eve",
+    "justification": "new joiner"
+   },
+   "id": "<uuid:11>",
+   "priority": "HIGH",
+   "request_number": "REQ-2026-0001",
+   "requester_id": "<uuid:12>",
+   "requester_name": "Eve Employee",
+   "status": "APPROVED",
+   "subject": "Paritylaptop request",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "approve rejected guard": {
+  "body": {
+   "error": "cannot approve request in state REJECTED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "approve unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "approve wrong verb get": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "catalog create approval item": {
+  "body": {
+   "active": true,
+   "approval_required": true,
+   "category": "Hardware",
+   "code": "PARITY_LAPTOP",
+   "created_at": "<ts>",
+   "description": "d1",
+   "form_fields": [
+    {
+     "key": "employee_name",
+     "label": "Employee name",
+     "required": true
+    },
+    {
+     "key": "justification",
+     "label": "Justification",
+     "required": true
+    }
+   ],
+   "id": "<uuid:7>",
+   "name": "Parity Laptop",
+   "sort_order": 900,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "catalog create auto item": {
+  "body": {
+   "active": true,
+   "approval_required": false,
+   "category": "IT",
+   "code": "PARITY_PW",
+   "created_at": "<ts>",
+   "description": null,
+   "form_fields": [],
+   "id": "<uuid:8>",
+   "name": "Parity Password",
+   "sort_order": 910,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "catalog create blank code": {
+  "body": {
+   "error": "code and name are required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "catalog create blank name": {
+  "body": {
+   "error": "code and name are required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "catalog create duplicate lowercase": {
+  "body": {
+   "error": "catalog code already exists"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "catalog create emp gated": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "catalog create inactive item": {
+  "body": {
+   "active": false,
+   "approval_required": false,
+   "category": "IT",
+   "code": "PARITY_OFF",
+   "created_at": "<ts>",
+   "description": null,
+   "form_fields": null,
+   "id": "<uuid:9>",
+   "name": "Parity Off",
+   "sort_order": 920,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "catalog create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "catalog create missing field": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "catalog create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "catalog create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "catalog list active only": {
+  "body": [
+   {
+    "active": true,
+    "approval_required": true,
+    "category": "Accounts",
+    "code": "SYSTEM_ACCESS",
+    "created_at": "<ts>",
+    "description": "Request access to a shared system, folder or drive.",
+    "form_fields": [
+     {
+      "key": "system_name",
+      "label": "System / folder / drive",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "key": "access_level",
+      "label": "Access level",
+      "options": [
+       "Read only",
+       "Read + write",
+       "Full admin"
+      ],
+      "required": true,
+      "type": "select"
+     },
+     {
+      "key": "reason",
+      "label": "Business reason",
+      "required": true,
+      "type": "textarea"
+     }
+    ],
+    "id": "<uuid:1>",
+    "name": "Access to System X",
+    "sort_order": 40,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": false,
+    "category": "Hardware",
+    "code": "ASSET_REPAIR",
+    "created_at": "<ts>",
+    "description": "Report a faulty device for repair or replacement.",
+    "form_fields": [
+     {
+      "key": "fault",
+      "label": "What is wrong?",
+      "required": true,
+      "type": "textarea"
+     },
+     {
+      "key": "urgent",
+      "label": "Urgency",
+      "options": [
+       "Can wait",
+       "This week",
+       "Immediately — blocks work"
+      ],
+      "required": false,
+      "type": "select"
+     }
+    ],
+    "id": "<uuid:2>",
+    "name": "Asset Repair / Replacement",
+    "sort_order": 60,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": true,
+    "category": "Hardware",
+    "code": "PERIPHERAL",
+    "created_at": "<ts>",
+    "description": "Request a monitor, keyboard, mouse, dock or other peripheral.",
+    "form_fields": [
+     {
+      "key": "item",
+      "label": "What do you need?",
+      "options": [
+       "Monitor 24\"",
+       "Monitor 27\"",
+       "Keyboard + mouse",
+       "Docking station",
+       "Headset",
+       "Other"
+      ],
+      "required": true,
+      "type": "select"
+     },
+     {
+      "key": "reason",
+      "label": "Reason",
+      "required": true,
+      "type": "textarea"
+     }
+    ],
+    "id": "<uuid:3>",
+    "name": "Monitor / Peripheral Request",
+    "sort_order": 50,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": true,
+    "category": "Hardware",
+    "code": "NEW_LAPTOP",
+    "created_at": "<ts>",
+    "description": "Request a new laptop for onboarding or replacement.",
+    "form_fields": [
+     {
+      "key": "employee_name",
+      "label": "Employee name",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "key": "department",
+      "label": "Department",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "key": "model_preference",
+      "label": "Model preference",
+      "options": [
+       "Standard 14\"",
+       "Standard 15\"",
+       "MacBook Air",
+       "MacBook Pro"
+      ],
+      "required": false,
+      "type": "select"
+     },
+     {
+      "key": "replacement",
+      "label": "Replacing an old device?",
+      "options": [
+       "Yes — old device collected",
+       "No — new joiner"
+      ],
+      "required": false,
+      "type": "select"
+     },
+     {
+      "key": "justification",
+      "label": "Justification",
+      "required": true,
+      "type": "textarea"
+     }
+    ],
+    "id": "<uuid:4>",
+    "name": "New Laptop Request",
+    "sort_order": 10,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": true,
+    "category": "Ops",
+    "code": "PARITY_LAPTOP",
+    "created_at": "<ts>",
+    "description": "d2",
+    "form_fields": [
+     {
+      "key": "employee_name",
+      "label": "Employee name",
+      "required": true
+     },
+     {
+      "key": "justification",
+      "label": "Justification",
+      "required": true
+     }
+    ],
+    "id": "<uuid:7>",
+    "name": "Parity Laptop Renamed",
+    "sort_order": 901,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": false,
+    "category": "IT",
+    "code": "PARITY_PW",
+    "created_at": "<ts>",
+    "description": null,
+    "form_fields": [],
+    "id": "<uuid:8>",
+    "name": "Parity Password",
+    "sort_order": 910,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": false,
+    "category": "Accounts",
+    "code": "PASSWORD_RESET",
+    "created_at": "<ts>",
+    "description": "Forgot or locked out of a system password.",
+    "form_fields": [
+     {
+      "key": "system",
+      "label": "Which system?",
+      "options": [
+       "Email",
+       "Windows login",
+       "ERP / SAPL",
+       "WiFi",
+       "Other"
+      ],
+      "required": true,
+      "type": "select"
+     },
+     {
+      "key": "notes",
+      "label": "Anything we should know",
+      "required": false,
+      "type": "textarea"
+     }
+    ],
+    "id": "<uuid:5>",
+    "name": "Password Reset",
+    "sort_order": 30,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": true,
+    "category": "Software",
+    "code": "SOFTWARE_ACCESS",
+    "created_at": "<ts>",
+    "description": "Request access to a software license or tool.",
+    "form_fields": [
+     {
+      "key": "software",
+      "label": "Software / tool",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "key": "reason",
+      "label": "Business reason",
+      "required": true,
+      "type": "textarea"
+     },
+     {
+      "key": "duration",
+      "label": "How long needed?",
+      "options": [
+       "1 month",
+       "3 months",
+       "6 months",
+       "Ongoing"
+      ],
+      "required": false,
+      "type": "select"
+     }
+    ],
+    "id": "<uuid:6>",
+    "name": "Software Access Request",
+    "sort_order": 20,
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "catalog list bad include_inactive": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "catalog list emp seeded": {
+  "body": [
+   {
+    "active": true,
+    "approval_required": true,
+    "category": "Accounts",
+    "code": "SYSTEM_ACCESS",
+    "created_at": "<ts>",
+    "description": "Request access to a shared system, folder or drive.",
+    "form_fields": [
+     {
+      "key": "system_name",
+      "label": "System / folder / drive",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "key": "access_level",
+      "label": "Access level",
+      "options": [
+       "Read only",
+       "Read + write",
+       "Full admin"
+      ],
+      "required": true,
+      "type": "select"
+     },
+     {
+      "key": "reason",
+      "label": "Business reason",
+      "required": true,
+      "type": "textarea"
+     }
+    ],
+    "id": "<uuid:1>",
+    "name": "Access to System X",
+    "sort_order": 40,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": false,
+    "category": "Hardware",
+    "code": "ASSET_REPAIR",
+    "created_at": "<ts>",
+    "description": "Report a faulty device for repair or replacement.",
+    "form_fields": [
+     {
+      "key": "fault",
+      "label": "What is wrong?",
+      "required": true,
+      "type": "textarea"
+     },
+     {
+      "key": "urgent",
+      "label": "Urgency",
+      "options": [
+       "Can wait",
+       "This week",
+       "Immediately — blocks work"
+      ],
+      "required": false,
+      "type": "select"
+     }
+    ],
+    "id": "<uuid:2>",
+    "name": "Asset Repair / Replacement",
+    "sort_order": 60,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": true,
+    "category": "Hardware",
+    "code": "PERIPHERAL",
+    "created_at": "<ts>",
+    "description": "Request a monitor, keyboard, mouse, dock or other peripheral.",
+    "form_fields": [
+     {
+      "key": "item",
+      "label": "What do you need?",
+      "options": [
+       "Monitor 24\"",
+       "Monitor 27\"",
+       "Keyboard + mouse",
+       "Docking station",
+       "Headset",
+       "Other"
+      ],
+      "required": true,
+      "type": "select"
+     },
+     {
+      "key": "reason",
+      "label": "Reason",
+      "required": true,
+      "type": "textarea"
+     }
+    ],
+    "id": "<uuid:3>",
+    "name": "Monitor / Peripheral Request",
+    "sort_order": 50,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": true,
+    "category": "Hardware",
+    "code": "NEW_LAPTOP",
+    "created_at": "<ts>",
+    "description": "Request a new laptop for onboarding or replacement.",
+    "form_fields": [
+     {
+      "key": "employee_name",
+      "label": "Employee name",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "key": "department",
+      "label": "Department",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "key": "model_preference",
+      "label": "Model preference",
+      "options": [
+       "Standard 14\"",
+       "Standard 15\"",
+       "MacBook Air",
+       "MacBook Pro"
+      ],
+      "required": false,
+      "type": "select"
+     },
+     {
+      "key": "replacement",
+      "label": "Replacing an old device?",
+      "options": [
+       "Yes — old device collected",
+       "No — new joiner"
+      ],
+      "required": false,
+      "type": "select"
+     },
+     {
+      "key": "justification",
+      "label": "Justification",
+      "required": true,
+      "type": "textarea"
+     }
+    ],
+    "id": "<uuid:4>",
+    "name": "New Laptop Request",
+    "sort_order": 10,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": false,
+    "category": "Accounts",
+    "code": "PASSWORD_RESET",
+    "created_at": "<ts>",
+    "description": "Forgot or locked out of a system password.",
+    "form_fields": [
+     {
+      "key": "system",
+      "label": "Which system?",
+      "options": [
+       "Email",
+       "Windows login",
+       "ERP / SAPL",
+       "WiFi",
+       "Other"
+      ],
+      "required": true,
+      "type": "select"
+     },
+     {
+      "key": "notes",
+      "label": "Anything we should know",
+      "required": false,
+      "type": "textarea"
+     }
+    ],
+    "id": "<uuid:5>",
+    "name": "Password Reset",
+    "sort_order": 30,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": true,
+    "category": "Software",
+    "code": "SOFTWARE_ACCESS",
+    "created_at": "<ts>",
+    "description": "Request access to a software license or tool.",
+    "form_fields": [
+     {
+      "key": "software",
+      "label": "Software / tool",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "key": "reason",
+      "label": "Business reason",
+      "required": true,
+      "type": "textarea"
+     },
+     {
+      "key": "duration",
+      "label": "How long needed?",
+      "options": [
+       "1 month",
+       "3 months",
+       "6 months",
+       "Ongoing"
+      ],
+      "required": false,
+      "type": "select"
+     }
+    ],
+    "id": "<uuid:6>",
+    "name": "Software Access Request",
+    "sort_order": 20,
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "catalog list include inactive": {
+  "body": [
+   {
+    "active": true,
+    "approval_required": true,
+    "category": "Accounts",
+    "code": "SYSTEM_ACCESS",
+    "created_at": "<ts>",
+    "description": "Request access to a shared system, folder or drive.",
+    "form_fields": [
+     {
+      "key": "system_name",
+      "label": "System / folder / drive",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "key": "access_level",
+      "label": "Access level",
+      "options": [
+       "Read only",
+       "Read + write",
+       "Full admin"
+      ],
+      "required": true,
+      "type": "select"
+     },
+     {
+      "key": "reason",
+      "label": "Business reason",
+      "required": true,
+      "type": "textarea"
+     }
+    ],
+    "id": "<uuid:1>",
+    "name": "Access to System X",
+    "sort_order": 40,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": false,
+    "category": "Hardware",
+    "code": "ASSET_REPAIR",
+    "created_at": "<ts>",
+    "description": "Report a faulty device for repair or replacement.",
+    "form_fields": [
+     {
+      "key": "fault",
+      "label": "What is wrong?",
+      "required": true,
+      "type": "textarea"
+     },
+     {
+      "key": "urgent",
+      "label": "Urgency",
+      "options": [
+       "Can wait",
+       "This week",
+       "Immediately — blocks work"
+      ],
+      "required": false,
+      "type": "select"
+     }
+    ],
+    "id": "<uuid:2>",
+    "name": "Asset Repair / Replacement",
+    "sort_order": 60,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": true,
+    "category": "Hardware",
+    "code": "PERIPHERAL",
+    "created_at": "<ts>",
+    "description": "Request a monitor, keyboard, mouse, dock or other peripheral.",
+    "form_fields": [
+     {
+      "key": "item",
+      "label": "What do you need?",
+      "options": [
+       "Monitor 24\"",
+       "Monitor 27\"",
+       "Keyboard + mouse",
+       "Docking station",
+       "Headset",
+       "Other"
+      ],
+      "required": true,
+      "type": "select"
+     },
+     {
+      "key": "reason",
+      "label": "Reason",
+      "required": true,
+      "type": "textarea"
+     }
+    ],
+    "id": "<uuid:3>",
+    "name": "Monitor / Peripheral Request",
+    "sort_order": 50,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": true,
+    "category": "Hardware",
+    "code": "NEW_LAPTOP",
+    "created_at": "<ts>",
+    "description": "Request a new laptop for onboarding or replacement.",
+    "form_fields": [
+     {
+      "key": "employee_name",
+      "label": "Employee name",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "key": "department",
+      "label": "Department",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "key": "model_preference",
+      "label": "Model preference",
+      "options": [
+       "Standard 14\"",
+       "Standard 15\"",
+       "MacBook Air",
+       "MacBook Pro"
+      ],
+      "required": false,
+      "type": "select"
+     },
+     {
+      "key": "replacement",
+      "label": "Replacing an old device?",
+      "options": [
+       "Yes — old device collected",
+       "No — new joiner"
+      ],
+      "required": false,
+      "type": "select"
+     },
+     {
+      "key": "justification",
+      "label": "Justification",
+      "required": true,
+      "type": "textarea"
+     }
+    ],
+    "id": "<uuid:4>",
+    "name": "New Laptop Request",
+    "sort_order": 10,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": true,
+    "category": "Ops",
+    "code": "PARITY_LAPTOP",
+    "created_at": "<ts>",
+    "description": "d2",
+    "form_fields": [
+     {
+      "key": "employee_name",
+      "label": "Employee name",
+      "required": true
+     },
+     {
+      "key": "justification",
+      "label": "Justification",
+      "required": true
+     }
+    ],
+    "id": "<uuid:7>",
+    "name": "Parity Laptop Renamed",
+    "sort_order": 901,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": false,
+    "approval_required": false,
+    "category": "IT",
+    "code": "PARITY_OFF",
+    "created_at": "<ts>",
+    "description": null,
+    "form_fields": null,
+    "id": "<uuid:9>",
+    "name": "Parity Off",
+    "sort_order": 920,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": false,
+    "category": "IT",
+    "code": "PARITY_PW",
+    "created_at": "<ts>",
+    "description": null,
+    "form_fields": [],
+    "id": "<uuid:8>",
+    "name": "Parity Password",
+    "sort_order": 910,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": false,
+    "category": "Accounts",
+    "code": "PASSWORD_RESET",
+    "created_at": "<ts>",
+    "description": "Forgot or locked out of a system password.",
+    "form_fields": [
+     {
+      "key": "system",
+      "label": "Which system?",
+      "options": [
+       "Email",
+       "Windows login",
+       "ERP / SAPL",
+       "WiFi",
+       "Other"
+      ],
+      "required": true,
+      "type": "select"
+     },
+     {
+      "key": "notes",
+      "label": "Anything we should know",
+      "required": false,
+      "type": "textarea"
+     }
+    ],
+    "id": "<uuid:5>",
+    "name": "Password Reset",
+    "sort_order": 30,
+    "updated_at": "<ts>"
+   },
+   {
+    "active": true,
+    "approval_required": true,
+    "category": "Software",
+    "code": "SOFTWARE_ACCESS",
+    "created_at": "<ts>",
+    "description": "Request access to a software license or tool.",
+    "form_fields": [
+     {
+      "key": "software",
+      "label": "Software / tool",
+      "required": true,
+      "type": "text"
+     },
+     {
+      "key": "reason",
+      "label": "Business reason",
+      "required": true,
+      "type": "textarea"
+     },
+     {
+      "key": "duration",
+      "label": "How long needed?",
+      "options": [
+       "1 month",
+       "3 months",
+       "6 months",
+       "Ongoing"
+      ],
+      "required": false,
+      "type": "select"
+     }
+    ],
+    "id": "<uuid:6>",
+    "name": "Software Access Request",
+    "sort_order": 20,
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "catalog list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "catalog patch bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "catalog patch description kept when absent": {
+  "body": {
+   "active": true,
+   "approval_required": true,
+   "category": "Ops",
+   "code": "PARITY_LAPTOP",
+   "created_at": "<ts>",
+   "description": "d2",
+   "form_fields": [
+    {
+     "key": "employee_name",
+     "label": "Employee name",
+     "required": true
+    },
+    {
+     "key": "justification",
+     "label": "Justification",
+     "required": true
+    }
+   ],
+   "id": "<uuid:7>",
+   "name": "Parity Laptop Renamed",
+   "sort_order": 901,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "catalog patch description null keeps": {
+  "body": {
+   "active": true,
+   "approval_required": true,
+   "category": "Ops",
+   "code": "PARITY_LAPTOP",
+   "created_at": "<ts>",
+   "description": "d2",
+   "form_fields": [
+    {
+     "key": "employee_name",
+     "label": "Employee name",
+     "required": true
+    },
+    {
+     "key": "justification",
+     "label": "Justification",
+     "required": true
+    }
+   ],
+   "id": "<uuid:7>",
+   "name": "Parity Laptop Renamed",
+   "sort_order": 901,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "catalog patch emp gated": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "catalog patch malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "catalog patch missing": {
+  "body": {
+   "error": "catalog item not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "catalog patch ok": {
+  "body": {
+   "active": true,
+   "approval_required": true,
+   "category": "Ops",
+   "code": "PARITY_LAPTOP",
+   "created_at": "<ts>",
+   "description": "d2",
+   "form_fields": [
+    {
+     "key": "employee_name",
+     "label": "Employee name",
+     "required": true
+    },
+    {
+     "key": "justification",
+     "label": "Justification",
+     "required": true
+    }
+   ],
+   "id": "<uuid:7>",
+   "name": "Parity Laptop Renamed",
+   "sort_order": 901,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "catalog patch unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "create bad catalog uuid": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create blank subject": {
+  "body": {
+   "error": "subject is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create bogus priority": {
+  "body": {
+   "error": "priority must be LOW, MEDIUM, HIGH or URGENT"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create inactive catalog": {
+  "body": {
+   "error": "catalog item not found or inactive"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create missing field": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create missing required fields": {
+  "body": {
+   "error": "missing required catalog fields: Employee name, Justification"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create ok approval": {
+  "body": {
+   "approved_at": null,
+   "approved_by": null,
+   "assignee_id": "<uuid:10>",
+   "assignee_name": "Gus Agent",
+   "catalog_code": null,
+   "catalog_item_id": "<uuid:7>",
+   "catalog_name": "Parity Laptop Renamed",
+   "created_at": "<ts>",
+   "details": {
+    "employee_name": "Eve",
+    "justification": "new joiner"
+   },
+   "id": "<uuid:11>",
+   "priority": "HIGH",
+   "request_number": "REQ-2026-0001",
+   "requester_id": "<uuid:12>",
+   "requester_name": null,
+   "status": "SUBMITTED",
+   "subject": "Paritylaptop request",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create ok auto approved": {
+  "body": {
+   "approved_at": null,
+   "approved_by": null,
+   "assignee_id": "<uuid:10>",
+   "assignee_name": "Gus Agent",
+   "catalog_code": null,
+   "catalog_item_id": "<uuid:8>",
+   "catalog_name": "Parity Password",
+   "created_at": "<ts>",
+   "details": {},
+   "id": "<uuid:13>",
+   "priority": "MEDIUM",
+   "request_number": "REQ-2026-0002",
+   "requester_id": "<uuid:12>",
+   "requester_name": null,
+   "status": "APPROVED",
+   "subject": "Paritypassword reset",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create ok other user": {
+  "body": {
+   "approved_at": null,
+   "approved_by": null,
+   "assignee_id": "<uuid:10>",
+   "assignee_name": "Gus Agent",
+   "catalog_code": null,
+   "catalog_item_id": "<uuid:7>",
+   "catalog_name": "Parity Laptop Renamed",
+   "created_at": "<ts>",
+   "details": {
+    "employee_name": "Oli",
+    "justification": "stuff"
+   },
+   "id": "<uuid:14>",
+   "priority": "MEDIUM",
+   "request_number": "REQ-2026-0003",
+   "requester_id": "<uuid:15>",
+   "requester_name": null,
+   "status": "SUBMITTED",
+   "subject": "Parityother thing",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "create unknown catalog": {
+  "body": {
+   "error": "catalog item not found or inactive"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "get agent other request": {
+  "body": {
+   "request": {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_LAPTOP",
+    "catalog_item_id": "<uuid:7>",
+    "catalog_name": "Parity Laptop Renamed",
+    "created_at": "<ts>",
+    "details": {
+     "employee_name": "Oli",
+     "justification": "stuff"
+    },
+    "id": "<uuid:14>",
+    "priority": "MEDIUM",
+    "request_number": "REQ-2026-0003",
+    "requester_id": "<uuid:15>",
+    "requester_name": "Oli Other",
+    "status": "SUBMITTED",
+    "subject": "Parityother thing",
+    "updated_at": "<ts>"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "get missing": {
+  "body": {
+   "error": "request not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "get other forbidden": {
+  "body": {
+   "error": "not your request"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "get own": {
+  "body": {
+   "request": {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_LAPTOP",
+    "catalog_item_id": "<uuid:7>",
+    "catalog_name": "Parity Laptop Renamed",
+    "created_at": "<ts>",
+    "details": {
+     "employee_name": "Eve",
+     "justification": "new joiner"
+    },
+    "id": "<uuid:11>",
+    "priority": "HIGH",
+    "request_number": "REQ-2026-0001",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "SUBMITTED",
+    "subject": "Paritylaptop request",
+    "updated_at": "<ts>"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "list agent all": {
+  "body": [
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_LAPTOP",
+    "catalog_item_id": "<uuid:7>",
+    "catalog_name": "Parity Laptop Renamed",
+    "created_at": "<ts>",
+    "details": {
+     "employee_name": "Eve",
+     "justification": "new joiner"
+    },
+    "id": "<uuid:11>",
+    "priority": "HIGH",
+    "request_number": "REQ-2026-0001",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "SUBMITTED",
+    "subject": "Paritylaptop request",
+    "updated_at": "<ts>"
+   },
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_PW",
+    "catalog_item_id": "<uuid:8>",
+    "catalog_name": "Parity Password",
+    "created_at": "<ts>",
+    "details": {},
+    "id": "<uuid:13>",
+    "priority": "MEDIUM",
+    "request_number": "REQ-2026-0002",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "APPROVED",
+    "subject": "Paritypassword reset",
+    "updated_at": "<ts>"
+   },
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_LAPTOP",
+    "catalog_item_id": "<uuid:7>",
+    "catalog_name": "Parity Laptop Renamed",
+    "created_at": "<ts>",
+    "details": {
+     "employee_name": "Oli",
+     "justification": "stuff"
+    },
+    "id": "<uuid:14>",
+    "priority": "MEDIUM",
+    "request_number": "REQ-2026-0003",
+    "requester_id": "<uuid:15>",
+    "requester_name": "Oli Other",
+    "status": "SUBMITTED",
+    "subject": "Parityother thing",
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "list agent pending": {
+  "body": [
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_LAPTOP",
+    "catalog_item_id": "<uuid:7>",
+    "catalog_name": "Parity Laptop Renamed",
+    "created_at": "<ts>",
+    "details": {
+     "employee_name": "Eve",
+     "justification": "new joiner"
+    },
+    "id": "<uuid:11>",
+    "priority": "HIGH",
+    "request_number": "REQ-2026-0001",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "SUBMITTED",
+    "subject": "Paritylaptop request",
+    "updated_at": "<ts>"
+   },
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_LAPTOP",
+    "catalog_item_id": "<uuid:7>",
+    "catalog_name": "Parity Laptop Renamed",
+    "created_at": "<ts>",
+    "details": {
+     "employee_name": "Oli",
+     "justification": "stuff"
+    },
+    "id": "<uuid:14>",
+    "priority": "MEDIUM",
+    "request_number": "REQ-2026-0003",
+    "requester_id": "<uuid:15>",
+    "requester_name": "Oli Other",
+    "status": "SUBMITTED",
+    "subject": "Parityother thing",
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "2"
+  },
+  "status": 200
+ },
+ "list assignee garbage": {
+  "body": {
+   "error": "invalid assignee"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list assignee me agent": {
+  "body": [
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_LAPTOP",
+    "catalog_item_id": "<uuid:7>",
+    "catalog_name": "Parity Laptop Renamed",
+    "created_at": "<ts>",
+    "details": {
+     "employee_name": "Eve",
+     "justification": "new joiner"
+    },
+    "id": "<uuid:11>",
+    "priority": "HIGH",
+    "request_number": "REQ-2026-0001",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "SUBMITTED",
+    "subject": "Paritylaptop request",
+    "updated_at": "<ts>"
+   },
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_PW",
+    "catalog_item_id": "<uuid:8>",
+    "catalog_name": "Parity Password",
+    "created_at": "<ts>",
+    "details": {},
+    "id": "<uuid:13>",
+    "priority": "MEDIUM",
+    "request_number": "REQ-2026-0002",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "APPROVED",
+    "subject": "Paritypassword reset",
+    "updated_at": "<ts>"
+   },
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_LAPTOP",
+    "catalog_item_id": "<uuid:7>",
+    "catalog_name": "Parity Laptop Renamed",
+    "created_at": "<ts>",
+    "details": {
+     "employee_name": "Oli",
+     "justification": "stuff"
+    },
+    "id": "<uuid:14>",
+    "priority": "MEDIUM",
+    "request_number": "REQ-2026-0003",
+    "requester_id": "<uuid:15>",
+    "requester_name": "Oli Other",
+    "status": "SUBMITTED",
+    "subject": "Parityother thing",
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "list assignee unassigned": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "0"
+  },
+  "status": 200
+ },
+ "list assignee uuid": {
+  "body": [
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_LAPTOP",
+    "catalog_item_id": "<uuid:7>",
+    "catalog_name": "Parity Laptop Renamed",
+    "created_at": "<ts>",
+    "details": {
+     "employee_name": "Eve",
+     "justification": "new joiner"
+    },
+    "id": "<uuid:11>",
+    "priority": "HIGH",
+    "request_number": "REQ-2026-0001",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "SUBMITTED",
+    "subject": "Paritylaptop request",
+    "updated_at": "<ts>"
+   },
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_PW",
+    "catalog_item_id": "<uuid:8>",
+    "catalog_name": "Parity Password",
+    "created_at": "<ts>",
+    "details": {},
+    "id": "<uuid:13>",
+    "priority": "MEDIUM",
+    "request_number": "REQ-2026-0002",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "APPROVED",
+    "subject": "Paritypassword reset",
+    "updated_at": "<ts>"
+   },
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_LAPTOP",
+    "catalog_item_id": "<uuid:7>",
+    "catalog_name": "Parity Laptop Renamed",
+    "created_at": "<ts>",
+    "details": {
+     "employee_name": "Oli",
+     "justification": "stuff"
+    },
+    "id": "<uuid:14>",
+    "priority": "MEDIUM",
+    "request_number": "REQ-2026-0003",
+    "requester_id": "<uuid:15>",
+    "requester_name": "Oli Other",
+    "status": "SUBMITTED",
+    "subject": "Parityother thing",
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "list bad limit": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "list bad mine": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "list bad status": {
+  "body": {
+   "error": "invalid status"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list emp mine": {
+  "body": [
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_LAPTOP",
+    "catalog_item_id": "<uuid:7>",
+    "catalog_name": "Parity Laptop Renamed",
+    "created_at": "<ts>",
+    "details": {
+     "employee_name": "Eve",
+     "justification": "new joiner"
+    },
+    "id": "<uuid:11>",
+    "priority": "HIGH",
+    "request_number": "REQ-2026-0001",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "SUBMITTED",
+    "subject": "Paritylaptop request",
+    "updated_at": "<ts>"
+   },
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_PW",
+    "catalog_item_id": "<uuid:8>",
+    "catalog_name": "Parity Password",
+    "created_at": "<ts>",
+    "details": {},
+    "id": "<uuid:13>",
+    "priority": "MEDIUM",
+    "request_number": "REQ-2026-0002",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "APPROVED",
+    "subject": "Paritypassword reset",
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "2"
+  },
+  "status": 200
+ },
+ "list emp own": {
+  "body": [
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_LAPTOP",
+    "catalog_item_id": "<uuid:7>",
+    "catalog_name": "Parity Laptop Renamed",
+    "created_at": "<ts>",
+    "details": {
+     "employee_name": "Eve",
+     "justification": "new joiner"
+    },
+    "id": "<uuid:11>",
+    "priority": "HIGH",
+    "request_number": "REQ-2026-0001",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "SUBMITTED",
+    "subject": "Paritylaptop request",
+    "updated_at": "<ts>"
+   },
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_PW",
+    "catalog_item_id": "<uuid:8>",
+    "catalog_name": "Parity Password",
+    "created_at": "<ts>",
+    "details": {},
+    "id": "<uuid:13>",
+    "priority": "MEDIUM",
+    "request_number": "REQ-2026-0002",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "APPROVED",
+    "subject": "Paritypassword reset",
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "2"
+  },
+  "status": 200
+ },
+ "list emp pagination": {
+  "body": [
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_LAPTOP",
+    "catalog_item_id": "<uuid:7>",
+    "catalog_name": "Parity Laptop Renamed",
+    "created_at": "<ts>",
+    "details": {
+     "employee_name": "Eve",
+     "justification": "new joiner"
+    },
+    "id": "<uuid:11>",
+    "priority": "HIGH",
+    "request_number": "REQ-2026-0001",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "SUBMITTED",
+    "subject": "Paritylaptop request",
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "2"
+  },
+  "status": 200
+ },
+ "list emp pending empty": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "0"
+  },
+  "status": 200
+ },
+ "list search injection": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "0"
+  },
+  "status": 200
+ },
+ "list search legit": {
+  "body": [
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_LAPTOP",
+    "catalog_item_id": "<uuid:7>",
+    "catalog_name": "Parity Laptop Renamed",
+    "created_at": "<ts>",
+    "details": {
+     "employee_name": "Eve",
+     "justification": "new joiner"
+    },
+    "id": "<uuid:11>",
+    "priority": "HIGH",
+    "request_number": "REQ-2026-0001",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "SUBMITTED",
+    "subject": "Paritylaptop request",
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list status approved": {
+  "body": [
+   {
+    "approved_at": null,
+    "approved_by": null,
+    "assignee_id": "<uuid:10>",
+    "assignee_name": "Gus Agent",
+    "catalog_code": "PARITY_PW",
+    "catalog_item_id": "<uuid:8>",
+    "catalog_name": "Parity Password",
+    "created_at": "<ts>",
+    "details": {},
+    "id": "<uuid:13>",
+    "priority": "MEDIUM",
+    "request_number": "REQ-2026-0002",
+    "requester_id": "<uuid:12>",
+    "requester_name": "Eve Employee",
+    "status": "APPROVED",
+    "subject": "Paritypassword reset",
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "patch agent back to submitted": {
+  "body": {
+   "approved_at": null,
+   "approved_by": null,
+   "assignee_id": "<uuid:15>",
+   "assignee_name": "Oli Other",
+   "catalog_code": "PARITY_LAPTOP",
+   "catalog_item_id": "<uuid:7>",
+   "catalog_name": "Parity Laptop Renamed",
+   "created_at": "<ts>",
+   "details": {
+    "employee_name": "Eve",
+    "justification": "new joiner"
+   },
+   "id": "<uuid:11>",
+   "priority": "HIGH",
+   "request_number": "REQ-2026-0001",
+   "requester_id": "<uuid:12>",
+   "requester_name": "Eve Employee",
+   "status": "SUBMITTED",
+   "subject": "Paritylaptop request",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch agent bad assignee fk": {
+  "body": {
+   "error": "invalid assignee_id"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch agent null assignee keeps": {
+  "body": {
+   "approved_at": null,
+   "approved_by": null,
+   "assignee_id": "<uuid:15>",
+   "assignee_name": "Oli Other",
+   "catalog_code": "PARITY_LAPTOP",
+   "catalog_item_id": "<uuid:7>",
+   "catalog_name": "Parity Laptop Renamed",
+   "created_at": "<ts>",
+   "details": {
+    "employee_name": "Eve",
+    "justification": "new joiner"
+   },
+   "id": "<uuid:11>",
+   "priority": "HIGH",
+   "request_number": "REQ-2026-0001",
+   "requester_id": "<uuid:12>",
+   "requester_name": "Eve Employee",
+   "status": "IN_PROGRESS",
+   "subject": "Paritylaptop request",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch agent reassign": {
+  "body": {
+   "approved_at": null,
+   "approved_by": null,
+   "assignee_id": "<uuid:15>",
+   "assignee_name": "Oli Other",
+   "catalog_code": "PARITY_LAPTOP",
+   "catalog_item_id": "<uuid:7>",
+   "catalog_name": "Parity Laptop Renamed",
+   "created_at": "<ts>",
+   "details": {
+    "employee_name": "Eve",
+    "justification": "new joiner"
+   },
+   "id": "<uuid:11>",
+   "priority": "HIGH",
+   "request_number": "REQ-2026-0001",
+   "requester_id": "<uuid:12>",
+   "requester_name": "Eve Employee",
+   "status": "SUBMITTED",
+   "subject": "Paritylaptop request",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "patch blank subject": {
+  "body": {
+   "error": "subject is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch bogus priority": {
+  "body": {
+   "error": "priority must be LOW, MEDIUM, HIGH or URGENT"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch bogus status": {
+  "body": {
+   "error": "invalid status"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "patch cookie no origin": {
+  "body": {
+   "error": "cross-origin request blocked"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "patch emp noncancel status": {
+  "body": {
+   "error": "you may only cancel your own pending request"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "patch emp reassign forbidden": {
+  "body": {
+   "error": "only IT support engineers can reassign"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "patch malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "patch missing": {
+  "body": {
+   "error": "request not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "patch other subject forbidden": {
+  "body": {
+   "error": "only the requester or IT support engineers can edit this request"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "patch own subject priority": {
+  "body": {
+   "approved_at": null,
+   "approved_by": null,
+   "assignee_id": "<uuid:10>",
+   "assignee_name": "Gus Agent",
+   "catalog_code": "PARITY_PW",
+   "catalog_item_id": "<uuid:8>",
+   "catalog_name": "Parity Password",
+   "created_at": "<ts>",
+   "details": {},
+   "id": "<uuid:13>",
+   "priority": "LOW",
+   "request_number": "REQ-2026-0002",
+   "requester_id": "<uuid:12>",
+   "requester_name": "Eve Employee",
+   "status": "APPROVED",
+   "subject": "Paritypassword reset v2",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch owner cancel approved": {
+  "body": {
+   "approved_at": null,
+   "approved_by": null,
+   "assignee_id": "<uuid:10>",
+   "assignee_name": "Gus Agent",
+   "catalog_code": "PARITY_PW",
+   "catalog_item_id": "<uuid:8>",
+   "catalog_name": "Parity Password",
+   "created_at": "<ts>",
+   "details": {},
+   "id": "<uuid:13>",
+   "priority": "LOW",
+   "request_number": "REQ-2026-0002",
+   "requester_id": "<uuid:12>",
+   "requester_name": "Eve Employee",
+   "status": "CANCELLED",
+   "subject": "Paritypassword reset v2",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch owner cancel cancelled": {
+  "body": {
+   "error": "you may only cancel your own pending request"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "patch unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "reject already rejected": {
+  "body": {
+   "error": "cannot reject request in state REJECTED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "reject approved guard": {
+  "body": {
+   "error": "cannot reject request in state APPROVED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "reject bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "reject emp forbidden": {
+  "body": {
+   "error": "only IT support engineers can reject"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "reject missing": {
+  "body": {
+   "error": "request not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "reject ok": {
+  "body": {
+   "approved_at": "<ts>",
+   "approved_by": "<uuid:10>",
+   "assignee_id": "<uuid:10>",
+   "assignee_name": "Gus Agent",
+   "catalog_code": "PARITY_LAPTOP",
+   "catalog_item_id": "<uuid:7>",
+   "catalog_name": "Parity Laptop Renamed",
+   "created_at": "<ts>",
+   "details": {
+    "employee_name": "Oli",
+    "justification": "stuff"
+   },
+   "id": "<uuid:14>",
+   "priority": "MEDIUM",
+   "request_number": "REQ-2026-0003",
+   "requester_id": "<uuid:15>",
+   "requester_name": "Oli Other",
+   "status": "REJECTED",
+   "subject": "Parityother thing",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ }
+}
