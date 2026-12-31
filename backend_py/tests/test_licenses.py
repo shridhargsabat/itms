@@ -225,3 +225,74 @@ def test_update_and_delete_license(client, db, as_):
         db.execute("DELETE FROM audit_logs WHERE target_id = $1", oid)
         db.execute("DELETE FROM licenses WHERE id = $1", oid)
 
+
+OTHER_ID = uuid.UUID("00000000-0000-0000-0000-0000000000a4")
+INACTIVE_ID = uuid.UUID("00000000-0000-0000-0000-0000000000a5")
+
+
+def test_assign_and_revoke_seat(client, db, as_):
+    marker = uuid.uuid4().hex[:12]
+    name = f"seat lic {marker}"
+    lic = client.post(URL, headers=as_("admin"), json=_base_create(name=name, seats_total=1)).json()
+    oid = uuid.UUID(lic["id"])
+    inactive_lic = client.post(URL, headers=as_("admin"), json=_base_create(
+        name=f"seat inactive {marker}", seats_total=2)).json()
+    inactive_oid = uuid.UUID(inactive_lic["id"])
+    client.patch(f"{URL}/{inactive_oid}", headers=as_("admin"), json={"active": False})
+    try:
+        r = client.post(f"{URL}/{oid}/assign", headers=as_("admin"), json={"user_id": str(EMP_ID)})
+        assert r.status_code == 201, r.text
+        alloc = r.json()
+        assert (alloc["user_id"], alloc["user_name"], alloc["user_email"], alloc["revoked_at"]) == (
+            str(EMP_ID), "Eve Employee", "emp@parity.example", None)
+        detail = client.get(f"{URL}/{oid}", headers=as_("admin")).json()
+        assert detail["license"]["seats_used"] == 1
+        assert [a["user_id"] for a in detail["allocations"]] == [str(EMP_ID)]
+
+        dup = client.post(f"{URL}/{oid}/assign", headers=as_("admin"), json={"user_id": str(EMP_ID)})
+        assert (dup.status_code, dup.json()) == (409, {"error": "user already has a seat on this license"})
+        full = client.post(f"{URL}/{oid}/assign", headers=as_("admin"), json={"user_id": str(OTHER_ID)})
+        assert (full.status_code, full.json()) == (409, {"error": f"no seats left on {name} (1/1 used)"})
+        inact = client.post(f"{URL}/{inactive_oid}/assign", headers=as_("admin"),
+                            json={"user_id": str(OTHER_ID)})
+        assert (inact.status_code, inact.json()) == (422, {"error": "license is inactive"})
+        bad_user = client.post(f"{URL}/{oid}/assign", headers=as_("admin"),
+                               json={"user_id": str(INACTIVE_ID)})
+        assert (bad_user.status_code, bad_user.json()) == (404, {"error": "user not found or inactive"})
+        rand_user = client.post(f"{URL}/{oid}/assign", headers=as_("admin"),
+                                json={"user_id": str(uuid.uuid4())})
+        assert (rand_user.status_code, rand_user.json()) == (404, {"error": "user not found or inactive"})
+        missing_lic = client.post(f"{URL}/{uuid.uuid4()}/assign", headers=as_("admin"),
+                                  json={"user_id": str(EMP_ID)})
+        assert (missing_lic.status_code, missing_lic.json()) == (404, {"error": "license not found"})
+        assert client.post(f"{URL}/{oid}/assign", headers=as_("emp"),
+                           json={"user_id": str(EMP_ID)}).status_code == 403
+        assert client.post(f"{URL}/{oid}/assign", json={"user_id": str(EMP_ID)}).status_code == 401
+
+        audit_row = db.fetch_one(
+            "SELECT actor_id, diff FROM audit_logs WHERE target_id = $1 AND action = 'LICENSE_ASSIGN'", oid)
+        assert str(audit_row["actor_id"]).endswith("a1")
+        assert audit_row["diff"] == {"name": name, "user": "Eve Employee"}
+
+        revoked = client.post(f"{URL}/{oid}/revoke", headers=as_("admin"), json={"user_id": str(EMP_ID)})
+        assert revoked.status_code == 200, revoked.text
+        assert revoked.json()["revoked_at"] is not None
+        assert revoked.json()["user_name"] == "Eve Employee"
+        again = client.post(f"{URL}/{oid}/revoke", headers=as_("admin"), json={"user_id": str(EMP_ID)})
+        assert (again.status_code, again.json()) == (404, {"error": "no active seat for this user"})
+        missing = client.post(f"{URL}/{uuid.uuid4()}/revoke", headers=as_("admin"),
+                              json={"user_id": str(EMP_ID)})
+        assert (missing.status_code, missing.json()) == (404, {"error": "license not found"})
+        assert client.post(f"{URL}/{oid}/revoke", headers=as_("agent"),
+                           json={"user_id": str(EMP_ID)}).status_code == 403
+        audit_row = db.fetch_one(
+            "SELECT actor_id, diff FROM audit_logs WHERE target_id = $1 AND action = 'LICENSE_REVOKE'", oid)
+        assert str(audit_row["actor_id"]).endswith("a1")
+        assert audit_row["diff"] == {"name": name, "user": "Eve Employee"}
+        assert client.get(f"{URL}/{oid}", headers=as_("admin")).json()["license"]["seats_used"] == 0
+    finally:
+        for lic_id in (oid, inactive_oid):
+            db.execute("DELETE FROM license_allocations WHERE license_id = $1", lic_id)
+            db.execute("DELETE FROM audit_logs WHERE target_id = $1", lic_id)
+            db.execute("DELETE FROM licenses WHERE id = $1", lic_id)
+

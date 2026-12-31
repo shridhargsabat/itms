@@ -10,8 +10,9 @@ from itms.app import Mount
 from itms.auth_ctx import ADMIN, ME, Principal
 from itms.db import DB, Db, Sql
 from itms.errors import AppError, not_found
-from itms.models.requests import CreateLicenseRequest, UpdateLicenseRequest
+from itms.models.requests import AssignSeatRequest, CreateLicenseRequest, UpdateLicenseRequest
 from itms.models.rows import License, LicenseAllocation
+from itms.shared.seats import allocate_seat
 from itms.util import audit, escape_like, page_params, push_pagination, total_header
 from itms.wire import JsonOut, QBool, QInt, json_body, plain_uuid_path, project, query
 
@@ -245,3 +246,40 @@ def delete_license(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  
     db.execute("DELETE FROM licenses WHERE id = $1", id)
     audit(db, me.id, "LICENSE_DELETE", "license", id, {"name": exists["name"]})
     return Response(status_code=204)
+
+
+# Slice 507-565: assign, revoke (seat core in itms/shared/seats.py, F15)
+
+
+@router.post("/{id}/assign", dependencies=[ADMIN])
+def assign_seat(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
+                body: AssignSeatRequest = json_body(AssignSeatRequest),  # noqa: B008
+                db: Db = DB):
+    with db.begin() as tx:
+        kind, result = allocate_seat(tx, id, body.user_id, me.id)
+        if kind == "held":
+            raise AppError(409, "user already has a seat on this license")
+    return JsonOut(result, 201)
+
+
+@router.post("/{id}/revoke", dependencies=[ADMIN])
+def revoke_seat(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
+                body: AssignSeatRequest = json_body(AssignSeatRequest),  # noqa: B008
+                db: Db = DB):
+    lic = db.fetch_optional("SELECT name FROM licenses WHERE id = $1", id)
+    if lic is None:
+        raise not_found("license not found")
+    row = db.fetch_optional(
+        "UPDATE license_allocations SET revoked_at = NOW()"
+        " WHERE license_id = $1 AND user_id = $2 AND revoked_at IS NULL"
+        " RETURNING id, license_id, user_id, assigned_at, revoked_at,"
+        " (SELECT name FROM users WHERE id = $2) AS user_name,"
+        " (SELECT email FROM users WHERE id = $2) AS user_email",
+        id, body.user_id)
+    if row is None:
+        raise AppError(404, "no active seat for this user")
+    alloc = project(LicenseAllocation, row)
+    audit(db, me.id, "LICENSE_REVOKE", "license", id,
+          {"name": lic["name"], "user": alloc["user_name"]})
+    return JsonOut(alloc)
+
