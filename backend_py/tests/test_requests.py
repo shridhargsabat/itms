@@ -461,3 +461,68 @@ def test_update_status_cancel_reassign_gates_and_audit(client, db, as_):
     assert (r.status_code, r.json()) == (404, {"error": "request not found"})
     assert client.patch(f"{URL}/nope", headers=as_("emp"), json={}).status_code == 400
     assert client.patch(f"{URL}/{rid}", json={"subject": "x"}).status_code == 401
+
+
+def test_approve_request_flow_and_guards(client, db, as_):
+    rid = _seed_request(db, "approve subject", approval=True)
+    # non-staff is refused before existence is even checked
+    r = client.post(f"{URL}/{uuid.uuid4()}/approve", headers=as_("emp"))
+    assert (r.status_code, r.json()) == (403, {"error": "only IT support engineers can approve"})
+    r = client.post(f"{URL}/{rid}/approve", headers=as_("emp"))
+    assert r.status_code == 403
+    r = client.post(f"{URL}/{uuid.uuid4()}/approve", headers=as_("agent"))
+    assert (r.status_code, r.json()) == (404, {"error": "request not found"})
+    r = client.post(f"{URL}/{rid}/approve", headers=as_("agent"))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "APPROVED" and body["approved_by"] == str(AGENT)
+    assert body["approved_at"] is not None and body["requester_name"] == "Eve Employee"
+    row = db.fetch_one("SELECT actor_id, action, diff FROM audit_logs WHERE target_id = $1", rid)
+    assert row["action"] == "REQUEST_APPROVE" and row["diff"] == {"number": body["request_number"]}
+    note = db.fetch_one("SELECT kind, title, body FROM notifications WHERE ref_id = $1", rid)
+    assert note["kind"] == "REQUEST_APPROVED" and note["title"] == "Request approved: approve subject"
+    assert note["body"] == f"{body['request_number']} was approved by an IT support engineer."
+    # already decided -> 400 naming the state
+    r = client.post(f"{URL}/{rid}/approve", headers=as_("agent"))
+    assert (r.status_code, r.json()) == (400, {"error": "cannot approve request in state APPROVED"})
+    assert client.post(f"{URL}/{rid}/approve").status_code == 401
+    assert client.post(f"{URL}/nope/approve", headers=as_("agent")).status_code == 400
+
+
+def test_approve_rejects_non_approval_catalog(client, db, as_):
+    rid = _seed_request(db, "no approval subject", approval=False)
+    r = client.post(f"{URL}/{rid}/approve", headers=as_("agent"))
+    assert (r.status_code, r.json()) == (400, {"error": "this catalog item does not require approval"})
+
+
+def test_reject_request_flow_and_guards(client, db, as_):
+    # reject does not require approval_required (unlike approve)
+    rid = _seed_request(db, "reject subject", approval=False)
+    r = client.post(f"{URL}/{rid}/reject", headers=as_("emp"))
+    assert (r.status_code, r.json()) == (403, {"error": "only IT support engineers can reject"})
+    r = client.post(f"{URL}/{uuid.uuid4()}/reject", headers=as_("agent"))
+    assert (r.status_code, r.json()) == (404, {"error": "request not found"})
+    r = client.post(f"{URL}/{rid}/reject", headers=as_("agent"))
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["status"] == "REJECTED" and body["approved_by"] == str(AGENT)
+    assert body["approved_at"] is not None
+    row = db.fetch_one("SELECT action, diff FROM audit_logs WHERE target_id = $1", rid)
+    assert row["action"] == "REQUEST_REJECT" and row["diff"] == {"number": body["request_number"]}
+    note = db.fetch_one("SELECT kind, title, body FROM notifications WHERE ref_id = $1", rid)
+    assert note["kind"] == "REQUEST_REJECTED" and note["title"] == "Request rejected: reject subject"
+    assert note["body"] == f"{body['request_number']} was rejected."
+    r = client.post(f"{URL}/{rid}/reject", headers=as_("agent"))
+    assert (r.status_code, r.json()) == (400, {"error": "cannot reject request in state REJECTED"})
+    r = client.post(f"{URL}/{rid}/approve", headers=as_("agent"))
+    assert (r.status_code, r.json()) == (400, {"error": "this catalog item does not require approval"})
+    assert client.post(f"{URL}/{rid}/reject").status_code == 401
+
+
+def test_open_request_count(db):
+    from itms.routes.requests import open_request_count
+
+    before = open_request_count(db)
+    _seed_request(db, "open one", status="SUBMITTED")
+    _seed_request(db, "open two", status="COMPLETED")
+    assert open_request_count(db) == before + 1

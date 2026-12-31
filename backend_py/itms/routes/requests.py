@@ -99,7 +99,7 @@ def list_catalog(params: CatalogQuery = query(CatalogQuery), db: Db = DB):  # no
 
 
 @router.post("/catalog", dependencies=[ADMIN])
-def create_catalog_item(me: Principal = ME,  # noqa: B008
+def create_catalog_item(me: Principal = ME,
                         body: CreateCatalogRequest = json_body(CreateCatalogRequest), db: Db = DB):  # noqa: B008
     code = body.code.strip().upper().replace(" ", "_")
     name = body.name.strip()
@@ -411,3 +411,52 @@ def update_request(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
         audit(db, me.id, "REQUEST_STATUS", "service_request", id,
               {"number": row["request_number"], "from": old_status, "to": body.status})
     return JsonOut(project(ServiceRequest, row))
+
+
+@router.post("/{id}/approve")
+def approve_request(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
+    if not role_tiers.is_staff(me.role):
+        raise AppError(403, "only IT support engineers can approve")
+    exists = db.fetch_optional(
+        "SELECT r.request_number, r.status, c.approval_required FROM service_requests r "
+        "JOIN request_catalog_items c ON c.id = r.catalog_item_id WHERE r.id = $1", id)
+    if exists is None:
+        raise not_found("request not found")
+    if not exists["approval_required"]:
+        raise AppError(400, "this catalog item does not require approval")
+    if exists["status"] != "SUBMITTED":
+        raise AppError(400, f"cannot approve request in state {exists['status']}")
+    row = db.fetch_one(
+        "UPDATE service_requests SET status = 'APPROVED', approved_by = $2, approved_at = NOW(), "
+        f"updated_at = NOW() WHERE id = $1 RETURNING {REQUEST_RETURNING}", id, me.id)
+    audit(db, me.id, "REQUEST_APPROVE", "service_request", id, {"number": exists["request_number"]})
+    notify(db, row["requester_id"], "REQUEST_APPROVED", f"Request approved: {row['subject']}",
+           f"{row['request_number']} was approved by an IT support engineer.",
+           "service_request", row["id"])
+    return JsonOut(project(ServiceRequest, row))
+
+
+@router.post("/{id}/reject")
+def reject_request(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
+    if not role_tiers.is_staff(me.role):
+        raise AppError(403, "only IT support engineers can reject")
+    number = db.fetch_optional(
+        "SELECT request_number, status FROM service_requests WHERE id = $1", id)
+    if number is None:
+        raise not_found("request not found")
+    if number["status"] != "SUBMITTED":
+        raise AppError(400, f"cannot reject request in state {number['status']}")
+    row = db.fetch_one(
+        "UPDATE service_requests SET status = 'REJECTED', approved_by = $2, approved_at = NOW(), "
+        f"updated_at = NOW() WHERE id = $1 RETURNING {REQUEST_RETURNING}", id, me.id)
+    audit(db, me.id, "REQUEST_REJECT", "service_request", id, {"number": number["request_number"]})
+    notify(db, row["requester_id"], "REQUEST_REJECTED", f"Request rejected: {row['subject']}",
+           f"{row['request_number']} was rejected.", "service_request", row["id"])
+    return JsonOut(project(ServiceRequest, row))
+
+
+def open_request_count(db) -> int:
+    """Dashboard metric: open requests (dashboard.py inlines the same count)."""
+    return db.scalar(
+        "SELECT COUNT(*) FROM service_requests "
+        "WHERE status IN ('SUBMITTED', 'APPROVED', 'IN_PROGRESS')")
