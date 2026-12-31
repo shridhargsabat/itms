@@ -449,3 +449,126 @@ def test_extend_warranty_gate_unauth_employee_admin(client, db, as_):
     finally:
         db.execute("DELETE FROM audit_logs WHERE target_id = $1", aid)
         db.execute("DELETE FROM assets WHERE id = $1", aid)
+
+
+def test_create_and_import_survive_non_max_delete(client, db, as_):
+    marker = _marker()
+    def serial(i):
+        return f"SER-246-{marker}-{i}"
+    try:
+        for i, tag in [(1, "AST-900001"), (2, "AST-900002"), (3, "AST-900003")]:
+            db.execute(
+                "INSERT INTO assets (asset_tag, name, category, serial_number) VALUES ($1, $2, 'LAPTOP', $3)",
+                tag, f"asset-246-{marker}-{i}", serial(i))
+        db.execute("DELETE FROM assets WHERE asset_tag = 'AST-900002' AND serial_number = $1", serial(2))
+        r = client.post(URL, headers=as_("admin"), json=_create_body(f"created-246-{marker}", serial(4)))
+        assert r.status_code == 201, r.text
+        assert r.json()["asset_tag"] == "AST-900004"
+        csv_text = ("name,category,serial_number,currency\n"
+                    f"imported-246-{marker},LAPTOP,{serial(5)},USD\n")
+        r = client.post(f"{URL}/import", headers=as_("admin"), content=csv_text.encode())
+        assert r.status_code == 200, r.text
+        assert r.json()["imported"] == 1 and r.json()["failed"] == []
+        row = db.fetch_one("SELECT asset_tag, currency FROM assets WHERE serial_number = $1", serial(5))
+        assert row["asset_tag"] == "AST-900005"
+        assert row["currency"] == "USD"
+    finally:
+        db.execute("DELETE FROM assets WHERE serial_number LIKE $1", f"SER-246-{marker}-%")
+
+
+def test_import_derives_assigned_status_and_attributes_audit(client, db, as_):
+    marker = _marker()
+    actor = _seed_user(db, marker, "actor", True)
+    target = _seed_user(db, marker, "target", True)
+    target_email = db.scalar("SELECT email FROM users WHERE id = $1", target)
+    serial_ok = f"SER-335-{marker}-1"
+    serial_bad = f"SER-335-{marker}-2"
+    csv_text = (
+        "name,category,serial_number,assigned_to,status,asset_tag\n"
+        f"imported-335-{marker},LAPTOP,{serial_ok},{target_email},,GL335-{marker}-1\n"
+        f"bad-335-{marker},LAPTOP,{serial_bad},,ASSIGNED,GL335-{marker}-2\n"
+    )
+    try:
+        r = client.post(f"{URL}/import", headers=as_("admin"), content=csv_text.encode())
+        assert r.status_code == 200, r.text
+        result = r.json()
+        assert result["imported"] == 1
+        assert len(result["failed"]) == 1
+        row = db.fetch_one(
+            "SELECT status, assigned_to_user_id FROM assets WHERE serial_number = $1", serial_ok)
+        assert row["status"] == "ASSIGNED" and row["assigned_to_user_id"] == target
+        admin_id = uuid.UUID("00000000-0000-0000-0000-0000000000a1")
+        assert db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM audit_logs WHERE actor_id = $1 AND action = 'ASSET_IMPORT')",
+            admin_id)
+    finally:
+        db.execute("DELETE FROM audit_logs WHERE actor_id = $1 AND action = 'ASSET_IMPORT'",
+                   uuid.UUID("00000000-0000-0000-0000-0000000000a1"))
+        db.execute("DELETE FROM assets WHERE serial_number LIKE $1", f"SER-335-{marker}-%")
+        db.execute("DELETE FROM users WHERE email LIKE $1", f"gl334-%-{marker}@example.com")
+        assert actor is not None
+
+
+def test_import_rejects_infinite_unit_cost(client, db, as_):
+    marker = _marker()
+    serial_inf = f"SER-INF-{marker}-1"
+    serial_ok = f"SER-INF-{marker}-2"
+    serial_badcur = f"SER-INF-{marker}-3"
+    csv_text = (
+        "name,category,serial_number,unit_cost,currency\n"
+        f"inf-360-{marker},LAPTOP,{serial_inf},inf,INR\n"
+        f"ok-360-{marker},LAPTOP,{serial_ok},12.5,usd\n"
+        f"badcur-360-{marker},LAPTOP,{serial_badcur},1,US\n"
+    )
+    try:
+        r = client.post(f"{URL}/import", headers=as_("admin"), content=csv_text.encode())
+        assert r.status_code == 200, r.text
+        result = r.json()
+        assert result["imported"] == 1
+        assert len(result["failed"]) == 2
+        assert "invalid unit_cost 'inf'" in result["failed"][0]["error"]
+        assert "invalid currency 'US'" in result["failed"][1]["error"]
+        assert not db.scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)", serial_inf)
+        assert db.scalar("SELECT unit_cost FROM assets WHERE serial_number = $1", serial_ok) == 12.5
+        assert db.scalar("SELECT currency FROM assets WHERE serial_number = $1", serial_ok) == "USD"
+        assert not db.scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)", serial_badcur)
+    finally:
+        db.execute("DELETE FROM audit_logs WHERE actor_id = $1 AND action = 'ASSET_IMPORT'",
+                   uuid.UUID("00000000-0000-0000-0000-0000000000a1"))
+        db.execute("DELETE FROM assets WHERE serial_number LIKE $1", f"SER-INF-{marker}-%")
+
+
+def test_import_preloads_assignees_and_caps_rows(client, db, as_):
+    marker = _marker()
+    actor = _seed_user(db, marker, "actor", True)
+    assignee = _seed_user(db, marker, "assignee", True, role="EMPLOYEE")
+    assignee_email = db.scalar("SELECT email FROM users WHERE id = $1", assignee)
+    csv_text = (
+        "name,category,serial_number,assigned_to\n"
+        f"ops27 one,LAPTOP,SER27-{marker}-1,{assignee_email}\n"
+        f"ops27 two,LAPTOP,SER27-{marker}-2,{assignee_email.upper()}\n"
+        f"ops27 three,LAPTOP,SER27-{marker}-3,ghost-{marker}@example.com\n"
+    )
+    try:
+        r = client.post(f"{URL}/import", headers=as_("admin"), content=csv_text.encode())
+        assert r.status_code == 200, r.text
+        result = r.json()
+        assert result["imported"] == 2
+        assert len(result["failed"]) == 1
+        assert result["failed"][0]["row"] == 4
+        assert "unknown user email" in result["failed"][0]["error"]
+        assigned = [row["assigned_to_user_id"] for row in db.fetch_all(
+            "SELECT assigned_to_user_id FROM assets WHERE serial_number LIKE $1 ORDER BY serial_number",
+            f"SER27-{marker}-%")]
+        assert assigned == [assignee, assignee]
+
+        big = "name,category,serial_number\n" + "".join(
+            f"cap,LAPTOP,SERCAP-{marker}-{i}\n" for i in range(10001))
+        r = client.post(f"{URL}/import", headers=as_("admin"), content=big.encode())
+        assert (r.status_code, r.json()) == (422, {"error": "too many rows (max 10000)"})
+    finally:
+        db.execute("DELETE FROM assets WHERE serial_number LIKE $1 OR serial_number LIKE $2",
+                   f"SER27-{marker}-%", f"SERCAP-{marker}-%")
+        db.execute("DELETE FROM audit_logs WHERE actor_id = $1 AND action = 'ASSET_IMPORT'",
+                   uuid.UUID("00000000-0000-0000-0000-0000000000a1"))
+        db.execute("DELETE FROM users WHERE id IN ($1, $2)", actor, assignee)

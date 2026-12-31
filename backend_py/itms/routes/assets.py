@@ -19,7 +19,7 @@ from itms.models.requests import (
 from itms.models.rows import Asset
 from itms.shared.asset_sql import ASSET_SELECT
 from itms.util import audit, escape_like, page_params, total_header
-from itms.wire import JsonOut, QInt, dumps, json_body, plain_uuid_path, project, query
+from itms.wire import JsonOut, QInt, dumps, json_body, plain_uuid_path, project, query, raw_body
 
 router = APIRouter()
 MOUNTS = [Mount("/assets", router)]
@@ -469,3 +469,228 @@ def warranty_alerts(params: AlertParams = query(AlertParams), db: Db = DB):  # n
         f"ORDER BY warranty_expiry ASC LIMIT {limit} OFFSET {offset}")
     from itms.models.rows import WarrantyAlert
     return JsonOut([project(WarrantyAlert, r) for r in rows], headers=total_header(total))
+
+
+# ---------------------------------------------------------------------------
+# CSV import (slices 894-1039, 1066-1332)
+# ---------------------------------------------------------------------------
+
+MAX_IMPORT_ROWS = 10_000
+IMPORT_BODY_LIMIT = 10 * 1024 * 1024
+
+
+class _RowError(Exception):
+    pass
+
+
+def _bad_constant(_x):
+    raise ValueError("invalid constant")
+
+
+def _parse_rust_f64(s: str):
+    if "_" in s:
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+def insert_imported_asset(q, name, category, serial, status, assigned_to_user_id, specs,
+                          purchase_date, warranty_expiry, unit_cost, currency, expected_eol, custom_tag):
+    for attempt in range(3):
+        asset_tag = custom_tag if custom_tag is not None else allocate_next_asset_tag(q)
+        try:
+            return q.fetch_one(
+                "INSERT INTO assets (asset_tag, name, category, serial_number, status, "
+                "assigned_to_user_id, specs, purchase_date, warranty_expiry, unit_cost, currency, expected_eol) "
+                f"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) {ASSET_RETURNING}",
+                asset_tag, name, category, serial, status, assigned_to_user_id, jsonb(specs),
+                purchase_date, warranty_expiry, unit_cost, currency, expected_eol)
+        except psycopg.errors.UniqueViolation as e:
+            cons = (e.diag.constraint_name if e.diag else None) or ""
+            if cons == "assets_serial_number_key":
+                raise _RowError("serial_number already exists") from None
+            if cons == "assets_asset_tag_key" and custom_tag is not None:
+                raise _RowError(f"asset_tag '{asset_tag}' already exists") from None
+            if cons == "assets_asset_tag_key" and attempt < 2:
+                continue
+            raise _RowError(f"unique constraint violation: {cons}") from None
+    raise _RowError("could not allocate a unique asset tag")
+
+
+def _parse_import_date(v, field, errs):
+    from datetime import datetime
+
+    if v is None:
+        return None
+    try:
+        return datetime.strptime(v, "%Y-%m-%d").date()
+    except ValueError:
+        errs.append(f"invalid {field} '{v}' (expected YYYY-MM-DD)")
+        return None
+
+
+@router.post("/import", dependencies=[ADMIN])
+def import_assets(me: Principal = ME, body: bytes = raw_body(IMPORT_BODY_LIMIT), db: Db = DB):  # noqa: B008
+    import csv as _csv
+    import io as _io
+    from datetime import datetime as _dt
+
+    text = body.decode("utf-8", "replace")
+    reader = _csv.reader(_io.StringIO(text), strict=True)
+    raw_rows = []
+    while True:
+        try:
+            raw_rows.append(next(reader))
+        except StopIteration:
+            break
+        except _csv.Error as e:  # keep position-per-row like Rust's collected Results
+            raw_rows.append(e)
+    if not raw_rows:
+        headers = []
+        records = []
+    else:
+        first = raw_rows[0]
+        if isinstance(first, Exception):
+            raise AppError(400, f"csv error: {first}")
+        headers = [h.strip().lower() for h in first]
+        records = raw_rows[1:]
+
+    def col(name):
+        return headers.index(name) if name in headers else None
+
+    for req in ("name", "category", "serial_number"):
+        if col(req) is None:
+            raise AppError(422, f"missing required column: {req}")
+
+    cats = {r["code"] for r in db.fetch_all(
+        "SELECT code FROM lookup_options WHERE family = 'asset_category' AND active")}
+
+    if len(records) > MAX_IMPORT_ROWS:
+        raise AppError(422, f"too many rows (max {MAX_IMPORT_ROWS})")
+
+    # preload assignees in ONE query (Rust #292)
+    assignees = {}
+    a_idx = col("assigned_to")
+    if a_idx is not None:
+        emails = sorted({
+            rec[a_idx].strip().lower()
+            for rec in records if not isinstance(rec, Exception) and a_idx < len(rec) and rec[a_idx].strip()
+        })
+        if emails:
+            for r in db.fetch_all(
+                    "SELECT lower(email) AS email_lower, id FROM users WHERE lower(email) = ANY($1) AND active",
+                    emails):
+                assignees[r["email_lower"]] = r["id"]
+
+    imported = 0
+    failed = []
+
+    for i, record in enumerate(records):
+        row_no = i + 2
+        if isinstance(record, Exception):
+            failed.append({"row": row_no, "error": f"parse error: {record}", "data": {}})
+            continue
+        cells = [c.strip() for c in record]
+
+        def get(name, _cells=cells):
+            idx = col(name)
+            if idx is None or idx >= len(_cells):
+                return None
+            return _cells[idx] or None
+
+        data = {h: v for h, v in zip(headers, cells) if v.strip()}
+
+        errs = []
+        name = get("name") or ""
+        category = (get("category") or "").upper()
+        serial = get("serial_number") or ""
+        if not name:
+            errs.append("name is required")
+        if not category:
+            errs.append("category is required")
+        elif category not in cats:
+            errs.append(f"unknown category '{category}'")
+        if not serial:
+            errs.append("serial_number is required")
+
+        explicit_status = get("status").upper() if get("status") else None
+        if explicit_status is not None and explicit_status not in KNOWN_STATUSES:
+            errs.append(f"invalid status '{explicit_status}'")
+
+        purchase_date = _parse_import_date(get("purchase_date"), "purchase_date", errs)
+        warranty_expiry = _parse_import_date(get("warranty_expiry"), "warranty_expiry", errs)
+        expected_eol = _parse_import_date(get("expected_eol"), "expected_eol", errs)
+
+        unit_cost = None
+        raw_cost = get("unit_cost")
+        if raw_cost is not None:
+            parsed = _parse_rust_f64(raw_cost)
+            if parsed is not None and not invalid_money(parsed):
+                unit_cost = parsed
+            else:
+                errs.append(f"invalid unit_cost '{raw_cost}'")
+
+        raw_currency = get("currency")
+        if raw_currency is None:
+            currency = "INR"
+        else:
+            code = normalize_currency_code(raw_currency)
+            if code is None:
+                errs.append(f"invalid currency '{raw_currency}'")
+                currency = "INR"
+            else:
+                currency = code
+
+        raw_specs = get("specs")
+        if raw_specs is None:
+            specs = {}
+        else:
+            import json as _json
+
+            try:
+                v = _json.loads(raw_specs, parse_constant=_bad_constant)
+            except ValueError:
+                errs.append("specs is not valid JSON")
+                specs = {}
+            else:
+                if isinstance(v, dict):
+                    specs = v
+                else:
+                    errs.append("specs must be a JSON object")
+                    specs = {}
+
+        assigned_to_user_id = None
+        raw_assignee = get("assigned_to")
+        if raw_assignee is not None:
+            found = assignees.get(raw_assignee.lower())
+            if found is None:
+                errs.append(f"unknown user email '{raw_assignee}'")
+            else:
+                assigned_to_user_id = found
+
+        try:
+            status = resolve_import_status(explicit_status, assigned_to_user_id is not None)
+        except ValueError as e:
+            if str(e) not in errs:
+                errs.append(str(e))
+            status = "IN_STOCK"
+
+        if errs:
+            failed.append({"row": row_no, "error": "; ".join(errs), "data": data})
+            continue
+
+        try:
+            insert_imported_asset(
+                db, name, category, serial, status, assigned_to_user_id, specs,
+                purchase_date, warranty_expiry, unit_cost, currency, expected_eol,
+                get("asset_tag"))
+            imported += 1
+        except _RowError as e:
+            failed.append({"row": row_no, "error": str(e), "data": data})
+
+    if imported > 0 or failed:
+        audit(db, me.id, "ASSET_IMPORT", "asset", uuid.uuid4(),
+              {"imported": imported, "failed": len(failed)})
+    return JsonOut({"imported": imported, "failed": failed})
