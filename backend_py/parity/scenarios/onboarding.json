@@ -1,0 +1,12 @@
+{
+  "steps": [
+    {"name": "list unauth", "method": "GET", "path": "/api/v1/onboarding", "expect": 401},
+    {"name": "list bad type", "as": "emp", "method": "GET", "path": "/api/v1/onboarding?type=BOGUS", "expect": 422},
+    {"name": "list bad status", "as": "emp", "method": "GET", "path": "/api/v1/onboarding?status=BOGUS", "expect": 422},
+    {"name": "list bad limit", "as": "emp", "method": "GET", "path": "/api/v1/onboarding?limit=abc", "expect": 400},
+    {"name": "list empty", "as": "emp", "method": "GET", "path": "/api/v1/onboarding", "expect": 200},
+    {"name": "get unauth", "method": "GET", "path": "/api/v1/onboarding/00000000-0000-0000-0000-0000000000ff", "expect": 401},
+    {"name": "get bad id", "as": "emp", "method": "GET", "path": "/api/v1/onboarding/nope", "expect": 400},
+    {"name": "get missing", "as": "emp", "method": "GET", "path": "/api/v1/onboarding/00000000-0000-0000-0000-0000000000ff", "expect": 404}
+  ]
+}
