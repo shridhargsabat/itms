@@ -1,0 +1,666 @@
+{
+ "setup_sql": [
+  "INSERT INTO tickets (id, ticket_number, title, description, requester_id, assignee_id, status) VALUES ('00000000-0000-0000-0000-0000000000d1', 'INC-9101', 'Parity Thread', 'd', '00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000a2', 'OPEN')",
+  "INSERT INTO tickets (id, ticket_number, title, description, requester_id, status) VALUES ('00000000-0000-0000-0000-0000000000d2', 'INC-9102', 'Closed Thread', 'd', '00000000-0000-0000-0000-0000000000a3', 'CLOSED')",
+  "INSERT INTO tickets (id, ticket_number, title, description, requester_id, status) VALUES ('00000000-0000-0000-0000-0000000000d3', 'INC-9103', 'Quota Bytes', 'd', '00000000-0000-0000-0000-0000000000a3', 'OPEN')",
+  "INSERT INTO tickets (id, ticket_number, title, description, requester_id, status) VALUES ('00000000-0000-0000-0000-0000000000d4', 'INC-9104', 'Quota Count', 'd', '00000000-0000-0000-0000-0000000000a3', 'OPEN')",
+  "INSERT INTO ticket_comments (id, ticket_id, author_id, body) VALUES ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000a1', 'seed closed comment')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, content_type, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b9', '00000000-0000-0000-0000-0000000000d2', '00000000-0000-0000-0000-0000000000a1', 'seed-closed.bin', 'application/octet-stream', 10, 'seed-closed')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, content_type, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b8', '00000000-0000-0000-0000-0000000000d3', '00000000-0000-0000-0000-0000000000a2', 'big-seed.bin', 'application/octet-stream', 104857600, 'seed-big')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b00', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-0.bin', 10, 'seed-count-0')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b01', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-1.bin', 10, 'seed-count-1')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b02', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-2.bin', 10, 'seed-count-2')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b03', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-3.bin', 10, 'seed-count-3')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b04', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-4.bin', 10, 'seed-count-4')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b05', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-5.bin', 10, 'seed-count-5')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b06', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-6.bin', 10, 'seed-count-6')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b07', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-7.bin', 10, 'seed-count-7')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b08', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-8.bin', 10, 'seed-count-8')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b09', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-9.bin', 10, 'seed-count-9')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b0a', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-10.bin', 10, 'seed-count-10')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b0b', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-11.bin', 10, 'seed-count-11')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b0c', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-12.bin', 10, 'seed-count-12')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b0d', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-13.bin', 10, 'seed-count-13')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b0e', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-14.bin', 10, 'seed-count-14')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b0f', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-15.bin', 10, 'seed-count-15')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b10', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-16.bin', 10, 'seed-count-16')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b11', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-17.bin', 10, 'seed-count-17')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b12', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-18.bin', 10, 'seed-count-18')",
+  "INSERT INTO ticket_attachments (id, ticket_id, uploader_id, file_name, size_bytes, storage_key) VALUES ('00000000-0000-0000-0000-0000000000b13', '00000000-0000-0000-0000-0000000000d4', '00000000-0000-0000-0000-0000000000a2', 'seed-19.bin', 10, 'seed-count-19')"
+ ],
+ "steps": [
+  {
+   "name": "list unauth",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "expect": 401
+  },
+  {
+   "name": "list bad id",
+   "as": "admin",
+   "method": "GET",
+   "path": "/api/v1/tickets/nope/comments",
+   "expect": 422
+  },
+  {
+   "name": "list garbage limit",
+   "as": "admin",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments?limit=abc",
+   "expect": 422
+  },
+  {
+   "name": "list garbage offset",
+   "as": "admin",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments?offset=1.5",
+   "expect": 422
+  },
+  {
+   "name": "list missing ticket",
+   "as": "admin",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000e9/comments",
+   "expect": 404
+  },
+  {
+   "name": "list outsider",
+   "as": "other",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "expect": 404
+  },
+  {
+   "name": "list empty emp",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "expect": 200
+  },
+  {
+   "name": "create unauth",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "json": {
+    "body": "x"
+   },
+   "expect": 401
+  },
+  {
+   "name": "create malformed",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "raw": "{",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "expect": 400
+  },
+  {
+   "name": "create no content-type",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "raw": "{}",
+   "expect": 415
+  },
+  {
+   "name": "create missing body field",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "json": {
+    "mentions": []
+   },
+   "expect": 422
+  },
+  {
+   "name": "create bad id",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/tickets/nope/comments",
+   "json": {
+    "body": "x"
+   },
+   "expect": 422
+  },
+  {
+   "name": "create blank body",
+   "as": "agent",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "json": {
+    "body": "   "
+   },
+   "expect": 422
+  },
+  {
+   "name": "create long body",
+   "as": "agent",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "json": {
+    "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "expect": 422
+  },
+  {
+   "name": "create outsider",
+   "as": "other",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "json": {
+    "body": "x"
+   },
+   "expect": 404
+  },
+  {
+   "name": "create mention ghost",
+   "as": "agent",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "json": {
+    "body": "b",
+    "mentions": [
+     "00000000-0000-0000-0000-0000000000e8"
+    ]
+   },
+   "expect": 422
+  },
+  {
+   "name": "create mention inactive",
+   "as": "agent",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "json": {
+    "body": "b",
+    "mentions": [
+     "00000000-0000-0000-0000-0000000000a5"
+    ]
+   },
+   "expect": 422
+  },
+  {
+   "name": "create mentions over cap",
+   "as": "agent",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "json": {
+    "body": "b",
+    "mentions": [
+     "00000000-0000-0000-0000-0000000000f01",
+     "00000000-0000-0000-0000-0000000000f02",
+     "00000000-0000-0000-0000-0000000000f03",
+     "00000000-0000-0000-0000-0000000000f04",
+     "00000000-0000-0000-0000-0000000000f05",
+     "00000000-0000-0000-0000-0000000000f06",
+     "00000000-0000-0000-0000-0000000000f07",
+     "00000000-0000-0000-0000-0000000000f08",
+     "00000000-0000-0000-0000-0000000000f09",
+     "00000000-0000-0000-0000-0000000000f0a",
+     "00000000-0000-0000-0000-0000000000f0b",
+     "00000000-0000-0000-0000-0000000000f0c",
+     "00000000-0000-0000-0000-0000000000f0d",
+     "00000000-0000-0000-0000-0000000000f0e",
+     "00000000-0000-0000-0000-0000000000f0f",
+     "00000000-0000-0000-0000-0000000000f10",
+     "00000000-0000-0000-0000-0000000000f11",
+     "00000000-0000-0000-0000-0000000000f12",
+     "00000000-0000-0000-0000-0000000000f13",
+     "00000000-0000-0000-0000-0000000000f14",
+     "00000000-0000-0000-0000-0000000000f15"
+    ]
+   },
+   "expect": 422
+  },
+  {
+   "name": "create on closed",
+   "as": "agent",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d2/comments",
+   "json": {
+    "body": "b"
+   },
+   "expect": 422
+  },
+  {
+   "name": "create on missing",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000e9/comments",
+   "json": {
+    "body": "b"
+   },
+   "expect": 404
+  },
+  {
+   "name": "create ok",
+   "as": "agent",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "json": {
+    "body": "  hello parity  ",
+    "mentions": [
+     "00000000-0000-0000-0000-0000000000a3",
+     "00000000-0000-0000-0000-0000000000a3"
+    ]
+   },
+   "save": {
+    "cid": "id"
+   },
+   "expect": 201
+  },
+  {
+   "name": "list after create",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "expect": 200
+  },
+  {
+   "name": "list page 1",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments?limit=1&offset=0",
+   "expect": 200
+  },
+  {
+   "name": "list page beyond",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments?limit=1&offset=1",
+   "expect": 200
+  },
+  {
+   "name": "delete comment unauth",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments/{{cid}}",
+   "expect": 401
+  },
+  {
+   "name": "delete comment bad ticket id",
+   "as": "admin",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/nope/comments/{{cid}}",
+   "expect": 422
+  },
+  {
+   "name": "delete comment bad comment id",
+   "as": "admin",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments/nope",
+   "expect": 422
+  },
+  {
+   "name": "delete comment missing",
+   "as": "admin",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments/00000000-0000-0000-0000-0000000000e9",
+   "expect": 404
+  },
+  {
+   "name": "delete comment outsider",
+   "as": "other",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments/{{cid}}",
+   "expect": 404
+  },
+  {
+   "name": "delete comment forbidden",
+   "as": "emp",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments/{{cid}}",
+   "expect": 403
+  },
+  {
+   "name": "delete comment on closed",
+   "as": "admin",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d2/comments/00000000-0000-0000-0000-0000000000c1",
+   "expect": 422
+  },
+  {
+   "name": "delete comment ok",
+   "as": "agent",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments/{{cid}}",
+   "expect": 204
+  },
+  {
+   "name": "create second comment",
+   "as": "agent",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "json": {
+    "body": "timeline comment"
+   },
+   "save": {
+    "cid2": "id"
+   },
+   "expect": 201
+  },
+  {
+   "name": "upload unauth",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/attachments",
+   "file": {
+    "field": "file",
+    "name": "note.txt",
+    "type": "text/plain",
+    "text": "hello"
+   },
+   "expect": 401
+  },
+  {
+   "name": "upload bad id",
+   "method": "POST",
+   "path": "/api/v1/tickets/nope/attachments",
+   "file": {
+    "field": "file",
+    "name": "note.txt",
+    "type": "text/plain",
+    "text": "hello"
+   },
+   "expect": 422,
+   "as": "agent"
+  },
+  {
+   "name": "upload outsider",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/attachments",
+   "file": {
+    "field": "file",
+    "name": "note.txt",
+    "type": "text/plain",
+    "text": "hello"
+   },
+   "expect": 404,
+   "as": "other"
+  },
+  {
+   "name": "upload missing file field",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/attachments",
+   "file": {
+    "field": "other",
+    "name": "note.txt",
+    "type": "text/plain",
+    "text": "hello"
+   },
+   "expect": 400,
+   "as": "agent"
+  },
+  {
+   "name": "upload empty file",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/attachments",
+   "file": {
+    "field": "file",
+    "name": "note.txt",
+    "type": "text/plain",
+    "text": ""
+   },
+   "expect": 400,
+   "as": "agent"
+  },
+  {
+   "name": "upload invalid name",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/attachments",
+   "file": {
+    "field": "file",
+    "name": "../",
+    "type": "text/plain",
+    "text": "hello"
+   },
+   "expect": 400,
+   "as": "agent"
+  },
+  {
+   "name": "upload on closed",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d2/attachments",
+   "file": {
+    "field": "file",
+    "name": "note.txt",
+    "type": "text/plain",
+    "text": "hello"
+   },
+   "expect": 422,
+   "as": "agent"
+  },
+  {
+   "name": "upload quota count",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d4/attachments",
+   "file": {
+    "field": "file",
+    "name": "note.txt",
+    "type": "text/plain",
+    "text": "hello"
+   },
+   "expect": 422,
+   "as": "agent"
+  },
+  {
+   "name": "upload quota bytes oversize",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d3/attachments",
+   "file": {
+    "field": "file",
+    "name": "note.txt",
+    "type": "text/plain",
+    "text": "hello"
+   },
+   "expect": 413,
+   "as": "agent"
+  },
+  {
+   "name": "upload on missing",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000e9/attachments",
+   "file": {
+    "field": "file",
+    "name": "note.txt",
+    "type": "text/plain",
+    "text": "hello"
+   },
+   "expect": 404,
+   "as": "admin"
+  },
+  {
+   "name": "upload ok",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/attachments",
+   "file": {
+    "field": "file",
+    "name": "note.txt",
+    "type": "text/plain",
+    "text": "hello"
+   },
+   "expect": 201,
+   "as": "agent",
+   "save": {
+    "aid": "id"
+   }
+  },
+  {
+   "name": "upload html falls back",
+   "method": "POST",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/attachments",
+   "file": {
+    "field": "file",
+    "name": "evil.html",
+    "type": "text/html",
+    "text": "<b>x</b>"
+   },
+   "expect": 201,
+   "as": "agent",
+   "save": {
+    "aid2": "id"
+   }
+  },
+  {
+   "name": "download unauth",
+   "method": "GET",
+   "path": "/api/v1/attachments/{{aid}}/download",
+   "expect": 401
+  },
+  {
+   "name": "download bad id",
+   "as": "admin",
+   "method": "GET",
+   "path": "/api/v1/attachments/nope/download",
+   "expect": 422
+  },
+  {
+   "name": "download missing",
+   "as": "admin",
+   "method": "GET",
+   "path": "/api/v1/attachments/00000000-0000-0000-0000-0000000000e9/download",
+   "expect": 404
+  },
+  {
+   "name": "download outsider",
+   "as": "other",
+   "method": "GET",
+   "path": "/api/v1/attachments/{{aid}}/download",
+   "expect": 404
+  },
+  {
+   "name": "download ok",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/attachments/{{aid}}/download",
+   "expect": 200
+  },
+  {
+   "name": "download resanitized",
+   "as": "agent",
+   "method": "GET",
+   "path": "/api/v1/attachments/{{aid2}}/download",
+   "expect": 200
+  },
+  {
+   "name": "delete attachment unauth",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/attachments/{{aid}}",
+   "expect": 401
+  },
+  {
+   "name": "delete attachment bad ids",
+   "as": "admin",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/nope/attachments/nope",
+   "expect": 422
+  },
+  {
+   "name": "delete attachment missing",
+   "as": "admin",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/attachments/00000000-0000-0000-0000-0000000000e9",
+   "expect": 404
+  },
+  {
+   "name": "delete attachment wrong ticket",
+   "as": "admin",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d2/attachments/{{aid}}",
+   "expect": 404
+  },
+  {
+   "name": "delete attachment forbidden",
+   "as": "emp",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/attachments/{{aid}}",
+   "expect": 403
+  },
+  {
+   "name": "delete attachment outsider",
+   "as": "other",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/attachments/{{aid}}",
+   "expect": 404
+  },
+  {
+   "name": "delete attachment on closed",
+   "as": "admin",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d2/attachments/00000000-0000-0000-0000-0000000000b9",
+   "expect": 422
+  },
+  {
+   "name": "delete attachment ok",
+   "as": "admin",
+   "method": "DELETE",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/attachments/{{aid}}",
+   "expect": 204
+  },
+  {
+   "name": "download after delete",
+   "as": "admin",
+   "method": "GET",
+   "path": "/api/v1/attachments/{{aid}}/download",
+   "expect": 404
+  },
+  {
+   "name": "timeline unauth",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/timeline",
+   "expect": 401
+  },
+  {
+   "name": "timeline bad id",
+   "as": "admin",
+   "method": "GET",
+   "path": "/api/v1/tickets/nope/timeline",
+   "expect": 422
+  },
+  {
+   "name": "timeline garbage limit",
+   "as": "admin",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/timeline?limit=abc",
+   "expect": 422
+  },
+  {
+   "name": "timeline missing",
+   "as": "admin",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000e9/timeline",
+   "expect": 404
+  },
+  {
+   "name": "timeline outsider",
+   "as": "other",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/timeline",
+   "expect": 404
+  },
+  {
+   "name": "timeline ok",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/timeline",
+   "expect": 200
+  },
+  {
+   "name": "timeline newest window",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/timeline?limit=2&offset=1",
+   "expect": 200
+  },
+  {
+   "name": "wrong method",
+   "as": "admin",
+   "method": "PUT",
+   "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000d1/comments",
+   "json": {
+    "body": "x"
+   },
+   "expect": 405
+  }
+ ]
+}

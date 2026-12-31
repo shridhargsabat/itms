@@ -4,6 +4,7 @@ Pure helper tests keep the Rust names; DB handler/helper tests run against the
 seeded test DB (conftest tokens admin/agent/emp/other).
 """
 
+import itertools
 import uuid
 
 import psycopg
@@ -41,8 +42,11 @@ def make_user(db, role="EMPLOYEE", active=True):
     )
 
 
+_TICKET_N = itertools.count(7000)  # stay below INC-9001: test_ticket_rules assumes the max suffix is its own
+
+
 def make_ticket(db, requester, status="OPEN", **cols):
-    number = cols.pop("ticket_number", f"INC-9{uuid.uuid4().int % 10**9:09d}")
+    number = cols.pop("ticket_number", f"INC-{next(_TICKET_N)}")
     cols.setdefault("title", "t")
     cols.setdefault("description", "d")
     cols.setdefault("status", status)
@@ -247,7 +251,10 @@ def test_closed_ticket_rejects_comment_create(client, db, as_):
 
 
 def test_open_ticket_accepts_comment_create_with_audit(client, db, as_):
-    tid = make_ticket(db, EMP, title="hello subject")
+    # Fresh requester: seeded EMP must not collect stray notifications (the
+    # notifications suite counts EMP rows over this shared session DB).
+    requester = make_user(db)
+    tid = make_ticket(db, requester, title="hello subject")
     r = _post_comment(client, as_, tid, {"body": "  hello via tx path  "})
     assert r.status_code == 201
     c = r.json()
@@ -258,12 +265,12 @@ def test_open_ticket_accepts_comment_create_with_audit(client, db, as_):
     audit = db.fetch_one("SELECT diff FROM audit_logs WHERE action = 'TICKET_COMMENT' AND target_id = $1", tid)
     assert audit["diff"] == {"subject": "hello subject", "comment": c["id"], "mentions": 0}
     # Requester (active participant) notified; author never self-notified.
-    assert db.scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2", EMP, tid) == 1
+    assert db.scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2", requester, tid) == 1
     assert db.scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2", AGENT, tid) == 0
 
 
 def test_create_comment_validation(client, db, as_):
-    tid = make_ticket(db, EMP)
+    tid = make_ticket(db, make_user(db))  # fresh requester: no seeded-user notifications
     r = _post_comment(client, as_, tid, {"body": "   "})
     assert (r.status_code, r.json()) == (422, {"error": "comment body is required"})
     r = _post_comment(client, as_, tid, {"body": "x" * 4001})
@@ -306,7 +313,7 @@ def test_mentions_over_cap_rejected(client, db, as_):
 
 
 def test_mentions_twenty_active_accepted(client, db, as_):
-    tid = make_ticket(db, EMP)
+    tid = make_ticket(db, make_user(db))
     ids = [make_user(db) for _ in range(20)]
     # Duplicates dedupe before the cap/count checks (TBE-12).
     body = {"body": "b", "mentions": [str(ids[0]), str(ids[0])] + [str(i) for i in ids[1:]]}
