@@ -146,6 +146,89 @@ def test_create_validation_is_422_before_db(client, as_):
         assert (r.status_code, r.json()) == (422, {"error": message}), body
 
 
+def test_apps_crud_list_and_check_cycle(client, db, as_):
+    marker = uuid.uuid4().hex
+    agent_id = uuid.UUID("00000000-0000-0000-0000-0000000000a2")
+    owner_id = uuid.UUID("00000000-0000-0000-0000-0000000000a3")
+
+    # Unknown owner -> 422, never a 500 FK violation.
+    r = client.post(URL, headers=as_("agent"), json={
+        "name": f"B1bogus-{marker}", "owner_id": str(uuid.uuid4())})
+    assert (r.status_code, r.json()) == (422, {"error": "owner not found"})
+
+    # Create with defaults + explicit fields.
+    r = client.post(URL, headers=as_("agent"), json={
+        "name": f"B1App-{marker}", "purpose": "team chat", "uses_ai": True,
+        "users_count": 7, "monthly_cost": 12.5, "risk": "high",
+        "risk_note": "stores prompts", "owner_id": str(owner_id)})
+    assert r.status_code == 201
+    app = r.json()
+    assert app["risk"] == "HIGH", "risk normalized to uppercase"
+    assert app["status"] == "NEW", "status defaults to NEW"
+    assert app["source"] == "Manual"
+    assert app["monthly_cost"] == 12.5
+    assert app["currency"] == "INR", "absent currency defaults to INR on create"
+    assert app["users_count"] == 7
+    assert app["owner_id"] == str(owner_id)
+    aid = app["id"]
+
+    # Audit row carries the real actor.
+    row = db.fetch_one(
+        "SELECT actor_id, action, diff FROM audit_logs "
+        "WHERE target_id = $1 AND action = 'APP_CREATED'", uuid.UUID(aid))
+    assert row["actor_id"] == agent_id and row["action"] == "APP_CREATED"
+    assert row["diff"] == {"name": app["name"], "status": "NEW", "risk": "HIGH"}
+
+    # List: search finds it, status filter narrows, total header counts.
+    r = client.get(URL, params={"search": marker}, headers=as_("agent"))
+    assert r.status_code == 200 and r.headers["x-total-count"] == "1"
+    r = client.get(URL, params={"search": marker, "status": "BLOCKED"}, headers=as_("agent"))
+    assert r.headers["x-total-count"] == "0"
+
+    # Invalid status filter -> 422.
+    r = client.get(URL, params={"status": "bogus"}, headers=as_("agent"))
+    assert r.status_code == 422
+
+    r = client.patch(f"{URL}/{aid}", headers=as_("agent"), json={
+        "status": "blocked", "currency": "usd", "owner_id": None})
+    assert r.status_code == 200
+    updated = r.json()
+    assert updated["status"] == "BLOCKED"
+    assert updated["currency"] == "USD", "patch currency normalized to uppercase"
+    assert updated["owner_id"] is None
+    assert updated["name"] == app["name"], "absent fields keep stored values"
+
+    # GET /apps/{id} returns the same row incl. currency; unknown -> 404.
+    r = client.get(f"{URL}/{aid}", headers=as_("agent"))
+    assert r.json()["currency"] == "USD"
+    r = client.get(f"{URL}/{uuid.uuid4()}", headers=as_("agent"))
+    assert (r.status_code, r.json()) == (404, {"error": "app not found"})
+
+    # Patch with empty currency keeps the stored value; invalid -> 422.
+    r = client.patch(f"{URL}/{aid}", headers=as_("agent"), json={"currency": ""})
+    assert r.json()["currency"] == "USD", "empty patch currency keeps existing value"
+    r = client.patch(f"{URL}/{aid}", headers=as_("agent"), json={"currency": "US"})
+    assert (r.status_code, r.json()) == (422, {"error": "currency must be a 3-letter code"})
+
+    # Patch unknown owner -> 422; patch missing id -> 404.
+    r = client.patch(f"{URL}/{aid}", headers=as_("agent"),
+                     json={"owner_id": str(uuid.uuid4())})
+    assert (r.status_code, r.json()) == (422, {"error": "owner not found"})
+    r = client.patch(f"{URL}/{uuid.uuid4()}", headers=as_("agent"), json={})
+    assert (r.status_code, r.json()) == (404, {"error": "app not found"})
+
+    # Delete: 204 + row gone; second delete -> 404.
+    r = client.delete(f"{URL}/{aid}", headers=as_("admin"))
+    assert r.status_code == 204
+    assert not db.scalar("SELECT EXISTS(SELECT 1 FROM discovered_apps WHERE id = $1)",
+                         uuid.UUID(aid))
+    r = client.delete(f"{URL}/{aid}", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "app not found"})
+
+    # Cleanup audit rows for the app.
+    db.execute("DELETE FROM audit_logs WHERE target_id = $1", uuid.UUID(aid))
+
+
 def test_app_serializes_snake_case():
     ts = datetime(2026, 1, 1, tzinfo=UTC)
     app = DiscoveredApp(

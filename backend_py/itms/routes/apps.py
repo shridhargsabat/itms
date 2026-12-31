@@ -5,9 +5,10 @@ from datetime import datetime
 
 from fastapi import APIRouter
 from pydantic import BaseModel
+from starlette.responses import Response
 
 from itms.app import Mount
-from itms.auth_ctx import ME, STAFF, Principal
+from itms.auth_ctx import ADMIN, ME, STAFF, Principal
 from itms.db import DB, Db, Sql
 from itms.errors import AppError, not_found
 from itms.models.requests import normalize_currency_code
@@ -207,3 +208,57 @@ def create_app(me: Principal = ME, body: CreateAppRequest = json_body(CreateAppR
     audit(db, me.id, "APP_CREATED", "discovered_app", row["id"],
           {"name": row["name"], "status": row["status"], "risk": row["risk"]})
     return JsonOut(project(DiscoveredApp, row), 201)
+
+
+@router.patch("/{id}", dependencies=[STAFF])
+def update_app(me: Principal = ME, id=uuid_path("id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+               body: UpdateAppRequest = json_body(UpdateAppRequest), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    existing = db.fetch_optional(f"{APP_SELECT} WHERE id = $1", id)
+    if existing is None:
+        raise not_found("app not found")
+
+    # Validate everything before any write (422s mirror create).
+    name = validate_name(body.name) if body.name is not None else existing["name"]
+    risk = validate_risk(body.risk) if body.risk is not None else existing["risk"]
+    status = validate_status(body.status) if body.status is not None else existing["status"]
+    users_count = (validate_users_count(body.users_count)
+                   if body.users_count is not None else existing["users_count"])
+    monthly_cost = (validate_monthly_cost(body.monthly_cost)
+                    if body.monthly_cost is not None else existing["monthly_cost"])
+    currency = validate_currency_patch(body.currency) or existing["currency"]
+    if body.given("owner_id"):
+        ensure_owner_exists(db, body.owner_id)
+        owner_id = body.owner_id
+    else:
+        owner_id = existing["owner_id"]
+
+    purpose = body.purpose.strip() if body.purpose is not None else existing["purpose"]
+    uses_ai = body.uses_ai if body.uses_ai is not None else existing["uses_ai"]
+    source = (body.source.strip() if body.source is not None and body.source.strip()
+              else existing["source"])
+    risk_note = (body.risk_note.strip() if body.risk_note is not None
+                 else existing["risk_note"])
+
+    row = db.fetch_one(
+        "UPDATE discovered_apps SET name = $2, purpose = $3, uses_ai = $4, "
+        "users_count = $5, monthly_cost = CAST($6 AS NUMERIC(12,2)), currency = $7, source = $8, "
+        "risk = $9, risk_note = $10, status = $11, owner_id = $12, updated_at = NOW() "
+        "WHERE id = $1 "
+        "RETURNING id, name, purpose, uses_ai, users_count, "
+        "monthly_cost::double precision AS monthly_cost, currency, "
+        "source, risk, risk_note, status, owner_id, created_at, updated_at",
+        id, name, purpose, uses_ai, users_count, monthly_cost, currency, source,
+        risk, risk_note, status, owner_id)
+    audit(db, me.id, "APP_UPDATED", "discovered_app", id,
+          {"name": row["name"], "status": row["status"], "risk": row["risk"]})
+    return JsonOut(project(DiscoveredApp, row))
+
+
+@router.delete("/{id}", dependencies=[ADMIN])
+def delete_app(me: Principal = ME, id=uuid_path("id"), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    name = db.scalar_optional("SELECT name FROM discovered_apps WHERE id = $1", id)
+    if name is None:
+        raise not_found("app not found")
+    db.execute("DELETE FROM discovered_apps WHERE id = $1", id)
+    audit(db, me.id, "APP_DELETED", "discovered_app", id, {"name": name})
+    return Response(status_code=204)
