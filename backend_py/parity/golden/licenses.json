@@ -1,0 +1,1418 @@
+{
+ "alerts bad scope": {
+  "body": {
+   "error": "scope must be all, expired or expiring"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "alerts emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "alerts empty scope": {
+  "body": {
+   "error": "scope must be all, expired or expiring"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "alerts expired scope": {
+  "body": {
+   "expired": [
+    {
+     "active": true,
+     "cost_per_seat": 293040.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-08-22",
+     "id": "<uuid:1>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Visual Studio Enterprise",
+     "notes": "Dev machines",
+     "renewal_cost": null,
+     "seats_total": 2,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Microsoft"
+    },
+    {
+     "active": true,
+     "cost_per_seat": 18480.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-08-31",
+     "id": "<uuid:2>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Figma Professional",
+     "notes": "Design + merch team",
+     "renewal_cost": null,
+     "seats_total": 8,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Figma"
+    },
+    {
+     "active": true,
+     "cost_per_seat": 28440.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-09-15",
+     "id": "<uuid:3>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Adobe Creative Cloud",
+     "notes": "Design team only",
+     "renewal_cost": null,
+     "seats_total": 5,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Adobe"
+    },
+    {
+     "active": true,
+     "cost_per_seat": 6120.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-10-31",
+     "id": "<uuid:4>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Microsoft 365 Business",
+     "notes": "Email + Office apps",
+     "renewal_cost": null,
+     "seats_total": 25,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Microsoft"
+    },
+    {
+     "active": true,
+     "cost_per_seat": 54600.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-11-20",
+     "id": "<uuid:5>",
+     "license_type": "SUBSCRIPTION",
+     "name": "AutoCAD LT",
+     "notes": "Merchandising CAD",
+     "renewal_cost": null,
+     "seats_total": 3,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Autodesk"
+    }
+   ],
+   "expiring_30": [],
+   "expiring_60": [],
+   "expiring_90": []
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "alerts expiring scope": {
+  "body": {
+   "expired": [],
+   "expiring_30": [
+    {
+     "active": true,
+     "cost_per_seat": 14760.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-12-31",
+     "id": "<uuid:6>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Zoho One",
+     "notes": "Ops + admin",
+     "renewal_cost": null,
+     "seats_total": 15,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Zoho"
+    }
+   ],
+   "expiring_60": [
+    {
+     "active": true,
+     "cost_per_seat": 14760.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-12-31",
+     "id": "<uuid:6>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Zoho One",
+     "notes": "Ops + admin",
+     "renewal_cost": null,
+     "seats_total": 15,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Zoho"
+    }
+   ],
+   "expiring_90": [
+    {
+     "active": true,
+     "cost_per_seat": 14760.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-12-31",
+     "id": "<uuid:6>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Zoho One",
+     "notes": "Ops + admin",
+     "renewal_cost": null,
+     "seats_total": 15,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Zoho"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "alerts ok": {
+  "body": {
+   "expired": [
+    {
+     "active": true,
+     "cost_per_seat": 293040.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-08-22",
+     "id": "<uuid:1>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Visual Studio Enterprise",
+     "notes": "Dev machines",
+     "renewal_cost": null,
+     "seats_total": 2,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Microsoft"
+    },
+    {
+     "active": true,
+     "cost_per_seat": 18480.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-08-31",
+     "id": "<uuid:2>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Figma Professional",
+     "notes": "Design + merch team",
+     "renewal_cost": null,
+     "seats_total": 8,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Figma"
+    },
+    {
+     "active": true,
+     "cost_per_seat": 28440.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-09-15",
+     "id": "<uuid:3>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Adobe Creative Cloud",
+     "notes": "Design team only",
+     "renewal_cost": null,
+     "seats_total": 5,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Adobe"
+    },
+    {
+     "active": true,
+     "cost_per_seat": 6120.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-10-31",
+     "id": "<uuid:4>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Microsoft 365 Business",
+     "notes": "Email + Office apps",
+     "renewal_cost": null,
+     "seats_total": 25,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Microsoft"
+    },
+    {
+     "active": true,
+     "cost_per_seat": 54600.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-11-20",
+     "id": "<uuid:5>",
+     "license_type": "SUBSCRIPTION",
+     "name": "AutoCAD LT",
+     "notes": "Merchandising CAD",
+     "renewal_cost": null,
+     "seats_total": 3,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Autodesk"
+    }
+   ],
+   "expiring_30": [
+    {
+     "active": true,
+     "cost_per_seat": 14760.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-12-31",
+     "id": "<uuid:6>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Zoho One",
+     "notes": "Ops + admin",
+     "renewal_cost": null,
+     "seats_total": 15,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Zoho"
+    }
+   ],
+   "expiring_60": [
+    {
+     "active": true,
+     "cost_per_seat": 14760.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-12-31",
+     "id": "<uuid:6>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Zoho One",
+     "notes": "Ops + admin",
+     "renewal_cost": null,
+     "seats_total": 15,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Zoho"
+    }
+   ],
+   "expiring_90": [
+    {
+     "active": true,
+     "cost_per_seat": 14760.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-12-31",
+     "id": "<uuid:6>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Zoho One",
+     "notes": "Ops + admin",
+     "renewal_cost": null,
+     "seats_total": 15,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Zoho"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "alerts unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "assign bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "assign bad user id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "assign duplicate": {
+  "body": {
+   "error": "user already has a seat on this license"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "assign emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "assign full": {
+  "body": {
+   "error": "no seats left on Parity Licenses A16 (2/2 used)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "assign inactive license": {
+  "body": {
+   "error": "license is inactive"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "assign inactive user": {
+  "body": {
+   "error": "user not found or inactive"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "assign malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "assign missing license": {
+  "body": {
+   "error": "license not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "assign missing user": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "assign ok emp": {
+  "body": {
+   "assigned_at": "<ts>",
+   "id": "<uuid:11>",
+   "license_id": "<uuid:9>",
+   "revoked_at": null,
+   "user_email": "emp@parity.example",
+   "user_id": "<uuid:12>",
+   "user_name": "Eve Employee"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "assign ok other": {
+  "body": {
+   "assigned_at": "<ts>",
+   "id": "<uuid:13>",
+   "license_id": "<uuid:9>",
+   "revoked_at": null,
+   "user_email": "other@parity.example",
+   "user_id": "<uuid:14>",
+   "user_name": "Oli Other"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "assign unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "assign unknown user": {
+  "body": {
+   "error": "user not found or inactive"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "cookie no origin patch": {
+  "body": {
+   "error": "cross-origin request blocked"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create bad type": {
+  "body": {
+   "error": "license_type must be SUBSCRIPTION, PERPETUAL or OPEN_SOURCE"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create blank name": {
+  "body": {
+   "error": "name is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create emp malformed": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create missing name": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create negative cost per seat": {
+  "body": {
+   "error": "cost_per_seat must be >= 0"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create negative cost total": {
+  "body": {
+   "error": "cost_total must be >= 0"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create negative renewal cost": {
+  "body": {
+   "error": "renewal_cost must be >= 0"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create negative seats": {
+  "body": {
+   "error": "seats_total must be >= 0"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create ok": {
+  "body": {
+   "active": true,
+   "cost_per_seat": 10.5,
+   "cost_total": 21.0,
+   "created_at": "<ts>",
+   "currency": "INR",
+   "expiry_date": "2031-01-15",
+   "id": "<uuid:9>",
+   "license_type": "SUBSCRIPTION",
+   "name": "Parity Licenses A16",
+   "notes": "parity",
+   "renewal_cost": null,
+   "seats_total": 2,
+   "seats_used": 0,
+   "updated_at": "<ts>",
+   "vendor": "Acme"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create ok minimal": {
+  "body": {
+   "active": true,
+   "cost_per_seat": null,
+   "cost_total": null,
+   "created_at": "<ts>",
+   "currency": "INR",
+   "expiry_date": null,
+   "id": "<uuid:10>",
+   "license_type": "SUBSCRIPTION",
+   "name": "Parity Licenses B16",
+   "notes": null,
+   "renewal_cost": null,
+   "seats_total": 1,
+   "seats_used": 0,
+   "updated_at": "<ts>",
+   "vendor": null
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "delete again": {
+  "body": {
+   "error": "license not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "delete emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete missing": {
+  "body": {
+   "error": "license not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "get bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "get emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "get missing": {
+  "body": {
+   "error": "license not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "get ok": {
+  "body": {
+   "allocations": [],
+   "license": {
+    "active": true,
+    "cost_per_seat": 10.5,
+    "cost_total": 21.0,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2031-01-15",
+    "id": "<uuid:9>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Parity Licenses A16",
+    "notes": "parity",
+    "renewal_cost": null,
+    "seats_total": 2,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Acme"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "get with allocations": {
+  "body": {
+   "allocations": [
+    {
+     "assigned_at": "<ts>",
+     "id": "<uuid:11>",
+     "license_id": "<uuid:9>",
+     "revoked_at": null,
+     "user_email": "emp@parity.example",
+     "user_id": "<uuid:12>",
+     "user_name": "Eve Employee"
+    },
+    {
+     "assigned_at": "<ts>",
+     "id": "<uuid:13>",
+     "license_id": "<uuid:9>",
+     "revoked_at": null,
+     "user_email": "other@parity.example",
+     "user_id": "<uuid:14>",
+     "user_name": "Oli Other"
+    }
+   ],
+   "license": {
+    "active": true,
+    "cost_per_seat": 10.5,
+    "cost_total": 21.0,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2031-01-15",
+    "id": "<uuid:9>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Parity Licenses A16",
+    "notes": "parity",
+    "renewal_cost": null,
+    "seats_total": 2,
+    "seats_used": 2,
+    "updated_at": "<ts>",
+    "vendor": "Acme"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list agent": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "list bad bool": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "list bad limit": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "list bad scope": {
+  "body": {
+   "error": "scope must be all, expired or expiring"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "list expired scope": {
+  "body": [
+   {
+    "active": true,
+    "cost_per_seat": 293040.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-08-22",
+    "id": "<uuid:1>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Visual Studio Enterprise",
+    "notes": "Dev machines",
+    "renewal_cost": null,
+    "seats_total": 2,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Microsoft"
+   },
+   {
+    "active": true,
+    "cost_per_seat": 18480.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-08-31",
+    "id": "<uuid:2>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Figma Professional",
+    "notes": "Design + merch team",
+    "renewal_cost": null,
+    "seats_total": 8,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Figma"
+   },
+   {
+    "active": true,
+    "cost_per_seat": 28440.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-09-15",
+    "id": "<uuid:3>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Adobe Creative Cloud",
+    "notes": "Design team only",
+    "renewal_cost": null,
+    "seats_total": 5,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Adobe"
+   },
+   {
+    "active": true,
+    "cost_per_seat": 6120.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-10-31",
+    "id": "<uuid:4>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Microsoft 365 Business",
+    "notes": "Email + Office apps",
+    "renewal_cost": null,
+    "seats_total": 25,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Microsoft"
+   },
+   {
+    "active": true,
+    "cost_per_seat": 54600.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-11-20",
+    "id": "<uuid:5>",
+    "license_type": "SUBSCRIPTION",
+    "name": "AutoCAD LT",
+    "notes": "Merchandising CAD",
+    "renewal_cost": null,
+    "seats_total": 3,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Autodesk"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "5"
+  },
+  "status": 200
+ },
+ "list expiring scope": {
+  "body": [
+   {
+    "active": true,
+    "cost_per_seat": 14760.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-12-31",
+    "id": "<uuid:6>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Zoho One",
+    "notes": "Ops + admin",
+    "renewal_cost": null,
+    "seats_total": 15,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Zoho"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list include inactive": {
+  "body": [
+   {
+    "active": true,
+    "cost_per_seat": 293040.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-08-22",
+    "id": "<uuid:1>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Visual Studio Enterprise",
+    "notes": "Dev machines",
+    "renewal_cost": null,
+    "seats_total": 2,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Microsoft"
+   },
+   {
+    "active": true,
+    "cost_per_seat": 18480.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-08-31",
+    "id": "<uuid:2>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Figma Professional",
+    "notes": "Design + merch team",
+    "renewal_cost": null,
+    "seats_total": 8,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Figma"
+   },
+   {
+    "active": true,
+    "cost_per_seat": 28440.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-09-15",
+    "id": "<uuid:3>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Adobe Creative Cloud",
+    "notes": "Design team only",
+    "renewal_cost": null,
+    "seats_total": 5,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Adobe"
+   },
+   {
+    "active": true,
+    "cost_per_seat": 6120.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-10-31",
+    "id": "<uuid:4>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Microsoft 365 Business",
+    "notes": "Email + Office apps",
+    "renewal_cost": null,
+    "seats_total": 25,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Microsoft"
+   },
+   {
+    "active": true,
+    "cost_per_seat": 54600.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-11-20",
+    "id": "<uuid:5>",
+    "license_type": "SUBSCRIPTION",
+    "name": "AutoCAD LT",
+    "notes": "Merchandising CAD",
+    "renewal_cost": null,
+    "seats_total": 3,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Autodesk"
+   },
+   {
+    "active": true,
+    "cost_per_seat": 14760.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-12-31",
+    "id": "<uuid:6>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Zoho One",
+    "notes": "Ops + admin",
+    "renewal_cost": null,
+    "seats_total": 15,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Zoho"
+   },
+   {
+    "active": true,
+    "cost_per_seat": null,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": null,
+    "id": "<uuid:7>",
+    "license_type": "OPEN_SOURCE",
+    "name": "VLC Media Player",
+    "notes": "Free — no cost",
+    "renewal_cost": null,
+    "seats_total": 999,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Videolan"
+   },
+   {
+    "active": true,
+    "cost_per_seat": 14500.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": null,
+    "id": "<uuid:8>",
+    "license_type": "PERPETUAL",
+    "name": "Windows 11 Pro OEM",
+    "notes": "One-time licenses",
+    "renewal_cost": null,
+    "seats_total": 12,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Microsoft"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "8"
+  },
+  "status": 200
+ },
+ "list ok page1": {
+  "body": [
+   {
+    "active": true,
+    "cost_per_seat": 293040.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-08-22",
+    "id": "<uuid:1>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Visual Studio Enterprise",
+    "notes": "Dev machines",
+    "renewal_cost": null,
+    "seats_total": 2,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Microsoft"
+   },
+   {
+    "active": true,
+    "cost_per_seat": 18480.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-08-31",
+    "id": "<uuid:2>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Figma Professional",
+    "notes": "Design + merch team",
+    "renewal_cost": null,
+    "seats_total": 8,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Figma"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "8"
+  },
+  "status": 200
+ },
+ "list ok page2": {
+  "body": [
+   {
+    "active": true,
+    "cost_per_seat": 28440.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-09-15",
+    "id": "<uuid:3>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Adobe Creative Cloud",
+    "notes": "Design team only",
+    "renewal_cost": null,
+    "seats_total": 5,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Adobe"
+   },
+   {
+    "active": true,
+    "cost_per_seat": 6120.0,
+    "cost_total": null,
+    "created_at": "<ts>",
+    "currency": "INR",
+    "expiry_date": "2026-10-31",
+    "id": "<uuid:4>",
+    "license_type": "SUBSCRIPTION",
+    "name": "Microsoft 365 Business",
+    "notes": "Email + Office apps",
+    "renewal_cost": null,
+    "seats_total": 25,
+    "seats_used": 0,
+    "updated_at": "<ts>",
+    "vendor": "Microsoft"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "8"
+  },
+  "status": 200
+ },
+ "list search injection": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "0"
+  },
+  "status": 200
+ },
+ "list search parity": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "0"
+  },
+  "status": 200
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "patch bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "patch bad type": {
+  "body": {
+   "error": "license_type must be SUBSCRIPTION, PERPETUAL or OPEN_SOURCE"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch blank name": {
+  "body": {
+   "error": "name is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch deactivate second": {
+  "body": {
+   "active": false,
+   "cost_per_seat": null,
+   "cost_total": null,
+   "created_at": "<ts>",
+   "currency": "INR",
+   "expiry_date": null,
+   "id": "<uuid:10>",
+   "license_type": "SUBSCRIPTION",
+   "name": "Parity Licenses B16",
+   "notes": null,
+   "renewal_cost": null,
+   "seats_total": 1,
+   "seats_used": 0,
+   "updated_at": "<ts>",
+   "vendor": null
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "patch empty ok": {
+  "body": {
+   "active": true,
+   "cost_per_seat": null,
+   "cost_total": 21.0,
+   "created_at": "<ts>",
+   "currency": "USD",
+   "expiry_date": null,
+   "id": "<uuid:9>",
+   "license_type": "SUBSCRIPTION",
+   "name": "Parity Renamed A16",
+   "notes": null,
+   "renewal_cost": null,
+   "seats_total": 3,
+   "seats_used": 0,
+   "updated_at": "<ts>",
+   "vendor": null
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "patch missing": {
+  "body": {
+   "error": "license not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "patch negative cost": {
+  "body": {
+   "error": "cost_total must be >= 0"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch ok": {
+  "body": {
+   "active": true,
+   "cost_per_seat": null,
+   "cost_total": 21.0,
+   "created_at": "<ts>",
+   "currency": "USD",
+   "expiry_date": null,
+   "id": "<uuid:9>",
+   "license_type": "SUBSCRIPTION",
+   "name": "Parity Renamed A16",
+   "notes": null,
+   "renewal_cost": null,
+   "seats_total": 3,
+   "seats_used": 0,
+   "updated_at": "<ts>",
+   "vendor": null
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch seats below assigned": {
+  "body": {
+   "error": "cannot reduce seats below 2 assigned"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "revoke again": {
+  "body": {
+   "error": "no active seat for this user"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "revoke bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "revoke emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "revoke malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "revoke missing license": {
+  "body": {
+   "error": "license not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "revoke ok other": {
+  "body": {
+   "assigned_at": "<ts>",
+   "id": "<uuid:13>",
+   "license_id": "<uuid:9>",
+   "revoked_at": "<ts>",
+   "user_email": "other@parity.example",
+   "user_id": "<uuid:14>",
+   "user_name": "Oli Other"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "revoke unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
