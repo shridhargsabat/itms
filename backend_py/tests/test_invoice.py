@@ -222,3 +222,105 @@ def test_failed_ocr_leaves_no_temp_dir(tmp_path):
         ocr_pdf(None, missing)
     leaked = ocr_dirs() - before
     assert not leaked, f"leaked temp dirs: {leaked}"
+
+
+# ── slice 364-508: parse endpoint + link (DB-backed) ──────────────────────
+
+PARSE_URL = "/api/v1/assets/parse-invoice"
+LONG_TEXT = "Invoice Dell Latitude 5440 Serial SN-XYZ Quantity one unit cost 125000"
+
+
+def test_parse_invoice_digital_no_key_returns_parse_error_and_stores_doc(client, db, as_):
+    pdf = _pdf_with_text(LONG_TEXT)
+    r = client.post(PARSE_URL, headers=as_("admin"),
+                    files={"file": ("inv.pdf", pdf, "application/pdf")})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["drafts"] == []
+    assert body["source"] == "digital"
+    assert body["rawPreview"] == LONG_TEXT
+    assert body["parseError"] == "invoice parsing not configured: OPENCODE_GO_API_KEY is not set"
+    doc_id = uuid.UUID(body["documentId"])
+    row = db.fetch_one(
+        "SELECT filename, content_type, size_bytes, storage_path, asset_id, uploaded_by "
+        "FROM asset_documents WHERE id = $1", doc_id)
+    assert row["filename"] == "inv.pdf"
+    assert row["content_type"] == "application/pdf"
+    assert row["size_bytes"] == len(pdf)
+    assert row["asset_id"] is None
+    assert Path(row["storage_path"]).read_bytes() == pdf
+    db.execute("DELETE FROM asset_documents WHERE id = $1", doc_id)
+
+
+def test_parse_invoice_gates_and_validation(client, as_):
+    pdf = _pdf_with_text(LONG_TEXT)
+    # unauthenticated
+    r = client.post(PARSE_URL, files={"file": ("inv.pdf", pdf, "application/pdf")})
+    assert (r.status_code, r.json()) == (401, {"error": "authentication required"})
+    # non-admin
+    r = client.post(PARSE_URL, headers=as_("emp"),
+                    files={"file": ("inv.pdf", pdf, "application/pdf")})
+    assert (r.status_code, r.json()) == (403, {"error": "admin role required"})
+    # non-PDF bytes
+    r = client.post(PARSE_URL, headers=as_("admin"),
+                    files={"file": ("inv.txt", b"hello", "text/plain")})
+    assert (r.status_code, r.json()) == (400, {"error": "uploaded file is not a PDF"})
+    # missing file field (multipart present, wrong field name)
+    r = client.post(PARSE_URL, headers=as_("admin"),
+                    files={"other": ("inv.pdf", pdf, "application/pdf")})
+    assert (r.status_code, r.json()) == (400, {"error": "missing 'file' field"})
+
+
+def test_parse_invoice_scanned_pdf_reports_no_readable_text(client, db, as_):
+    pdf = _pdf_with_text("")
+    r = client.post(PARSE_URL, headers=as_("admin"),
+                    files={"file": ("scan.pdf", pdf, "application/pdf")})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["source"] == "ocr"
+    assert body["drafts"] == []
+    assert body["rawPreview"] == ""
+    assert body["parseError"] == (
+        "No readable text found in the PDF (scanned or empty). "
+        "Please fill the form manually.")
+    db.execute("DELETE FROM asset_documents WHERE id = $1", uuid.UUID(body["documentId"]))
+
+
+def test_link_document_unknown_asset_is_404_not_500(client, db, as_):
+    marker = uuid.uuid4().hex
+    user = db.scalar(
+        "INSERT INTO users (name, email, role, department, password_hash, active) "
+        "VALUES ('Link Tester', $1, 'ADMIN', 'IT', 'test-hash', TRUE) RETURNING id",
+        f"link-doc-{marker}@example.com")
+    asset_id = db.scalar(
+        "INSERT INTO assets (asset_tag, name, category, serial_number) "
+        "VALUES ($1, 'link asset', 'LAPTOP', $2) RETURNING id",
+        f"ASTLNK-{marker}", f"SNLNK-{marker}")
+    doc_id = uuid.uuid4()
+    db.execute(
+        "INSERT INTO asset_documents (id, asset_id, filename, content_type, size_bytes, "
+        "storage_path, uploaded_by) VALUES ($1, NULL, 'r3p2.pdf', 'application/pdf', 10, "
+        "'/tmp/r3p2.pdf', $2)", doc_id, user)
+    try:
+        r = client.post(f"{PARSE_URL}/{doc_id}/link/{uuid.uuid4()}", headers=as_("admin"))
+        assert (r.status_code, r.json()) == (404, {"error": "asset not found"})
+        assert db.scalar("SELECT asset_id FROM asset_documents WHERE id = $1", doc_id) is None
+
+        r = client.post(f"{PARSE_URL}/{doc_id}/link/{asset_id}", headers=as_("admin"))
+        assert (r.status_code, r.json()) == (200, {"ok": True})
+        assert db.scalar("SELECT asset_id FROM asset_documents WHERE id = $1", doc_id) == asset_id
+
+        # already linked -> 404 document not found or already linked
+        r = client.post(f"{PARSE_URL}/{doc_id}/link/{asset_id}", headers=as_("admin"))
+        assert (r.status_code, r.json()) == (
+            404, {"error": "document not found or already linked"})
+
+        # non-admin gate + bad path id
+        r = client.post(f"{PARSE_URL}/{doc_id}/link/{asset_id}", headers=as_("emp"))
+        assert r.status_code == 403
+        r = client.post(f"{PARSE_URL}/nope/link/{asset_id}", headers=as_("admin"))
+        assert r.status_code == 400
+    finally:
+        db.execute("DELETE FROM asset_documents WHERE id = $1", doc_id)
+        db.execute("DELETE FROM assets WHERE id = $1", asset_id)
+        db.execute("DELETE FROM users WHERE id = $1", user)

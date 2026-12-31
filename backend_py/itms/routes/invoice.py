@@ -27,9 +27,21 @@ from http import HTTPStatus
 from pathlib import Path
 
 import httpx
+from fastapi import APIRouter, Request
+from starlette.responses import Response
 
-from itms.errors import AppError
+from itms.app import Mount
+from itms.auth_ctx import ADMIN, ME, Principal
+from itms.db import DB, Db
+from itms.errors import AppError, Rejection, not_found
 from itms.llm import DEFAULT_MODEL, SESSION_HEADER, SESSION_VALUE
+from itms.models.rows import AssetDocument
+from itms.util import audit
+from itms.wire import JsonOut, multipart_file, plain_uuid_path, project
+
+router = APIRouter()
+documents_router = APIRouter()
+MOUNTS = [Mount("/assets", router), Mount("", documents_router)]
 
 # OpenCode Go endpoint + UA (Cloudflare blocks non-browser UAs like Python-urllib).
 OPENCODE_GO_URL = "https://opencode.ai/zen/go/v1/chat/completions"
@@ -356,3 +368,124 @@ def extract_items(api_key: str | None, text: str, endpoint: str,
             if drafts is not None:
                 return drafts
     raise AppError(422, "Couldn't auto-extract this invoice")
+
+
+# ---------------------------------------------------------------------------
+# Task 5/6: multipart endpoint, document storage, link-on-create (slice 364-508)
+# ---------------------------------------------------------------------------
+
+def store_pdf(db, data: bytes, filename: str, uploaded_by: uuid.UUID,
+              upload_root: str) -> uuid.UUID:
+    doc_id = uuid.uuid4()
+    dir_path = Path(upload_root) / "documents"
+    try:
+        dir_path.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise AppError(500, f"doc dir: {e}") from None
+    path = dir_path / f"{doc_id}.pdf"
+    try:
+        path.write_bytes(data)
+    except OSError as e:
+        raise AppError(500, f"write doc: {e}") from None
+    try:
+        db.execute(
+            "INSERT INTO asset_documents (id, asset_id, filename, content_type, size_bytes, "
+            "storage_path, uploaded_by) VALUES ($1, NULL, $2, 'application/pdf', $3, $4, $5)",
+            doc_id, filename, len(data), str(path), uploaded_by)
+    except Exception:
+        # R3-OPS-28 (#292): remove the file on DB failure so failed stores
+        # don't orphan PDFs. The DB error itself maps to 500 upstream.
+        try:
+            path.unlink()
+        except OSError:
+            pass
+        raise
+    return doc_id
+
+
+def link_document(db, doc_id: uuid.UUID, asset_id: uuid.UUID) -> dict:
+    """Bind a staged doc to an asset on create (R3-OPS-15 asset check)."""
+    if not db.scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)", asset_id):
+        raise not_found("asset not found")
+    updated = db.execute(
+        "UPDATE asset_documents SET asset_id = $2 WHERE id = $1 AND asset_id IS NULL",
+        doc_id, asset_id)
+    if updated == 0:
+        raise not_found("document not found or already linked")
+    return {"ok": True}
+
+
+def _parse_pipeline(data: bytes, api_key: str | None) -> tuple[str, str, list[dict] | None, str | None]:
+    """extract -> (digital | ocr) -> LLM drafts. Returns (source, raw_preview, drafts, parse_error)."""
+    try:
+        text = extract_text(data)
+    except AppError:
+        text = ""
+    if len(text.strip().encode()) >= TEXT_LAYER_MIN:
+        source, final_text = "digital", text
+    else:
+        tmp: Path | None = None
+        try:
+            fd, name = tempfile.mkstemp(prefix="itms_pdf_pdf_", suffix=".pdf")
+            tmp = Path(name)
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+        except OSError as e:
+            raise AppError(500, f"write tmp: {e}") from None
+        try:
+            ocr_text = ocr_pdf(api_key, tmp)
+        except AppError:
+            ocr_text = ""
+        finally:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        source, final_text = "ocr", ocr_text
+    raw_preview = truncate(final_text, 600)
+    if not final_text.strip():
+        return source, raw_preview, None, (
+            "No readable text found in the PDF (scanned or empty). "
+            "Please fill the form manually.")
+    try:
+        drafts = extract_items(api_key, final_text, OPENCODE_GO_URL)
+    except AppError as e:
+        return source, raw_preview, None, e.message
+    return source, raw_preview, drafts, None
+
+
+@router.post("/parse-invoice", dependencies=[ADMIN])
+def parse_invoice(request: Request, me: Principal = ME,  # noqa: B008 - FastAPI Depends-in-default pattern
+                  upload=multipart_file(  # noqa: B008 - FastAPI Depends-in-default pattern
+                      MAX_UPLOAD_BYTES,
+                      Rejection(413, "Failed to buffer the request body: length limit exceeded")),
+                  db: Db = DB):
+    if upload is None:
+        raise AppError(400, "missing 'file' field")
+    data = upload.data
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise AppError(413, "file exceeds 10MB limit")
+    if not data.startswith(b"%PDF"):
+        raise AppError(400, "uploaded file is not a PDF")
+    filename = upload.filename or "invoice.pdf"
+    settings = request.app.state.settings
+    document_id = store_pdf(db, data, filename, me.id, settings.upload_dir)
+    with _PARSE_SEMAPHORE:
+        source, raw_preview, drafts, parse_error = _parse_pipeline(
+            data, settings.opencode_api_key)
+    body: dict = {
+        "drafts": drafts or [],
+        "source": source,
+        "rawPreview": raw_preview,
+        "documentId": document_id,
+    }
+    if parse_error is not None:
+        body["parseError"] = parse_error
+    return JsonOut(body)
+
+
+@router.post("/parse-invoice/{doc_id}/link/{asset_id}", dependencies=[ADMIN])
+def link_document_endpoint(doc_id=plain_uuid_path("doc_id"),  # noqa: B008
+                           asset_id=plain_uuid_path("asset_id"),  # noqa: B008
+                           db: Db = DB):
+    return JsonOut(link_document(db, doc_id, asset_id))
