@@ -1,8 +1,20 @@
 {
+ "setup_sql": [
+  "INSERT INTO oauth_states (state) VALUES ('parity-state-emp'), ('parity-state-jit'), ('parity-state-jit2'), ('parity-state-inactive'), ('parity-state-unverified'), ('parity-state-noemail'), ('parity-state-foreign'), ('parity-state-unknown'), ('parity-state-badtoken')",
+  "INSERT INTO oauth_codes (code_hash, user_id, expires_at) VALUES (encode(sha256('parity-known-code'::bytea), 'hex'), '00000000-0000-0000-0000-0000000000a3', NOW() + INTERVAL '1 day')",
+  "INSERT INTO oauth_codes (code_hash, user_id, expires_at) VALUES (encode(sha256('parity-expired-code'::bytea), 'hex'), '00000000-0000-0000-0000-0000000000a3', NOW() - INTERVAL '1 minute')",
+  "INSERT INTO oauth_codes (code_hash, user_id, expires_at) VALUES (encode(sha256('parity-inactive-code'::bytea), 'hex'), '00000000-0000-0000-0000-0000000000a5', NOW() + INTERVAL '1 day')"
+ ],
  "steps": [
   {"name": "status unauth default", "method": "GET", "path": "/api/v1/auth/oauth/status", "expect": 200},
   {"name": "status wrong method", "method": "POST", "path": "/api/v1/auth/oauth/status", "json": {}, "expect": 405},
   {"name": "start disabled", "method": "GET", "path": "/api/v1/auth/oauth/start", "expect": 409},
-  {"name": "start wrong method", "method": "POST", "path": "/api/v1/auth/oauth/start", "json": {}, "expect": 405}
+  {"name": "start wrong method", "method": "POST", "path": "/api/v1/auth/oauth/start", "json": {}, "expect": 405},
+  {"name": "callback error param", "method": "GET", "path": "/api/v1/auth/oauth/callback?error=access_denied", "headers": {"host": "itms.example.com", "x-forwarded-proto": "https"}, "expect": 307},
+  {"name": "callback hostile error param", "method": "GET", "path": "/api/v1/auth/oauth/callback?error=x%26evil", "headers": {"host": "itms.example.com", "x-forwarded-proto": "https"}, "expect": 307},
+  {"name": "callback missing params", "method": "GET", "path": "/api/v1/auth/oauth/callback", "headers": {"host": "itms.example.com", "x-forwarded-proto": "https"}, "expect": 307},
+  {"name": "callback cookie mismatch", "method": "GET", "path": "/api/v1/auth/oauth/callback?code=code-emp&state=parity-state-emp", "headers": {"host": "itms.example.com", "x-forwarded-proto": "https"}, "expect": 307},
+  {"name": "callback bad state", "method": "GET", "path": "/api/v1/auth/oauth/callback?code=code-emp&state=no-such-state", "headers": {"host": "itms.example.com", "x-forwarded-proto": "https", "cookie": "itms_oauth_state=no-such-state"}, "expect": 307},
+  {"name": "callback wrong method", "method": "POST", "path": "/api/v1/auth/oauth/callback", "json": {}, "expect": 405}
  ]
 }

@@ -1,8 +1,11 @@
 import secrets
 from contextlib import contextmanager
 
+import httpx
 import pytest
+import urllib.parse
 
+from itms.routes import oauth as oauth_mod
 from itms.routes.auth import demo_enabled_value
 from itms.routes.oauth import (
     OAUTH_CODE_TTL_MINUTES,
@@ -191,3 +194,176 @@ def test_start_enabled_redirects_and_sets_state_cookie(client, db):
         assert f"itms_oauth_state={state}" in cookie and "Max-Age=600" in cookie
         assert db.scalar("SELECT EXISTS(SELECT 1 FROM oauth_states WHERE state=$1)", state) is True
         db.execute("DELETE FROM oauth_states WHERE state=$1", state)
+
+
+# ---- slice 314-560: callback (mock IdP via MockTransport) ----
+
+EMP_ID = "00000000-0000-0000-0000-0000000000a3"
+HOST = {"host": "itms.example.com", "x-forwarded-proto": "https"}
+FAILED_LOC = "https://itms.example.com/login?error=sso_failed"
+
+
+def _mock_handler(identities, token_status=200):
+    def handler(request):
+        if request.url.path.endswith("/token"):
+            if token_status != 200:
+                return httpx.Response(token_status, json={"error": "invalid_grant"})
+            form = urllib.parse.parse_qs(request.content.decode())
+            code = form.get("code", [""])[0]
+            return httpx.Response(200, json={"access_token": f"mock-{code}"})
+        if request.url.path.endswith("/userinfo"):
+            code = request.headers["Authorization"].removeprefix("Bearer mock-")
+            ident = identities.get(code)
+            if ident is None:
+                return httpx.Response(404, json={"error": "not_found"})
+            return httpx.Response(200, json=ident)
+        return httpx.Response(404, json={})
+    return handler
+
+
+@pytest.fixture
+def mock_idp(monkeypatch):
+    def install(identities, token_status=200):
+        mock_transport = httpx.MockTransport(_mock_handler(identities, token_status))
+        monkeypatch.setattr(oauth_mod, "_http_client",
+                            lambda transport=None, _t=mock_transport: httpx.Client(
+                                timeout=15.0, follow_redirects=False, transport=_t))
+        return mock_transport
+    return install
+
+
+def _callback(client, db, code, state, cookie_state="__same__", extra=""):
+    headers = dict(HOST)
+    if cookie_state == "__same__":
+        headers["cookie"] = f"itms_oauth_state={state}"
+    elif cookie_state is not None:
+        headers["cookie"] = f"itms_oauth_state={cookie_state}"
+    return client.get(f"/api/v1/auth/oauth/callback?code={code}&state={state}{extra}",
+                      follow_redirects=False, headers=headers)
+
+
+def _insert_state(db, state):
+    db.execute("INSERT INTO oauth_states (state) VALUES ($1)", state)
+
+
+def _delete_state(db, state):
+    db.execute("DELETE FROM oauth_states WHERE state=$1", state)
+
+
+def _assert_failed(r):
+    assert r.status_code == 307, r.text
+    assert r.headers["location"] == FAILED_LOC
+    assert r.headers["set-cookie"].startswith("itms_oauth_state=;")
+    assert "Max-Age=0" in r.headers["set-cookie"]
+
+
+def test_callback_error_param_redirects_sanitized(client):
+    r = client.get("/api/v1/auth/oauth/callback?error=access_denied",
+                   follow_redirects=False, headers=HOST)
+    assert r.status_code == 307
+    assert r.headers["location"] == "https://itms.example.com/login?error=sso_access_denied"
+    r = client.get("/api/v1/auth/oauth/callback?error=x%26evil", follow_redirects=False, headers=HOST)
+    assert r.headers["location"] == FAILED_LOC
+
+
+def test_callback_missing_code_or_state_fails(client):
+    _assert_failed(client.get("/api/v1/auth/oauth/callback", follow_redirects=False, headers=HOST))
+    _assert_failed(client.get("/api/v1/auth/oauth/callback?code=abc",
+                              follow_redirects=False, headers=HOST))
+
+
+def test_callback_cookie_mismatch_does_not_consume_state(client, db):
+    _insert_state(db, "state-mismatch")
+    try:
+        _assert_failed(_callback(client, db, "code-emp", "state-mismatch", cookie_state="other"))
+        assert db.scalar("SELECT EXISTS(SELECT 1 FROM oauth_states WHERE state=$1)",
+                         "state-mismatch") is True
+        _assert_failed(_callback(client, db, "code-emp", "state-mismatch", cookie_state=None))
+    finally:
+        _delete_state(db, "state-mismatch")
+
+
+def test_callback_bad_state_fails(client, db):
+    _assert_failed(_callback(client, db, "code-emp", "no-such-state"))
+
+
+def test_callback_success_existing_user_mints_code(client, db, mock_idp):
+    mock_idp({"code-emp": {"email": "emp@parity.example", "email_verified": True,
+                           "name": "Eve Employee"}})
+    _insert_state(db, "state-emp")
+    try:
+        with _config(db, enabled=True, client_id="cid", client_secret="sec",
+                     allowed_domains=["parity.example"]):
+            r = _callback(client, db, "code-emp", "state-emp")
+        assert r.status_code == 307, r.text
+        loc = r.headers["location"]
+        assert loc.startswith("https://itms.example.com/oauth/callback?code=")
+        code = loc.split("?code=", 1)[1]
+        assert len(code) == 64
+        assert db.scalar("SELECT EXISTS(SELECT 1 FROM oauth_states WHERE state='state-emp')") is False
+        from itms.security import hash_token
+        row = db.fetch_one("SELECT user_id, expires_at > NOW() AS live FROM oauth_codes WHERE code_hash=$1",
+                           hash_token(code))
+        assert str(row["user_id"]) == EMP_ID and row["live"] is True
+        db.execute("DELETE FROM oauth_codes WHERE code_hash=$1", hash_token(code))
+    finally:
+        _delete_state(db, "state-emp")
+
+
+def test_callback_jit_provisions_employee(client, db, mock_idp):
+    marker = secrets.token_hex(8)
+    email = f"jitcb-{marker}@saplind.com"
+    mock_idp({"code-jit": {"email": email.upper(), "email_verified": True, "name": "  JIT CB  "}})
+    _insert_state(db, "state-jit")
+    uid = None
+    try:
+        with _config(db, enabled=True, client_id="cid", client_secret="sec",
+                     allowed_domains=["saplind.com"]):
+            r = _callback(client, db, "code-jit", "state-jit")
+        assert r.status_code == 307, r.text
+        assert "/oauth/callback?code=" in r.headers["location"]
+        row = db.fetch_one("SELECT id, name, role, department, active FROM users WHERE email=$1", email)
+        uid = row["id"]
+        assert row["name"] == "JIT CB" and row["role"] == "EMPLOYEE"
+        assert row["department"] == "IT" and row["active"] is True
+    finally:
+        _delete_state(db, "state-jit")
+        if uid is not None:
+            db.execute("DELETE FROM oauth_codes WHERE user_id=$1", uid)
+            db.execute("DELETE FROM audit_logs WHERE target_id=$1", uid)
+            db.execute("DELETE FROM users WHERE id=$1", uid)
+
+
+def test_callback_rejections(client, db, mock_idp):
+    cases = [
+        ("unverified", {"email": "emp@parity.example", "email_verified": False}, ["parity.example"]),
+        ("noemail", {}, ["parity.example"]),
+        ("foreign", {"email": "ext@other.example", "email_verified": True}, ["parity.example"]),
+        ("unknown-empty", {"email": "new@saplind.com", "email_verified": True, "name": "New"}, []),
+        ("inactive", {"email": "inactive@parity.example", "email_verified": True}, ["parity.example"]),
+    ]
+    for label, ident, domains in cases:
+        mock_idp({f"code-{label}": ident})
+        state = f"state-{label}"
+        _insert_state(db, state)
+        try:
+            with _config(db, enabled=True, client_id="cid", client_secret="sec", allowed_domains=domains):
+                _assert_failed(_callback(client, db, f"code-{label}", state))
+        finally:
+            _delete_state(db, state)
+    # token endpoint rejection
+    mock_idp({}, token_status=400)
+    _insert_state(db, "state-badtoken")
+    try:
+        with _config(db, enabled=True, client_id="cid", client_secret="sec",
+                     allowed_domains=["parity.example"]):
+            _assert_failed(_callback(client, db, "code-bad", "state-badtoken"))
+    finally:
+        _delete_state(db, "state-badtoken")
+    # SSO disabled after state consumption
+    _insert_state(db, "state-disabled")
+    try:
+        with _config(db, enabled=False, client_id="cid", client_secret="sec", allowed_domains=[]):
+            _assert_failed(_callback(client, db, "code-emp", "state-disabled"))
+    finally:
+        _delete_state(db, "state-disabled")

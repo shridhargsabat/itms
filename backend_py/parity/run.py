@@ -12,8 +12,11 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
+import urllib.parse
 from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import httpx
@@ -33,6 +36,62 @@ SERVICE_ENV = {
 _UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 _TS = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3}|\.\d{6})?Z")
 _HEX = re.compile(r"\b[0-9a-f]{64}\b")
+_HEX48 = re.compile(r"\b[0-9a-f]{48}\b")  # oauth state nonces (24 random bytes)
+
+# Mock IdP for the oauth module (never the real Google endpoints): the
+# authorization code selects the identity, encoded in the bearer token
+# "mock-<code>". code-bad* is rejected at the token endpoint.
+_MOCK_IDENTITIES = {
+    "code-emp": {"email": "emp@parity.example", "email_verified": True, "name": "Eve Employee"},
+    "code-inactive": {"email": "inactive@parity.example", "email_verified": True, "name": "Ina Inactive"},
+    "code-unverified": {"email": "emp@parity.example", "email_verified": False},
+    "code-noemail": {},
+    "code-foreign": {"email": "ext@other.example", "email_verified": True, "name": "Ext"},
+    "code-unknown": {"email": "new@saplind.com", "email_verified": True, "name": "New Person"},
+    "code-jit": {"email": "jit@parity.example", "email_verified": True, "name": "JIT Parity"},
+    "code-jit2": {"email": "jit2@saplind.com", "email_verified": True, "name": "JIT Two"},
+}
+_mock_idp_port = None
+
+
+class _MockIdP(BaseHTTPRequestHandler):
+    def log_message(self, *args):  # noqa: D102 - keep parity output clean
+        pass
+
+    def _json(self, status, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(status)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        if self.path.split("?")[0].endswith("/token"):
+            form = urllib.parse.parse_qs(self.rfile.read(int(self.headers.get("content-length", 0))).decode())
+            code = form.get("code", [""])[0]
+            if code.startswith("bad"):
+                return self._json(400, {"error": "invalid_grant"})
+            return self._json(200, {"access_token": f"mock-{code}", "token_type": "Bearer"})
+        return self._json(404, {})
+
+    def do_GET(self):
+        if self.path.split("?")[0].endswith("/userinfo"):
+            code = self.headers.get("Authorization", "").removeprefix("Bearer mock-")
+            ident = _MOCK_IDENTITIES.get(code)
+            if ident is None:
+                return self._json(404, {"error": "not_found"})
+            return self._json(200, ident)
+        return self._json(404, {})
+
+
+def mock_idp_port():
+    global _mock_idp_port
+    if _mock_idp_port is None:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), _MockIdP)
+        _mock_idp_port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    return _mock_idp_port
 
 
 class Norm:
@@ -44,6 +103,7 @@ class Norm:
     def __call__(self, v):
         if isinstance(v, str):
             v = _HEX.sub("<hex64>", v)
+            v = _HEX48.sub("<hex48>", v)
             v = _UUID.sub(lambda m: f"<uuid:{self.ids.setdefault(m[0].lower(), len(self.ids) + 1)}>", v)
             return _TS.sub("<ts>", v)
         if isinstance(v, list):
@@ -84,7 +144,10 @@ def _hostile_tz():
 class Service:
     def __init__(self, kind, db, port, module):
         self.kind, self.port, self.name = kind, port, f"itms-parity-{kind}-{module}"
-        env = {**SERVICE_ENV, "DATABASE_URL": _db_url(db), "PORT": str(port)}
+        idp = f"http://127.0.0.1:{mock_idp_port()}"
+        env = {**SERVICE_ENV, "DATABASE_URL": _db_url(db), "PORT": str(port),
+               "GOOGLE_OAUTH_AUTH_URL": f"{idp}/auth", "GOOGLE_OAUTH_TOKEN_URL": f"{idp}/token",
+               "GOOGLE_OAUTH_USERINFO_URL": f"{idp}/userinfo"}
         if kind == "rust":
             subprocess.run(["docker", "rm", "-f", self.name], check=False, capture_output=True)
             args = [x for k, v in env.items() for x in ("-e", f"{k}={v}")]

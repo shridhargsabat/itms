@@ -204,3 +204,143 @@ def urlencode(s: str) -> str:
         else:
             out.append(f"%{b:02X}")
     return "".join(out)
+
+
+# ---- slice 314-560: callback ----
+
+
+class CallbackParams(In):
+    code: str | None = None
+    state: str | None = None
+    error: str | None = None
+
+
+class TokenResponse(In):
+    access_token: str
+
+
+class UserInfo(In):
+    email: str | None = None
+    email_verified: bool | None = None
+    name: str | None = None
+
+
+def _http_client(transport: httpx.BaseTransport | None = None) -> httpx.Client:
+    # oauth.rs reqwest builder: 15s timeout. Card: follow_redirects=False.
+    return httpx.Client(timeout=15.0, follow_redirects=False, transport=transport)
+
+
+def _redirect(location: str) -> Response:
+    return Response(status_code=307, headers={
+        "location": location, "set-cookie": oauth_state_clear_cookie()})
+
+
+def _failed(base: str) -> Response:
+    return _redirect(f"{base}/login?error=sso_failed")
+
+
+@public_router.get("/oauth/callback")
+def callback(request: Request, params: CallbackParams = query(CallbackParams), db: Db = DB):  # noqa: B008
+    base = base_url(request)
+    if params.error is not None:
+        reason = sanitized_oauth_error(params.error)
+        return _redirect(f"{base}/login?error=sso_{reason}")
+    if params.code is None or params.state is None:
+        log.warning("oauth callback rejected: missing code or state")
+        return _failed(base)
+    code, state_nonce = params.code, params.state
+    if cookie_value(request, OAUTH_STATE_COOKIE) != state_nonce:
+        log.warning("oauth callback rejected: state mismatch")
+        return _failed(base)
+    consumed = db.execute(
+        "DELETE FROM oauth_states WHERE state = $1 AND created_at > NOW() - make_interval(mins => $2::int)",
+        state_nonce, STATE_TTL_MINUTES)
+    if consumed == 0:
+        log.warning("oauth callback rejected: invalid or expired state")
+        return _failed(base)
+    cfg = load_config(db)
+    if not cfg.enabled or not cfg.client_id.strip():
+        log.warning("oauth callback rejected: SSO not enabled")
+        return _failed(base)
+
+    settings = request.app.state.settings
+    redirect_uri = f"{base}/api/v1/auth/oauth/callback"
+    try:
+        client = _http_client()
+    except Exception:  # noqa: BLE001 - Rust: client build failure -> failed redirect
+        log.warning("oauth callback rejected: http client")
+        return _failed(base)
+    with client:
+        try:
+            resp = client.post(settings.google_token_url, data={
+                "code": code,
+                "client_id": cfg.client_id,
+                "client_secret": cfg.client_secret,
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            })
+        except httpx.HTTPError:
+            log.warning("oauth callback rejected: token exchange failed")
+            return _failed(base)
+        if resp.is_error:
+            log.warning("oauth callback rejected: token exchange rejected")
+            return _failed(base)
+        try:
+            token_resp = TokenResponse.model_validate(resp.json())
+        except (ValueError, ValidationError):
+            log.warning("oauth callback rejected: token response parse")
+            return _failed(base)
+        try:
+            resp = client.get(settings.google_userinfo_url,
+                              headers={"Authorization": f"Bearer {token_resp.access_token}"})
+        except httpx.HTTPError:
+            log.warning("oauth callback rejected: userinfo failed")
+            return _failed(base)
+        if resp.is_error:
+            log.warning("oauth callback rejected: userinfo rejected")
+            return _failed(base)
+        try:
+            info = UserInfo.model_validate(resp.json())
+        except (ValueError, ValidationError):
+            log.warning("oauth callback rejected: userinfo parse")
+            return _failed(base)
+
+    if info.email is None:
+        log.warning("oauth callback rejected: no email from Google")
+        return _failed(base)
+    if info.email_verified is not True:
+        log.warning("oauth callback rejected: email not verified")
+        return _failed(base)
+    email = info.email.strip().lower()
+    if cfg.allowed_domains:
+        domain = email.rsplit("@", 1)[-1]
+        if not any(d.lower() == domain.lower() for d in cfg.allowed_domains):
+            log.warning("oauth callback rejected: domain not allowed")
+            return _failed(base)
+
+    row = db.fetch_optional(
+        "SELECT id, email, name, role, department, theme, active FROM users WHERE email = $1", email)
+    if row is not None:
+        uid, active = row["id"], row["active"]
+    elif cfg.allowed_domains:
+        try:
+            uid, active, created = auto_provision_sso_user(db, info.name, email)
+        except ProvisionError:
+            log.warning("oauth callback rejected: auto-provision failed")
+            return _failed(base)
+        if created:
+            log.info("sso auto-provisioned user %s", uid)
+    else:
+        log.warning("oauth callback rejected: no linked account")
+        return _failed(base)
+    if not active:
+        log.warning("oauth callback rejected: account disabled")
+        return _failed(base)
+
+    new_code = generate_token()
+    db.execute(
+        "INSERT INTO oauth_codes (code_hash, user_id, expires_at) "
+        "VALUES ($1, $2, NOW() + make_interval(mins => $3::int))",
+        hash_token(new_code), uid, OAUTH_CODE_TTL_MINUTES)
+    db.execute("DELETE FROM oauth_codes WHERE expires_at <= NOW()")
+    return _redirect(f"{base}/oauth/callback?code={new_code}")
