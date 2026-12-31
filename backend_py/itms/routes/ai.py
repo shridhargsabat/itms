@@ -7,15 +7,39 @@ carrying lengths only, never the text. Check order is validate -> limiter
 -> key; the provider call runs before any DB work so no pool connection is
 held during the round-trip.
 """
+import asyncio
+import logging
+import time
+import uuid
+from collections import deque
 from enum import Enum
+from threading import Lock
 
 from itms.errors import AppError
+from itms.llm import LlmConfig, LlmError, chat_completion
+from itms.wire import In
 
 #: Hard input ceiling from the pinned contract (characters, not bytes).
 MAX_TEXT_CHARS = 6000
+#: Per-user rate limit: this many requests inside the window, then 429.
+RATE_LIMIT_MAX = 20
+RATE_LIMIT_WINDOW = 5 * 60.0
+#: Upper bound on tracked users in the in-memory limiter; expired entries
+#: are pruned before the cap is enforced (at the cap, fail closed).
+RATE_LIMIT_MAX_USERS = 10_000
 #: Start/end markers wrapping the user text in the prompt.
 OPEN_DELIM = "<<<USER_TEXT>>>"
 CLOSE_DELIM = "<<<END_USER_TEXT>>>"
+
+log = logging.getLogger("itms.ai")
+
+
+class TextAssistRequest(In):
+    mode: str
+    text: str
+    #: Originating UI field; optional for API tolerance, validated against
+    #: the pinned set when present. Recorded in the audit row only.
+    field: str | None = None
 
 VALID_FIELDS = (
     "ticket_description",
@@ -163,3 +187,141 @@ def normalise_suggestion(raw: str, input_chars: int) -> str:
     if len(s) > cap:
         s = s[:cap]
     return s
+
+
+# ---------------------------------------------------------------------------
+# Per-user rate limiter (in-memory, bounded)
+# ---------------------------------------------------------------------------
+
+
+class RateLimiter:
+    """Sliding-window limiter keyed by user id. The lock is never held
+    across the provider call."""
+
+    def __init__(self) -> None:
+        self._hits: dict[uuid.UUID, deque[float]] = {}
+        self._lock = Lock()
+
+    def allow(self, user: uuid.UUID, now: float) -> bool:
+        """Record one now-ish hit for ``user``; True when recording it
+        stays within the limit, False when the caller must answer 429."""
+        with self._lock:
+            cutoff = now - RATE_LIMIT_WINDOW
+            queue = self._hits.get(user)
+            if queue is not None:
+                while queue and queue[0] < cutoff:
+                    queue.popleft()
+                if len(queue) >= RATE_LIMIT_MAX:
+                    return False
+                queue.append(now)
+                return True
+            if len(self._hits) >= RATE_LIMIT_MAX_USERS:
+                # Prune fully-expired users first; if the map is still at
+                # the cap, fail closed for new users rather than growing
+                # unbounded.
+                for other, q in list(self._hits.items()):
+                    while q and q[0] < cutoff:
+                        q.popleft()
+                    if not q:
+                        del self._hits[other]
+                if len(self._hits) >= RATE_LIMIT_MAX_USERS:
+                    return False
+            self._hits[user] = deque([now])
+            return True
+
+
+_LIMITER = RateLimiter()
+
+
+def shared_limiter() -> RateLimiter:
+    return _LIMITER
+
+
+# ---------------------------------------------------------------------------
+# Core flow (handler delegates here; tests drive it with a mock provider)
+# ---------------------------------------------------------------------------
+
+
+def configured_key(state) -> str | None:
+    key = state if isinstance(state, str) else getattr(state, "opencode_api_key", None)
+    return key if key and key.strip() else None
+
+
+def map_llm_error(err: LlmError) -> AppError:
+    # The status/message mapping lives on LlmError (copied from ai.rs
+    # map_llm_error in itms.llm); the provider body is never surfaced.
+    return AppError(err.status, err.message)
+
+
+def assist(
+    state,
+    actor_id: uuid.UUID,
+    req: TextAssistRequest,
+    config: LlmConfig,
+    limiter: RateLimiter,
+    audit_db=None,
+    *,
+    transport=None,
+) -> dict:
+    """Validate -> rate-limit -> provider call -> normalise -> best-effort
+    audit. ``audit_db`` is the pool in production (touched only AFTER the
+    provider call returns) and None in unit tests without a database.
+    ``transport`` is the httpx test seam for the mock provider."""
+    mode = AssistMode.parse(req.mode)
+    validate_text(req.text)
+    field = validate_field(req.field)
+
+    if not limiter.allow(actor_id, time.monotonic()):
+        raise AppError(
+            429,
+            "AI text assist rate limit exceeded — please wait a few minutes and try again",
+        )
+
+    key = configured_key(state)
+    if key is None:
+        raise AppError(
+            503, "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+        )
+
+    system, user = build_messages(mode, req.text)
+    # No DB connection is held here: the pool is only touched for the
+    # audit insert after the provider answers. Handlers are plain defs
+    # (threadpool, no running loop), so asyncio.run drives the async
+    # client in this thread.
+    try:
+        raw = asyncio.run(chat_completion(config, key, system, user, transport=transport))
+    except LlmError as e:
+        raise map_llm_error(e) from None
+
+    input_chars = len(req.text)
+    suggestion = normalise_suggestion(raw, input_chars)
+    # If the normalised suggestion equals the input (e.g. proofread found
+    # nothing to fix) it is returned as-is; the frontend renders that as
+    # "no changes found".
+
+    if audit_db is not None:
+        audit_best_effort(
+            audit_db, actor_id, mode, field, input_chars, len(suggestion), config.model
+        )
+
+    return {"suggestion": suggestion, "mode": mode.as_str(), "model": config.model}
+
+
+def audit_best_effort(db, actor_id, mode, field, input_chars, output_chars, model) -> None:
+    """Best-effort audit row: lengths and metadata only, NEVER the text.
+    ``audit_logs.target_id`` is NOT NULL, so the actor's own id stands in
+    as the (harmless) target with ``target_type = 'user'``."""
+    from itms.util import audit
+
+    diff = {
+        "mode": mode.as_str(),
+        "field": field if field is not None else "unspecified",
+        "input_chars": input_chars,
+        "output_chars": output_chars,
+        "model": model,
+    }
+    try:
+        audit(db, actor_id, "AI_TEXT_ASSIST", "user", actor_id, diff)
+    except Exception as e:  # noqa: BLE001 - best-effort by design
+        # Error class only — never log the diff, the text, or the key.
+        log.warning("AI_TEXT_ASSIST audit write failed: %s", type(e).__name__)
