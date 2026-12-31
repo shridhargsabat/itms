@@ -1,0 +1,358 @@
+{
+ "cookie no origin": {
+  "body": {
+   "error": "cross-origin request blocked"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create bad tier": {
+  "body": {
+   "error": "tier must be admin, staff or requester"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create blank name": {
+  "body": {
+   "error": "name must be non-empty and at most 100 characters"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create duplicate": {
+  "body": {
+   "error": "role already exists"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "create emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create long description": {
+  "body": {
+   "error": "description must be at most 500 characters"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create lowercase code": {
+  "body": {
+   "error": "code must be UPPER_SNAKE (2-30 chars, start with a letter)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create missing field": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create ok": {
+  "body": {
+   "active": true,
+   "code": "OPS_LEAD",
+   "description": "Crew",
+   "is_system": false,
+   "name": "Ops",
+   "tier": "staff",
+   "user_count": 0
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "delete again": {
+  "body": {
+   "error": "role not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete builtin": {
+  "body": {
+   "error": "built-in role cannot be deleted"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "delete emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete not found": {
+  "body": {
+   "error": "role not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "get single role": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "list agent": {
+  "body": [
+   {
+    "active": true,
+    "code": "ADMIN",
+    "description": "Full access: users, masters, settings and all records.",
+    "is_system": true,
+    "name": "Administrator",
+    "tier": "admin",
+    "user_count": 1
+   },
+   {
+    "active": true,
+    "code": "AGENT",
+    "description": "IT Support: manage tickets, assets, licenses and knowledge base.",
+    "is_system": true,
+    "name": "IT Support Engineer",
+    "tier": "staff",
+    "user_count": 1
+   },
+   {
+    "active": true,
+    "code": "EMPLOYEE",
+    "description": "Requester: own tickets, own assets, knowledge base read-only.",
+    "is_system": true,
+    "name": "Employee",
+    "tier": "requester",
+    "user_count": 4
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list emp": {
+  "body": [
+   {
+    "active": true,
+    "code": "ADMIN",
+    "description": "Full access: users, masters, settings and all records.",
+    "is_system": true,
+    "name": "Administrator",
+    "tier": "admin",
+    "user_count": 1
+   },
+   {
+    "active": true,
+    "code": "AGENT",
+    "description": "IT Support: manage tickets, assets, licenses and knowledge base.",
+    "is_system": true,
+    "name": "IT Support Engineer",
+    "tier": "staff",
+    "user_count": 1
+   },
+   {
+    "active": true,
+    "code": "EMPLOYEE",
+    "description": "Requester: own tickets, own assets, knowledge base read-only.",
+    "is_system": true,
+    "name": "Employee",
+    "tier": "requester",
+    "user_count": 4
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "patch bad tier": {
+  "body": {
+   "error": "tier must be admin, staff or requester"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "patch blank name": {
+  "body": {
+   "error": "name must be non-empty and at most 100 characters"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "patch builtin deactivate": {
+  "body": {
+   "error": "built-in roles cannot be deactivated"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "patch builtin same tier": {
+  "body": {
+   "active": true,
+   "code": "AGENT",
+   "description": "IT Support: manage tickets, assets, licenses and knowledge base.",
+   "is_system": true,
+   "name": "IT Support Engineer",
+   "tier": "staff",
+   "user_count": 1
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch builtin tier change": {
+  "body": {
+   "error": "tier of a built-in role cannot be changed"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "patch emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "patch long description": {
+  "body": {
+   "error": "description must be at most 500 characters"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "patch malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "patch not found": {
+  "body": {
+   "error": "role not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "patch ok": {
+  "body": {
+   "active": true,
+   "code": "OPS_LEAD",
+   "description": "Crew leads",
+   "is_system": false,
+   "name": "Ops Leads",
+   "tier": "admin",
+   "user_count": 0
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
