@@ -1,0 +1,312 @@
+{
+ "cookie no origin read-all": {
+  "body": {
+   "error": "cross-origin request blocked"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create second seed ticket": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": "<uuid:1>",
+   "assignee_name": "Gus Agent",
+   "created_at": "<ts>",
+   "description": "",
+   "id": "<uuid:5>",
+   "license_id": null,
+   "priority": "MEDIUM",
+   "requester_id": "<uuid:3>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-0002",
+   "ticket_type": "INCIDENT",
+   "title": "Notif seed two",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create seed ticket": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": "<uuid:1>",
+   "assignee_name": "Gus Agent",
+   "created_at": "<ts>",
+   "description": "",
+   "id": "<uuid:2>",
+   "license_id": null,
+   "priority": "MEDIUM",
+   "requester_id": "<uuid:3>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-0001",
+   "ticket_type": "INCIDENT",
+   "title": "Notif seed",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "get read is 405": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "get read-all is 405": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "list agent all two": {
+  "body": [
+   {
+    "body": "INC-0002 · Notif seed two — MEDIUM",
+    "created_at": "<ts>",
+    "id": "<uuid:6>",
+    "kind": "TICKET_ASSIGNED",
+    "read_at": "<ts>",
+    "ref_id": "<uuid:5>",
+    "ref_type": "ticket",
+    "title": "New ticket assigned to you",
+    "user_id": "<uuid:1>"
+   },
+   {
+    "body": "INC-0001 · Notif seed — MEDIUM",
+    "created_at": "<ts>",
+    "id": "<uuid:4>",
+    "kind": "TICKET_ASSIGNED",
+    "read_at": "<ts>",
+    "ref_id": "<uuid:2>",
+    "ref_type": "ticket",
+    "title": "New ticket assigned to you",
+    "user_id": "<uuid:1>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "2"
+  },
+  "status": 200
+ },
+ "list agent page beyond": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list agent seeded": {
+  "body": [
+   {
+    "body": "INC-0001 · Notif seed — MEDIUM",
+    "created_at": "<ts>",
+    "id": "<uuid:4>",
+    "kind": "TICKET_ASSIGNED",
+    "read_at": null,
+    "ref_id": "<uuid:2>",
+    "ref_type": "ticket",
+    "title": "New ticket assigned to you",
+    "user_id": "<uuid:1>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list agent unread": {
+  "body": [
+   {
+    "body": "INC-0001 · Notif seed — MEDIUM",
+    "created_at": "<ts>",
+    "id": "<uuid:4>",
+    "kind": "TICKET_ASSIGNED",
+    "read_at": null,
+    "ref_id": "<uuid:2>",
+    "ref_type": "ticket",
+    "title": "New ticket assigned to you",
+    "user_id": "<uuid:1>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list agent unread empty": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "0"
+  },
+  "status": 200
+ },
+ "list bad limit": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "list bad unread": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "list emp empty": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "0"
+  },
+  "status": 200
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "post read again": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "post read bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "post read ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "post read other user": {
+  "body": {
+   "error": "notification not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "post read unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "post read unknown": {
+  "body": {
+   "error": "notification not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "post read-all malformed body ignored": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "post read-all unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "unread agent one": {
+  "body": {
+   "unread": 1
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "unread agent one again": {
+  "body": {
+   "unread": 1
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "unread agent still one": {
+  "body": {
+   "unread": 1
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "unread agent zero after all": {
+  "body": {
+   "unread": 0
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "unread agent zero after read": {
+  "body": {
+   "unread": 0
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "unread unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "wrong method put list": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
