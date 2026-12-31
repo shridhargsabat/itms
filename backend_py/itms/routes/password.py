@@ -77,3 +77,79 @@ def forgot_password(request: Request, body: ForgotPasswordRequest = json_body(Fo
         notify(db, uid, "PASSWORD_RESET", "Password reset requested", text, "user", uid)
         audit(db, uid, "PASSWORD_RESET_REQUESTED", "user", uid, {"via": "forgot-password"})
     return JsonOut({"ok": True})
+
+
+# Slice 122-262: reset-password + change-password
+
+
+class ResetPasswordRequest(In):
+    token: str
+    new_password: str
+
+
+@public_router.post("/reset-password")
+def reset_password(body: ResetPasswordRequest = json_body(ResetPasswordRequest), db: Db = DB):  # noqa: B008
+    # Validation BEFORE the claim: a bad password must not burn the token.
+    validate_password(body.new_password)
+    token_hash = hash_token(body.token.strip())
+
+    # R3-SEC-05 (#233): claim the token atomically — a single
+    # UPDATE…RETURNING statement, so concurrent redeems of one token yield
+    # exactly one winner. Claimed-before-hash: a hashing failure burns the
+    # token and the user requests a new link.
+    row = db.fetch_optional(
+        "UPDATE password_resets SET used_at = NOW() "
+        "WHERE token_hash = $1 AND used_at IS NULL AND expires_at > NOW() "
+        "RETURNING user_id", token_hash)
+    if row is None:
+        raise AppError(422, "reset token invalid or expired")
+    uid = row["user_id"]
+
+    # R3-SEC-03 (#231): a token claimed for an account deactivated since
+    # issuance must not complete a reset. The claim above has already
+    # burned the token; reject with the same generic message.
+    if db.scalar_optional("SELECT active FROM users WHERE id = $1", uid) is not True:
+        raise AppError(422, "reset token invalid or expired")
+
+    db.execute("UPDATE users SET password_hash = $2 WHERE id = $1", uid, _hash_or_500(body.new_password))
+    # R3-SEC-04 (#232): a completed reset kills ALL of the user's live
+    # tokens (siblings included) — the atomic claim already burned this one.
+    db.execute(
+        "UPDATE password_resets SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL", uid)
+    # wave-1a: a completed reset proves the old credentials leaked —
+    # revoke ALL of the user's sessions.
+    db.execute("DELETE FROM sessions WHERE user_id = $1", uid)
+    audit(db, uid, "PASSWORD_RESET_COMPLETED", "user", uid, {"via": "reset-token"})
+    return JsonOut({"ok": True})
+
+
+class ChangePasswordRequest(In):
+    current_password: str
+    new_password: str
+
+
+@protected_router.post("/change-password")
+def change_password(request: Request, me: Principal = ME,  # noqa: B008
+                    body: ChangePasswordRequest = json_body(ChangePasswordRequest), db: Db = DB):  # noqa: B008
+    validate_password(body.new_password)
+    row = db.fetch_optional("SELECT password_hash FROM users WHERE id = $1", me.id)
+    if row is None:
+        raise AppError(404, "user not found")
+    if not verify_password(body.current_password, row["password_hash"] or ""):
+        raise AppError(422, "current password is incorrect")
+    db.execute("UPDATE users SET password_hash = $2 WHERE id = $1", me.id,
+               _hash_or_500(body.new_password))
+    # wave-1a: revoke every OTHER session (stolen-session containment), keep
+    # only the current one alive. Fail secure: no token → revoke all.
+    # R3-SEC-07 (#291): resolve the current token the same way require_auth
+    # does — Bearer first, then cookie (session_token) — instead of
+    # bearer-only (which deleted the caller's own cookie session).
+    try:
+        current = hash_token(session_token(request))
+    except AppError:
+        db.execute("DELETE FROM sessions WHERE user_id = $1", me.id)
+    else:
+        db.execute("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2",
+                   me.id, current)
+    audit(db, me.id, "PASSWORD_CHANGED", "user", me.id, {"via": "self-service"})
+    return JsonOut({"ok": True})
