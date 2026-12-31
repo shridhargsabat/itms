@@ -15,7 +15,7 @@ from itms.app import Mount
 from itms.auth_ctx import ME, Principal
 from itms.db import DB, Db, Sql
 from itms.errors import AppError, not_found
-from itms.models.requests import CreateTicketRequest, UpdateTicketStatusRequest
+from itms.models.requests import CreateTicketRequest, UpdateTicketRequest, UpdateTicketStatusRequest
 from itms.models.rows import Ticket
 from itms.shared import sla_rules
 from itms.shared.notify import notify
@@ -42,6 +42,7 @@ from itms.shared.ticket_rules import (
     validate_priority_db,
     validate_status_value,
     validate_ticket_type_db,
+    validate_ticket_type_update_db,
 )
 from itms.util import audit, push_pagination, total_header
 from itms.wire import JsonOut, json_body, project, uuid_path
@@ -298,4 +299,103 @@ def grant_ticket_seat(me: Principal = ME, id=uuid_path("id"), db: Db = DB):  # n
     if commented and requester_id != me.id:
         notify(db, requester_id, "TICKET_SEAT_GRANTED", f"{ticket['ticket_number']} → RESOLVED",
                comment_body, "ticket", id)
+    return JsonOut(ticket)
+
+
+@router.patch("/{id}")
+def update_ticket(me: Principal = ME, id=uuid_path("id"),  # noqa: B008
+                  body: UpdateTicketRequest = json_body(UpdateTicketRequest),  # noqa: B008
+                  db: Db = DB):
+    require_staff(me.role)
+
+    # Validate provided scalar fields first (same rules as create).
+    new_title = None
+    if body.title is not None:
+        new_title = body.title.strip()
+        if not new_title:
+            raise AppError(422, "title is required")
+        if len(new_title) > MAX_TITLE_CHARS:
+            raise AppError(422, f"title exceeds {MAX_TITLE_CHARS} characters")
+    new_description = None if body.description is None else body.description.strip()
+    if new_description is not None:
+        check_description_len(new_description)
+    new_ticket_type = validate_ticket_type_update_db(db, body.ticket_type)
+    new_priority_opt = None if body.priority is None else validate_priority_db(db, body.priority)
+
+    with db.begin() as tx:
+        current = tx.fetch_optional(
+            "SELECT status, priority, title, description, ticket_type, assignee_id, asset_id, created_at "
+            "FROM tickets WHERE id = $1 FOR UPDATE", id)
+        if current is None:
+            raise not_found("ticket not found")
+        old_status, old_priority, old_title = current["status"], current["priority"], current["title"]
+        old_description, old_type = current["description"], current["ticket_type"]
+        old_assignee, old_asset, old_created_at = (
+            current["assignee_id"], current["asset_id"], current["created_at"])
+
+        if old_status == "CLOSED":
+            raise AppError(422, "ticket is closed — reopen it before editing")
+
+        new_priority = new_priority_opt if new_priority_opt is not None else old_priority
+        new_title = new_title if new_title is not None else old_title
+        new_description = new_description if new_description is not None else old_description
+        new_ticket_type = new_ticket_type if new_ticket_type is not None else old_type
+        # double_option fields: absent = unchanged, explicit null/"" = clear.
+        new_assignee = body.assignee_id if body.given("assignee_id") else old_assignee
+        if new_assignee is not None and new_assignee != old_assignee:
+            check_assignee(tx, new_assignee)
+        new_asset = body.asset_id if body.given("asset_id") else old_asset
+        if new_asset is not None and new_asset != old_asset and not tx.scalar(
+                "SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)", new_asset):
+            raise AppError(422, "asset not found")
+
+        priority_changed = new_priority != old_priority
+        title_changed = new_title != old_title
+        description_changed = new_description != old_description
+        type_changed = new_ticket_type != old_type
+        assignee_changed = new_assignee != old_assignee
+        asset_changed = new_asset != old_asset
+        if not (priority_changed or title_changed or description_changed
+                or type_changed or assignee_changed or asset_changed):
+            noop_ticket = project(Ticket, tx.fetch_one(f"{TICKET_SELECT} WHERE t.id = $1", id))
+            # context manager commits a read-only tx: no writes happened, so
+            # observable behaviour matches Rust's explicit rollback + refetch.
+            return JsonOut(noop_ticket)
+
+        try:
+            tx.execute(
+                "UPDATE tickets SET title = $2, description = $3, ticket_type = $4, priority = $5, "
+                "assignee_id = $6, asset_id = $7, updated_at = NOW() WHERE id = $1",
+                id, new_title, new_description, new_ticket_type, new_priority, new_assignee, new_asset)
+        except psycopg.Error as e:
+            raise map_fk_violation(e) from None
+
+        if priority_changed:
+            sla_rules.set_sla_due(tx, id, new_priority, old_status, old_created_at, False)
+            audit(tx, me.id, "TICKET_PRIORITY", "ticket", id,
+                  {"from": old_priority, "to": new_priority})
+        if title_changed or description_changed or type_changed:
+            diff = {}
+            if title_changed:
+                diff["title"] = {"from": old_title, "to": new_title}
+            if type_changed:
+                diff["ticket_type"] = {"from": old_type, "to": new_ticket_type}
+            if description_changed:
+                diff["description"] = {"from": old_description[:200], "to": new_description[:200]}
+            audit(tx, me.id, "TICKET_EDIT", "ticket", id, diff)
+        if assignee_changed:
+            new_name = None
+            if new_assignee is not None:
+                new_name = tx.scalar_optional("SELECT name FROM users WHERE id = $1", new_assignee)
+            audit(tx, me.id, "TICKET_ASSIGN", "ticket", id,
+                  {"from": old_assignee, "to": new_assignee,
+                   "assignee_id": new_assignee, "assignee_name": new_name})
+        if asset_changed:
+            audit(tx, me.id, "TICKET_ASSET", "ticket", id, {"from": old_asset, "to": new_asset})
+
+    ticket = project(Ticket, db.fetch_one(f"{TICKET_SELECT} WHERE t.id = $1", id))
+    if assignee_changed and new_assignee is not None:
+        notify(db, new_assignee, "TICKET_ASSIGNED", "Ticket assigned to you",
+               f"{ticket['ticket_number']} · {ticket['title']} — {ticket['priority']}",
+               "ticket", id)
     return JsonOut(ticket)

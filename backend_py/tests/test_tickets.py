@@ -331,3 +331,99 @@ def test_grant_seat_rejections(client, db, as_):
     ftid, _ = make_ticket(db, requester=EMP, license_id=full)
     r = client.post(f"{URL}/{ftid}/grant-seat", headers=as_("admin"))
     assert r.status_code == 409
+
+
+# ---- update (PATCH /tickets/{id}) ----
+
+
+def _patch(client, as_, tid, body, who="admin"):
+    return client.patch(f"{URL}/{tid}", headers=as_(who), json=body)
+
+
+def test_patch_blank_ticket_type_rejected_on_change_ticket(client, db, as_):
+    for raw in ("", "   "):
+        tid, _ = make_ticket(db, ticket_type="CHANGE")
+        r = _patch(client, as_, tid, {"ticket_type": raw})
+        assert r.status_code == 422 and "ticket_type" in r.json()["error"]
+        assert stored(db, tid, "ticket_type") == "CHANGE"
+
+
+def test_patch_without_ticket_type_leaves_type_unchanged(client, db, as_):
+    tid, _ = make_ticket(db, ticket_type="CHANGE")
+    r = _patch(client, as_, tid, {"title": "renamed title"})
+    assert r.status_code == 200 and r.json()["ticket_type"] == "CHANGE"
+    assert r.json()["title"] == "renamed title"
+    assert stored(db, tid, "ticket_type") == "CHANGE"
+
+
+def test_patch_valid_ticket_type_still_applies(client, db, as_):
+    tid, _ = make_ticket(db, ticket_type="CHANGE")
+    r = _patch(client, as_, tid, {"ticket_type": "problem"})
+    assert r.status_code == 200 and r.json()["ticket_type"] == "PROBLEM"
+    assert stored(db, tid, "ticket_type") == "PROBLEM"
+
+
+def test_update_description_cap_enforced_at_boundary(client, db, as_):
+    tid, _ = make_ticket(db, description="d")
+    r = _patch(client, as_, tid, {"description": "y" * (MAX_DESCRIPTION_CHARS + 1)})
+    assert r.status_code == 422 and "description exceeds" in r.json()["error"]
+    assert stored(db, tid, "description") == "d"
+    r = _patch(client, as_, tid, {"description": "y" * MAX_DESCRIPTION_CHARS})
+    assert r.status_code == 200 and len(r.json()["description"]) == MAX_DESCRIPTION_CHARS
+    assert len(stored(db, tid, "description")) == MAX_DESCRIPTION_CHARS
+
+
+def test_update_noop_and_closed_and_gate(client, db, as_):
+    tid, _ = make_ticket(db, title="same")
+    before = db.fetch_one("SELECT updated_at FROM tickets WHERE id = $1", tid)
+    r = _patch(client, as_, tid, {"title": "same"})
+    assert r.status_code == 200
+    after = db.fetch_one("SELECT updated_at FROM tickets WHERE id = $1", tid)
+    assert after["updated_at"] == before["updated_at"]
+    assert db.scalar("SELECT COUNT(*) FROM audit_logs WHERE target_id = $1", tid) == 0
+    # non-staff gate and 404
+    assert _patch(client, as_, tid, {"title": "x"}, who="emp").status_code == 403
+    assert _patch(client, as_, uuid.uuid4(), {"title": "x"}).status_code == 404
+    # closed immutable
+    closed, _ = make_ticket(db, status="CLOSED")
+    r = _patch(client, as_, closed, {"title": "nope"})
+    assert (r.status_code, r.json()) == (422, {"error": "ticket is closed — reopen it before editing"})
+    # blank title 422
+    r = _patch(client, as_, tid, {"title": "  "})
+    assert (r.status_code, r.json()) == (422, {"error": "title is required"})
+
+
+def test_update_priority_assignee_asset(client, db, as_):
+    asset = db.scalar(
+        "INSERT INTO assets (asset_tag, name, category, serial_number) VALUES ($1, 'Lap', 'LAPTOP', $2) RETURNING id",
+        f"AST-{uuid.uuid4().hex[:8]}", f"SN-{uuid.uuid4().hex[:8]}")
+    tid, _ = make_ticket(db, requester=EMP, priority="LOW")
+    r = _patch(client, as_, tid, {"priority": "urgent", "assignee_id": str(AGENT), "asset_id": str(asset)})
+    assert r.status_code == 200, r.text
+    t = r.json()
+    assert t["priority"] == "URGENT" and t["assignee_id"] == str(AGENT) and t["asset_id"] == str(asset)
+    assert t["sla_due_at"] is not None
+    actions = {a["action"]: a["diff"] for a in db.fetch_all(
+        "SELECT action, diff FROM audit_logs WHERE target_id = $1", tid)}
+    assert actions["TICKET_PRIORITY"] == {"from": "LOW", "to": "URGENT"}
+    assert actions["TICKET_ASSIGN"]["assignee_name"] == "Gus Agent"
+    assert actions["TICKET_ASSET"] == {"from": None, "to": str(asset)}
+    assert db.scalar(
+        "SELECT COUNT(*) FROM notifications WHERE ref_id = $1 AND kind = 'TICKET_ASSIGNED' AND user_id = $2",
+        tid, AGENT) == 1
+    # invalid assignee / asset
+    r = _patch(client, as_, tid, {"assignee_id": str(EMP)})
+    assert r.status_code == 422 and "assignee must be" in r.json()["error"]
+    r = _patch(client, as_, tid, {"asset_id": str(uuid.uuid4())})
+    assert (r.status_code, r.json()) == (422, {"error": "asset not found"})
+    # clear assignee via explicit null, then via empty string on asset
+    r = _patch(client, as_, tid, {"assignee_id": None})
+    assert r.status_code == 200 and r.json()["assignee_id"] is None
+    r = _patch(client, as_, tid, {"asset_id": ""})
+    assert r.status_code == 200 and r.json()["asset_id"] is None
+    # absent assignee leaves it (still None after clear), title edit audit
+    r = _patch(client, as_, tid, {"title": "edited"})
+    assert r.status_code == 200 and r.json()["assignee_id"] is None
+    edit = db.fetch_one(
+        "SELECT diff FROM audit_logs WHERE target_id = $1 AND action = 'TICKET_EDIT' ORDER BY created_at DESC", tid)
+    assert edit["diff"] == {"title": {"from": "t", "to": "edited"}}
