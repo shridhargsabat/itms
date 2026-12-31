@@ -1,0 +1,248 @@
+import math
+import uuid
+
+import pytest
+
+from itms.errors import AppError
+from itms.routes.assets import (
+    assign_target_status,
+    invalid_money,
+    next_asset_tag,
+    normalize_asset_currency,
+    normalize_create_status,
+    patch_asset_currency,
+    resolve_import_status,
+    search_pattern,
+)
+
+URL = "/api/v1/assets"
+
+
+def _marker():
+    return uuid.uuid4().hex
+
+
+def _create_body(name, serial, **kw):
+    body = {"name": name, "category": "LAPTOP", "serial_number": serial}
+    body.update(kw)
+    return body
+
+
+def _seed_user(db, marker, label, active=True, role="ADMIN"):
+    return db.fetch_one(
+        "INSERT INTO users (name, email, role, department, password_hash, active) "
+        "VALUES ($1, $2, $3, 'IT', 'test-hash', $4) RETURNING id",
+        f"gl334-{label}-{marker}", f"gl334-{label}-{marker}@example.com", role, active,
+    )["id"]
+
+
+def _cleanup(db, marker, serial_prefix):
+    db.execute("DELETE FROM audit_logs WHERE actor_id IN (SELECT id FROM users WHERE email LIKE $1)",
+               f"%{marker}%")
+    db.execute("DELETE FROM assets WHERE serial_number LIKE $1", f"{serial_prefix}{marker}%")
+    db.execute("DELETE FROM users WHERE email LIKE $1", f"%{marker}%")
+
+
+def test_search_pattern_escapes_wildcards():
+    assert search_pattern("printer") == "%printer%"
+    assert search_pattern("100%_x\\y") == "%100\\%\\_x\\\\y%"
+    assert search_pattern("%") == "%\\%%"
+
+
+def test_invalid_money_rejects_negative_and_non_finite():
+    assert invalid_money(-0.01)
+    assert invalid_money(math.nan)
+    assert invalid_money(math.inf)
+    assert not invalid_money(0.0)
+    assert not invalid_money(42.5)
+
+
+def test_normalize_create_status_defaults_and_rejects_garbage():
+    assert normalize_create_status(None) == "IN_STOCK"
+    assert normalize_create_status("") == "IN_STOCK"
+    assert normalize_create_status("  ") == "IN_STOCK"
+    assert normalize_create_status(" assigned ") == "ASSIGNED"
+    assert normalize_create_status("MAINTENANCE") == "MAINTENANCE"
+    with pytest.raises(AppError) as e:
+        normalize_create_status("GARBAGE")
+    assert e.value.status == 422
+    assert e.value.message == "invalid status 'GARBAGE'"
+
+
+def test_next_tag_uses_max_suffix_not_count():
+    cases = [
+        (3, 2, "AST-0004"),
+        (1, 1, "AST-0002"),
+        (9999, 5, "AST-10000"),
+        (None, 0, "AST-0001"),
+        (None, 3, "AST-0004"),
+    ]
+    for max_suffix, count, expected in cases:
+        assert next_asset_tag(max_suffix, count) == expected
+
+
+def test_assign_target_status_rejects_retired_assign():
+    with pytest.raises(AppError) as e:
+        assign_target_status("RETIRED", True)
+    assert e.value.status == 422
+    assert assign_target_status("RETIRED", False) == "RETIRED"
+    assert assign_target_status("IN_STOCK", True) == "ASSIGNED"
+    assert assign_target_status("ASSIGNED", False) == "IN_STOCK"
+    assert assign_target_status("MAINTENANCE", True) == "ASSIGNED"
+
+
+def test_asset_currency_validation_defaults_uppercase_and_422s():
+    assert normalize_asset_currency(None) == "INR"
+    assert normalize_asset_currency("") == "INR"
+    assert normalize_asset_currency("usd") == "USD"
+    assert normalize_asset_currency(" eur ") == "EUR"
+    for bad in ("US", "USDD", "U1D"):
+        with pytest.raises(AppError) as e:
+            normalize_asset_currency(bad)
+        assert e.value.status == 422
+        assert e.value.message == "currency must be a 3-letter code"
+    assert patch_asset_currency(None) is None
+    assert patch_asset_currency("") is None
+    assert patch_asset_currency("gbp") == "GBP"
+    with pytest.raises(AppError) as e:
+        patch_asset_currency("US")
+    assert e.value.status == 422
+
+
+def test_import_status_derives_assigned_and_rejects_inconsistent():
+    ok_cases = [
+        (None, True, "ASSIGNED"),
+        ("IN_STOCK", True, "ASSIGNED"),
+        ("ASSIGNED", True, "ASSIGNED"),
+        (None, False, "IN_STOCK"),
+        ("MAINTENANCE", False, "MAINTENANCE"),
+        ("RETIRED", False, "RETIRED"),
+    ]
+    for explicit, has_assignee, expected in ok_cases:
+        assert resolve_import_status(explicit, has_assignee) == expected
+    for explicit, has_assignee in [
+        ("ASSIGNED", False),
+        ("MAINTENANCE", True),
+        ("RETIRED", True),
+        ("BOGUS", False),
+    ]:
+        with pytest.raises(ValueError):
+            resolve_import_status(explicit, has_assignee)
+
+
+def test_list_assets_defaults_to_100_rows(client, db, as_):
+    marker = _marker()
+    db.execute(
+        "INSERT INTO assets (asset_tag, name, category, serial_number) "
+        "SELECT 'AST24-' || $1 || '-' || g, 'ops24 ' || g, 'LAPTOP', "
+        "'SER24-' || $1 || '-' || g FROM generate_series(1, 105) g",
+        marker,
+    )
+    r = client.get(f"{URL}?search={marker}", headers=as_("emp"))
+    assert r.status_code == 200
+    rows = r.json()
+    mine = [x for x in rows if x["serial_number"].startswith(f"SER24-{marker}-")]
+    assert len(mine) == 100
+    assert r.headers["x-total-count"] == "105"
+    db.execute("DELETE FROM assets WHERE serial_number LIKE $1", f"SER24-{marker}-%")
+
+
+def test_create_asset_with_initial_assignee_status_matrix(client, db, as_):
+    marker = _marker()
+    target = _seed_user(db, marker, "target", True)
+    inactive = _seed_user(db, marker, "inactive", False)
+    created_ids = []
+    try:
+        # ASSIGNED + valid assignee -> 201 ASSIGNED
+        r = client.post(URL, headers=as_("admin"), json=_create_body(
+            f"ca-assigned-{marker}", f"SER-CA-{marker}-1", status="ASSIGNED",
+            assigned_to_user_id=str(target)))
+        assert r.status_code == 201, r.text
+        created = r.json()
+        assert created["status"] == "ASSIGNED"
+        assert created["assigned_to_user_id"] == str(target)
+        created_ids.append(created["id"])
+        row = db.fetch_one("SELECT status, assigned_to_user_id FROM assets WHERE id = $1",
+                           uuid.UUID(created["id"]))
+        assert row["status"] == "ASSIGNED" and row["assigned_to_user_id"] == target
+        diff = db.scalar(
+            "SELECT diff FROM audit_logs WHERE target_id = $1 AND action = 'ASSET_CREATE' "
+            "ORDER BY created_at DESC LIMIT 1", uuid.UUID(created["id"]))
+        assert diff["new"]["assigned_to_user_id"] == str(target)
+
+        # ASSIGNED + no assignee -> 422, nothing persisted
+        serial2 = f"SER-CA-{marker}-2"
+        r = client.post(URL, headers=as_("admin"), json=_create_body(
+            f"ca-noassignee-{marker}", serial2, status="ASSIGNED"))
+        assert (r.status_code, r.json()) == (422, {"error": "status ASSIGNED requires an assignee"})
+        assert not db.scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)", serial2)
+
+        # IN_STOCK + assignee -> ASSIGNED
+        r = client.post(URL, headers=as_("admin"), json=_create_body(
+            f"ca-stock-{marker}", f"SER-CA-{marker}-3", status="IN_STOCK",
+            assigned_to_user_id=str(target)))
+        assert r.status_code == 201 and r.json()["status"] == "ASSIGNED"
+        created_ids.append(r.json()["id"])
+
+        # omitted status + assignee -> ASSIGNED
+        r = client.post(URL, headers=as_("admin"), json=_create_body(
+            f"ca-omitted-{marker}", f"SER-CA-{marker}-4", assigned_to_user_id=str(target)))
+        assert r.status_code == 201 and r.json()["status"] == "ASSIGNED"
+        created_ids.append(r.json()["id"])
+
+        # unknown user -> 422 assign message
+        r = client.post(URL, headers=as_("admin"), json=_create_body(
+            f"ca-unknown-{marker}", f"SER-CA-{marker}-5", assigned_to_user_id=str(uuid.uuid4())))
+        assert (r.status_code, r.json()) == (
+            422, {"error": "assigned_to_user_id does not reference an existing active user"})
+
+        # inactive user -> 422 same message
+        r = client.post(URL, headers=as_("admin"), json=_create_body(
+            f"ca-inactive-{marker}", f"SER-CA-{marker}-6", status="ASSIGNED",
+            assigned_to_user_id=str(inactive)))
+        assert (r.status_code, r.json()) == (
+            422, {"error": "assigned_to_user_id does not reference an existing active user"})
+
+        # MAINTENANCE / RETIRED + assignee -> 422, nothing persisted
+        for status, n in (("MAINTENANCE", 7), ("RETIRED", 8)):
+            serial = f"SER-CA-{marker}-{n}"
+            r = client.post(URL, headers=as_("admin"), json=_create_body(
+                f"ca-{status}-{marker}", serial, status=status, assigned_to_user_id=str(target)))
+            assert (r.status_code, r.json()) == (
+                422, {"error": f"status {status} is inconsistent with an assignee"})
+            assert not db.scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)", serial)
+
+        # no assignee + IN_STOCK unchanged
+        r = client.post(URL, headers=as_("admin"), json=_create_body(
+            f"ca-plain-{marker}", f"SER-CA-{marker}-9", status="IN_STOCK"))
+        assert r.status_code == 201
+        assert r.json()["status"] == "IN_STOCK" and r.json()["assigned_to_user_id"] is None
+        created_ids.append(r.json()["id"])
+    finally:
+        if created_ids:
+            db.execute("DELETE FROM audit_logs WHERE target_id = ANY($1)",
+                       [uuid.UUID(x) for x in created_ids])
+        _cleanup(db, marker, "SER-CA-")
+
+
+def test_create_asset_category_from_masters_and_stored_trimmed(client, db, as_):
+    marker = _marker()
+    try:
+        bogus = f"NOPE346{marker[:8].upper()}"
+        serial_bad = f"SER-CT05-{marker}-bad"
+        r = client.post(URL, headers=as_("admin"), json=_create_body(
+            f"badcat-346-{marker}", serial_bad, category=bogus))
+        assert r.status_code == 422
+        assert f"invalid category '{bogus}'" in r.json()["error"]
+        assert not db.scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)", serial_bad)
+
+        serial_ok = f"SER-CT05-{marker}-ok"
+        r = client.post(URL, headers=as_("admin"), json=_create_body(
+            f"goodcat-346-{marker}", serial_ok, category="  LAPTOP  "))
+        assert r.status_code == 201, r.text
+        assert r.json()["category"] == "LAPTOP"
+        assert db.scalar("SELECT category FROM assets WHERE id = $1",
+                         uuid.UUID(r.json()["id"])) == "LAPTOP"
+        db.execute("DELETE FROM audit_logs WHERE target_id = $1", uuid.UUID(r.json()["id"]))
+    finally:
+        db.execute("DELETE FROM assets WHERE serial_number LIKE $1", f"SER-CT05-{marker}%")

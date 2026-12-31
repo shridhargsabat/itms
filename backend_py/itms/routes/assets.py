@@ -1,0 +1,270 @@
+"""Port of backend/src/routes/assets.rs."""
+import math
+import uuid
+
+import psycopg
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+from itms.app import Mount
+from itms.auth_ctx import ADMIN, ME, Principal
+from itms.db import DB, Db, Sql, jsonb
+from itms.errors import AppError, not_found
+from itms.models.requests import CreateAssetRequest, normalize_currency_code
+from itms.models.rows import Asset
+from itms.shared.asset_sql import ASSET_SELECT
+from itms.util import audit, escape_like, page_params, total_header
+from itms.wire import JsonOut, QInt, json_body, plain_uuid_path, project, query
+
+router = APIRouter()
+MOUNTS = [Mount("/assets", router)]
+
+ASSET_RETURNING = (
+    "RETURNING id, asset_tag, name, category, serial_number, status, "
+    "assigned_to_user_id, specs, purchase_date, warranty_expiry, unit_cost, currency, expected_eol, "
+    "created_at, updated_at, NULL::text AS assigned_user_name, "
+    "ROUND((unit_cost * LEAST(1.0, GREATEST(0.0, "
+    "(CURRENT_DATE - COALESCE(purchase_date, expected_eol))::float8 / 1095.0)))::numeric, 2)::float8 "
+    "AS current_value, vendor_id, NULL::text AS vendor_name, "
+    "location_id, (SELECT concat_ws(' / ', NULLIF(site, ''), NULLIF(building, ''), NULLIF(floor, ''), NULLIF(room, '')) "
+    "FROM locations WHERE id = location_id) AS location_name"
+)
+
+KNOWN_STATUSES = ("IN_STOCK", "ASSIGNED", "MAINTENANCE", "RETIRED")
+
+
+def search_pattern(search: str) -> str:
+    return f"%{escape_like(search)}%"
+
+
+def invalid_money(v: float) -> bool:
+    return not math.isfinite(v) or v < 0.0
+
+
+def normalize_asset_currency(raw):
+    if raw is None or not raw.strip():
+        return "INR"
+    code = normalize_currency_code(raw)
+    if code is None:
+        raise AppError(422, "currency must be a 3-letter code")
+    return code
+
+
+def patch_asset_currency(raw):
+    if raw is None or not raw.strip():
+        return None
+    code = normalize_currency_code(raw)
+    if code is None:
+        raise AppError(422, "currency must be a 3-letter code")
+    return code
+
+
+def normalize_create_status(status):
+    s = (status or "").strip().upper() or "IN_STOCK"
+    if s not in KNOWN_STATUSES:
+        raise AppError(422, f"invalid status '{s}'")
+    return s
+
+
+def next_asset_tag(max_suffix, count) -> str:
+    return f"AST-{(max_suffix if max_suffix is not None else count) + 1:04d}"
+
+
+def allocate_next_asset_tag(q) -> str:
+    row = q.fetch_one(
+        "SELECT MAX((substring(asset_tag FROM '^AST-([0-9]+)$'))::bigint) AS max_suffix, COUNT(*) AS count FROM assets")
+    return next_asset_tag(row["max_suffix"], row["count"])
+
+
+def can_transition(frm: str, to: str) -> bool:
+    if frm == to:
+        return True
+    return (frm, to) in {
+        ("IN_STOCK", "ASSIGNED"), ("IN_STOCK", "MAINTENANCE"), ("IN_STOCK", "RETIRED"),
+        ("ASSIGNED", "IN_STOCK"), ("ASSIGNED", "MAINTENANCE"), ("ASSIGNED", "RETIRED"),
+        ("MAINTENANCE", "IN_STOCK"), ("MAINTENANCE", "ASSIGNED"), ("MAINTENANCE", "RETIRED"),
+        ("RETIRED", "IN_STOCK"),
+    }
+
+
+def assign_target_status(current_status: str, assigning: bool) -> str:
+    if assigning and current_status == "RETIRED":
+        raise AppError(422, "cannot assign a RETIRED asset")
+    if current_status == "RETIRED":
+        return "RETIRED"
+    return "ASSIGNED" if assigning else "IN_STOCK"
+
+
+def transition_error(frm: str, to: str) -> AppError:
+    return AppError(422, f"invalid lifecycle transition {frm} \u2192 {to}")
+
+
+def resolve_import_status(explicit_status, has_assignee: bool) -> str:
+    status = explicit_status if explicit_status is not None else "IN_STOCK"
+    if status in ("IN_STOCK", "ASSIGNED") and has_assignee:
+        return "ASSIGNED"
+    if status == "ASSIGNED" and not has_assignee:
+        raise ValueError("status ASSIGNED requires an assignee")
+    if status in ("MAINTENANCE", "RETIRED") and has_assignee:
+        raise ValueError(f"status {status} is inconsistent with an assignee")
+    if status in KNOWN_STATUSES:
+        return status
+    raise ValueError(f"invalid status '{status}'")
+
+
+def log_location_move(q, asset_id, from_location_id, to_location_id, actor_id, note):
+    q.execute(
+        "INSERT INTO asset_moves (asset_id, from_location_id, to_location_id, actor_id, note) "
+        "VALUES ($1, $2, $3, $4, $5)",
+        asset_id, from_location_id, to_location_id, actor_id, note)
+
+
+def log_lifecycle_event(q, asset_id, from_status, to_status, actor_id, note):
+    q.execute(
+        "INSERT INTO asset_lifecycle_events (asset_id, from_status, to_status, actor_id, note) "
+        "VALUES ($1, $2, $3, $4, $5)",
+        asset_id, from_status, to_status, actor_id, note)
+
+
+def asset_sort(col: str) -> str:
+    return {
+        "name": "a.name", "tag": "a.asset_tag", "category": "a.category",
+        "status": "a.status", "serial_number": "a.serial_number", "updated_at": "a.updated_at",
+    }.get(col, "a.created_at")
+
+
+class AssetListParams(BaseModel):
+    search: str | None = None
+    category: str | None = None
+    status: str | None = None
+    limit: QInt | None = None
+    offset: QInt | None = None
+    sort: str | None = None
+    order: str | None = None
+    ids: str | None = None
+    location_id: uuid.UUID | None = None
+
+
+def _asset_filters(params):
+    """Return (where_sql_with_$n_placeholders, args) shared by list/export. Identical to Rust filter order."""
+    clauses, args = [], []
+
+    if params.search and params.search.strip():
+        pattern = search_pattern(params.search.strip())
+        clauses.append(
+            "(a.name ILIKE $%d ESCAPE '\\' OR a.asset_tag ILIKE $%d ESCAPE '\\' "
+            "OR a.serial_number ILIKE $%d ESCAPE '\\')" % (len(args) + 1, len(args) + 2, len(args) + 3))
+        args.extend([pattern, pattern, pattern])
+    if params.category and params.category.strip():
+        clauses.append(f"a.category = ${len(args) + 1}")
+        args.append(params.category.strip())
+    if params.location_id is not None:
+        clauses.append(f"a.location_id = ${len(args) + 1}")
+        args.append(params.location_id)
+    if params.status and params.status.strip():
+        clauses.append(f"a.status = ${len(args) + 1}")
+        args.append(params.status.strip())
+    where = " AND ".join(clauses) if clauses else "1 = 1"
+    return where, args
+
+
+def insert_asset_with_tag_retry(q, body: CreateAssetRequest, actor_id):
+    specs = body.specs if body.specs is not None else {}
+    currency = normalize_asset_currency(body.currency)
+    requested_status = normalize_create_status(body.status)
+    try:
+        status = resolve_import_status(requested_status, body.assigned_to_user_id is not None)
+    except ValueError as e:
+        raise AppError(422, str(e)) from None
+    if body.assigned_to_user_id is not None:
+        exists = q.scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND active = TRUE)",
+                          body.assigned_to_user_id)
+        if not exists:
+            raise AppError(422, "assigned_to_user_id does not reference an existing active user")
+    for attempt in range(3):
+        asset_tag = allocate_next_asset_tag(q)
+        if body.location_id is not None:
+            if not q.scalar("SELECT EXISTS(SELECT 1 FROM locations WHERE id = $1)", body.location_id):
+                raise AppError(422, "invalid location_id")
+        if body.vendor_id is not None:
+            if not q.scalar("SELECT EXISTS(SELECT 1 FROM vendors WHERE id = $1)", body.vendor_id):
+                raise AppError(422, "invalid vendor_id")
+        try:
+            row = q.fetch_one(
+                "INSERT INTO assets (asset_tag, name, category, serial_number, status, specs, purchase_date, "
+                "warranty_expiry, unit_cost, currency, expected_eol, vendor_id, location_id, assigned_to_user_id) "
+                f"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) {ASSET_RETURNING}",
+                asset_tag, body.name, body.category, body.serial_number, status, jsonb(specs),
+                body.purchase_date, body.warranty_expiry, body.unit_cost, currency,
+                body.expected_eol, body.vendor_id, body.location_id, body.assigned_to_user_id)
+        except psycopg.errors.UniqueViolation as e:
+            cons = e.diag.constraint_name if e.diag else None
+            if cons == "assets_asset_tag_key" and attempt < 2:
+                continue
+            if cons == "assets_serial_number_key":
+                raise AppError(409, "serial_number already exists") from None
+            raise
+        if body.location_id is not None:
+            q.execute(
+                "INSERT INTO asset_moves (asset_id, from_location_id, to_location_id, actor_id, note) "
+                "VALUES ($1, NULL, $2, $3, 'initial placement')",
+                row["id"], body.location_id, actor_id)
+        return row
+    raise AppError(500, "could not allocate a unique asset tag")
+
+
+@router.get("")
+def list_assets(params: AssetListParams = query(AssetListParams), db: Db = DB):  # noqa: B008
+    where, args = _asset_filters(params)
+    order_dir = "ASC" if params.order == "asc" else "DESC"
+    order_sql = f" ORDER BY {asset_sort(params.sort or 'created_at')} {order_dir}"
+    limit_v, offset = page_params(params.limit, params.offset)
+    limit = limit_v if limit_v is not None else 100
+    data_sql = Sql(f"{ASSET_SELECT} WHERE {where}{order_sql}")
+    data_sql.args = list(args)
+    # push_pagination binds via Sql; rebuild placeholder numbering by appending to data_sql text/args
+    data_sql.push(" LIMIT ").bind(limit)
+    if offset > 0:
+        data_sql.push(" OFFSET ").bind(offset)
+    rows = db.fetch_all(data_sql.text, *data_sql.args)
+    total = args  # count with same args/where
+    total_row = db.fetch_one(f"SELECT COUNT(*) AS c FROM assets a WHERE {where}", *total)
+    return JsonOut([project(Asset, r) for r in rows], headers=total_header(total_row["c"]))
+
+
+@router.get("/{id}")
+def get_asset(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
+    row = db.fetch_optional(f"{ASSET_SELECT} WHERE a.id = $1", id)
+    if row is None:
+        raise not_found("asset not found")
+    return JsonOut(project(Asset, row))
+
+
+@router.post("", dependencies=[ADMIN])
+def create_asset(me: Principal = ME, body: CreateAssetRequest = json_body(CreateAssetRequest),  # noqa: B008
+                 db: Db = DB):
+    if body.unit_cost is not None and invalid_money(body.unit_cost):
+        raise AppError(422, "unit_cost must be >= 0")
+    normalize_asset_currency(body.currency)
+    name = body.name.strip()
+    if not name:
+        raise AppError(422, "name must not be empty")
+    category = body.category.strip()
+    if not category:
+        raise AppError(422, "category must not be empty")
+    normalize_create_status(body.status)  # validated here; helper re-derives
+    cats = [r["code"] for r in db.fetch_all(
+        "SELECT code FROM lookup_options WHERE family = 'asset_category' AND active = TRUE")]
+    if cats and category not in cats:
+        raise AppError(422, f"invalid category '{category}'")
+    body.name, body.category = name, category
+    row = insert_asset_with_tag_retry(db, body, me.id)
+    audit(db, me.id, "ASSET_CREATE", "asset", row["id"], {
+        "old": {},
+        "new": {
+            "asset_tag": row["asset_tag"], "name": row["name"], "category": row["category"],
+            "serial_number": row["serial_number"], "status": row["status"],
+            "assigned_to_user_id": row["assigned_to_user_id"], "specs": row["specs"],
+        },
+    })
+    return JsonOut(project(Asset, row), 201)
