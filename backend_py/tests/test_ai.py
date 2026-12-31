@@ -1,17 +1,30 @@
 """Port of the Rust tests in backend/src/routes/ai.rs (same test names)."""
 
+import uuid as _uuid
+from types import SimpleNamespace
+
+import httpx
 import pytest
 
 from itms.errors import AppError
+from itms.llm import DEFAULT_MODEL, LlmConfig, LlmError
+from itms.routes import ai as ai_routes
 from itms.routes.ai import (
     CLOSE_DELIM,
     OPEN_DELIM,
+    RATE_LIMIT_MAX,
+    RATE_LIMIT_WINDOW,
     AssistMode,
+    RateLimiter,
+    TextAssistRequest,
+    assist,
     build_messages,
+    map_llm_error,
     normalise_suggestion,
     validate_field,
     validate_text,
 )
+from itms.settings import Settings
 
 # --- Slice 139-278: validation, prompts, post-processing --------------------
 
@@ -111,21 +124,6 @@ def test_mode_and_validation_errors_are_422_with_reason():
 
 
 # --- Slice 329-462: limiter, provider flow, audit ---------------------------
-
-import uuid as _uuid
-from types import SimpleNamespace
-
-import httpx
-
-from itms.llm import DEFAULT_MODEL, LlmConfig, LlmError
-from itms.routes.ai import (
-    RATE_LIMIT_MAX,
-    RATE_LIMIT_WINDOW,
-    RateLimiter,
-    TextAssistRequest,
-    assist,
-    map_llm_error,
-)
 
 
 def _cfg(endpoint="http://llm.test/v1/chat/completions", timeout=5.0):
@@ -339,4 +337,108 @@ def test_audit_row_written_with_lengths_only_no_text(db):
     finally:
         db.execute("DELETE FROM audit_logs WHERE actor_id = $1", actor)
         db.execute("DELETE FROM users WHERE id = $1", actor)
+
+
+# --- Slice 468-492: handler + router -----------------------------------------
+
+URL = "/api/v1/ai/text-assist"
+JSON = {"content-type": "application/json"}
+
+
+@pytest.fixture(autouse=True)
+def _fresh_limiter(monkeypatch):
+    # The shared limiter is process-global (as in Rust); reset it per test
+    # so HTTP legs against the seeded users cannot trip each other's 429.
+    monkeypatch.setattr(ai_routes, "_LIMITER", RateLimiter())
+
+
+def test_unauthenticated_is_401(client):
+    r = client.post(
+        URL, content=b'{"mode":"proofread","text":"hello","field":"ticket_reply"}', headers=JSON
+    )
+    assert r.status_code == 401
+    assert r.json() == {"error": "authentication required"}
+
+
+def test_unknown_path_404_and_wrong_method_405(client, as_):
+    r = client.post("/api/v1/ai/nope", content=b"", headers=JSON)
+    assert (r.status_code, r.content) == (404, b"")
+
+    # Rust pins the 405 on the bare (pre-auth) router; in the full app the
+    # mount's auth dependency runs first on a matched route, so the 405 is
+    # pinned with a valid session (unauthenticated GET is a 401 instead).
+    r = client.get(URL, headers=as_("emp"))
+    assert (r.status_code, r.content) == (405, b"")
+
+
+def test_http_success_path_and_audit_row(client, db, as_, monkeypatch):
+    async def fake_chat(config, key, system, user, transport=None):
+        assert key == "sk-test"
+        return "Please fix INC-1001."
+
+    monkeypatch.setattr(ai_routes, "chat_completion", fake_chat)
+    base = client.app.state.settings
+    client.app.state.settings = Settings(
+        database_url=base.database_url, migrations_dir=base.migrations_dir,
+        upload_dir=base.upload_dir, opencode_api_key="sk-test",
+    )
+    emp_id = db.scalar("SELECT id FROM users WHERE email = 'emp@parity.example'")
+    try:
+        r = client.post(
+            URL, headers=as_("emp"),
+            json={"mode": "proofread", "text": "pleas fix INC-1001", "field": "ticket_description"},
+        )
+        assert r.status_code == 200, r.text
+        assert r.json() == {
+            "suggestion": "Please fix INC-1001.",
+            "mode": "proofread",
+            "model": "mimo-v2.6-flash",
+        }
+        row = db.fetch_one(
+            "SELECT diff, target_type FROM audit_logs "
+            "WHERE action = 'AI_TEXT_ASSIST' AND actor_id = $1",
+            emp_id,
+        )
+        assert row["target_type"] == "user"
+        assert row["diff"]["input_chars"] == len("pleas fix INC-1001")
+        assert row["diff"]["output_chars"] == len("Please fix INC-1001.")
+        assert "pleas fix" not in str(row["diff"])
+    finally:
+        db.execute(
+            "DELETE FROM audit_logs WHERE action = 'AI_TEXT_ASSIST' AND actor_id = $1", emp_id
+        )
+
+
+def test_http_validation_key_gate_and_body_rejections(client, as_):
+    h = as_("emp")
+    cases = [
+        ({"mode": "essay", "text": "hello"}, 422, "mode must be one of: proofread, reframe, concise, formal"),
+        ({"mode": "proofread", "text": "   "}, 422, "text must not be empty"),
+        ({"mode": "proofread", "text": "a" * 6001}, 422, "text must be at most 6000 characters"),
+        (
+            {"mode": "proofread", "text": "hello", "field": "nope"},
+            422,
+            "field must be one of: ticket_description, ticket_reply, kb_body, portal_request",
+        ),
+        # Valid request reaches the key gate: conftest settings carry no key.
+        (
+            {"mode": "proofread", "text": "hello"},
+            503,
+            "AI text assist not configured: OPENCODE_GO_API_KEY is not set",
+        ),
+    ]
+    for payload, status, message in cases:
+        r = client.post(URL, headers=h, json=payload)
+        assert (r.status_code, r.json()) == (status, {"error": message}), payload
+
+    # Malformed JSON and missing required fields are axum-style rejections
+    # (text/plain), and auth runs before body parsing.
+    r = client.post(URL, content=b"{", headers={**h, **JSON})
+    assert r.status_code == 400 and r.headers["content-type"].startswith("text/plain")
+    r = client.post(URL, headers=h, json={})
+    assert r.status_code == 422 and r.headers["content-type"].startswith("text/plain")
+    r = client.post(URL, content=b"{", headers=JSON)
+    assert r.status_code == 401
+    r = client.post(URL, content=b"{}", headers={**h, "content-type": "text/plain"})
+    assert r.status_code == 415
 

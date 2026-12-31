@@ -15,9 +15,14 @@ from collections import deque
 from enum import Enum
 from threading import Lock
 
+from fastapi import APIRouter, Request
+
+from itms.app import Mount
+from itms.auth_ctx import ME, Principal
+from itms.db import DB, Db
 from itms.errors import AppError
 from itms.llm import LlmConfig, LlmError, chat_completion
-from itms.wire import In
+from itms.wire import In, JsonOut, json_body
 
 #: Hard input ceiling from the pinned contract (characters, not bytes).
 MAX_TEXT_CHARS = 6000
@@ -325,3 +330,30 @@ def audit_best_effort(db, actor_id, mode, field, input_chars, output_chars, mode
     except Exception as e:  # noqa: BLE001 - best-effort by design
         # Error class only — never log the diff, the text, or the key.
         log.warning("AI_TEXT_ASSIST audit write failed: %s", type(e).__name__)
+
+
+# ---------------------------------------------------------------------------
+# Handler + router
+# ---------------------------------------------------------------------------
+
+router = APIRouter()
+MOUNTS = [Mount("/ai", router)]
+
+
+@router.post("/text-assist")
+def text_assist(
+    request: Request,
+    me: Principal = ME,
+    body: TextAssistRequest = json_body(TextAssistRequest),  # noqa: B008
+    db: Db = DB,
+):
+    """POST /api/v1/ai/text-assist — any authenticated role (staff and
+    portal alike). Auth is the enclosing mount layer; the actor id doubles
+    as the rate-limit key and the audit actor."""
+    # Rust builds LlmConfig::from_env() per request; the Python port
+    # resolves LLM_ENDPOINT/LLM_MODEL once at boot via Settings (the key
+    # gate in assist() still reads the live settings value).
+    settings = request.app.state.settings
+    config = LlmConfig.from_settings(settings)
+    out = assist(settings, me.id, body, config, shared_limiter(), audit_db=db)
+    return JsonOut(out)
