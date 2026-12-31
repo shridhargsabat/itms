@@ -212,8 +212,20 @@ def test_duplicate_response_shape(db):
 # ---- slice 447-545: shared new-ticket insert + participant scope (DB) ----
 
 
+def _fresh_ticket_number(db) -> str:
+    # Suffixes stay below 9001: test_ticket_rules asserts next == INC-9004
+    # after inserting INC-9001/INC-9003 on this shared session DB, so a
+    # committed ticket with a larger suffix (or 9001/9003 itself) breaks it.
+    n = 7000
+    while True:
+        cand = f"INC-{n}"
+        if not db.scalar("SELECT EXISTS(SELECT 1 FROM tickets WHERE ticket_number = $1)", cand):
+            return cand
+        n += 1
+
+
 def _make_ticket(db, requester, number=None, **cols):
-    number = number or f"INC-9{uuid.uuid4().int % 10**9:09d}"
+    number = number or _fresh_ticket_number(db)
     cols.setdefault("title", "t")
     cols.setdefault("description", "d")
     sql_cols = ["ticket_number", *cols.keys(), "requester_id"]
@@ -315,7 +327,11 @@ def _long_body(marker: str) -> str:
 
 
 def _make_request(db, requester, number=None, **cols):
-    number = number or f"REQ-2026-{uuid.uuid4().int % 10**6:06d}"
+    if number is None:
+        number = f"REQ-2026-{uuid.uuid4().int % 10**6:06d}"
+        while db.scalar("SELECT EXISTS(SELECT 1 FROM service_requests WHERE request_number = $1)",
+                        number):
+            number = f"REQ-2026-{uuid.uuid4().int % 10**6:06d}"
     catalog = db.scalar("SELECT id FROM request_catalog_items WHERE code = 'PASSWORD_RESET'")
     cols.setdefault("subject", "s")
     sql_cols = ["request_number", "catalog_item_id", *cols.keys(), "requester_id"]
@@ -607,7 +623,7 @@ def test_missing_citation_does_not_fall_back_to_thread_ticket(client, db):
     assert _count(db, "SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", tid) == 0
     # Explicit citation of a non-existent number + the thread key of a
     # DIFFERENT ticket: must take the no-target (new ticket) path.
-    missing = f"INC-9{uuid.uuid4().int % 10**8:08d}"
+    missing = _fresh_ticket_number(db)
     r = _post(client, _payload(email, f"Re: [{missing}] where is my ticket",
                                "r4 lg02 reply body", thread_key=tk))
     assert r.status_code == 200 and r.json()["kind"] == "ticket", r.text
