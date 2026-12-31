@@ -159,7 +159,7 @@ def oauth_status_payload(cfg: OAuthConfigRow, demo_enabled: bool) -> dict:
 
 
 @public_router.get("/oauth/status")
-def status(request: Request, db: Db = DB):  # noqa: B008
+def status(request: Request, db: Db = DB):
     cfg = load_config(db)
     # Settings.demo_login_enabled is the same exact-"true" predicate
     # demo_enabled_value applies to DEMO_LOGIN_ENABLED (auth.py).
@@ -177,7 +177,7 @@ def base_url(request: Request) -> str:
 
 
 @public_router.get("/oauth/start")
-def start(request: Request, db: Db = DB):  # noqa: B008
+def start(request: Request, db: Db = DB):
     cfg = load_config(db)
     if not cfg.enabled or not cfg.client_id.strip():
         raise AppError(409, "Google SSO is not enabled — ask an administrator to configure it in Settings")
@@ -393,6 +393,51 @@ def _config_view(cfg: OAuthConfigRow) -> dict:
 
 
 @admin_router.get("/oauth")
-def admin_get(me: Principal = ME, db: Db = DB):  # noqa: B008
+def admin_get(me: Principal = ME, db: Db = DB):
     require_admin(me.role)
+    return JsonOut(_config_view(load_config(db)))
+
+
+# ---- slice 698-761: admin_put ----
+
+
+class OAuthConfigUpdate(In):
+    enabled: bool | None = None
+    client_id: str | None = None
+    client_secret: str | None = None
+    allowed_domains: list[str] | None = None
+
+
+@admin_router.put("/oauth")
+def admin_put(me: Principal = ME, body: OAuthConfigUpdate = json_body(OAuthConfigUpdate), db: Db = DB):  # noqa: B008
+    require_admin(me.role)
+    q = Sql("UPDATE oauth_config SET ")
+    binds: list = []
+
+    def _set(col, value, cast=""):
+        q.push(", " if binds else "")
+        q.push(f"{col} = ").bind(value).push(cast)
+        binds.append(value)
+
+    if body.enabled is not None:
+        _set("enabled", str(body.enabled).lower(), "::boolean")
+    if body.client_id is not None:
+        _set("client_id", body.client_id.strip())
+    if body.client_secret is not None:
+        t = body.client_secret.strip()
+        if t:
+            _set("client_secret", t)
+    domains = None
+    if body.allowed_domains is not None:
+        domains = [d.strip().lstrip("@").lower() for d in body.allowed_domains]
+        domains = [d for d in domains if d]
+    if domains is not None:
+        q.push(", " if binds else "")
+        q.push("allowed_domains = ").bind("__DOMAINS__")
+        binds.append("__DOMAINS__")
+    if not binds:
+        return JsonOut(_config_view(load_config(db)))
+    q.push(", updated_at = NOW() WHERE id = true")
+    args = [domains if b == "__DOMAINS__" else b for b in binds]
+    db.execute(q.text, *args)
     return JsonOut(_config_view(load_config(db)))

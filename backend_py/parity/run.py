@@ -55,7 +55,7 @@ _mock_idp_port = None
 
 
 class _MockIdP(BaseHTTPRequestHandler):
-    def log_message(self, *args):  # noqa: D102 - keep parity output clean
+    def log_message(self, *args):
         pass
 
     def _json(self, status, obj):
@@ -88,7 +88,9 @@ class _MockIdP(BaseHTTPRequestHandler):
 def mock_idp_port():
     global _mock_idp_port
     if _mock_idp_port is None:
-        server = ThreadingHTTPServer(("127.0.0.1", 0), _MockIdP)
+        # Fixed port (not ephemeral): the recorded golden embeds the auth
+        # redirect URL, so record/replay runs must see the same port.
+        server = ThreadingHTTPServer(("127.0.0.1", 18765), _MockIdP)
         _mock_idp_port = server.server_address[1]
         threading.Thread(target=server.serve_forever, daemon=True).start()
     return _mock_idp_port

@@ -1,20 +1,20 @@
 import secrets
+import urllib.parse
 import uuid
 from contextlib import contextmanager
 
 import httpx
 import pytest
-import urllib.parse
 
-from itms.routes import oauth as oauth_mod
 from itms.errors import AppError
+from itms.routes import oauth as oauth_mod
 from itms.routes.auth import demo_enabled_value
 from itms.routes.oauth import (
     OAUTH_CODE_TTL_MINUTES,
     OAUTH_STATE_COOKIE_MAX_AGE_SECS,
-    OAuthConfigRow,
     SSO_DEFAULT_ROLE,
     STATE_TTL_MINUTES,
+    OAuthConfigRow,
     auto_provision_sso_user,
     generate_state,
     oauth_state_clear_cookie,
@@ -470,3 +470,55 @@ def test_callback_then_exchange_roundtrip(client, db, mock_idp):
             _delete_code(db, code)
         if token:
             db.execute("DELETE FROM sessions WHERE token_hash=$1", hash_token(token))
+
+
+# ---- slice 698-761: admin_put ----
+
+
+def test_admin_put_updates_config_trims_and_masks_secret(client, db, as_):
+    with _config(db, enabled=False, client_id="", client_secret="", allowed_domains=[]):
+        r = client.put("/api/v1/admin/oauth", headers=as_("admin"), json={
+            "enabled": True,
+            "client_id": "  parity-client  ",
+            "client_secret": "  top-secret  ",
+            "allowed_domains": [" @Parity.Example ", "@@SAPLIND.COM", "", " @ "],
+        })
+        assert r.status_code == 200, r.text
+        assert r.json() == {"provider": "google", "enabled": True, "client_id": "parity-client",
+                            "has_secret": True, "allowed_domains": ["parity.example", "saplind.com"]}
+        assert "top-secret" not in r.text
+        row = db.fetch_one("SELECT client_secret FROM oauth_config WHERE id = true")
+        assert row["client_secret"] == "top-secret"
+
+
+def test_admin_put_blank_secret_keeps_existing_and_empty_body_is_noop(client, db, as_):
+    with _config(db, enabled=True, client_id="cid", client_secret="keep-me", allowed_domains=[]):
+        before = db.fetch_one("SELECT updated_at FROM oauth_config WHERE id = true")["updated_at"]
+        r = client.put("/api/v1/admin/oauth", headers=as_("admin"), json={"client_secret": "   "})
+        assert r.status_code == 200 and r.json()["has_secret"] is True
+        r = client.put("/api/v1/admin/oauth", headers=as_("admin"), json={})
+        assert r.status_code == 200 and r.json()["client_id"] == "cid"
+        row = db.fetch_one(
+            "SELECT client_secret, updated_at FROM oauth_config WHERE id = true")
+        assert row["client_secret"] == "keep-me"
+        assert row["updated_at"] == before
+
+
+def test_admin_put_gates(client, db, as_):
+    assert client.put("/api/v1/admin/oauth", json={}).status_code == 401
+    r = client.put("/api/v1/admin/oauth", headers=as_("emp"), json={"enabled": True})
+    assert r.status_code == 403 and r.json() == {"error": "admin only"}
+    r = client.put("/api/v1/admin/oauth", headers=as_("agent"), json={"enabled": True})
+    assert r.status_code == 403
+    # cookie-auth admin PUT without Origin is CSRF-blocked before the handler
+    r = client.put("/api/v1/admin/oauth", headers={"cookie": "itms_session=" + "a" * 64}, json={})
+    assert r.status_code == 403 and r.json() == {"error": "cross-origin request blocked"}
+
+
+def test_admin_put_clear_domains_and_disable(client, db, as_):
+    with _config(db, enabled=True, client_id="cid", client_secret="s",
+                 allowed_domains=["parity.example"]):
+        r = client.put("/api/v1/admin/oauth", headers=as_("admin"),
+                       json={"allowed_domains": [], "enabled": False})
+        assert r.status_code == 200, r.text
+        assert r.json()["allowed_domains"] == [] and r.json()["enabled"] is False
