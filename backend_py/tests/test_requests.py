@@ -262,28 +262,31 @@ def test_catalog_required_fields_enforced():
 def test_pick_agent_least_loaded(db):
     from itms.routes.requests import pick_agent
 
+    # Other test files share this DB and may seed their own AGENTs, so first
+    # give every existing AGENT one open request: a fresh agent (load 0) is
+    # then the unique minimum regardless of suite order.
+    seeded_ids = []
+    for row in db.fetch_all("SELECT id FROM users WHERE role = 'AGENT'"):
+        seeded_ids.append(_seed_request(db, "pick preload", assignee=row["id"]))
     email = f"pick-{uuid.uuid4().hex[:8]}@example.com"
     agent2 = db.scalar(
         "INSERT INTO users (name, email, role, department, password_hash, active) "
         "VALUES ('Aaa Pick Agent', $1, 'AGENT', 'IT', 'test-hash', TRUE) RETURNING id", email)
+    agent3 = None
     try:
-        # No open load for the new agent -> wins over the seeded AGENT (who
-        # may carry load from other tests in this session).
         assert pick_agent(db) == agent2
-        # Give the new agent an open request, then create a third agent with
-        # no load: the third wins.
-        _seed_request(db, "pick load", assignee=agent2)
+        # Load the new agent too, add a third with no load: the third wins.
+        seeded_ids.append(_seed_request(db, "pick load", assignee=agent2))
         email3 = f"pick3-{uuid.uuid4().hex[:8]}@example.com"
         agent3 = db.scalar(
             "INSERT INTO users (name, email, role, department, password_hash, active) "
             "VALUES ('Zzz Pick Agent', $1, 'AGENT', 'IT', 'test-hash', TRUE) RETURNING id", email3)
-        try:
-            assert pick_agent(db) == agent3
-            db.execute("DELETE FROM service_requests WHERE assignee_id = $1", agent2)
-            db.execute("DELETE FROM users WHERE id = $1", agent3)
-        finally:
-            pass
+        assert pick_agent(db) == agent3
     finally:
+        if seeded_ids:
+            db.execute("DELETE FROM service_requests WHERE id = ANY($1)", seeded_ids)
+        if agent3 is not None:
+            db.execute("DELETE FROM users WHERE id = $1", agent3)
         db.execute("DELETE FROM users WHERE id = $1", agent2)
 
 
@@ -310,14 +313,20 @@ def test_create_request_status_routing_and_validation(client, db, as_):
     assert req["request_number"].startswith(f"REQ-{year}-") and len(req["request_number"]) == 13
     assert req["status"] == "SUBMITTED" and req["priority"] == "HIGH"
     assert req["subject"] == "New laptop please" and req["details"] == {}
-    assert req["requester_id"] == str(EMP) and req["assignee_id"] == str(AGENT)
-    assert req["assignee_name"] == "Gus Agent" and req["catalog_name"] == needs_approval["name"]
+    assert req["requester_id"] == str(EMP)
+    # Routed to *some* active AGENT (other test files may seed AGENTS ahead
+    # of the parity seed agent, so assert the name matches the DB row).
+    assert req["assignee_id"] is not None
+    assert req["assignee_name"] == db.scalar(
+        "SELECT name FROM users WHERE id = $1", uuid.UUID(req["assignee_id"]))
+    assert req["catalog_name"] == needs_approval["name"]
     assert req["requester_name"] is None and req["catalog_code"] is None
     row = db.fetch_one("SELECT actor_id, action, diff FROM audit_logs WHERE target_id = $1",
                        uuid.UUID(req["id"]))
     assert row["action"] == "REQUEST_CREATE" and str(row["actor_id"]).endswith("a3")
     assert row["diff"] == {"number": req["request_number"], "catalog": needs_approval["name"],
-                           "priority": "HIGH", "status": "SUBMITTED", "routed_to": str(AGENT)}
+                           "priority": "HIGH", "status": "SUBMITTED",
+                           "routed_to": req["assignee_id"]}
     note = db.fetch_one("SELECT kind, title, body FROM notifications WHERE ref_id = $1",
                         uuid.UUID(req["id"]))
     assert note["kind"] == "REQUEST_ASSIGNED" and note["title"] == "New request: New laptop please"
