@@ -2,13 +2,16 @@
 
 import uuid
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from itms.app import Mount
-from itms.db import Db, Tx
+from itms.auth_ctx import ME, Principal
+from itms.db import DB, Db, Tx
 from itms.errors import AppError, not_found
-from itms.wire import parse_i64
+from itms.models.rows import TicketComment
+from itms.shared.ticket_rules import ensure_ticket_visible
+from itms.wire import JsonOut, parse_i64, project, uuid_path
 
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024  # 10 MB
 DEFAULT_THREAD_LIMIT = 100
@@ -116,3 +119,29 @@ def map_attachment_fk_violation(err: Exception) -> AppError:
             return not_found("ticket not found")
         return AppError(422, "uploader no longer exists")
     return AppError(500, "internal server error")
+
+
+def _thread_params(request: Request) -> ThreadListParams:
+    q = request.query_params
+    return ThreadListParams(limit=q.get("limit"), offset=q.get("offset"))
+
+
+COMMENT_COLS = "c.id, c.ticket_id, c.author_id, c.body, c.mentions, c.created_at, u.name AS author_name, u.role AS author_role"
+ATTACHMENT_COLS = (
+    "id, ticket_id, uploader_id, file_name, content_type, size_bytes, storage_key, created_at, uploader_name"
+)
+
+
+@router.get("/{ticket_id}/comments")
+def list_comments(request: Request, me: Principal = ME,
+                  ticket_id=uuid_path("ticket_id"), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    ensure_ticket_visible(db, ticket_id, me.id, me.role)
+    if ensure_ticket(db, ticket_id) is None:
+        raise not_found("ticket not found")
+    limit, offset = parse_thread_page(_thread_params(request))
+    rows = db.fetch_all(
+        f"SELECT {COMMENT_COLS} FROM ticket_comments c JOIN users u ON u.id = c.author_id "
+        "WHERE c.ticket_id = $1 ORDER BY c.created_at ASC, c.id ASC LIMIT $2 OFFSET $3",
+        ticket_id, limit, offset,
+    )
+    return JsonOut([project(TicketComment, r) for r in rows])

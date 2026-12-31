@@ -186,3 +186,45 @@ def test_attachment_fk_violation_maps_to_404_and_422(db):
     assert map_attachment_fk_violation(bad_insert(uuid.uuid4(), staff)).status == 404
     # Vanished uploader -> 422 (stale actor), not 500.
     assert map_attachment_fk_violation(bad_insert(tid, uuid.uuid4())).status == 422
+
+
+# ---- slice 194-240 list_comments ----
+
+
+def _comments_url(tid):
+    return f"/api/v1/tickets/{tid}/comments"
+
+
+def test_thread_limit_garbage_returns_422(client, db, as_):
+    tid = make_ticket(db, EMP)
+    for limit in ["abc", "10x", "1.5"]:
+        r = client.get(_comments_url(tid), headers=as_("agent"), params={"limit": limit})
+        assert (r.status_code, r.json()) == (422, {"error": f"invalid limit: {limit} (expected a positive integer)"})
+    r = client.get(_comments_url(tid), headers=as_("agent"), params={"offset": "abc"})
+    assert (r.status_code, r.json()) == (422, {"error": "invalid offset: abc (expected an integer >= 0)"})
+
+
+def test_list_comments_success_paging_and_visibility(client, db, as_):
+    tid = make_ticket(db, EMP)
+    db.execute("INSERT INTO ticket_comments (ticket_id, author_id, body) VALUES ($1, $2, 'one')", tid, AGENT)
+    db.execute("INSERT INTO ticket_comments (ticket_id, author_id, body) VALUES ($1, $2, 'two')", tid, EMP)
+    r = client.get(_comments_url(tid), headers=as_("emp"))
+    assert r.status_code == 200
+    rows = r.json()
+    assert [c["body"] for c in rows] == ["one", "two"]
+    assert rows[0]["author_name"] == "Gus Agent" and rows[0]["author_role"] == "AGENT"
+    assert "x-total-count" not in r.headers  # Rust sets no total header on threads
+    # Paging: limit/offset window, whitespace/empty -> defaults, cap 500.
+    r = client.get(_comments_url(tid), headers=as_("emp"), params={"limit": "1", "offset": "1"})
+    assert [c["body"] for c in r.json()] == ["two"]
+    r = client.get(_comments_url(tid), headers=as_("emp"), params={"limit": "", "offset": "  "})
+    assert len(r.json()) == 2
+    # Outsider (non-participant employee) gets 404, never 403.
+    r = client.get(_comments_url(tid), headers=as_("other"))
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
+    # Staff on a missing ticket: visibility passes, existence 404s.
+    r = client.get(_comments_url(uuid.uuid4()), headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
+    # Bad path id + unauth.
+    assert client.get("/api/v1/tickets/nope/comments", headers=as_("admin")).status_code == 422
+    assert client.get(_comments_url(tid)).status_code == 401
