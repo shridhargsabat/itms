@@ -283,3 +283,12 @@ def revoke_seat(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
           {"name": lic["name"], "user": alloc["user_name"]})
     return JsonOut(alloc)
 
+
+# Slice 569-577: dashboard metric
+
+
+def license_alert_count(db) -> int:
+    return db.scalar(
+        "SELECT COUNT(*) FROM licenses WHERE active = TRUE AND expiry_date IS NOT NULL"
+        " AND expiry_date <= CURRENT_DATE + 90")
+

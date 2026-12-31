@@ -296,3 +296,25 @@ def test_assign_and_revoke_seat(client, db, as_):
             db.execute("DELETE FROM audit_logs WHERE target_id = $1", lic_id)
             db.execute("DELETE FROM licenses WHERE id = $1", lic_id)
 
+
+def test_license_alert_count(db):
+    from itms.routes.licenses import license_alert_count
+
+    marker = uuid.uuid4().hex[:12]
+    before = license_alert_count(db)
+    soon = db.scalar(
+        "INSERT INTO licenses (name, seats_total, expiry_date, active) VALUES ($1, 1, CURRENT_DATE + 10, TRUE)"
+        " RETURNING id", f"count soon {marker}")
+    far = db.scalar(
+        "INSERT INTO licenses (name, seats_total, expiry_date, active) VALUES ($1, 1, CURRENT_DATE + 120, TRUE)"
+        " RETURNING id", f"count far {marker}")
+    inactive = db.scalar(
+        "INSERT INTO licenses (name, seats_total, expiry_date, active) VALUES ($1, 1, CURRENT_DATE + 10, FALSE)"
+        " RETURNING id", f"count inactive {marker}")
+    try:
+        assert license_alert_count(db) == before + 1
+    finally:
+        for oid in (soon, far, inactive):
+            db.execute("DELETE FROM licenses WHERE id = $1", oid)
+    assert license_alert_count(db) == before
+
