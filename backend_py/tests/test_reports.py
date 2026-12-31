@@ -70,6 +70,15 @@ def test_r4_repeat_incidents_scoped_for_employee(client, db):
     assert any(r["title"] == title_a and r["count"] == 2 for r in for_staff), "staff sees group a"
     assert any(r["title"] == title_b and r["count"] == 2 for r in for_staff), "staff sees group b"
 
+    # Cleanup (marker-scoped): the Rust test leaves these rows, but their
+    # ticket numbers would win the max-suffix scan in the ticket-numbering
+    # suite on the shared scratch DB.
+    db.execute("DELETE FROM tickets WHERE ticket_number LIKE $1", f"%{uniq}%")
+    db.execute("DELETE FROM sessions WHERE user_id = ANY($1)",
+               [owner_a, owner_b, _outsider, _staff])
+    db.execute("DELETE FROM users WHERE id = ANY($1)",
+               [owner_a, owner_b, _outsider, _staff])
+
 
 def test_money_str_is_inr_en_in_never_usd():
     # INR default: ₹ + en-IN grouping, 0 decimals when whole.
