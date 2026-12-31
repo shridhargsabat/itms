@@ -228,3 +228,120 @@ def test_list_comments_success_paging_and_visibility(client, db, as_):
     # Bad path id + unauth.
     assert client.get("/api/v1/tickets/nope/comments", headers=as_("admin")).status_code == 422
     assert client.get(_comments_url(tid)).status_code == 401
+
+
+# ---- slice 242-386 create_comment ----
+
+
+def _post_comment(client, as_, tid, body, who="agent"):
+    return client.post(_comments_url(tid), headers=as_(who), json=body)
+
+
+def test_closed_ticket_rejects_comment_create(client, db, as_):
+    tid = make_ticket(db, EMP, status="CLOSED")
+    r = _post_comment(client, as_, tid, {"body": "should not land"})
+    assert r.status_code == 422 and "closed" in r.json()["error"]
+    assert db.scalar("SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", tid) == 0
+
+
+def test_open_ticket_accepts_comment_create_with_audit(client, db, as_):
+    tid = make_ticket(db, EMP, title="hello subject")
+    r = _post_comment(client, as_, tid, {"body": "  hello via tx path  "})
+    assert r.status_code == 201
+    c = r.json()
+    assert c["ticket_id"] == str(tid) and c["body"] == "hello via tx path"
+    assert c["author_id"] == str(AGENT) and c["author_name"] == "Gus Agent"
+    assert db.scalar(
+        "SELECT COUNT(*) FROM audit_logs WHERE action = 'TICKET_COMMENT' AND target_id = $1", tid) == 1
+    audit = db.fetch_one("SELECT diff FROM audit_logs WHERE action = 'TICKET_COMMENT' AND target_id = $1", tid)
+    assert audit["diff"] == {"subject": "hello subject", "comment": c["id"], "mentions": 0}
+    # Requester (active participant) notified; author never self-notified.
+    assert db.scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2", EMP, tid) == 1
+    assert db.scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2", AGENT, tid) == 0
+
+
+def test_create_comment_validation(client, db, as_):
+    tid = make_ticket(db, EMP)
+    r = _post_comment(client, as_, tid, {"body": "   "})
+    assert (r.status_code, r.json()) == (422, {"error": "comment body is required"})
+    r = _post_comment(client, as_, tid, {"body": "x" * 4001})
+    assert (r.status_code, r.json()) == (422, {"error": "comment exceeds 4000 chars"})
+    # 4000 multibyte chars fit (chars, not bytes).
+    r = _post_comment(client, as_, tid, {"body": "é" * 4000})
+    assert r.status_code == 201
+    # Malformed JSON + missing field + no content-type are extractor rejections.
+    r = client.post(_comments_url(tid), headers={**as_("agent"), "content-type": "application/json"}, content=b"{")
+    assert r.status_code == 400
+    r = _post_comment(client, as_, tid, {})
+    assert r.status_code == 422
+    r = client.post(_comments_url(tid), headers=as_("agent"), content=b"{}")
+    assert r.status_code == 415
+    # Outsider employee: 404 (visibility before body validation messages).
+    r = _post_comment(client, as_, tid, {"body": "hi"}, who="other")
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
+    # Unauth + bad path id.
+    assert client.post(_comments_url(tid), json={"body": "hi"}).status_code == 401
+    assert client.post("/api/v1/tickets/nope/comments", headers=as_("agent"), json={"body": "hi"}).status_code == 422
+
+
+def test_mentions_inactive_user_rejected(client, db, as_):
+    tid = make_ticket(db, EMP)
+    inactive = make_user(db, active=False)
+    r = _post_comment(client, as_, tid, {"body": "b", "mentions": [str(inactive)]})
+    assert r.status_code == 422 and "inactive" in r.json()["error"]
+    active = make_user(db)
+    r = _post_comment(client, as_, tid, {"body": "b", "mentions": [str(active), str(inactive)]})
+    assert r.status_code == 422
+    assert db.scalar("SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", tid) == 0
+
+
+def test_mentions_over_cap_rejected(client, db, as_):
+    tid = make_ticket(db, EMP)
+    ids = [str(make_user(db)) for _ in range(21)]
+    r = _post_comment(client, as_, tid, {"body": "b", "mentions": ids})
+    assert r.status_code == 422 and "20" in r.json()["error"]
+    assert db.scalar("SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", tid) == 0
+
+
+def test_mentions_twenty_active_accepted(client, db, as_):
+    tid = make_ticket(db, EMP)
+    ids = [make_user(db) for _ in range(20)]
+    # Duplicates dedupe before the cap/count checks (TBE-12).
+    body = {"body": "b", "mentions": [str(ids[0]), str(ids[0])] + [str(i) for i in ids[1:]]}
+    r = _post_comment(client, as_, tid, body)
+    assert r.status_code == 201
+    assert r.json()["ticket_id"] == str(tid)
+    assert len(r.json()["mentions"]) == 20
+    assert r.json()["mentions"] == sorted(str(i) for i in ids)
+    # A mentioned user is notified.
+    assert db.scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2", ids[1], tid) == 1
+
+
+def test_mentions_nonexistent_still_rejected(client, db, as_):
+    tid = make_ticket(db, EMP)
+    r = _post_comment(client, as_, tid, {"body": "b", "mentions": [str(uuid.uuid4())]})
+    assert r.status_code == 422 and "do not exist" in r.json()["error"]
+
+
+def test_r4_inactive_assignee_and_prior_commenter_get_no_notification_or_email(client, db, as_):
+    requester = make_user(db)
+    inactive_assignee = make_user(db, "AGENT", active=False)
+    inactive_commenter = make_user(db, active=False)
+    tid = make_ticket(db, requester, assignee_id=inactive_assignee)
+    db.execute("INSERT INTO ticket_comments (ticket_id, author_id, body) VALUES ($1, $2, 'seed from inactive')",
+               tid, inactive_commenter)
+    # The seeded agent (token "agent") authors the trigger comment.
+    r = _post_comment(client, as_, tid, {"body": "r4 be05 trigger comment"})
+    assert r.status_code == 201
+    for uid in (inactive_assignee, inactive_commenter):
+        assert db.scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2", uid, tid) == 0
+        assert db.scalar(
+            "SELECT COUNT(*) FROM pending_emails WHERE ref_id = $1 AND to_email IN (SELECT email FROM users WHERE id = $2)",
+            tid, uid) == 0
+    # Active requester still notified (in-app + email; @example.com is a real address).
+    assert db.scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2", requester, tid) == 1
+    assert db.scalar(
+        "SELECT COUNT(*) FROM pending_emails WHERE ref_id = $1 AND to_email IN (SELECT email FROM users WHERE id = $2)",
+        tid, requester) == 1
+    # Author (seeded agent) never notifies themselves.
+    assert db.scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2", AGENT, tid) == 0

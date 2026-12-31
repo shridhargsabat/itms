@@ -2,16 +2,20 @@
 
 import uuid
 
+import psycopg
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
 from itms.app import Mount
 from itms.auth_ctx import ME, Principal
-from itms.db import DB, Db, Tx
+from itms.db import DB, Db, Tx, jsonb
 from itms.errors import AppError, not_found
+from itms.models.requests import CreateCommentRequest
 from itms.models.rows import TicketComment
+from itms.shared.notify import notify
 from itms.shared.ticket_rules import ensure_ticket_visible
-from itms.wire import JsonOut, parse_i64, project, uuid_path
+from itms.util import audit
+from itms.wire import JsonOut, json_body, parse_i64, project, uuid_path
 
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024  # 10 MB
 DEFAULT_THREAD_LIMIT = 100
@@ -145,3 +149,65 @@ def list_comments(request: Request, me: Principal = ME,
         ticket_id, limit, offset,
     )
     return JsonOut([project(TicketComment, r) for r in rows])
+
+
+@router.post("/{ticket_id}/comments")
+def create_comment(me: Principal = ME,  # noqa: B008 - FastAPI Depends-in-default pattern
+                   ticket_id=uuid_path("ticket_id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+                   body: CreateCommentRequest = json_body(CreateCommentRequest),  # noqa: B008 - FastAPI Depends-in-default pattern
+                   db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    ensure_ticket_visible(db, ticket_id, me.id, me.role)
+    body_text = body.body.strip()
+    if not body_text:
+        raise AppError(422, "comment body is required")
+    if len(body_text) > MAX_COMMENT_CHARS:
+        raise AppError(422, f"comment exceeds {MAX_COMMENT_CHARS} chars")
+    mentions = sorted(set(body.mentions))
+    if len(mentions) > MAX_MENTIONS:
+        raise AppError(422, f"too many mentions (maximum {MAX_MENTIONS})")
+    if mentions:
+        found = db.scalar("SELECT COUNT(*) FROM users WHERE id = ANY($1::uuid[])", mentions)
+        if found != len(mentions):
+            raise AppError(422, "one or more mentioned users do not exist")
+        active = db.scalar(
+            "SELECT COUNT(*) FROM users WHERE id = ANY($1::uuid[]) AND active = TRUE", mentions)
+        if active != len(mentions):
+            raise AppError(422, "one or more mentioned users are inactive")
+    mentions_json = jsonb([str(u) for u in mentions])
+
+    with db.begin() as tx:
+        subject, status = lock_ticket_for_mutation(tx, ticket_id)
+        reject_when_closed(status)
+        try:
+            row = tx.fetch_one(
+                "INSERT INTO ticket_comments (ticket_id, author_id, body, mentions) VALUES ($1, $2, $3, $4) "
+                "RETURNING id, ticket_id, author_id, body, mentions, created_at, "
+                "(SELECT name FROM users WHERE id = $2) AS author_name, "
+                "(SELECT role FROM users WHERE id = $2) AS author_role",
+                ticket_id, me.id, body_text, mentions_json,
+            )
+        except psycopg.Error as e:
+            if getattr(e, "sqlstate", None) == "23503":
+                raise AppError(422, "ticket or author no longer exists") from None
+            raise
+        audit(tx, me.id, "TICKET_COMMENT", "ticket", ticket_id,
+              {"subject": subject, "comment": str(row["id"]), "mentions": len(mentions)})
+
+    recipients = [
+        r["user_id"]
+        for r in db.fetch_all(
+            "SELECT DISTINCT p.user_id FROM ("
+            "SELECT requester_id AS user_id FROM tickets WHERE id = $1 "
+            "UNION SELECT assignee_id FROM tickets WHERE id = $1 AND assignee_id IS NOT NULL "
+            "UNION SELECT author_id FROM ticket_comments WHERE ticket_id = $1"
+            ") p JOIN users u ON u.id = p.user_id "
+            "WHERE p.user_id IS NOT NULL AND p.user_id <> $2 AND u.active = TRUE",
+            ticket_id, me.id,
+        )
+    ]
+    for m in mentions:
+        if m != me.id and m not in recipients:
+            recipients.append(m)
+    for uid in recipients:
+        notify(db, uid, "TICKET_COMMENT", f"New comment on {subject}", body_text, "ticket", ticket_id)
+    return JsonOut(project(TicketComment, row), 201)
