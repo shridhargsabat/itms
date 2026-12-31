@@ -429,3 +429,29 @@ def test_insights_today_rules(client, db, as_):
         assert order == sorted(order), f"deterministic topic order violated: {order}"
     finally:
         _cleanup(db, s)
+
+
+def test_insights_upcoming_rules(client, db, as_):
+    """Slice 459-524 (upcoming): joiner, renewal, warranty inside 14d;
+    far license out; sorted by date (Rust insights_today_and_overview_rules,
+    upcoming half)."""
+    marker = uuid.uuid4().hex
+    s = _seed(db, marker)
+    try:
+        resp = client.get(f"{URL}/today", headers=as_("agent")).json()
+
+        def up(needle, kind):
+            return next((u for u in resp["upcoming"]
+                         if u["kind"] == kind and needle in u["text"]), None)
+
+        j = up(s["joiner_name"], "ONBOARDING")
+        assert j is not None, "joiner upcoming"
+        assert j["text"] == f"{s['joiner_name']} starts"
+        assert "tab=ONBOARDING" in j["link"]
+        assert up("TrimLic", "RENEWAL") is not None, "renewal upcoming"
+        assert up("WarFire", "WARRANTY") is not None, "warranty upcoming"
+        assert up(f"FarLic {marker}", "RENEWAL") is None, "far renewal not upcoming"
+        dates = [u["date"] for u in resp["upcoming"]]
+        assert dates == sorted(dates), "upcoming sorted by date"
+    finally:
+        _cleanup(db, s)

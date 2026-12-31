@@ -291,8 +291,56 @@ def _apps(db: Db) -> list[Scored]:
 
 
 def _upcoming(db: Db) -> list[dict]:
-    # Slice 459-524 (next commit).
-    return []
+    """Next 14 days (inclusive), sorted by date: onboarding starts, license
+    renewals, warranty expiries."""
+    out: list[dict] = []
+
+    rows = db.fetch_all(
+        "SELECT id, event_type, person_name, start_date FROM onboarding_events "
+        "WHERE status = 'OPEN' AND start_date IS NOT NULL "
+        "  AND start_date >= CURRENT_DATE AND start_date <= CURRENT_DATE + 14 "
+        "ORDER BY start_date ASC")
+    for r in rows:
+        if r["event_type"] == "OFFBOARDING":
+            text = f"Last day for {r['person_name']}"
+        else:
+            text = f"{r['person_name']} starts"
+        out.append({
+            "date": r["start_date"],
+            "kind": "ONBOARDING",
+            "text": text,
+            "link": f"/onboarding?tab={r['event_type']}&open={r['id']}",
+        })
+
+    rows = db.fetch_all(
+        "SELECT id, name, expiry_date FROM licenses "
+        "WHERE active = TRUE AND expiry_date IS NOT NULL "
+        "  AND expiry_date >= CURRENT_DATE AND expiry_date <= CURRENT_DATE + 14 "
+        "ORDER BY expiry_date ASC")
+    for r in rows:
+        out.append({
+            "date": r["expiry_date"],
+            "kind": "RENEWAL",
+            "text": f"{r['name']} renews",
+            "link": f"/licenses?open={r['id']}",
+        })
+
+    rows = db.fetch_all(
+        "SELECT id, name, asset_tag, warranty_expiry FROM assets "
+        "WHERE status <> 'RETIRED' AND warranty_expiry IS NOT NULL "
+        "  AND warranty_expiry >= CURRENT_DATE "
+        "  AND warranty_expiry <= CURRENT_DATE + 14 "
+        "ORDER BY warranty_expiry ASC")
+    for r in rows:
+        out.append({
+            "date": r["warranty_expiry"],
+            "kind": "WARRANTY",
+            "text": f"{r['name']} warranty ends",
+            "link": f"/assets?search={encode_query_value(r['asset_tag'])}",
+        })
+
+    out.sort(key=lambda u: (u["date"], u["kind"], u["text"]))
+    return out
 
 
 @router.get("/today", dependencies=[STAFF])
