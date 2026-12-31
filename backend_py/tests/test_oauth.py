@@ -1,4 +1,5 @@
 import secrets
+import uuid
 from contextlib import contextmanager
 
 import httpx
@@ -6,6 +7,7 @@ import pytest
 import urllib.parse
 
 from itms.routes import oauth as oauth_mod
+from itms.errors import AppError
 from itms.routes.auth import demo_enabled_value
 from itms.routes.oauth import (
     OAUTH_CODE_TTL_MINUTES,
@@ -19,9 +21,11 @@ from itms.routes.oauth import (
     oauth_state_set_cookie,
     oauth_status_payload,
     provision_sso_user,
+    require_admin,
     sanitized_oauth_error,
     sso_failed_redirect,
 )
+from itms.security import hash_token
 
 # ---- slice 49-192: cookies / sanitizer / JIT provisioning helpers ----
 
@@ -367,3 +371,102 @@ def test_callback_rejections(client, db, mock_idp):
             _assert_failed(_callback(client, db, "code-emp", "state-disabled"))
     finally:
         _delete_state(db, "state-disabled")
+
+
+# ---- slice 571-687: exchange + admin_get ----
+
+
+def test_admin_get_forbids_non_admin_without_touching_db():
+    for role in ["EMPLOYEE", "AGENT", "", "admin"]:
+        with pytest.raises(AppError) as exc:
+            require_admin(role)
+        assert exc.value.status == 403, role
+        assert exc.value.message == "admin only"
+    require_admin("ADMIN")  # no raise, no DB touched
+
+
+def test_admin_get_http_gates_and_masked_view(client, db, as_):
+    with _config(db, enabled=True, client_id="cid", client_secret="very-secret",
+                 allowed_domains=["parity.example"]):
+        assert client.get("/api/v1/admin/oauth").status_code == 401
+        r = client.get("/api/v1/admin/oauth", headers=as_("emp"))
+        assert r.status_code == 403 and r.json() == {"error": "admin only"}
+        r = client.get("/api/v1/admin/oauth", headers=as_("agent"))
+        assert r.status_code == 403
+        r = client.get("/api/v1/admin/oauth", headers=as_("admin"))
+        assert r.status_code == 200, r.text
+        assert r.json() == {"provider": "google", "enabled": True, "client_id": "cid",
+                            "has_secret": True, "allowed_domains": ["parity.example"]}
+        assert "very-secret" not in r.text
+
+
+def _insert_code(db, code, user_id, live=True):
+    db.execute(
+        "INSERT INTO oauth_codes (code_hash, user_id, expires_at) VALUES ($1, $2, "
+        "NOW() + ($3::interval))",
+        hash_token(code), uuid.UUID(user_id), "1 day" if live else "-1 minute")
+
+
+def _delete_code(db, code):
+    db.execute("DELETE FROM oauth_codes WHERE code_hash=$1", hash_token(code))
+
+
+def test_exchange_success_single_use_and_session(client, db):
+    _insert_code(db, "known-code-1", EMP_ID)
+    try:
+        r = client.post("/api/v1/auth/oauth/exchange", json={"code": "known-code-1"})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert len(body["token"]) == 64
+        assert body["user"]["email"] == "emp@parity.example"
+        assert r.headers["set-cookie"].startswith(f"itms_session={body['token']};")
+        # second redeem of the same code fails (DELETE...RETURNING single-use)
+        r2 = client.post("/api/v1/auth/oauth/exchange", json={"code": "known-code-1"})
+        assert r2.status_code == 400
+        assert r2.json() == {"error": "invalid or expired SSO code — please try signing in again"}
+        db.execute("DELETE FROM sessions WHERE token_hash=$1", hash_token(body["token"]))
+    finally:
+        _delete_code(db, "known-code-1")
+
+
+def test_exchange_rejections(client, db):
+    r = client.post("/api/v1/auth/oauth/exchange", json={"code": "   "})
+    assert r.status_code == 400
+    r = client.post("/api/v1/auth/oauth/exchange", json={"code": "nope"})
+    assert r.status_code == 400
+    _insert_code(db, "expired-code-1", EMP_ID, live=False)
+    try:
+        r = client.post("/api/v1/auth/oauth/exchange", json={"code": "expired-code-1"})
+        assert r.status_code == 400
+    finally:
+        _delete_code(db, "expired-code-1")
+    _insert_code(db, "inactive-code-1", "00000000-0000-0000-0000-0000000000a5")
+    try:
+        r = client.post("/api/v1/auth/oauth/exchange", json={"code": "inactive-code-1"})
+        assert r.status_code == 403
+        assert r.json() == {"error": "account disabled — contact your administrator"}
+    finally:
+        _delete_code(db, "inactive-code-1")
+
+
+def test_callback_then_exchange_roundtrip(client, db, mock_idp):
+    mock_idp({"code-emp": {"email": "emp@parity.example", "email_verified": True}})
+    _insert_state(db, "state-roundtrip")
+    token = None
+    code = None
+    try:
+        with _config(db, enabled=True, client_id="cid", client_secret="sec",
+                     allowed_domains=["parity.example"]):
+            r = _callback(client, db, "code-emp", "state-roundtrip")
+        code = r.headers["location"].split("?code=", 1)[1]
+        r = client.post("/api/v1/auth/oauth/exchange", json={"code": f"  {code}  "})
+        assert r.status_code == 200, r.text
+        token = r.json()["token"]
+        me = client.get("/api/v1/auth/me", headers={"authorization": f"Bearer {token}"})
+        assert me.status_code == 200 and me.json()["email"] == "emp@parity.example"
+    finally:
+        _delete_state(db, "state-roundtrip")
+        if code:
+            _delete_code(db, code)
+        if token:
+            db.execute("DELETE FROM sessions WHERE token_hash=$1", hash_token(token))

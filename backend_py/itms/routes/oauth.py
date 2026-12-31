@@ -18,7 +18,7 @@ from starlette.responses import Response
 
 from itms import role_tiers
 from itms.app import Mount
-from itms.auth_ctx import ME, Principal, client_ip, cookie_value, session_set_cookie
+from itms.auth_ctx import ME, Principal, client_ip, cookie_value, issue_session, session_set_cookie
 from itms.db import DB, Db, Sql
 from itms.errors import AppError
 from itms.security import generate_token, hash_password, hash_token
@@ -344,3 +344,55 @@ def callback(request: Request, params: CallbackParams = query(CallbackParams), d
         hash_token(new_code), uid, OAUTH_CODE_TTL_MINUTES)
     db.execute("DELETE FROM oauth_codes WHERE expires_at <= NOW()")
     return _redirect(f"{base}/oauth/callback?code={new_code}")
+
+
+# ---- slice 571-687: exchange + admin config view ----
+
+
+class ExchangeRequest(In):
+    code: str
+
+
+@public_router.post("/oauth/exchange")
+def exchange(request: Request, body: ExchangeRequest = json_body(ExchangeRequest), db: Db = DB):  # noqa: B008
+    request.app.state.attempts.public(f"ssox:{client_ip(request)}")
+    code = body.code.strip()
+    if not code:
+        raise AppError(400, "invalid or expired SSO code — please try signing in again")
+    row = db.fetch_optional(
+        "DELETE FROM oauth_codes WHERE code_hash = $1 AND expires_at > NOW() RETURNING user_id",
+        hash_token(code))
+    if row is None:
+        raise AppError(400, "invalid or expired SSO code — please try signing in again")
+    user_id = row["user_id"]
+    db.execute("DELETE FROM oauth_codes WHERE expires_at <= NOW()")
+    user = db.fetch_optional(
+        "SELECT id, email, name, role, department, theme, active FROM users WHERE id = $1", user_id)
+    if user is None:
+        raise AppError(403, "no ITMS account linked to this Google email — ask an administrator to create one")
+    if not user["active"]:
+        raise AppError(403, "account disabled — contact your administrator")
+    token, expires_at = issue_session(db, user["id"])
+    resp = JsonOut({
+        "token": token,
+        "expires_at": expires_at,
+        "user": {k: user[k] for k in ("id", "email", "name", "role", "department", "theme")},
+    })
+    resp.headers["set-cookie"] = session_set_cookie(token)
+    return resp
+
+
+def _config_view(cfg: OAuthConfigRow) -> dict:
+    return {
+        "provider": "google",
+        "enabled": cfg.enabled,
+        "client_id": cfg.client_id,
+        "has_secret": bool(cfg.client_secret.strip()),
+        "allowed_domains": cfg.allowed_domains,
+    }
+
+
+@admin_router.get("/oauth")
+def admin_get(me: Principal = ME, db: Db = DB):  # noqa: B008
+    require_admin(me.role)
+    return JsonOut(_config_view(load_config(db)))
