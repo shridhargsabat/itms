@@ -1,3 +1,5 @@
+import uuid
+
 import pytest
 from starlette.requests import Request
 
@@ -9,6 +11,10 @@ from itms.routes.auth import (
     session_set_cookie,
     session_token,
 )
+from itms.security import hash_password, hash_token
+
+SEED_PW = "legacy-compat-test-pw-7"
+LOGIN_URL = "/api/v1/auth/login"
 
 
 def _request(headers=None):
@@ -56,3 +62,75 @@ def test_session_token_prefers_bearer_then_cookie_then_401():
     assert exc.value.status == 401
     malformed = _request([("authorization", "Basic xyz"), ("cookie", "itms_session=cookie-tok")])
     assert session_token(malformed) == "cookie-tok"
+
+
+# ---- slice 97-231: login / logout / me ----
+
+
+def test_login_success_sets_cookie_and_me_roundtrip(client, db):
+    r = client.post(LOGIN_URL, json={"email": "admin@parity.example", "password": SEED_PW})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    token = body["token"]
+    assert len(token) == 64 and int(token, 16) >= 0
+    assert body["user"] == {
+        "id": "00000000-0000-0000-0000-0000000000a1",
+        "email": "admin@parity.example",
+        "name": "Ada Admin",
+        "role": "ADMIN",
+        "department": "IT",
+        "theme": body["user"]["theme"],
+    }
+    cookie = r.headers["set-cookie"]
+    assert f"itms_session={token}" in cookie and "HttpOnly" in cookie and "Max-Age=604800" in cookie
+    me = client.get("/api/v1/auth/me", headers={"authorization": f"Bearer {token}"})
+    assert (me.status_code, me.json()) == (200, body["user"])
+    out = client.post("/api/v1/auth/logout", headers={"authorization": f"Bearer {token}"})
+    assert (out.status_code, out.json()) == (200, {"ok": True})
+    assert "itms_session=;" in out.headers["set-cookie"] and "Max-Age=0" in out.headers["set-cookie"]
+    gone = client.get("/api/v1/auth/me", headers={"authorization": f"Bearer {token}"})
+    assert (gone.status_code, gone.json()) == (401, {"error": "session expired or invalid"})
+    assert db.scalar("SELECT count(*) FROM sessions WHERE token_hash = $1", hash_token(token)) == 0
+
+
+def test_login_unknown_email_and_wrong_password_same_401(client):
+    for email, pw in [("nobody@parity.example", "whatever-12345"), ("admin@parity.example", "wrong-pw-12345")]:
+        r = client.post(LOGIN_URL, json={"email": email, "password": pw})
+        assert (r.status_code, r.json()) == (401, {"error": "invalid email or password"})
+
+
+def test_login_email_is_trimmed_and_lowercased(client, db):
+    r = client.post(LOGIN_URL, json={"email": "  ADMIN@Parity.Example ", "password": SEED_PW})
+    assert r.status_code == 200, r.text
+    db.execute("DELETE FROM sessions WHERE token_hash = $1", hash_token(r.json()["token"]))
+
+
+def test_me_and_logout_require_auth(client):
+    r = client.get("/api/v1/auth/me")
+    assert (r.status_code, r.json()) == (401, {"error": "authentication required"})
+    r = client.post("/api/v1/auth/logout")
+    assert (r.status_code, r.json()) == (401, {"error": "authentication required"})
+    r = client.get("/api/v1/auth/me", headers={"authorization": "Bearer " + "0" * 64})
+    assert (r.status_code, r.json()) == (401, {"error": "session expired or invalid"})
+
+
+def test_inactive_login_verifies_then_rate_limits(client, db):
+    marker = uuid.uuid4().hex
+    email = f"sec02-{marker}@example.com"
+    password = f"sec02-correct-pw-{marker}"
+    uid = db.scalar(
+        "INSERT INTO users (name, email, role, department, password_hash, active, theme) "
+        "VALUES ('Sec02 Tester', $1, 'EMPLOYEE', 'IT', $2, FALSE, 'light') RETURNING id",
+        email, hash_password(password))
+    try:
+        r = client.post(LOGIN_URL, json={"email": email, "password": password})
+        assert (r.status_code, r.json()) == (403, {"error": "account disabled — contact your administrator"})
+        r = client.post(LOGIN_URL, json={"email": email, "password": f"wrong-pw-{marker}"})
+        assert (r.status_code, r.json()) == (401, {"error": "invalid email or password"})
+        statuses = [
+            client.post(LOGIN_URL, json={"email": email, "password": password}).status_code
+            for _ in range(4)
+        ]
+        assert statuses == [403, 403, 403, 429], statuses
+    finally:
+        db.execute("DELETE FROM users WHERE id = $1", uid)
