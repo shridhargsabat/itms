@@ -1,0 +1,88 @@
+"""Port of backend/src/routes/users.rs."""
+import psycopg
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+from itms.app import Mount
+from itms.auth_ctx import ADMIN, ME, Principal
+from itms.db import DB, Db, Sql
+from itms.errors import AppError, not_found
+from itms.models.rows import User
+from itms.security import MIN_PASSWORD_LENGTH, hash_password, password_too_short
+from itms.util import audit, escape_like, page_params, push_pagination, total_header
+from itms.wire import I64, In, JsonOut, QInt, json_body, plain_uuid_path, project, query
+
+router = APIRouter()
+MOUNTS = [Mount("/users", router)]
+
+COLS = "id, email, name, role, department, active, created_at"
+
+# Slice 41-170: helpers + list
+
+
+def user_sort(col: str) -> str:
+    return {
+        "email": "email",
+        "role": "role",
+        "department": "department",
+        "created_at": "created_at",
+    }.get(col, "name")
+
+
+def role_is_active(db, code: str) -> bool:
+    """Role master check: the code must exist in `roles` and be active."""
+    found = db.fetch_optional("SELECT code FROM roles WHERE code = $1 AND active", code)
+    return found is not None
+
+
+def bad_role() -> AppError:
+    return AppError(400, "role must be an active role from the role master")
+
+
+def search_pattern(search: str) -> str:
+    return f"%{escape_like(search.strip())}%"
+
+
+def normalize_email(raw: str):
+    email = raw.strip().lower()
+    if not email or "@" not in email:
+        return None
+    return email
+
+
+class ListParams(BaseModel):
+    search: str | None = None
+    role: str | None = None
+    department: str | None = None
+    limit: QInt | None = None
+    offset: QInt | None = None
+    sort: str | None = None
+    order: str | None = None
+
+
+@router.get("")
+def list_users(params: ListParams = query(ListParams), db: Db = DB):  # noqa: B008
+    qb = Sql(f"SELECT {COLS} FROM users WHERE 1=1")
+    cqb = Sql("SELECT COUNT(*) FROM users WHERE 1=1")
+    if params.search is not None and params.search.strip():
+        like = search_pattern(params.search)
+        for q in (qb, cqb):
+            q.push(" AND (name ILIKE ").bind(like).push(" ESCAPE '\\'")
+            q.push(" OR email ILIKE ").bind(like).push(" ESCAPE '\\'").push(")")
+    if params.role:
+        qb.push(" AND role = ").bind(params.role)
+        cqb.push(" AND role = ").bind(params.role)
+    if params.department:
+        qb.push(" AND department = ").bind(params.department)
+        cqb.push(" AND department = ").bind(params.department)
+    qb.push(" ORDER BY ").push(user_sort(params.sort or "name"))
+    qb.push(" DESC" if params.order == "desc" else " ASC")
+    qb.push(", name ASC")
+    limit, offset = page_params(params.limit, params.offset)
+    push_pagination(qb, limit, offset)
+    rows = db.fetch_all(qb.text, *qb.args)
+    if limit is not None:
+        total = db.scalar(cqb.text, *cqb.args)
+    else:
+        total = len(rows)
+    return JsonOut([project(User, r) for r in rows], headers=total_header(total))
