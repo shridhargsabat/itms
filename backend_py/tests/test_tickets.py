@@ -21,8 +21,19 @@ EMP = uuid.UUID("00000000-0000-0000-0000-0000000000a3")
 OTHER = uuid.UUID("00000000-0000-0000-0000-0000000000a4")
 
 
+def _fresh_ticket_number(db) -> str:
+    # Sequential scan from 7000 (mirrors test_intake): random huge suffixes
+    # poison the max-suffix ticket allocator assertions on this shared DB.
+    n = 7000
+    while True:
+        cand = f"INC-{n}"
+        if not db.scalar("SELECT EXISTS(SELECT 1 FROM tickets WHERE ticket_number = $1)", cand):
+            return cand
+        n += 1
+
+
 def make_ticket(db, requester=ADMIN, ticket_type="INCIDENT", number=None, **cols):
-    number = number or f"INC-9{uuid.uuid4().int % 10**9:09d}"
+    number = number or _fresh_ticket_number(db)
     cols.setdefault("title", "t")
     cols.setdefault("description", "d")
     cols.setdefault("ticket_type", ticket_type)
