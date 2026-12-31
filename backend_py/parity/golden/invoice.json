@@ -1,0 +1,274 @@
+{
+ "delete bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "delete emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete linked doc": {
+  "body": {
+   "error": "document is linked to an asset — unlink it from the asset instead"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "delete staged again": {
+  "body": {
+   "error": "document not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete staged doc": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "delete unknown": {
+  "body": {
+   "error": "document not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "download bad doc id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "download emp ok": {
+  "body": "sha256:<hex64>",
+  "headers": {
+   "content-disposition": "attachment; filename=\"inv.pdf\"",
+   "content-type": "application/pdf"
+  },
+  "status": 200
+ },
+ "download unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "download unknown doc": {
+  "body": {
+   "error": "document not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "download wrong asset": {
+  "body": {
+   "error": "document not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "link again": {
+  "body": {
+   "error": "document not found or already linked"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "link bad asset id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "link bad doc id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "link emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "link ok": {
+  "body": {
+   "ok": true
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "link unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "link unknown asset": {
+  "body": {
+   "error": "asset not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "list bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "list emp": {
+  "body": [
+   {
+    "asset_id": "<uuid:3>",
+    "content_type": "application/pdf",
+    "created_at": "<ts>",
+    "filename": "inv.pdf",
+    "id": "<uuid:1>",
+    "size_bytes": 646,
+    "uploaded_by": "<uuid:4>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "list unknown asset": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "parse digital ok": {
+  "body": {
+   "documentId": "<uuid:1>",
+   "drafts": [],
+   "parseError": "invoice parsing not configured: OPENCODE_GO_API_KEY is not set",
+   "rawPreview": "Invoice Dell Latitude 5440 Serial SN-XYZ Quantity one unit cost 125000",
+   "source": "digital"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "parse emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "parse malformed body": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "parse missing file field": {
+  "body": {
+   "error": "missing 'file' field"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "parse non-pdf": {
+  "body": {
+   "error": "uploaded file is not a PDF"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "parse scanned ok": {
+  "body": {
+   "documentId": "<uuid:2>",
+   "drafts": [],
+   "parseError": "No readable text found in the PDF (scanned or empty). Please fill the form manually.",
+   "rawPreview": "",
+   "source": "ocr"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "parse unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}

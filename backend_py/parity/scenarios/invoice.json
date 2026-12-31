@@ -1,0 +1,260 @@
+{
+ "setup_sql": [
+  "INSERT INTO assets (id, asset_tag, name, category, serial_number) VALUES ('00000000-0000-0000-0000-000000000d01', 'SEEDONLY-INVDOC', 'Invoice Doc Asset', 'LAPTOP', 'SEED-INV-SER-1')"
+ ],
+ "steps": [
+  {
+   "name": "parse unauth",
+   "method": "POST",
+   "path": "/api/v1/assets/parse-invoice",
+   "file": {
+    "name": "inv.pdf",
+    "type": "application/pdf",
+    "base64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAxMDEgPj4Kc3RyZWFtCkJUIC9GMSAxMiBUZiA3MiA3MjAgVGQgKEludm9pY2UgRGVsbCBMYXRpdHVkZSA1NDQwIFNlcmlhbCBTTi1YWVogUXVhbnRpdHkgb25lIHVuaXQgY29zdCAxMjUwMDApIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAwMCBuIAowMDAwMDAwMzkzIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKNDYzCiUlRU9GCg=="
+   },
+   "expect": 401
+  },
+  {
+   "name": "parse emp",
+   "as": "emp",
+   "method": "POST",
+   "path": "/api/v1/assets/parse-invoice",
+   "file": {
+    "name": "inv.pdf",
+    "type": "application/pdf",
+    "base64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAxMDEgPj4Kc3RyZWFtCkJUIC9GMSAxMiBUZiA3MiA3MjAgVGQgKEludm9pY2UgRGVsbCBMYXRpdHVkZSA1NDQwIFNlcmlhbCBTTi1YWVogUXVhbnRpdHkgb25lIHVuaXQgY29zdCAxMjUwMDApIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAwMCBuIAowMDAwMDAwMzkzIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKNDYzCiUlRU9GCg=="
+   },
+   "expect": 403
+  },
+  {
+   "name": "parse malformed body",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/assets/parse-invoice",
+   "raw": "{",
+   "headers": {
+    "content-type": "application/json"
+   },
+   "expect": 400
+  },
+  {
+   "name": "parse non-pdf",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/assets/parse-invoice",
+   "file": {
+    "name": "x.txt",
+    "type": "text/plain",
+    "text": "hello"
+   },
+   "expect": 400
+  },
+  {
+   "name": "parse missing file field",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/assets/parse-invoice",
+   "file": {
+    "field": "other",
+    "name": "inv.pdf",
+    "type": "application/pdf",
+    "base64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAxMDEgPj4Kc3RyZWFtCkJUIC9GMSAxMiBUZiA3MiA3MjAgVGQgKEludm9pY2UgRGVsbCBMYXRpdHVkZSA1NDQwIFNlcmlhbCBTTi1YWVogUXVhbnRpdHkgb25lIHVuaXQgY29zdCAxMjUwMDApIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAwMCBuIAowMDAwMDAwMzkzIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKNDYzCiUlRU9GCg=="
+   },
+   "expect": 400
+  },
+  {
+   "name": "parse digital ok",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/assets/parse-invoice",
+   "file": {
+    "name": "inv.pdf",
+    "type": "application/pdf",
+    "base64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAxMDEgPj4Kc3RyZWFtCkJUIC9GMSAxMiBUZiA3MiA3MjAgVGQgKEludm9pY2UgRGVsbCBMYXRpdHVkZSA1NDQwIFNlcmlhbCBTTi1YWVogUXVhbnRpdHkgb25lIHVuaXQgY29zdCAxMjUwMDApIFRqIEVUCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvRm9udCAvU3VidHlwZSAvVHlwZTEgL0Jhc2VGb250IC9IZWx2ZXRpY2EgPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU4IDAwMDAwIG4gCjAwMDAwMDAxMTUgMDAwMDAgbiAKMDAwMDAwMDI0MSAwMDAwMCBuIAowMDAwMDAwMzkzIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKNDYzCiUlRU9GCg=="
+   },
+   "save": {
+    "doc": "documentId"
+   },
+   "expect": 200
+  },
+  {
+   "name": "parse scanned ok",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/assets/parse-invoice",
+   "file": {
+    "name": "scan.pdf",
+    "type": "application/pdf",
+    "base64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvQ29udGVudHMgNCAwIFIgL1Jlc291cmNlcyA8PCAvRm9udCA8PCAvRjEgNSAwIFIgPj4gPj4gPj4KZW5kb2JqCjQgMCBvYmoKPDwgL0xlbmd0aCAzMSA+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDcyIDcyMCBUZCAoKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iagp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA1OCAwMDAwMCBuIAowMDAwMDAwMTE1IDAwMDAwIG4gCjAwMDAwMDAyNDEgMDAwMDAgbiAKMDAwMDAwMDMyMiAwMDAwMCBuIAp0cmFpbGVyCjw8IC9TaXplIDYgL1Jvb3QgMSAwIFIgPj4Kc3RhcnR4cmVmCjM5MgolJUVPRgo="
+   },
+   "save": {
+    "doc2": "documentId"
+   },
+   "expect": 200
+  },
+  {
+   "name": "link unauth",
+   "method": "POST",
+   "path": "/api/v1/assets/parse-invoice/{{doc}}/link/00000000-0000-0000-0000-000000000d01",
+   "expect": 401
+  },
+  {
+   "name": "link emp",
+   "as": "emp",
+   "method": "POST",
+   "path": "/api/v1/assets/parse-invoice/{{doc}}/link/00000000-0000-0000-0000-000000000d01",
+   "expect": 403
+  },
+  {
+   "name": "link bad doc id",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/assets/parse-invoice/nope/link/00000000-0000-0000-0000-000000000d01",
+   "expect": 400
+  },
+  {
+   "name": "link bad asset id",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/assets/parse-invoice/{{doc}}/link/nope",
+   "expect": 400
+  },
+  {
+   "name": "link unknown asset",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/assets/parse-invoice/{{doc}}/link/00000000-0000-0000-0000-0000000000ff",
+   "expect": 404
+  },
+  {
+   "name": "link ok",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/assets/parse-invoice/{{doc}}/link/00000000-0000-0000-0000-000000000d01",
+   "expect": 200
+  },
+  {
+   "name": "link again",
+   "as": "admin",
+   "method": "POST",
+   "path": "/api/v1/assets/parse-invoice/{{doc}}/link/00000000-0000-0000-0000-000000000d01",
+   "expect": 404
+  },
+  {
+   "name": "list unauth",
+   "method": "GET",
+   "path": "/api/v1/assets/00000000-0000-0000-0000-000000000d01/documents",
+   "expect": 401
+  },
+  {
+   "name": "list emp",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/assets/00000000-0000-0000-0000-000000000d01/documents",
+   "expect": 200
+  },
+  {
+   "name": "list bad id",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/assets/nope/documents",
+   "expect": 400
+  },
+  {
+   "name": "list unknown asset",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/assets/00000000-0000-0000-0000-0000000000ff/documents",
+   "expect": 200
+  },
+  {
+   "name": "download unauth",
+   "method": "GET",
+   "path": "/api/v1/assets/00000000-0000-0000-0000-000000000d01/documents/{{doc}}/download",
+   "expect": 401
+  },
+  {
+   "name": "download emp ok",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/assets/00000000-0000-0000-0000-000000000d01/documents/{{doc}}/download",
+   "expect": 200
+  },
+  {
+   "name": "download wrong asset",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/assets/00000000-0000-0000-0000-0000000000ff/documents/{{doc}}/download",
+   "expect": 404
+  },
+  {
+   "name": "download bad doc id",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/assets/00000000-0000-0000-0000-000000000d01/documents/nope/download",
+   "expect": 400
+  },
+  {
+   "name": "download unknown doc",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/assets/00000000-0000-0000-0000-000000000d01/documents/00000000-0000-0000-0000-0000000000ff/download",
+   "expect": 404
+  },
+  {
+   "name": "delete unauth",
+   "method": "DELETE",
+   "path": "/api/v1/assets/parse-invoice/{{doc}}",
+   "expect": 401
+  },
+  {
+   "name": "delete emp",
+   "as": "emp",
+   "method": "DELETE",
+   "path": "/api/v1/assets/parse-invoice/{{doc}}",
+   "expect": 403
+  },
+  {
+   "name": "delete bad id",
+   "as": "admin",
+   "method": "DELETE",
+   "path": "/api/v1/assets/parse-invoice/nope",
+   "expect": 400
+  },
+  {
+   "name": "delete unknown",
+   "as": "admin",
+   "method": "DELETE",
+   "path": "/api/v1/assets/parse-invoice/00000000-0000-0000-0000-0000000000ff",
+   "expect": 404
+  },
+  {
+   "name": "delete linked doc",
+   "as": "admin",
+   "method": "DELETE",
+   "path": "/api/v1/assets/parse-invoice/{{doc}}",
+   "expect": 409
+  },
+  {
+   "name": "delete staged doc",
+   "as": "admin",
+   "method": "DELETE",
+   "path": "/api/v1/assets/parse-invoice/{{doc2}}",
+   "expect": 204
+  },
+  {
+   "name": "delete staged again",
+   "as": "admin",
+   "method": "DELETE",
+   "path": "/api/v1/assets/parse-invoice/{{doc2}}",
+   "expect": 404
+  },
+  {
+   "name": "wrong method",
+   "as": "admin",
+   "method": "PUT",
+   "path": "/api/v1/assets/parse-invoice",
+   "expect": 405
+  }
+ ]
+}
