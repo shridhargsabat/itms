@@ -220,7 +220,16 @@ def _is_retryable_send_error(exc: httpx.HTTPError) -> bool:
     # billable) server-side, and the caller wants a prompt 504.
     if isinstance(exc, httpx.TimeoutException):
         return False
-    return isinstance(exc, httpx.NetworkError)
+    # Matches Rust llm.rs retry predicate (!is_timeout && (is_connect ||
+    # is_request)): reqwest maps hyper send errors, incl. a server
+    # disconnect before any response (IncompleteMessage -> Kind::Request),
+    # and connect-phase/proxy failures (Kind::Connect) to those kinds.
+    # httpx splits those across NetworkError (connect/read/write errors),
+    # RemoteProtocolError (peer disconnected without a response) and
+    # ProxyError (proxy connect-phase failure); all three are retryable
+    # here. Other transport errors (e.g. LocalProtocolError, a client-side
+    # misuse no retry can fix) stay non-retryable.
+    return isinstance(exc, (httpx.NetworkError, httpx.RemoteProtocolError, httpx.ProxyError))
 
 
 async def chat_completion(

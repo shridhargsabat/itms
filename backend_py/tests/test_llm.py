@@ -179,6 +179,24 @@ def test_transport_retries_then_succeeds():
     assert len(calls) == 3
 
 
+def test_remote_protocol_error_retries_then_succeeds():
+    # Rust retries hyper IncompleteMessage (server disconnected before a
+    # response) via Kind::Request; httpx surfaces that as
+    # RemoteProtocolError, so it must be retryable too.
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if len(calls) < 3:
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.", request=request)
+        return _ok("recovered")
+
+    out = _run(chat_completion(_cfg(max_retries=2), "sk-test", "s", "u",
+                               transport=httpx.MockTransport(handler)))
+    assert out == "recovered"
+    assert len(calls) == 3
+
+
 def test_transport_retries_exhausted_is_transport_error():
     calls = []
 
