@@ -1,0 +1,413 @@
+{
+  "steps": [
+    {
+      "name": "unauth",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 401
+    },
+    {
+      "name": "unauth malformed",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "raw": "{",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "expect": 401
+    },
+    {
+      "name": "malformed body",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "raw": "{",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "expect": 400
+    },
+    {
+      "name": "no content-type",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "raw": "{}",
+      "expect": 415
+    },
+    {
+      "name": "missing fields",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {},
+      "expect": 422
+    },
+    {
+      "name": "bad mode",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "essay",
+        "text": "hello"
+      },
+      "expect": 422
+    },
+    {
+      "name": "empty text",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "   "
+      },
+      "expect": 422
+    },
+    {
+      "name": "overlong text",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expect": 422
+    },
+    {
+      "name": "bad field",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "hello",
+        "field": "nope"
+      },
+      "expect": 422
+    },
+    {
+      "name": "valid reaches key gate",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503,
+      "note": "Parity SERVICE_ENV pins OPENCODE_GO_API_KEY='' and the Rust oracle container receives no LLM_ENDPOINT, so a provider-backed 200 is unreachable in dual; the success path is proven in tests/test_ai.py via httpx.MockTransport (the Rust spawn_mock equivalent). Every other branch is compared here."
+    },
+    {
+      "name": "valid agent reaches key gate",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "cookie no origin",
+      "cookie_as": "emp",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "hello"
+      },
+      "expect": 403
+    },
+    {
+      "name": "limiter warm 01",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 02",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 03",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 04",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 05",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 06",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 07",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 08",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 09",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 10",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 11",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 12",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 13",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 14",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 15",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 16",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 17",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 18",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 19",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter warm 20",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 503
+    },
+    {
+      "name": "limiter hit",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001",
+        "field": "ticket_description"
+      },
+      "expect": 429
+    },
+    {
+      "name": "validation beats limiter",
+      "as": "other",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "essay",
+        "text": "hello"
+      },
+      "expect": 422
+    },
+    {
+      "name": "unknown path",
+      "method": "POST",
+      "path": "/api/v1/ai/nope",
+      "expect": 404
+    },
+    {
+      "name": "wrong method",
+      "as": "emp",
+      "method": "PUT",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "hello"
+      },
+      "expect": 405
+    }
+  ]
+}

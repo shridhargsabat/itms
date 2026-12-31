@@ -1,0 +1,312 @@
+{
+ "bad field": {
+  "body": {
+   "error": "field must be one of: ticket_description, ticket_reply, kb_body, portal_request"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "bad mode": {
+  "body": {
+   "error": "mode must be one of: proofread, reframe, concise, formal"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "cookie no origin": {
+  "body": {
+   "error": "cross-origin request blocked"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "empty text": {
+  "body": {
+   "error": "text must not be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "limiter hit": {
+  "body": {
+   "error": "AI text assist rate limit exceeded — please wait a few minutes and try again"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 429
+ },
+ "limiter warm 01": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 02": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 03": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 04": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 05": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 06": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 07": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 08": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 09": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 10": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 11": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 12": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 13": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 14": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 15": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 16": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 17": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 18": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 19": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "limiter warm 20": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "malformed body": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "missing fields": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "overlong text": {
+  "body": {
+   "error": "text must be at most 6000 characters"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "unauth malformed": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "unknown path": {
+  "body": null,
+  "headers": {},
+  "status": 404
+ },
+ "valid agent reaches key gate": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "valid reaches key gate": {
+  "body": {
+   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 503
+ },
+ "validation beats limiter": {
+  "body": {
+   "error": "mode must be one of: proofread, reframe, concise, formal"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
