@@ -10,11 +10,16 @@ from itms.app import Mount
 from itms.auth_ctx import ADMIN, ME, Principal
 from itms.db import DB, Db, Sql, jsonb
 from itms.errors import AppError, not_found
-from itms.models.requests import CreateAssetRequest, normalize_currency_code
+from itms.models.requests import (
+    AssignAssetRequest,
+    CreateAssetRequest,
+    UpdateAssetRequest,
+    normalize_currency_code,
+)
 from itms.models.rows import Asset
 from itms.shared.asset_sql import ASSET_SELECT
 from itms.util import audit, escape_like, page_params, total_header
-from itms.wire import JsonOut, QInt, json_body, plain_uuid_path, project, query
+from itms.wire import JsonOut, QInt, dumps, json_body, plain_uuid_path, project, query
 
 router = APIRouter()
 MOUNTS = [Mount("/assets", router)]
@@ -268,3 +273,128 @@ def create_asset(me: Principal = ME, body: CreateAssetRequest = json_body(Create
         },
     })
     return JsonOut(project(Asset, row), 201)
+
+
+@router.patch("/{id}/assign", dependencies=[ADMIN])
+def assign_asset(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
+                 body: AssignAssetRequest = json_body(AssignAssetRequest), db: Db = DB):  # noqa: B008
+    current = db.fetch_optional(f"{ASSET_SELECT} WHERE a.id = $1", id)
+    if current is None:
+        raise not_found("asset not found")
+    if body.assigned_to_user_id is not None:
+        if not db.scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND active = TRUE)",
+                         body.assigned_to_user_id):
+            raise AppError(422, "assigned_to_user_id does not reference an existing active user")
+    target_status = assign_target_status(current["status"], body.assigned_to_user_id is not None)
+    if not can_transition(current["status"], target_status):
+        raise transition_error(current["status"], target_status)
+    updated = db.fetch_one(
+        "UPDATE assets SET assigned_to_user_id = $2, status = $3, updated_at = NOW() "
+        f"WHERE id = $1 {ASSET_RETURNING}",
+        id, body.assigned_to_user_id, target_status)
+    if target_status != current["status"]:
+        log_lifecycle_event(db, id, current["status"], target_status, me.id, "assignment changed")
+    audit(db, me.id, "ASSET_ASSIGN", "asset", id,
+          {"old_user_id": current["assigned_to_user_id"], "new_user_id": body.assigned_to_user_id})
+    return JsonOut(project(Asset, updated))
+
+
+@router.patch("/{id}", dependencies=[ADMIN])
+def update_asset(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
+                 body: UpdateAssetRequest = json_body(UpdateAssetRequest), db: Db = DB):  # noqa: B008
+    current = db.fetch_optional(f"{ASSET_SELECT} WHERE a.id = $1", id)
+    if current is None:
+        raise not_found("asset not found")
+    _validate_update(db, body, current)
+    new_status = body.status.strip().upper() if body.status is not None else None
+    new_currency = patch_asset_currency(body.currency)
+    updated = _write_update(db, body, id, current, new_status, new_currency)
+    if updated is None:
+        return JsonOut(project(Asset, current))
+    if new_status is not None and new_status != current["status"]:
+        log_lifecycle_event(db, id, current["status"], new_status, me.id, None)
+    if updated["location_id"] != current["location_id"]:
+        log_location_move(db, id, current["location_id"], updated["location_id"], me.id, "location updated")
+    _audit_update(db, me.id, id, current, updated)
+    return JsonOut(project(Asset, updated))
+
+
+def _validate_update(db, body, current):
+    for field in ("name", "category", "serial_number"):
+        v = getattr(body, field)
+        if v is not None and not v.strip():
+            raise AppError(422, f"{field} must not be empty")
+    if body.given("unit_cost") and body.unit_cost is not None and invalid_money(body.unit_cost):
+        raise AppError(422, "unit_cost must be >= 0")
+    patch_asset_currency(body.currency)
+    if body.category is not None:
+        valid = db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM lookup_options WHERE family = 'asset_category' AND code = $1 AND active)",
+            body.category)
+        if not valid:
+            raise AppError(422, f"invalid category '{body.category}'")
+    if body.given("vendor_id") and body.vendor_id is not None:
+        if not db.scalar("SELECT EXISTS(SELECT 1 FROM vendors WHERE id = $1)", body.vendor_id):
+            raise AppError(422, "invalid vendor_id")
+    if body.given("location_id") and body.location_id is not None:
+        if not db.scalar("SELECT EXISTS(SELECT 1 FROM locations WHERE id = $1)", body.location_id):
+            raise AppError(422, "invalid location_id")
+    new_status = body.status.strip().upper() if body.status is not None else None
+    if new_status is not None and not can_transition(current["status"], new_status):
+        raise transition_error(current["status"], new_status)
+
+
+def _write_update(db, body, asset_id, current, new_status, new_currency):
+    q = Sql("UPDATE assets SET ")
+    sets = 0
+
+    def col(name, cast, value):
+        nonlocal sets
+        if sets:
+            q.push(", ")
+        q.push(f"{name} = ").bind(value)
+        if cast:
+            q.push(cast)
+        sets += 1
+
+    if body.name is not None:
+        col("name", "", body.name)
+    if body.category is not None:
+        col("category", "", body.category)
+    if body.serial_number is not None:
+        col("serial_number", "", body.serial_number)
+    if new_status is not None:
+        col("status", "", new_status)
+    if body.specs is not None:
+        col("specs", "::jsonb", dumps(body.specs))
+    if body.given("purchase_date"):
+        col("purchase_date", "::date", body.purchase_date)
+    if body.given("warranty_expiry"):
+        col("warranty_expiry", "::date", body.warranty_expiry)
+    if body.given("unit_cost"):
+        col("unit_cost", "::float8", body.unit_cost)
+    if new_currency is not None:
+        col("currency", "", new_currency)
+    if body.given("expected_eol"):
+        col("expected_eol", "::date", body.expected_eol)
+    if body.given("vendor_id"):
+        col("vendor_id", "::uuid", body.vendor_id)
+    if body.given("location_id"):
+        col("location_id", "::uuid", body.location_id)
+    if sets == 0:
+        return None
+    q.push(", updated_at = NOW() WHERE id = ").bind(asset_id)
+    q.push(f" {ASSET_RETURNING}")
+    try:
+        return db.fetch_one(q.text, *q.args)
+    except psycopg.errors.UniqueViolation as e:
+        if e.diag and e.diag.constraint_name == "assets_serial_number_key":
+            raise AppError(409, "serial_number already exists") from None
+        raise
+
+
+def _audit_update(db, actor_id, asset_id, current, updated):
+    keys = ("name", "category", "serial_number", "status", "purchase_date",
+            "warranty_expiry", "unit_cost", "currency", "expected_eol")
+    audit(db, actor_id, "ASSET_UPDATE", "asset", asset_id,
+          {"old": {k: current[k] for k in keys}, "new": {k: updated[k] for k in keys}})

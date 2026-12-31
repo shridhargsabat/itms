@@ -246,3 +246,152 @@ def test_create_asset_category_from_masters_and_stored_trimmed(client, db, as_):
         db.execute("DELETE FROM audit_logs WHERE target_id = $1", uuid.UUID(r.json()["id"]))
     finally:
         db.execute("DELETE FROM assets WHERE serial_number LIKE $1", f"SER-CT05-{marker}%")
+
+
+def _seed_asset(db, marker, i, status="IN_STOCK", name=None):
+    return db.fetch_one(
+        "INSERT INTO assets (asset_tag, name, category, serial_number, status) "
+        "VALUES ($1, $2, 'LAPTOP', $3, $4) RETURNING id",
+        f"GL334-{marker}-{i}", name or f"asset-334-{marker}-{i}", f"SER-334-{marker}-{i}", status,
+    )["id"]
+
+
+def test_assign_guards_and_actor_attribution(client, db, as_):
+    marker = _marker()
+    admin_id = uuid.UUID("00000000-0000-0000-0000-0000000000a1")
+    actor = _seed_user(db, marker, "actor", True)
+    target = _seed_user(db, marker, "target", True)
+    inactive = _seed_user(db, marker, "inactive", False)
+    retired = _seed_asset(db, marker, 1, "RETIRED")
+    stock = _seed_asset(db, marker, 2, "IN_STOCK")
+    try:
+        r = client.patch(f"{URL}/{retired}/assign", headers=as_("admin"),
+                         json={"assigned_to_user_id": str(target)})
+        assert r.status_code == 422
+        row = db.fetch_one("SELECT status, assigned_to_user_id FROM assets WHERE id = $1", retired)
+        assert row["status"] == "RETIRED" and row["assigned_to_user_id"] is None
+
+        r = client.patch(f"{URL}/{stock}/assign", headers=as_("admin"),
+                         json={"assigned_to_user_id": str(inactive)})
+        assert r.status_code == 422
+        assert db.scalar("SELECT assigned_to_user_id FROM assets WHERE id = $1", stock) is None
+
+        r = client.patch(f"{URL}/{stock}/assign", headers=as_("admin"),
+                         json={"assigned_to_user_id": str(target)})
+        assert r.status_code == 200, r.text
+        assert r.json()["status"] == "ASSIGNED"
+        # actor is the seeded admin-token user (a1), as in the Rust test Extension(actor) is the caller
+        assert db.scalar(
+            "SELECT actor_id FROM audit_logs WHERE target_id = $1 AND action = 'ASSET_ASSIGN' "
+            "ORDER BY created_at DESC LIMIT 1", stock) == admin_id
+        assert db.scalar(
+            "SELECT actor_id FROM asset_lifecycle_events WHERE asset_id = $1 "
+            "ORDER BY created_at DESC LIMIT 1", stock) == admin_id
+
+        r = client.post(URL, headers=as_("admin"), json=_create_body(
+            f"created-333-{marker}", f"SER-334-{marker}-9"))
+        assert r.status_code == 201
+        created_id = uuid.UUID(r.json()["id"])
+        assert db.scalar(
+            "SELECT actor_id FROM audit_logs WHERE target_id = $1 AND action = 'ASSET_CREATE' "
+            "ORDER BY created_at DESC LIMIT 1", created_id) == admin_id
+        db.execute("DELETE FROM audit_logs WHERE target_id = $1", created_id)
+    finally:
+        db.execute("DELETE FROM audit_logs WHERE target_id = ANY($1)", [retired, stock])
+        db.execute("DELETE FROM asset_lifecycle_events WHERE asset_id = ANY($1)", [retired, stock])
+        db.execute("DELETE FROM assets WHERE serial_number LIKE $1", f"SER-334-{marker}-%")
+        db.execute("DELETE FROM users WHERE email LIKE $1", f"gl334-%-{marker}@example.com")
+        assert actor != target  # both seeded, cleanup below covers both
+
+
+def test_patch_blank_required_text_rejected(client, db, as_):
+    marker = _marker()
+    asset = _seed_asset(db, marker, 7, "IN_STOCK")
+    orig = db.fetch_one("SELECT name, category, serial_number FROM assets WHERE id = $1", asset)
+    try:
+        for field, body in [
+            ("name", {"name": "   "}),
+            ("category", {"category": ""}),
+            ("serial_number", {"serial_number": "  "}),
+        ]:
+            r = client.patch(f"{URL}/{asset}", headers=as_("admin"), json=body)
+            assert r.status_code == 422, (field, r.text)
+            assert f"{field} must not be empty" in r.json()["error"]
+            now = db.fetch_one("SELECT name, category, serial_number FROM assets WHERE id = $1", asset)
+            assert dict(now) == dict(orig)
+        r = client.patch(f"{URL}/{asset}", headers=as_("admin"),
+                         json={"name": f"renamed-346-{marker}"})
+        assert r.status_code == 200 and r.json()["name"] == f"renamed-346-{marker}"
+    finally:
+        db.execute("DELETE FROM audit_logs WHERE target_id = $1", asset)
+        db.execute("DELETE FROM assets WHERE id = $1", asset)
+
+
+def test_create_asset_validation_vendor_fk_and_duplicate_serial(client, db, as_):
+    marker = _marker()
+    created_ids = []
+    try:
+        def bad_create(**kw):
+            body = _create_body(f"r3p2-{marker}", kw.pop("serial_number"))
+            body.update(kw)
+            return client.post(URL, headers=as_("admin"), json=body)
+
+        r = bad_create(serial_number=f"SER-P2-{marker}-noname", name="   ")
+        assert (r.status_code, r.json()) == (422, {"error": "name must not be empty"})
+
+        r = bad_create(serial_number=f"SER-P2-{marker}-nocat", category="  ")
+        assert (r.status_code, r.json()) == (422, {"error": "category must not be empty"})
+
+        serial_bad_status = f"SER-P2-{marker}-badstatus"
+        r = bad_create(serial_number=serial_bad_status, status="GARBAGE")
+        assert (r.status_code, r.json()) == (422, {"error": "invalid status 'GARBAGE'"})
+        assert not db.scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)", serial_bad_status)
+
+        serial_vendor = f"SER-P2-{marker}-vendor"
+        r = bad_create(serial_number=serial_vendor, vendor_id=str(uuid.uuid4()))
+        assert (r.status_code, r.json()) == (422, {"error": "invalid vendor_id"})
+        assert not db.scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)", serial_vendor)
+
+        serial_bad_cur = f"SER-P2-{marker}-badcur"
+        r = bad_create(serial_number=serial_bad_cur, currency="US1")
+        assert (r.status_code, r.json()) == (422, {"error": "currency must be a 3-letter code"})
+        assert not db.scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)", serial_bad_cur)
+
+        # also: negative unit_cost 422 (create handler money guard)
+        r = bad_create(serial_number=f"SER-P2-{marker}-negcost", unit_cost=-1)
+        assert (r.status_code, r.json()) == (422, {"error": "unit_cost must be >= 0"})
+
+        serial_dup = f"SER-P2-{marker}-dup"
+        r = client.post(URL, headers=as_("admin"), json=_create_body(f"r3p2-first-{marker}", serial_dup))
+        assert r.status_code == 201
+        assert r.json()["currency"] == "INR", "absent currency defaults to INR on create"
+        created_ids.append(r.json()["id"])
+
+        r = client.post(URL, headers=as_("admin"), json=_create_body(f"r3p2-second-{marker}", serial_dup))
+        assert (r.status_code, r.json()) == (409, {"error": "serial_number already exists"})
+
+        other_serial = f"SER-P2-{marker}-other"
+        r = client.post(URL, headers=as_("admin"), json=_create_body(f"r3p2-other-{marker}", other_serial))
+        assert r.status_code == 201
+        other_id = r.json()["id"]
+        created_ids.append(other_id)
+
+        r = client.patch(f"{URL}/{other_id}", headers=as_("admin"), json={"serial_number": serial_dup})
+        assert (r.status_code, r.json()) == (409, {"error": "serial_number already exists"})
+
+        r = client.patch(f"{URL}/{other_id}", headers=as_("admin"), json={"currency": "eur"})
+        assert r.status_code == 200 and r.json()["currency"] == "EUR"
+        r = client.get(f"{URL}/{other_id}", headers=as_("emp"))
+        assert r.status_code == 200 and r.json()["currency"] == "EUR"
+        r = client.get(f"{URL}/{uuid.uuid4()}", headers=as_("emp"))
+        assert r.status_code == 404
+
+        r = client.patch(f"{URL}/{other_id}", headers=as_("admin"), json={"currency": "US"})
+        assert (r.status_code, r.json()) == (422, {"error": "currency must be a 3-letter code"})
+        r = client.patch(f"{URL}/{other_id}", headers=as_("admin"), json={"currency": ""})
+        assert r.status_code == 200 and r.json()["currency"] == "EUR", "empty patch currency keeps existing"
+    finally:
+        if created_ids:
+            db.execute("DELETE FROM audit_logs WHERE target_id = ANY($1)",
+                       [uuid.UUID(x) for x in created_ids])
+        db.execute("DELETE FROM assets WHERE serial_number LIKE $1", f"SER-P2-{marker}-%")
