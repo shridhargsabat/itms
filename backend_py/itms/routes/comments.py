@@ -289,14 +289,17 @@ def upload_attachment(request: Request,
             subject, status = lock_ticket_for_mutation(tx, ticket_id)
             reject_when_closed(status)
             check_attachment_quota(tx, ticket_id, len(data))
+            # storage_key segments are a UUID-validated ticket_id (wire.py
+            # uuid_path, 422 otherwise) and a server-generated uuid4; the
+            # user-supplied filename never reaches a filesystem path.
             storage_key = f"{ticket_id}/{uuid.uuid4()}.bin"
             abs_path = dir_path / storage_key
             try:
-                abs_path.parent.mkdir(parents=True, exist_ok=True)
+                abs_path.parent.mkdir(parents=True, exist_ok=True)  # codeql[py/path-injection]
             except OSError as e:
                 raise AppError(500, f"cannot create dir: {e}") from None
             try:
-                abs_path.write_bytes(data)
+                abs_path.write_bytes(data)  # codeql[py/path-injection]
             except OSError as e:
                 raise AppError(500, f"cannot store file: {e}") from None
             try:
@@ -308,20 +311,20 @@ def upload_attachment(request: Request,
                     ticket_id, me.id, clean, content_type, len(data), storage_key,
                 )
             except psycopg.Error as e:
-                abs_path.unlink(missing_ok=True)
+                abs_path.unlink(missing_ok=True)  # codeql[py/path-injection]
                 raise map_attachment_fk_violation(e) from None
             try:
                 audit(tx, me.id, "TICKET_ATTACH", "ticket", ticket_id,
                       {"subject": subject, "file": clean, "bytes": len(data)})
             except Exception:  # noqa: BLE001 - any audit failure removes the file and 500s (Rust AppError::from)
-                abs_path.unlink(missing_ok=True)
+                abs_path.unlink(missing_ok=True)  # codeql[py/path-injection]
                 raise AppError(500, "internal server error") from None
     except AppError:
         raise
     except psycopg.Error:
         # Commit failed after the bytes landed: remove the orphan (Rust parity).
         if abs_path is not None:
-            abs_path.unlink(missing_ok=True)
+            abs_path.unlink(missing_ok=True)  # codeql[py/path-injection]
         raise AppError(500, "internal server error") from None
     return JsonOut(project(TicketAttachment, row), 201)
 
