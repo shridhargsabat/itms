@@ -9,6 +9,7 @@ import uuid
 import psycopg
 import pytest
 
+from itms.db import jsonb
 from itms.errors import AppError
 from itms.routes.comments import (
     ThreadListParams,
@@ -599,3 +600,93 @@ def test_download_missing_file_on_disk_500(client, db, as_):
         tid, AGENT, f"{tid}/does-not-exist.bin")
     r = client.get(_download_url(aid), headers=as_("agent"))
     assert (r.status_code, r.json()) == (500, {"error": "stored file missing on disk"})
+
+
+# ---- slice 686-762 ticket_timeline ----
+
+
+def _timeline_url(tid):
+    return f"/api/v1/tickets/{tid}/comments".replace("/comments", "/timeline")
+
+
+def test_timeline_limit_garbage_returns_422(client, db, as_):
+    tid = make_ticket(db, EMP)
+    r = client.get(_timeline_url(tid), headers=as_("agent"), params={"limit": "abc"})
+    assert (r.status_code, r.json()) == (422, {"error": "invalid limit: abc (expected a positive integer)"})
+    r = client.get(_timeline_url(tid), headers=as_("agent"), params={"limit": "10", "offset": "0"})
+    assert r.status_code == 200 and "comments" in r.json()
+
+
+def test_timeline_shape_comments_changes_attachments(client, db, as_):
+    tid = make_ticket(db, EMP, title="timeline subject")
+    _make_comment(db, tid, author=AGENT, body="first")
+    att = _upload(client, as_, tid).json()
+    db.execute(
+        "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) "
+        "VALUES ($1, 'TICKET_CREATE', 'ticket', $2, '{\"a\": 1}')", AGENT, tid)
+    db.execute(
+        "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) "
+        "VALUES (NULL, 'TICKET_SYSTEM', 'ticket', $1, '{}')", tid)
+    db.execute(
+        "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff) "
+        "VALUES ($1, 'USER_LOGIN', 'ticket', $2, '{}')", AGENT, tid)
+    r = client.get(_timeline_url(tid), headers=as_("emp"))
+    assert r.status_code == 200
+    body = r.json()
+    assert [c["body"] for c in body["comments"]] == ["first"]
+    changes = body["changes"]
+    assert all(c["kind"] == "change" for c in changes)
+    actions = [c["action"] for c in changes]
+    assert "TICKET_COMMENT" not in actions  # direct-inserted seed comment writes no audit
+    assert "TICKET_CREATE" in actions and "TICKET_ATTACH" in actions
+    assert "USER_LOGIN" not in actions  # only TICKET_* / SLA_ESCALATE
+    actors = {c["action"]: c["actor"] for c in changes}
+    assert actors["TICKET_CREATE"] == "Gus Agent"
+    assert actors["TICKET_SYSTEM"] == "System"
+    assert [a["id"] for a in body["attachments"]] == [att["id"]]
+    # Unauth + bad id + missing ticket (staff) + outsider.
+    assert client.get(_timeline_url(tid)).status_code == 401
+    assert client.get("/api/v1/tickets/nope/timeline", headers=as_("admin")).status_code == 422
+    r = client.get(_timeline_url(uuid.uuid4()), headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
+    r = client.get(_timeline_url(tid), headers=as_("other"))
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
+
+
+def test_r4_timeline_returns_newest_window_ascending(client, db, as_):
+    tid = make_ticket(db, EMP)
+    ids = []
+    for i in range(105):
+        cid = db.scalar(
+            "INSERT INTO ticket_comments (ticket_id, author_id, body, created_at) "
+            "VALUES ($1, $2, $3, NOW() + $4::int * INTERVAL '1 minute') RETURNING id",
+            tid, AGENT, f"c{i}", i)
+        ids.append(cid)
+    r = client.get(_timeline_url(tid), headers=as_("agent"), params={"limit": "10"})
+    comments = r.json()["comments"]
+    assert len(comments) == 10
+    got = [c["id"] for c in comments]
+    expected = [str(i) for i in ids[95:]]
+    assert got == expected, "newest 10 (95..104) in ascending order, oldest excluded"
+    ats = [c["created_at"] for c in comments]
+    assert ats == sorted(ats)
+
+
+def test_r4_mentioned_user_can_read_timeline_outsider_404(client, db, as_):
+    tid = make_ticket(db, EMP)
+    db.execute(
+        "INSERT INTO ticket_comments (ticket_id, author_id, body, mentions) VALUES ($1, $2, 'hi there', $3)",
+        tid, AGENT, jsonb([str(OTHER)]))
+    r = client.get(_timeline_url(tid), headers=as_("other"))
+    assert r.status_code == 200, "mentioned non-participant can read timeline"
+    # The seeded 'other' user is now a participant only via the mention; a fresh
+    # outsider with no relation still 404s.
+    outsider = make_user(db)
+    from itms.security import hash_token
+
+    db.execute(
+        "INSERT INTO sessions (user_id, token_hash, expires_at) "
+        "VALUES ($1, $2, NOW() + INTERVAL '1 hour')",
+        outsider, hash_token("f" * 64))
+    r = client.get(_timeline_url(tid), headers={"authorization": f"Bearer {'f' * 64}"})
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})

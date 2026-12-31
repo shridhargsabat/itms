@@ -378,3 +378,55 @@ def download_attachment(request: Request, me: Principal = ME,
             "content-length": str(row["size_bytes"]),
         },
     )
+
+
+@router.get("/{ticket_id}/timeline")
+def ticket_timeline(request: Request, me: Principal = ME,
+                    ticket_id=uuid_path("ticket_id"), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    ensure_ticket_visible(db, ticket_id, me.id, me.role)
+    if ensure_ticket(db, ticket_id) is None:
+        raise not_found("ticket not found")
+    limit, offset = parse_thread_page(_thread_params(request))
+    comments = db.fetch_all(
+        "SELECT id, ticket_id, author_id, body, mentions, created_at, author_name, author_role FROM ("
+        "SELECT c.id, c.ticket_id, c.author_id, c.body, c.mentions, c.created_at, "
+        "u.name AS author_name, u.role AS author_role "
+        "FROM ticket_comments c JOIN users u ON u.id = c.author_id "
+        "WHERE c.ticket_id = $1 ORDER BY c.created_at DESC, c.id DESC LIMIT $2 OFFSET $3) newest "
+        "ORDER BY created_at ASC, id ASC",
+        ticket_id, limit, offset,
+    )
+    changes = [
+        {
+            "id": r["id"],
+            "kind": "change",
+            "actor": r["name"] if r["name"] is not None else "System",
+            "action": r["action"],
+            "at": r["created_at"],
+            "details": r["diff"],
+        }
+        for r in db.fetch_all(
+            "SELECT id, name, action, created_at, diff FROM ("
+            "SELECT al.id, u.name, al.action, al.created_at, COALESCE(al.diff, '{}'::jsonb) AS diff "
+            "FROM audit_logs al LEFT JOIN users u ON u.id = al.actor_id "
+            "WHERE al.target_type = 'ticket' AND al.target_id = $1 "
+            "AND (al.action LIKE 'TICKET_%' OR al.action = 'SLA_ESCALATE') "
+            "ORDER BY al.created_at DESC, al.id DESC LIMIT $2 OFFSET $3) newest "
+            "ORDER BY created_at ASC, id ASC",
+            ticket_id, limit, offset,
+        )
+    ]
+    attachments = db.fetch_all(
+        f"SELECT {ATTACHMENT_COLS} FROM ("
+        "SELECT a.id, a.ticket_id, a.uploader_id, a.file_name, a.content_type, a.size_bytes, a.storage_key, a.created_at, "
+        "u.name AS uploader_name "
+        "FROM ticket_attachments a JOIN users u ON u.id = a.uploader_id "
+        "WHERE a.ticket_id = $1 ORDER BY a.created_at DESC, a.id DESC LIMIT $2 OFFSET $3) newest "
+        "ORDER BY created_at ASC, id ASC",
+        ticket_id, limit, offset,
+    )
+    return JsonOut({
+        "comments": [project(TicketComment, r) for r in comments],
+        "changes": changes,
+        "attachments": [project(TicketAttachment, r) for r in attachments],
+    })
