@@ -201,3 +201,43 @@ def test_update_and_delete_article_gates(client, db, as_):
                   uuid.UUID(made["id"]))
     assert n == 1
     assert client.get(f"{URL}/{made['id']}", headers=as_("admin")).status_code == 404
+
+
+CANNED = "/api/v1/kb/canned"
+
+
+def test_canned_list_create_delete(client, db, as_):
+    assert client.get(CANNED).status_code == 401
+    assert client.get(CANNED, headers=as_("emp")).json() == []
+
+    assert client.post(CANNED, json={"title": "T", "body": "B"}).status_code == 401
+    r = client.post(CANNED, headers=as_("emp"), json={"title": "T", "body": "B"})
+    assert (r.status_code, r.json()) == (403, {"error": "IT support engineers and admins only"})
+    r = client.post(CANNED, headers=as_("agent"), json={"title": "", "body": "B"})
+    assert (r.status_code, r.json()) == (422, {"error": "title and body are required"})
+    r = client.post(CANNED, headers=as_("agent"), json={"title": "T", "body": "  "})
+    assert r.status_code == 422
+    assert client.post(CANNED, headers=as_("agent"), json={"title": "T"}).status_code == 422
+    assert client.post(CANNED, content="{",
+                       headers={**as_("agent"), "content-type": "application/json"}).status_code == 400
+
+    r = client.post(CANNED, headers=as_("agent"), json={"title": " Zebra canned ", "body": " z body "})
+    assert r.status_code == 201
+    zed = r.json()
+    assert zed["title"] == "Zebra canned" and zed["body"] == "z body"
+    assert zed["created_by"] == AGENT_ID
+    # Rust create_canned writes NO audit row.
+    assert db.scalar("SELECT COUNT(*) FROM audit_logs WHERE target_id = $1", uuid.UUID(zed["id"])) == 0
+
+    made = client.post(CANNED, headers=as_("admin"), json={"title": "Alpha canned", "body": "a body"}).json()
+    rows = client.get(CANNED, headers=as_("emp")).json()
+    assert [r["title"] for r in rows] == ["Alpha canned", "Zebra canned"]  # ORDER BY title
+
+    assert client.delete(f"{CANNED}/{zed['id']}").status_code == 401
+    r = client.delete(f"{CANNED}/{zed['id']}", headers=as_("agent"))
+    assert (r.status_code, r.json()) == (403, {"error": "admins only"})
+    assert client.delete(f"{CANNED}/nope", headers=as_("admin")).status_code == 400
+    r = client.delete(f"{CANNED}/{uuid.uuid4()}", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "canned response not found"})
+    assert client.delete(f"{CANNED}/{zed['id']}", headers=as_("admin")).status_code == 204
+    assert [r["id"] for r in client.get(CANNED, headers=as_("emp")).json()] == [made["id"]]

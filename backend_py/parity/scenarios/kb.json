@@ -380,6 +380,164 @@
       "method": "GET",
       "path": "/api/v1/kb/articles/{{aid2}}",
       "expect": 404
+    },
+    {
+      "name": "canned list unauth",
+      "method": "GET",
+      "path": "/api/v1/kb/canned",
+      "expect": 401
+    },
+    {
+      "name": "canned list empty",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/canned",
+      "expect": 200
+    },
+    {
+      "name": "canned create unauth",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "json": {
+        "title": "T",
+        "body": "B"
+      },
+      "expect": 401
+    },
+    {
+      "name": "canned create emp",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "json": {
+        "title": "T",
+        "body": "B"
+      },
+      "expect": 403
+    },
+    {
+      "name": "canned create malformed",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "raw": "{",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "expect": 400
+    },
+    {
+      "name": "canned create no content-type",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "raw": "{}",
+      "expect": 415
+    },
+    {
+      "name": "canned create wrong type",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "json": {
+        "title": "T",
+        "body": 5
+      },
+      "expect": 422
+    },
+    {
+      "name": "canned create blank",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "json": {
+        "title": "",
+        "body": "B"
+      },
+      "expect": 422
+    },
+    {
+      "name": "canned create ok",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "json": {
+        "title": " Zebra canned ",
+        "body": " z body "
+      },
+      "save": {
+        "cid": "id"
+      },
+      "expect": 201
+    },
+    {
+      "name": "canned create second ok",
+      "as": "admin",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "json": {
+        "title": "Alpha canned",
+        "body": "a body"
+      },
+      "save": {
+        "cid2": "id"
+      },
+      "expect": 201
+    },
+    {
+      "name": "canned list ordered",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/canned",
+      "expect": 200
+    },
+    {
+      "name": "canned delete unauth",
+      "method": "DELETE",
+      "path": "/api/v1/kb/canned/{{cid}}",
+      "expect": 401
+    },
+    {
+      "name": "canned delete agent",
+      "as": "agent",
+      "method": "DELETE",
+      "path": "/api/v1/kb/canned/{{cid}}",
+      "expect": 403
+    },
+    {
+      "name": "canned delete bad id",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/kb/canned/nope",
+      "expect": 400
+    },
+    {
+      "name": "canned delete unknown",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/kb/canned/11111111-1111-1111-1111-111111111111",
+      "expect": 404
+    },
+    {
+      "name": "canned delete ok",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/kb/canned/{{cid}}",
+      "expect": 204
+    },
+    {
+      "name": "canned delete again",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/kb/canned/{{cid}}",
+      "expect": 404
+    },
+    {
+      "name": "canned list after delete",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/canned",
+      "expect": 200
     }
   ]
 }

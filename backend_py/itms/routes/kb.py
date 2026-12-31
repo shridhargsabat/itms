@@ -209,3 +209,37 @@ def delete_article(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  
         raise not_found("article not found")
     audit(db, me.id, "KB_ARTICLE_DELETED", "kb_article", id, {})
     return Response(status_code=204)
+
+
+CANNED_SELECT = "SELECT id, title, body, created_by, created_at FROM canned_responses"
+
+
+@router.get("/canned")
+def list_canned(db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    rows = db.fetch_all(f"{CANNED_SELECT} ORDER BY title")
+    return JsonOut([project(CannedResponse, r) for r in rows])
+
+
+class CreateCannedRequest(In):
+    title: str
+    body: str
+
+
+@router.post("/canned")
+def create_canned(me: Principal = ME, body: CreateCannedRequest = json_body(CreateCannedRequest), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    require_staff(me.role)
+    if not body.title.strip() or not body.body.strip():
+        raise AppError(422, "title and body are required")
+    canned_id = db.scalar(
+        "INSERT INTO canned_responses (title, body, created_by) VALUES ($1, $2, $3) RETURNING id",
+        body.title.strip(), body.body.strip(), me.id)
+    row = db.fetch_one(f"{CANNED_SELECT} WHERE id = $1", canned_id)
+    return JsonOut(project(CannedResponse, row), 201)
+
+
+@router.delete("/canned/{id}")
+def delete_canned(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    require_admin(me.role)
+    if db.execute("DELETE FROM canned_responses WHERE id = $1", id) == 0:
+        raise not_found("canned response not found")
+    return Response(status_code=204)
