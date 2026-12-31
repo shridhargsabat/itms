@@ -1,0 +1,24 @@
+{
+  "steps": [
+    {"name": "list unauth", "method": "GET", "path": "/api/v1/locations", "expect": 401},
+    {"name": "list emp", "as": "emp", "method": "GET", "path": "/api/v1/locations", "expect": 200},
+    {"name": "create unauth", "method": "POST", "path": "/api/v1/locations", "json": {"site": "PARITY-HQ"}, "expect": 401},
+    {"name": "create emp", "as": "emp", "method": "POST", "path": "/api/v1/locations", "json": {"site": "PARITY-HQ"}, "expect": 403},
+    {"name": "create emp malformed", "as": "emp", "method": "POST", "path": "/api/v1/locations", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 400},
+    {"name": "create malformed", "as": "admin", "method": "POST", "path": "/api/v1/locations", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 400},
+    {"name": "create no content-type", "as": "admin", "method": "POST", "path": "/api/v1/locations", "raw": "{}", "expect": 415},
+    {"name": "create wrong type", "as": "admin", "method": "POST", "path": "/api/v1/locations", "json": {"site": 123}, "expect": 422},
+    {"name": "create empty", "as": "admin", "method": "POST", "path": "/api/v1/locations", "json": {}, "expect": 422},
+    {"name": "create blank", "as": "admin", "method": "POST", "path": "/api/v1/locations", "json": {"site": "  ", "building": ""}, "expect": 422},
+    {"name": "create ok", "as": "admin", "method": "POST", "path": "/api/v1/locations", "json": {"site": " PARITY-HQ ", "building": "B1"}, "save": {"id": "id"}, "expect": 201},
+    {"name": "create duplicate", "as": "admin", "method": "POST", "path": "/api/v1/locations", "json": {"site": "PARITY-HQ", "building": "B1"}, "expect": 409},
+    {"name": "list search", "as": "emp", "method": "GET", "path": "/api/v1/locations?search=parity-hq", "expect": 200},
+    {"name": "list search wildcard", "as": "emp", "method": "GET", "path": "/api/v1/locations?search=%25", "expect": 200},
+    {"name": "list search blank", "as": "emp", "method": "GET", "path": "/api/v1/locations?search=%20%20", "expect": 200},
+    {"name": "assets unauth", "method": "GET", "path": "/api/v1/locations/{{id}}/assets", "expect": 401},
+    {"name": "assets ok", "as": "emp", "method": "GET", "path": "/api/v1/locations/{{id}}/assets", "expect": 200},
+    {"name": "assets bad id", "as": "emp", "method": "GET", "path": "/api/v1/locations/nope/assets", "expect": 400},
+    {"name": "assets unknown", "as": "emp", "method": "GET", "path": "/api/v1/locations/11111111-1111-1111-1111-111111111111/assets", "expect": 404},
+    {"name": "wrong method", "as": "admin", "method": "PUT", "path": "/api/v1/locations", "json": {}, "expect": 405}
+  ]
+}
