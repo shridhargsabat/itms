@@ -52,6 +52,14 @@ def mk_ticket(db, marker, label, requester, status, license_id=None):
         status, requester, license_id)
 
 
+def mk_license_expiry(db, marker, label, seats_total=5, expiry_offset_days=None, active=True):
+    return db.scalar(
+        "INSERT INTO licenses (name, vendor, license_type, seats_total, expiry_date, active) "
+        "VALUES ($1, 'B5Vendor', 'SUBSCRIPTION', $2, "
+        "CASE WHEN $3::int IS NULL THEN NULL ELSE CURRENT_DATE + $3 END, $4) RETURNING id",
+        f"b5 lic {label} {marker}", seats_total, expiry_offset_days, active)
+
+
 def cleanup(db, marker, license_ids=()):
     pat = f"%{marker}%"
     db.execute("DELETE FROM ticket_comments WHERE ticket_id IN "
@@ -113,3 +121,65 @@ def test_summary_and_assets_are_self_scoped(client, db):
         assert len(assets) == 1 and assets[0]["id"] == str(asset_a)
     finally:
         cleanup(db, marker, [lic_a, lic_b])
+
+
+def test_portal_licenses_pending_and_release_self_scoped(client, db):
+    marker = uuid.uuid4().hex
+    a = mk_user(db, marker, "a")
+    b = mk_user(db, marker, "b")
+    ha, hb = mk_session(db, a, marker, "a"), mk_session(db, b, marker, "b")
+    lic = mk_license(db, marker, "shared")
+    for user in (a, b):
+        db.execute("INSERT INTO license_allocations (license_id, user_id) VALUES ($1, $2)", lic, user)
+    ticket_a = mk_ticket(db, marker, "pa", a, "OPEN", lic)
+    ticket_b = mk_ticket(db, marker, "pb", b, "OPEN", lic)
+    try:
+        va = client.get(f"{URL}/licenses", headers=ha).json()
+        assert len(va["mine"]) == 1
+        cat_a = next(c for c in va["catalogue"] if c["id"] == str(lic))
+        assert cat_a["pending_request_ticket_id"] == str(ticket_a)
+        assert cat_a["seats_used"] == 2 and cat_a["free_seats"] == 3
+        vb = client.get(f"{URL}/licenses", headers=hb).json()
+        cat_b = next(c for c in vb["catalogue"] if c["id"] == str(lic))
+        assert cat_b["pending_request_ticket_id"] == str(ticket_b)
+        # Release revokes ONLY mine.
+        r = client.post(f"{URL}/licenses/{lic}/release", headers=ha)
+        assert r.status_code == 200 and r.json()["user_id"] == str(a)
+        row = db.fetch_one(
+            "SELECT bool_and(revoked_at IS NOT NULL) FILTER (WHERE user_id = $2) AS a_rev, "
+            "bool_and(revoked_at IS NOT NULL) FILTER (WHERE user_id = $3) AS b_rev "
+            "FROM license_allocations WHERE license_id = $1", lic, a, b)
+        a_revoked, b_revoked = row["a_rev"], row["b_rev"]
+        assert a_revoked and not b_revoked, "B's seat must stay active"
+        assert db.scalar("SELECT COUNT(*) FROM audit_logs WHERE action = 'PORTAL_SEAT_RELEASED' "
+                         "AND actor_id = $1 AND target_id = $2", a, lic) == 1
+        err = client.post(f"{URL}/licenses/{lic}/release", headers=ha)
+        assert (err.status_code, err.json()["error"]) == (404, "no active seat on this license")
+    finally:
+        cleanup(db, marker, [lic])
+
+
+def test_portal_licenses_catalogue_expiry_boundary(client, db):
+    marker = uuid.uuid4().hex
+    a = mk_user(db, marker, "a")
+    ha = mk_session(db, a, marker, "a")
+    expired = mk_license_expiry(db, marker, "yday", 5, -1, True)
+    today = mk_license_expiry(db, marker, "today", 5, 0, True)
+    future = mk_license_expiry(db, marker, "future", 5, 30, True)
+    no_expiry = mk_license_expiry(db, marker, "noexp", 5, None, True)
+    inactive = mk_license_expiry(db, marker, "inact", 5, 30, False)
+    b = mk_user(db, marker, "b")
+    db.execute("INSERT INTO license_allocations (license_id, user_id) VALUES ($1, $2)", expired, a)
+    c = mk_user(db, marker, "c")
+    for user in (b, c):
+        db.execute("INSERT INTO license_allocations (license_id, user_id) VALUES ($1, $2)", today, user)
+    try:
+        v = client.get(f"{URL}/licenses", headers=ha).json()
+        cat_ids = [r["id"] for r in v["catalogue"] if marker in r["name"]]
+        assert str(today) in cat_ids and str(future) in cat_ids and str(no_expiry) in cat_ids
+        assert str(expired) not in cat_ids and str(inactive) not in cat_ids
+        today_row = next(r for r in v["catalogue"] if r["id"] == str(today))
+        assert today_row["seats_used"] == 2 and today_row["free_seats"] == 3
+        assert any(s["license_id"] == str(expired) for s in v["mine"]), "held seat stays in mine"
+    finally:
+        cleanup(db, marker, [expired, today, future, no_expiry, inactive])

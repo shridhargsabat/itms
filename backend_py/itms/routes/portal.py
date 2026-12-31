@@ -12,9 +12,10 @@ from itms.app import Mount
 from itms.auth_ctx import ME, Principal
 from itms.db import DB, Db
 from itms.errors import not_found
-from itms.models.rows import Asset, OnboardingTask
+from itms.models.rows import Asset, LicenseAllocation, OnboardingTask
 from itms.shared.asset_sql import ASSET_SELECT
-from itms.wire import JsonOut, project
+from itms.util import audit
+from itms.wire import JsonOut, project, uuid_path
 
 router = APIRouter()
 MOUNTS = [Mount("/portal", router)]
@@ -86,6 +87,53 @@ def summary(me: Principal = ME, db: Db = DB):
         "recent_tickets": recent_tickets,
         "onboarding": onboarding,
     })
+
+
+CAT_COLS = ("id", "name", "vendor", "license_type", "seats_total", "seats_used",
+            "free_seats", "cost_per_seat", "currency", "pending_request_ticket_id")
+
+
+@router.get("/licenses")
+def my_licenses(me: Principal = ME, db: Db = DB):
+    mine = fetch_my_seats(db, me.id)
+    rows = db.fetch_all(
+        "SELECT l.id, l.name, l.vendor, l.license_type, l.seats_total, "
+        "(SELECT COUNT(*) FROM license_allocations a "
+        " WHERE a.license_id = l.id AND a.revoked_at IS NULL) AS seats_used, "
+        "(l.seats_total - (SELECT COUNT(*) FROM license_allocations a "
+        " WHERE a.license_id = l.id AND a.revoked_at IS NULL))::bigint AS free_seats, "
+        "l.cost_per_seat, l.currency, "
+        "(SELECT t.id FROM tickets t "
+        " WHERE t.license_id = l.id AND t.requester_id = $1 "
+        "   AND t.status IN ('OPEN', 'IN_PROGRESS') "
+        " ORDER BY t.created_at DESC LIMIT 1) AS pending_request_ticket_id "
+        "FROM licenses l "
+        "WHERE l.active = TRUE "
+        "  AND (l.expiry_date IS NULL OR l.expiry_date >= CURRENT_DATE) "
+        "ORDER BY l.name",
+        me.id)
+    catalogue = [{k: r[k] for k in CAT_COLS} for r in rows]
+    return JsonOut({"mine": mine, "catalogue": catalogue})
+
+
+@router.post("/licenses/{id}/release")
+def release_seat(me: Principal = ME, id=uuid_path("id"), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    with db.begin() as tx:
+        alloc = tx.fetch_optional(
+            "UPDATE license_allocations SET revoked_at = NOW() "
+            "WHERE license_id = $1 AND user_id = $2 AND revoked_at IS NULL "
+            "RETURNING id, license_id, user_id, assigned_at, revoked_at, "
+            "(SELECT name FROM users WHERE id = $2) AS user_name, "
+            "(SELECT email FROM users WHERE id = $2) AS user_email",
+            id, me.id)
+        if alloc is None:
+            raise not_found("no active seat on this license")
+        alloc = project(LicenseAllocation, alloc)
+        license_name = tx.scalar_optional("SELECT name FROM licenses WHERE id = $1", id)
+        audit(tx, me.id, "PORTAL_SEAT_RELEASED", "license", id,
+              {"license_id": id, "license_name": license_name,
+               "allocation_id": alloc["id"]})
+    return JsonOut(alloc)
 
 
 @router.get("/assets")
