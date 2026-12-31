@@ -236,3 +236,98 @@ def test_create_staff_on_behalf_notifies(client, db, as_):
     kinds = {n["kind"] for n in db.fetch_all(
         "SELECT kind FROM notifications WHERE ref_id = $1", uuid.UUID(t["id"]))}
     assert kinds == {"TICKET_ASSIGNED", "TICKET_FILED"}
+
+
+# ---- status ----
+
+
+def _status(client, as_, tid, status, who="admin"):
+    return client.patch(f"{URL}/{tid}/status", headers=as_(who), json={"status": status})
+
+
+def test_status_walk_sla_audit_notify(client, db, as_):
+    tid, _ = make_ticket(db, requester=EMP, assignee_id=AGENT, sla_due_at=datetime.now(UTC) - timedelta(days=1))
+    r = _status(client, as_, tid, "IN_PROGRESS")
+    assert r.status_code == 200 and r.json()["status"] == "IN_PROGRESS"
+    r = _status(client, as_, tid, "RESOLVED")
+    assert r.status_code == 200 and r.json()["sla_due_at"] is None  # SLA stops
+    audits = [a["diff"] for a in db.fetch_all(
+        "SELECT diff FROM audit_logs WHERE target_id = $1 AND action = 'TICKET_STATUS' ORDER BY created_at", tid)]
+    assert audits == [{"from": "OPEN", "to": "IN_PROGRESS"}, {"from": "IN_PROGRESS", "to": "RESOLVED"}]
+    notes = {(n["user_id"], n["kind"]) for n in db.fetch_all(
+        "SELECT user_id, kind FROM notifications WHERE ref_id = $1", tid)}
+    assert notes == {(EMP, "TICKET_STATUS"), (AGENT, "TICKET_STATUS")}
+
+
+def test_status_rejections(client, db, as_):
+    tid, _ = make_ticket(db, requester=EMP)
+    r = _status(client, as_, tid, "OPEN")
+    assert (r.status_code, r.json()) == (422, {"error": "ticket is already OPEN"})
+    r = _status(client, as_, tid, "RESOLVED")  # two-step: illegal direct jump
+    assert (r.status_code, r.json()) == (422, {"error": "illegal status transition: OPEN -> RESOLVED"})
+    r = _status(client, as_, tid, "BOGUS")
+    assert r.status_code == 422 and "invalid status" in r.json()["error"]
+    r = _status(client, as_, tid, "CLOSED", who="emp")  # legal jump but non-staff gate first
+    assert (r.status_code, r.json()) == (403, {"error": "IT support engineers and admins only"})
+    r = _status(client, as_, uuid.uuid4(), "CLOSED")
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
+    assert stored(db, tid, "status") == "OPEN"
+
+
+def test_status_reopen_restarts_sla(client, db, as_):
+    created = datetime.now(UTC) - timedelta(days=90)
+    tid, _ = make_ticket(db, requester=EMP, created_at=created, status="CLOSED")
+    r = _status(client, as_, tid, "OPEN")
+    assert r.status_code == 200
+    due = r.json()["sla_due_at"]
+    assert due is not None and due > created.isoformat()
+
+
+# ---- grant-seat ----
+
+
+def _license(db, seats=5):
+    return db.scalar(
+        "INSERT INTO licenses (name, vendor, seats_total) VALUES ($1, 'V', $2) RETURNING id",
+        f"SeatApp {uuid.uuid4().hex[:6]}", seats)
+
+
+def test_grant_seat_happy_and_idempotent(client, db, as_):
+    lic = _license(db)
+    tid, _ = make_ticket(db, requester=EMP, license_id=lic)
+    r = client.post(f"{URL}/{tid}/grant-seat", headers=as_("admin"))
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "RESOLVED"
+    alloc = db.fetch_one(
+        "SELECT id FROM license_allocations WHERE license_id = $1 AND user_id = $2 AND revoked_at IS NULL",
+        lic, EMP)
+    comments = db.fetch_all("SELECT body FROM ticket_comments WHERE ticket_id = $1", tid)
+    assert len(comments) == 1 and "seat" in comments[0]["body"]
+    audit_row = db.fetch_one(
+        "SELECT diff FROM audit_logs WHERE target_id = $1 AND action = 'TICKET_SEAT_GRANTED'", tid)
+    assert audit_row["diff"]["to"] == "RESOLVED" and audit_row["diff"]["already_held"] is False
+    assert str(audit_row["diff"]["allocation_id"]) == str(alloc["id"])
+    # repeat: idempotent no-op (no second comment/allocation)
+    r2 = client.post(f"{URL}/{tid}/grant-seat", headers=as_("agent"))
+    assert r2.status_code == 200 and r2.json()["status"] == "RESOLVED"
+    assert db.scalar("SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", tid) == 1
+    assert db.scalar("SELECT COUNT(*) FROM license_allocations WHERE license_id = $1", lic) == 1
+
+
+def test_grant_seat_rejections(client, db, as_):
+    tid, _ = make_ticket(db, requester=EMP)
+    r = client.post(f"{URL}/{tid}/grant-seat", headers=as_("admin"))
+    assert (r.status_code, r.json()["error"]) == (
+        422, "ticket has no license_id — link a license before granting a seat")
+    r = client.post(f"{URL}/{tid}/grant-seat", headers=as_("emp"))
+    assert r.status_code == 403
+    closed, _ = make_ticket(db, requester=EMP, license_id=_license(db), status="CLOSED")
+    r = client.post(f"{URL}/{closed}/grant-seat", headers=as_("admin"))
+    assert (r.status_code, r.json()["error"]) == (
+        422, "ticket is closed — reopen it before granting a seat")
+    r = client.post(f"{URL}/{uuid.uuid4()}/grant-seat", headers=as_("admin"))
+    assert r.status_code == 404
+    full = _license(db, seats=0)
+    ftid, _ = make_ticket(db, requester=EMP, license_id=full)
+    r = client.post(f"{URL}/{ftid}/grant-seat", headers=as_("admin"))
+    assert r.status_code == 409

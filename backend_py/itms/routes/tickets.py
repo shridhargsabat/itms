@@ -15,14 +15,16 @@ from itms.app import Mount
 from itms.auth_ctx import ME, Principal
 from itms.db import DB, Db, Sql
 from itms.errors import AppError, not_found
-from itms.models.requests import CreateTicketRequest
+from itms.models.requests import CreateTicketRequest, UpdateTicketStatusRequest
 from itms.models.rows import Ticket
 from itms.shared import sla_rules
 from itms.shared.notify import notify
+from itms.shared.seats import allocate_seat
 from itms.shared.ticket_rules import (
     MAX_TITLE_CHARS,
     TICKET_SELECT,
     TicketListParams,
+    allowed_transitions,
     check_assignee,
     check_description_len,
     check_requester,
@@ -38,6 +40,7 @@ from itms.shared.ticket_rules import (
     push_filter_clauses,
     push_order_by,
     validate_priority_db,
+    validate_status_value,
     validate_ticket_type_db,
 )
 from itms.util import audit, push_pagination, total_header
@@ -197,3 +200,102 @@ def create_ticket_core(db: Db, actor_id, role: str, body: CreateTicketRequest) -
 def create_ticket(me: Principal = ME, body: CreateTicketRequest = json_body(CreateTicketRequest),  # noqa: B008
                   db: Db = DB):
     return JsonOut(create_ticket_core(db, me.id, me.role, body), 201)
+
+
+def apply_status_transition(db: Db, actor_id, ticket_id, new_status: str):
+    """Plain-function core of PATCH /tickets/{id}/status (Rust
+    ``apply_ticket_status_transition``), exported for the C1 portal.
+    Returns (projected ticket dict, previous status)."""
+    with db.begin() as tx:
+        current = tx.fetch_optional(
+            "SELECT status, priority, created_at FROM tickets WHERE id = $1 FOR UPDATE", ticket_id)
+        if current is None:
+            raise not_found("ticket not found")
+        old_status, old_priority, old_created_at = (
+            current["status"], current["priority"], current["created_at"])
+        if new_status == old_status:
+            raise AppError(422, f"ticket is already {old_status}")
+        if new_status not in allowed_transitions(old_status):
+            raise AppError(422, f"illegal status transition: {old_status} -> {new_status}")
+        try:
+            tx.execute("UPDATE tickets SET status = $2, updated_at = NOW() WHERE id = $1",
+                       ticket_id, new_status)
+        except psycopg.Error as e:
+            raise map_fk_violation(e) from None
+        reopened = old_status in ("CLOSED", "RESOLVED") and new_status in ("OPEN", "IN_PROGRESS")
+        sla_rules.set_sla_due(tx, ticket_id, old_priority, new_status, old_created_at, reopened)
+        audit(tx, actor_id, "TICKET_STATUS", "ticket", ticket_id,
+              {"from": old_status, "to": new_status})
+    ticket = project(Ticket, db.fetch_one(f"{TICKET_SELECT} WHERE t.id = $1", ticket_id))
+    return ticket, old_status
+
+
+@router.patch("/{id}/status")
+def update_ticket_status(me: Principal = ME, id=uuid_path("id"),  # noqa: B008
+                         body: UpdateTicketStatusRequest = json_body(UpdateTicketStatusRequest),  # noqa: B008
+                         db: Db = DB):
+    require_staff(me.role)
+    new_status = validate_status_value(body.status)
+    ticket, old_status = apply_status_transition(db, me.id, id, new_status)
+    title = f"{ticket['ticket_number']} → {new_status.replace('_', ' ')}"
+    text = (f"Status of {ticket['title']} changed from "
+            f"{old_status.replace('_', ' ')} to {new_status.replace('_', ' ')}")
+    notify(db, ticket["requester_id"], "TICKET_STATUS", title, text, "ticket", id)
+    if ticket["assignee_id"] is not None and ticket["assignee_id"] != ticket["requester_id"]:
+        notify(db, ticket["assignee_id"], "TICKET_STATUS", title, text, "ticket", id)
+    return JsonOut(ticket)
+
+
+@router.post("/{id}/grant-seat")
+def grant_ticket_seat(me: Principal = ME, id=uuid_path("id"), db: Db = DB):  # noqa: B008
+    require_staff(me.role)
+    with db.begin() as tx:
+        current = tx.fetch_optional(
+            "SELECT status, requester_id, license_id, priority, created_at "
+            "FROM tickets WHERE id = $1 FOR UPDATE", id)
+        if current is None:
+            raise not_found("ticket not found")
+        old_status = current["status"]
+        requester_id = current["requester_id"]
+        license_id = current["license_id"]
+        old_priority = current["priority"]
+        old_created_at = current["created_at"]
+        if license_id is None:
+            raise AppError(422, "ticket has no license_id — link a license before granting a seat")
+        if old_status == "CLOSED":
+            raise AppError(422, "ticket is closed — reopen it before granting a seat")
+
+        outcome, payload = allocate_seat(tx, license_id, requester_id, me.id)
+        already_held = outcome == "held"
+        allocation_id = payload if already_held else payload["id"]
+        license_name = tx.scalar("SELECT name FROM licenses WHERE id = $1", license_id)
+
+        comment_body = f"You now have a {license_name} seat. Sign in with your work account."
+        commented = False
+        if not (already_held and old_status == "RESOLVED"):
+            try:
+                tx.execute("INSERT INTO ticket_comments (ticket_id, author_id, body) VALUES ($1, $2, $3)",
+                           id, me.id, comment_body)
+            except psycopg.Error as e:
+                raise map_fk_violation(e) from None
+            commented = True
+
+        hops = {"OPEN": ("IN_PROGRESS", "RESOLVED"), "IN_PROGRESS": ("RESOLVED",)}.get(old_status, ())
+        for hop in hops:
+            try:
+                tx.execute("UPDATE tickets SET status = $2, updated_at = NOW() WHERE id = $1", id, hop)
+            except psycopg.Error as e:
+                raise map_fk_violation(e) from None
+            sla_rules.set_sla_due(tx, id, old_priority, hop, old_created_at, False)
+        final_status = hops[-1] if hops else old_status
+
+        audit(tx, me.id, "TICKET_SEAT_GRANTED", "ticket", id, {
+            "from": old_status, "to": final_status, "license_id": license_id,
+            "license_name": license_name, "allocation_id": allocation_id,
+            "already_held": already_held, "requester_id": requester_id,
+        })
+    ticket = project(Ticket, db.fetch_one(f"{TICKET_SELECT} WHERE t.id = $1", id))
+    if commented and requester_id != me.id:
+        notify(db, requester_id, "TICKET_SEAT_GRANTED", f"{ticket['ticket_number']} → RESOLVED",
+               comment_body, "ticket", id)
+    return JsonOut(ticket)
