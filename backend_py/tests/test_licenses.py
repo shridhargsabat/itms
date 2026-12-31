@@ -159,3 +159,69 @@ def test_license_alerts_buckets_and_scope(client, db, as_):
         for oid in ids.values():
             db.execute("DELETE FROM licenses WHERE id = $1", oid)
 
+
+EMP_ID = uuid.UUID("00000000-0000-0000-0000-0000000000a3")
+
+
+def test_update_license_body_validation_is_422(client, db, as_):
+    marker = uuid.uuid4().hex[:12]
+    lic = client.post(URL, headers=as_("admin"), json=_base_create(
+        name=f"lic422 license {marker}", seats_total=1)).json()
+    oid = uuid.UUID(lic["id"])
+    db.execute("INSERT INTO license_allocations (license_id, user_id) VALUES ($1, $2)", oid, EMP_ID)
+    try:
+        cases = [
+            ({"cost_per_seat": -5.0}, "cost_per_seat must be >= 0"),
+            ({"license_type": "bogus"}, "license_type must be SUBSCRIPTION, PERPETUAL or OPEN_SOURCE"),
+            ({"name": "   "}, "name is required"),
+            ({"seats_total": 0}, "cannot reduce seats below 1 assigned"),
+        ]
+        for body, message in cases:
+            r = client.patch(f"{URL}/{oid}", headers=as_("admin"), json=body)
+            assert (r.status_code, r.json()) == (422, {"error": message}), body
+        assert db.scalar("SELECT name FROM licenses WHERE id = $1", oid) == f"lic422 license {marker}"
+    finally:
+        db.execute("DELETE FROM license_allocations WHERE license_id = $1", oid)
+        db.execute("DELETE FROM audit_logs WHERE target_id = $1", oid)
+        db.execute("DELETE FROM licenses WHERE id = $1", oid)
+
+
+def test_update_and_delete_license(client, db, as_):
+    marker = uuid.uuid4().hex[:12]
+    lic = client.post(URL, headers=as_("admin"), json=_base_create(
+        name=f"upd lic {marker}", vendor="Acme", seats_total=2,
+        cost_per_seat=10.0, expiry_date="2030-06-01", notes="keep?")).json()
+    oid = uuid.UUID(lic["id"])
+    try:
+        # double_option nulls clear; single_option absent fields are kept.
+        r = client.patch(f"{URL}/{oid}", headers=as_("admin"), json={
+            "name": f"  renamed {marker} ", "vendor": None, "cost_per_seat": None,
+            "expiry_date": None, "notes": None, "currency": " usd ", "seats_total": 4})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert (body["name"], body["vendor"], body["cost_per_seat"], body["expiry_date"],
+                body["notes"], body["currency"], body["seats_total"]) == (
+            f"renamed {marker}", None, None, None, None, "USD", 4)
+        assert body["license_type"] == "SUBSCRIPTION"
+        audit_row = db.fetch_one(
+            "SELECT actor_id, diff FROM audit_logs WHERE target_id = $1 AND action = 'LICENSE_UPDATE'"
+            " ORDER BY created_at DESC LIMIT 1", oid)
+        assert str(audit_row["actor_id"]).endswith("a1")
+        assert audit_row["diff"] == {"name": f"upd lic {marker}"}
+        r = client.patch(f"{URL}/{oid}", headers=as_("admin"), json={"active": False})
+        assert r.json()["active"] is False
+        missing = client.patch(f"{URL}/{uuid.uuid4()}", headers=as_("admin"), json={"name": "x"})
+        assert (missing.status_code, missing.json()) == (404, {"error": "license not found"})
+        assert client.patch(f"{URL}/{oid}", headers=as_("emp"), json={}).status_code == 403
+        assert client.delete(f"{URL}/{oid}").status_code == 401
+        gone = client.delete(f"{URL}/{oid}", headers=as_("admin"))
+        assert gone.status_code == 204 and gone.content == b""
+        again = client.delete(f"{URL}/{oid}", headers=as_("admin"))
+        assert (again.status_code, again.json()) == (404, {"error": "license not found"})
+        assert db.fetch_one(
+            "SELECT diff FROM audit_logs WHERE target_id = $1 AND action = 'LICENSE_DELETE'", oid)["diff"] == {
+            "name": f"renamed {marker}"}
+    finally:
+        db.execute("DELETE FROM audit_logs WHERE target_id = $1", oid)
+        db.execute("DELETE FROM licenses WHERE id = $1", oid)
+

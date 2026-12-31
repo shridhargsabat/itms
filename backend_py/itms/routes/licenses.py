@@ -4,12 +4,13 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter
 from pydantic import BaseModel
+from starlette.responses import Response
 
 from itms.app import Mount
 from itms.auth_ctx import ADMIN, ME, Principal
 from itms.db import DB, Db, Sql
 from itms.errors import AppError, not_found
-from itms.models.requests import CreateLicenseRequest
+from itms.models.requests import CreateLicenseRequest, UpdateLicenseRequest
 from itms.models.rows import License, LicenseAllocation
 from itms.util import audit, escape_like, page_params, push_pagination, total_header
 from itms.wire import JsonOut, QBool, QInt, json_body, plain_uuid_path, project, query
@@ -176,3 +177,71 @@ def create_license(me: Principal = ME, body: CreateLicenseRequest = json_body(Cr
     audit(db, me.id, "LICENSE_CREATE", "license", lic["id"],
           {"name": name, "seats": lic["seats_total"], "type": lic["license_type"]})
     return JsonOut(lic, 201)
+
+
+# Slice 278-412: update, delete
+@router.patch("/{id}", dependencies=[ADMIN])
+def update_license(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
+                   body: UpdateLicenseRequest = json_body(UpdateLicenseRequest),  # noqa: B008
+                   db: Db = DB):
+    exists = db.fetch_optional("SELECT name FROM licenses WHERE id = $1", id)
+    if exists is None:
+        raise not_found("license not found")
+    if body.name is not None and not body.name.strip():
+        raise AppError(422, "name is required")
+    lt = None
+    if body.license_type is not None:
+        lt = body.license_type.strip().upper()
+        if lt not in LICENSE_TYPES:
+            raise AppError(422, "license_type must be SUBSCRIPTION, PERPETUAL or OPEN_SOURCE")
+    if body.seats_total is not None:
+        used = db.scalar(
+            "SELECT COUNT(*) FROM license_allocations WHERE license_id = $1 AND revoked_at IS NULL", id)
+        if body.seats_total < used:
+            raise AppError(422, f"cannot reduce seats below {used} assigned")
+    validate_money("cost_per_seat", body.cost_per_seat if body.given("cost_per_seat") else None)
+    validate_money("cost_total", body.cost_total if body.given("cost_total") else None)
+    validate_money("renewal_cost", body.renewal_cost if body.given("renewal_cost") else None)
+    row = db.fetch_one(
+        "UPDATE licenses SET"
+        " name = COALESCE($2, name),"
+        " vendor = CASE WHEN $3 THEN $4 ELSE COALESCE($4, vendor) END,"
+        " license_type = COALESCE($5, license_type),"
+        " seats_total = COALESCE($6, seats_total),"
+        " cost_per_seat = CASE WHEN $7 THEN $8 ELSE COALESCE($8, cost_per_seat) END,"
+        " cost_total = CASE WHEN $9 THEN $10 ELSE COALESCE($10, cost_total) END,"
+        " currency = COALESCE($11, currency),"
+        " expiry_date = CASE WHEN $12 THEN $13 ELSE COALESCE($13, expiry_date) END,"
+        " renewal_cost = CASE WHEN $14 THEN $15 ELSE COALESCE($15, renewal_cost) END,"
+        " notes = CASE WHEN $16 THEN $17 ELSE COALESCE($17, notes) END,"
+        " active = COALESCE($18, active),"
+        " updated_at = NOW()"
+        " WHERE id = $1"
+        " RETURNING id, name, vendor, license_type, seats_total,"
+        " (SELECT COUNT(*) FROM license_allocations a WHERE a.license_id = id AND a.revoked_at IS NULL) AS seats_used,"
+        " cost_per_seat, cost_total, currency, expiry_date, renewal_cost, notes, active, created_at, updated_at",
+        id,
+        None if body.name is None else body.name.strip(),
+        body.given("vendor"), body.vendor if body.given("vendor") else None,
+        lt,
+        body.seats_total,
+        body.given("cost_per_seat"), body.cost_per_seat if body.given("cost_per_seat") else None,
+        body.given("cost_total"), body.cost_total if body.given("cost_total") else None,
+        None if body.currency is None else body.currency.strip().upper(),
+        body.given("expiry_date"), body.expiry_date if body.given("expiry_date") else None,
+        body.given("renewal_cost"), body.renewal_cost if body.given("renewal_cost") else None,
+        body.given("notes"), body.notes if body.given("notes") else None,
+        body.active,
+    )
+    audit(db, me.id, "LICENSE_UPDATE", "license", id, {"name": exists["name"]})
+    return JsonOut(project(License, row))
+
+
+@router.delete("/{id}", dependencies=[ADMIN])
+def delete_license(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
+    exists = db.fetch_optional("SELECT name FROM licenses WHERE id = $1", id)
+    if exists is None:
+        raise not_found("license not found")
+    db.execute("DELETE FROM licenses WHERE id = $1", id)
+    audit(db, me.id, "LICENSE_DELETE", "license", id, {"name": exists["name"]})
+    return Response(status_code=204)
