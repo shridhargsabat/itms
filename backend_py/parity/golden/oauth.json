@@ -1,0 +1,445 @@
+{
+ "admin get agent": {
+  "body": {
+   "error": "admin only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "admin get configured": {
+  "body": {
+   "allowed_domains": [
+    "parity.example",
+    "saplind.com"
+   ],
+   "client_id": "parity-client",
+   "enabled": true,
+   "has_secret": true,
+   "provider": "google"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "admin get default": {
+  "body": {
+   "allowed_domains": [],
+   "client_id": "",
+   "enabled": false,
+   "has_secret": false,
+   "provider": "google"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "admin get emp": {
+  "body": {
+   "error": "admin only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "admin get unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "admin put bad types": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "admin put blank secret keeps": {
+  "body": {
+   "allowed_domains": [
+    "parity.example",
+    "saplind.com"
+   ],
+   "client_id": "parity-client",
+   "enabled": true,
+   "has_secret": true,
+   "provider": "google"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "admin put clear domains": {
+  "body": {
+   "allowed_domains": [],
+   "client_id": "parity-client",
+   "enabled": true,
+   "has_secret": true,
+   "provider": "google"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "admin put emp": {
+  "body": {
+   "error": "admin only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "admin put empty noop": {
+  "body": {
+   "allowed_domains": [],
+   "client_id": "",
+   "enabled": false,
+   "has_secret": false,
+   "provider": "google"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "admin put malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "admin put restore domains": {
+  "body": {
+   "allowed_domains": [
+    "parity.example",
+    "saplind.com"
+   ],
+   "client_id": "parity-client",
+   "enabled": true,
+   "has_secret": true,
+   "provider": "google"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "admin put rotate secret": {
+  "body": {
+   "allowed_domains": [
+    "parity.example",
+    "saplind.com"
+   ],
+   "client_id": "parity-client",
+   "enabled": true,
+   "has_secret": true,
+   "provider": "google"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "admin put set config": {
+  "body": {
+   "allowed_domains": [
+    "parity.example",
+    "saplind.com"
+   ],
+   "client_id": "parity-client",
+   "enabled": true,
+   "has_secret": true,
+   "provider": "google"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "admin put unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "admin wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "callback bad state": {
+  "body": null,
+  "headers": {
+   "location": "https://itms.example.com/login?error=sso_failed",
+   "set-cookie": "itms_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+  },
+  "status": 307
+ },
+ "callback bad token": {
+  "body": null,
+  "headers": {
+   "location": "https://itms.example.com/login?error=sso_failed",
+   "set-cookie": "itms_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+  },
+  "status": 307
+ },
+ "callback cookie mismatch": {
+  "body": null,
+  "headers": {
+   "location": "https://itms.example.com/login?error=sso_failed",
+   "set-cookie": "itms_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+  },
+  "status": 307
+ },
+ "callback error param": {
+  "body": null,
+  "headers": {
+   "location": "https://itms.example.com/login?error=sso_access_denied",
+   "set-cookie": "itms_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+  },
+  "status": 307
+ },
+ "callback foreign domain": {
+  "body": null,
+  "headers": {
+   "location": "https://itms.example.com/login?error=sso_failed",
+   "set-cookie": "itms_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+  },
+  "status": 307
+ },
+ "callback hostile error param": {
+  "body": null,
+  "headers": {
+   "location": "https://itms.example.com/login?error=sso_failed",
+   "set-cookie": "itms_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+  },
+  "status": 307
+ },
+ "callback inactive account": {
+  "body": null,
+  "headers": {
+   "location": "https://itms.example.com/login?error=sso_failed",
+   "set-cookie": "itms_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+  },
+  "status": 307
+ },
+ "callback jit provision": {
+  "body": null,
+  "headers": {
+   "location": "https://itms.example.com/oauth/callback?code=<hex64>",
+   "set-cookie": "itms_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+  },
+  "status": 307
+ },
+ "callback jit2 provision": {
+  "body": null,
+  "headers": {
+   "location": "https://itms.example.com/oauth/callback?code=<hex64>",
+   "set-cookie": "itms_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+  },
+  "status": 307
+ },
+ "callback missing params": {
+  "body": null,
+  "headers": {
+   "location": "https://itms.example.com/login?error=sso_failed",
+   "set-cookie": "itms_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+  },
+  "status": 307
+ },
+ "callback no email": {
+  "body": null,
+  "headers": {
+   "location": "https://itms.example.com/login?error=sso_failed",
+   "set-cookie": "itms_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+  },
+  "status": 307
+ },
+ "callback success emp": {
+  "body": null,
+  "headers": {
+   "location": "https://itms.example.com/oauth/callback?code=<hex64>",
+   "set-cookie": "itms_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+  },
+  "status": 307
+ },
+ "callback unknown empty allowlist": {
+  "body": null,
+  "headers": {
+   "location": "https://itms.example.com/login?error=sso_failed",
+   "set-cookie": "itms_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+  },
+  "status": 307
+ },
+ "callback unverified": {
+  "body": null,
+  "headers": {
+   "location": "https://itms.example.com/login?error=sso_failed",
+   "set-cookie": "itms_oauth_state=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0"
+  },
+  "status": 307
+ },
+ "callback wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "exchange empty code": {
+  "body": {
+   "error": "invalid or expired SSO code — please try signing in again"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "exchange expired code": {
+  "body": {
+   "error": "invalid or expired SSO code — please try signing in again"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "exchange inactive user": {
+  "body": {
+   "error": "account disabled — contact your administrator"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "exchange malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "exchange missing field": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "exchange ok": {
+  "body": {
+   "expires_at": "<ts>",
+   "token": "<hex64>",
+   "user": {
+    "department": "IT",
+    "email": "emp@parity.example",
+    "id": "<uuid:1>",
+    "name": "Eve Employee",
+    "role": "EMPLOYEE",
+    "theme": "opus-light"
+   }
+  },
+  "headers": {
+   "content-type": "application/json",
+   "set-cookie": "itms_session=<hex64>; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=604800"
+  },
+  "status": 200
+ },
+ "exchange padded unknown code": {
+  "body": {
+   "error": "invalid or expired SSO code — please try signing in again"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "exchange reuse code": {
+  "body": {
+   "error": "invalid or expired SSO code — please try signing in again"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "exchange unknown code": {
+  "body": {
+   "error": "invalid or expired SSO code — please try signing in again"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "exchange wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "start disabled": {
+  "body": {
+   "error": "Google SSO is not enabled — ask an administrator to configure it in Settings"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "start ok": {
+  "body": null,
+  "headers": {
+   "location": "http://127.0.0.1:18765/auth?client_id=parity-client&redirect_uri=https%3A%2F%2Fitms.example.com%2Fapi%2Fv1%2Fauth%2Foauth%2Fcallback&response_type=code&scope=openid%20email%20profile&state=<hex48>&prompt=select_account",
+   "set-cookie": "itms_oauth_state=<hex48>; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=600"
+  },
+  "status": 307
+ },
+ "start wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "status enabled": {
+  "body": {
+   "client_id_set": true,
+   "demo_enabled": true,
+   "enabled": true,
+   "provider": "google"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "status unauth default": {
+  "body": {
+   "client_id_set": false,
+   "demo_enabled": true,
+   "enabled": false,
+   "provider": "google"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "status wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
