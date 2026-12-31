@@ -1,0 +1,39 @@
+{
+  "setup_sql": [
+    "INSERT INTO assets (id, asset_tag, name, category, serial_number, status) VALUES ('00000000-0000-0000-0000-000000000d01','PARITY-CMDB-A','Alpha','SERVER','PARITY-CMDB-SNA','IN_STOCK'),('00000000-0000-0000-0000-000000000d02','PARITY-CMDB-B','Beta','SERVER','PARITY-CMDB-SNB','ASSIGNED'),('00000000-0000-0000-0000-000000000d03','PARITY-CMDB-C','Gamma','WORKSTATION','PARITY-CMDB-SNC','IN_STOCK')"
+  ],
+  "steps": [
+    {"name": "topology unauth", "method": "GET", "path": "/api/v1/cmdb/topology", "expect": 401},
+    {"name": "topology emp", "as": "emp", "method": "GET", "path": "/api/v1/cmdb/topology", "expect": 200},
+    {"name": "topology wrong method", "as": "emp", "method": "PUT", "path": "/api/v1/cmdb/topology", "json": {}, "expect": 405},
+    {"name": "impact unauth", "method": "GET", "path": "/api/v1/cmdb/impact/00000000-0000-0000-0000-000000000d01", "expect": 401},
+    {"name": "impact bad id", "as": "emp", "method": "GET", "path": "/api/v1/cmdb/impact/nope", "expect": 400},
+    {"name": "impact unknown", "as": "emp", "method": "GET", "path": "/api/v1/cmdb/impact/00000000-0000-0000-0000-000000000099", "expect": 404},
+    {"name": "impact leaf empty", "as": "emp", "method": "GET", "path": "/api/v1/cmdb/impact/00000000-0000-0000-0000-000000000d03", "expect": 200},
+    {"name": "create unauth", "method": "POST", "path": "/api/v1/cmdb/relationships", "json": {"parent_asset_id": "00000000-0000-0000-0000-000000000d01", "child_asset_id": "00000000-0000-0000-0000-000000000d02", "relationship_type": "RUNS_ON"}, "expect": 401},
+    {"name": "create emp", "as": "emp", "method": "POST", "path": "/api/v1/cmdb/relationships", "json": {"parent_asset_id": "00000000-0000-0000-0000-000000000d01", "child_asset_id": "00000000-0000-0000-0000-000000000d02", "relationship_type": "RUNS_ON"}, "expect": 403},
+    {"name": "create agent", "as": "agent", "method": "POST", "path": "/api/v1/cmdb/relationships", "json": {"parent_asset_id": "00000000-0000-0000-0000-000000000d01", "child_asset_id": "00000000-0000-0000-0000-000000000d02", "relationship_type": "RUNS_ON"}, "expect": 403},
+    {"name": "create malformed", "as": "admin", "method": "POST", "path": "/api/v1/cmdb/relationships", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 400},
+    {"name": "create no content-type", "as": "admin", "method": "POST", "path": "/api/v1/cmdb/relationships", "raw": "{}", "expect": 415},
+    {"name": "create missing field", "as": "admin", "method": "POST", "path": "/api/v1/cmdb/relationships", "json": {"relationship_type": "RUNS_ON"}, "expect": 422},
+    {"name": "create wrong type", "as": "admin", "method": "POST", "path": "/api/v1/cmdb/relationships", "json": {"parent_asset_id": 123, "child_asset_id": "00000000-0000-0000-0000-000000000d02", "relationship_type": "RUNS_ON"}, "expect": 422},
+    {"name": "create bad relationship_type", "as": "admin", "method": "POST", "path": "/api/v1/cmdb/relationships", "json": {"parent_asset_id": "00000000-0000-0000-0000-000000000d01", "child_asset_id": "00000000-0000-0000-0000-000000000d02", "relationship_type": "bad type!"}, "expect": 422},
+    {"name": "create self link", "as": "admin", "method": "POST", "path": "/api/v1/cmdb/relationships", "json": {"parent_asset_id": "00000000-0000-0000-0000-000000000d01", "child_asset_id": "00000000-0000-0000-0000-000000000d01", "relationship_type": "RUNS_ON"}, "expect": 422},
+    {"name": "create unknown asset", "as": "admin", "method": "POST", "path": "/api/v1/cmdb/relationships", "json": {"parent_asset_id": "00000000-0000-0000-0000-000000000d01", "child_asset_id": "00000000-0000-0000-0000-000000000099", "relationship_type": "RUNS_ON"}, "expect": 404},
+    {"name": "create ok", "as": "admin", "method": "POST", "path": "/api/v1/cmdb/relationships", "json": {"parent_asset_id": "00000000-0000-0000-0000-000000000d01", "child_asset_id": "00000000-0000-0000-0000-000000000d02", "relationship_type": " runs_on "}, "save": {"id0": "id"}, "expect": 201},
+    {"name": "create duplicate", "as": "admin", "method": "POST", "path": "/api/v1/cmdb/relationships", "json": {"parent_asset_id": "00000000-0000-0000-0000-000000000d01", "child_asset_id": "00000000-0000-0000-0000-000000000d02", "relationship_type": "runs_on"}, "expect": 409},
+    {"name": "create cycle two", "as": "admin", "method": "POST", "path": "/api/v1/cmdb/relationships", "json": {"parent_asset_id": "00000000-0000-0000-0000-000000000d02", "child_asset_id": "00000000-0000-0000-0000-000000000d01", "relationship_type": "RUNS_ON"}, "expect": 422},
+    {"name": "create chain ok", "as": "admin", "method": "POST", "path": "/api/v1/cmdb/relationships", "json": {"parent_asset_id": "00000000-0000-0000-0000-000000000d02", "child_asset_id": "00000000-0000-0000-0000-000000000d03", "relationship_type": "CONNECTS_TO"}, "save": {"id1": "id"}, "expect": 201},
+    {"name": "create cycle three", "as": "admin", "method": "POST", "path": "/api/v1/cmdb/relationships", "json": {"parent_asset_id": "00000000-0000-0000-0000-000000000d03", "child_asset_id": "00000000-0000-0000-0000-000000000d01", "relationship_type": "CONNECTS_TO"}, "expect": 422},
+    {"name": "topology after creates", "as": "emp", "method": "GET", "path": "/api/v1/cmdb/topology", "expect": 200},
+    {"name": "impact chain", "as": "emp", "method": "GET", "path": "/api/v1/cmdb/impact/00000000-0000-0000-0000-000000000d01", "expect": 200},
+    {"name": "delete unauth", "method": "DELETE", "path": "/api/v1/cmdb/relationships/{{id0}}", "expect": 401},
+    {"name": "delete emp", "as": "emp", "method": "DELETE", "path": "/api/v1/cmdb/relationships/{{id1}}", "expect": 403},
+    {"name": "delete bad id", "as": "admin", "method": "DELETE", "path": "/api/v1/cmdb/relationships/nope", "expect": 422},
+    {"name": "delete unknown", "as": "admin", "method": "DELETE", "path": "/api/v1/cmdb/relationships/00000000-0000-0000-0000-000000000099", "expect": 404},
+    {"name": "delete ok", "as": "admin", "method": "DELETE", "path": "/api/v1/cmdb/relationships/{{id0}}", "expect": 204},
+    {"name": "delete again", "as": "admin", "method": "DELETE", "path": "/api/v1/cmdb/relationships/{{id0}}", "expect": 404},
+    {"name": "topology after delete", "as": "emp", "method": "GET", "path": "/api/v1/cmdb/topology", "expect": 200},
+    {"name": "relationships wrong method", "as": "admin", "method": "PUT", "path": "/api/v1/cmdb/relationships", "json": {}, "expect": 405}
+  ]
+}
