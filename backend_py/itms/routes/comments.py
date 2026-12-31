@@ -293,7 +293,10 @@ def upload_attachment(request: Request,
             # uuid_path, 422 otherwise) and a server-generated uuid4; the
             # user-supplied filename never reaches a filesystem path.
             storage_key = f"{ticket_id}/{uuid.uuid4()}.bin"
-            abs_path = dir_path / storage_key
+            base_dir = dir_path.resolve()
+            abs_path = (base_dir / storage_key).resolve()
+            if not abs_path.is_relative_to(base_dir):
+                raise AppError(500, "internal server error")
             try:
                 abs_path.parent.mkdir(parents=True, exist_ok=True)  # codeql[py/path-injection]
             except OSError as e:
