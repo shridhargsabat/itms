@@ -85,3 +85,22 @@ def sort_scored(v: list[Scored]) -> list[dict]:
     # is stable; Python's sorted is too.
     ordered = sorted(v, key=lambda s: (s.due is None, s.due or date.min))
     return [s.item for s in ordered]
+
+
+def item(key, topic: str, title: str, why: str, action: str, link: str,
+         due: date | None) -> Scored:
+    return Scored(due, {
+        "key": str(key),
+        "topic": topic,
+        "title": title,
+        "why": why,
+        "action": action,
+        "link": link,
+    })
+
+
+# Rust row tuples (dict rows in Python, aliased in each SELECT):
+#   TicketRow   = (Uuid, String, String, bool, Option<DateTime<Utc>>)
+#   LicenseRow  = (Uuid, String, i32, f64, Option<NaiveDate>, String,
+#                  i64, i64, i64, Option<i32>)
+#   WarrantyRow = (Uuid, String, String, String, Option<String>, NaiveDate, i32)

@@ -4,9 +4,11 @@ from itms.routes.insights import (
     encode_query_value,
     fmt_money_currency,
     fmt_short,
+    item,
     lower_first,
     plural,
     relative_days,
+    sort_scored,
 )
 from itms.util import format_amount
 
@@ -42,3 +44,17 @@ def test_plural_and_relative_match_prototype():
     assert encode_query_value("AST 1/+") == "AST%201%2F%2B"
     assert lower_first("Uses SSO") == "uses SSO"
     assert lower_first("") == ""
+
+
+def test_sort_scored_puts_none_last():
+    def d(day):
+        return dt.date(2026, 12, day)
+
+    sorted_items = sort_scored([
+        item("none1", "APPS", "none1", "w", "a", "/x", None),
+        item("late", "APPS", "late", "w", "a", "/x", d(20)),
+        item("early", "APPS", "early", "w", "a", "/x", d(10)),
+        item("none2", "APPS", "none2", "w", "a", "/x", None),
+        item("mid", "APPS", "mid", "w", "a", "/x", d(15)),
+    ])
+    assert [i["key"] for i in sorted_items] == ["early", "mid", "late", "none1", "none2"]
