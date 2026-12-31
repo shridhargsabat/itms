@@ -244,7 +244,8 @@ def test_canned_list_create_delete(client, db, as_):
 
 
 def _ticket(db, status, title="Printer cleared", description="fixed it", ticket_type="SERVICE_REQUEST"):
-    number = "INC-KB" + uuid.uuid4().hex[:9].upper()
+    # Trailing "Z": these rows must not feed next_ticket_number's MAX-suffix scan.
+    number = "INC-KB" + uuid.uuid4().hex[:9].upper() + "Z"
     return db.scalar(
         "INSERT INTO tickets (ticket_number, title, description, ticket_type, requester_id, status) "
         "VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",

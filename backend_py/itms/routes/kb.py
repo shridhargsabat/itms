@@ -215,7 +215,7 @@ CANNED_SELECT = "SELECT id, title, body, created_by, created_at FROM canned_resp
 
 
 @router.get("/canned")
-def list_canned(db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+def list_canned(db: Db = DB):
     rows = db.fetch_all(f"{CANNED_SELECT} ORDER BY title")
     return JsonOut([project(CannedResponse, r) for r in rows])
 
