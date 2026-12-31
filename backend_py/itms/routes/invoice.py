@@ -489,3 +489,80 @@ def link_document_endpoint(doc_id=plain_uuid_path("doc_id"),  # noqa: B008
                            asset_id=plain_uuid_path("asset_id"),  # noqa: B008
                            db: Db = DB):
     return JsonOut(link_document(db, doc_id, asset_id))
+
+
+# ---------------------------------------------------------------------------
+# Task 6 (cont.): document list/download + staged delete (slice 510-641)
+# ---------------------------------------------------------------------------
+
+DOC_COLS = "id, asset_id, filename, content_type, size_bytes, storage_path, uploaded_by, created_at"
+LINKED_DELETE_MESSAGE = "document is linked to an asset — unlink it from the asset instead"
+
+
+def list_documents(db, asset_id: uuid.UUID) -> list[dict]:
+    rows = db.fetch_all(
+        f"SELECT {DOC_COLS} FROM asset_documents WHERE asset_id = $1 ORDER BY created_at DESC",
+        asset_id)
+    return [project(AssetDocument, r) for r in rows]
+
+
+def _header_value_ok(value: str) -> bool:
+    return all(c == "\t" or " " <= c <= "~" for c in value)
+
+
+def download_document(db, asset_id: uuid.UUID, doc_id: uuid.UUID) -> Response:
+    """Stream the PDF. The doc must belong to the asset in the path, otherwise 404."""
+    doc = db.fetch_optional(
+        f"SELECT {DOC_COLS} FROM asset_documents WHERE id = $1 AND asset_id = $2",
+        doc_id, asset_id)
+    if doc is None:
+        raise not_found("document not found")
+    try:
+        data = Path(doc["storage_path"]).read_bytes()
+    except OSError as e:
+        raise AppError(500, f"read: {e}") from None
+    content_type = doc["content_type"] if _header_value_ok(doc["content_type"]) else "application/pdf"
+    disposition_value = f'attachment; filename="{doc["filename"]}"'
+    disposition = disposition_value if _header_value_ok(disposition_value) else "attachment"
+    return Response(content=data, media_type=content_type,
+                    headers={"content-disposition": disposition})
+
+
+def delete_staged_document(db, actor_id: uuid.UUID, doc_id: uuid.UUID) -> None:
+    """Remove a STAGED (unlinked) document (#424). Row first, file best-effort after."""
+    row = db.fetch_optional(
+        "SELECT asset_id, storage_path, filename FROM asset_documents WHERE id = $1", doc_id)
+    if row is None:
+        raise not_found("document not found")
+    if row["asset_id"] is not None:
+        raise AppError(409, LINKED_DELETE_MESSAGE)
+    deleted = db.execute(
+        "DELETE FROM asset_documents WHERE id = $1 AND asset_id IS NULL", doc_id)
+    if deleted != 1:
+        raise AppError(409, LINKED_DELETE_MESSAGE)
+    try:
+        os.remove(row["storage_path"])
+    except OSError:
+        pass
+    audit(db, actor_id, "DOCUMENT_DELETED", "asset_document", doc_id,
+          {"via": "parse-invoice-delete", "filename": row["filename"]})
+
+
+@documents_router.get("/assets/{asset_id}/documents")
+def list_documents_endpoint(asset_id=plain_uuid_path("asset_id"), db: Db = DB):  # noqa: B008
+    return JsonOut(list_documents(db, asset_id))
+
+
+@documents_router.get("/assets/{asset_id}/documents/{doc_id}/download")
+def download_document_endpoint(asset_id=plain_uuid_path("asset_id"),  # noqa: B008
+                               doc_id=plain_uuid_path("doc_id"),  # noqa: B008
+                               db: Db = DB):
+    return download_document(db, asset_id, doc_id)
+
+
+@router.delete("/parse-invoice/{doc_id}", dependencies=[ADMIN])
+def delete_staged_document_endpoint(me: Principal = ME,  # noqa: B008
+                                    doc_id=plain_uuid_path("doc_id"),  # noqa: B008
+                                    db: Db = DB):
+    delete_staged_document(db, me.id, doc_id)
+    return Response(status_code=204)

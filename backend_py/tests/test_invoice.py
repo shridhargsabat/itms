@@ -324,3 +324,170 @@ def test_link_document_unknown_asset_is_404_not_500(client, db, as_):
         db.execute("DELETE FROM asset_documents WHERE id = $1", doc_id)
         db.execute("DELETE FROM assets WHERE id = $1", asset_id)
         db.execute("DELETE FROM users WHERE id = $1", user)
+
+
+# ── slice 510-641: documents list/download + staged delete ────────────────
+
+DOCS_URL_ASSET = "00000000-0000-0000-0000-0000000000a1"  # seeded admin (seed.sql)
+
+
+def test_asset_document_json_omits_storage_path():
+    from datetime import UTC, datetime
+
+    from itms.models.rows import AssetDocument
+    from itms.wire import project as _project
+
+    row = {
+        "id": uuid.uuid4(), "asset_id": uuid.uuid4(), "filename": "invoice.pdf",
+        "content_type": "application/pdf", "size_bytes": 1234,
+        "storage_path": "/app/uploads/documents/secret.pdf", "uploaded_by": None,
+        "created_at": datetime.now(UTC),
+    }
+    v = _project(AssetDocument, row)
+    assert "storage_path" not in v
+    assert "storagePath" not in v
+    assert v["filename"] == "invoice.pdf"
+    back = AssetDocument.model_validate(v)
+    assert back.filename == "invoice.pdf"
+
+
+def _seed_doc_user(db, marker):
+    return db.scalar(
+        "INSERT INTO users (name, email, role, department, password_hash, active) "
+        "VALUES ('Doc424 Tester', $1, 'ADMIN', 'IT', 'test-hash', TRUE) RETURNING id",
+        f"doc424-{marker}@example.com")
+
+
+def _insert_doc(db, doc_id, asset_id, filename, path_str, user):
+    db.execute(
+        "INSERT INTO asset_documents (id, asset_id, filename, content_type, size_bytes, "
+        "storage_path, uploaded_by) VALUES ($1, $2, $3, 'application/pdf', 9, $4, $5)",
+        doc_id, asset_id, filename, path_str, user)
+
+
+def test_delete_staged_document_removes_row_and_file(client, db, as_, tmp_path):
+    marker = uuid.uuid4().hex
+    user = _seed_doc_user(db, marker)
+    doc_id = uuid.uuid4()
+    path = tmp_path / f"itms_doc424_{uuid.uuid4()}.pdf"
+    path.write_bytes(b"%PDF-fake")
+    _insert_doc(db, doc_id, None, "inv424.pdf", str(path), user)
+    try:
+        r = client.delete(f"{PARSE_URL}/{doc_id}", headers=as_("admin"))
+        assert r.status_code == 204, r.text
+        assert db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM asset_documents WHERE id = $1)", doc_id) is False
+        assert not path.exists()
+        audit_row = db.fetch_one(
+            "SELECT actor_id, diff FROM audit_logs WHERE action = 'DOCUMENT_DELETED' "
+            "AND target_type = 'asset_document' AND target_id = $1", doc_id)
+        assert audit_row["actor_id"] == uuid.UUID("00000000-0000-0000-0000-0000000000a1")
+        assert audit_row["diff"]["via"] == "parse-invoice-delete"
+        assert audit_row["diff"]["filename"] == "inv424.pdf"
+        # non-admin cannot delete
+        doc2 = uuid.uuid4()
+        _insert_doc(db, doc2, None, "inv424b.pdf", str(path), user)
+        r = client.delete(f"{PARSE_URL}/{doc2}", headers=as_("emp"))
+        assert r.status_code == 403
+        db.execute("DELETE FROM asset_documents WHERE id = $1", doc2)
+    finally:
+        db.execute("DELETE FROM audit_logs WHERE target_id = $1", doc_id)
+        db.execute("DELETE FROM users WHERE id = $1", user)
+
+
+def test_delete_linked_document_is_409_and_keeps_row_and_file(client, db, as_, tmp_path):
+    marker = uuid.uuid4().hex
+    user = _seed_doc_user(db, marker)
+    asset_id = db.scalar(
+        "INSERT INTO assets (asset_tag, name, category, serial_number) "
+        "VALUES ($1, 'doc424 asset', 'LAPTOP', $2) RETURNING id",
+        f"AST424-{marker}", f"SN424-{marker}")
+    doc_id = uuid.uuid4()
+    path = tmp_path / f"itms_doc424_linked_{uuid.uuid4()}.pdf"
+    path.write_bytes(b"%PDF-fake")
+    _insert_doc(db, doc_id, asset_id, "linked424.pdf", str(path), user)
+    try:
+        r = client.delete(f"{PARSE_URL}/{doc_id}", headers=as_("admin"))
+        assert (r.status_code, r.json()) == (
+            409, {"error": "document is linked to an asset — unlink it from the asset instead"})
+        assert db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM asset_documents WHERE id = $1)", doc_id) is True
+        assert path.exists()
+    finally:
+        path.unlink(missing_ok=True)
+        db.execute("DELETE FROM asset_documents WHERE id = $1", doc_id)
+        db.execute("DELETE FROM assets WHERE id = $1", asset_id)
+        db.execute("DELETE FROM users WHERE id = $1", user)
+
+
+def test_delete_unknown_document_is_404(client, db, as_):
+    r = client.delete(f"{PARSE_URL}/{uuid.uuid4()}", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "document not found"})
+    r = client.delete(f"{PARSE_URL}/{uuid.uuid4()}")
+    assert r.status_code == 401
+
+
+def test_delete_staged_document_missing_file_still_204(client, db, as_, tmp_path):
+    marker = uuid.uuid4().hex
+    user = _seed_doc_user(db, marker)
+    doc_id = uuid.uuid4()
+    missing = tmp_path / f"itms_doc424_missing_{uuid.uuid4()}.pdf"
+    assert not missing.exists()
+    _insert_doc(db, doc_id, None, "gone424.pdf", str(missing), user)
+    try:
+        r = client.delete(f"{PARSE_URL}/{doc_id}", headers=as_("admin"))
+        assert r.status_code == 204, r.text
+        assert db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM asset_documents WHERE id = $1)", doc_id) is False
+    finally:
+        db.execute("DELETE FROM audit_logs WHERE target_id = $1", doc_id)
+        db.execute("DELETE FROM users WHERE id = $1", user)
+
+
+def test_list_and_download_documents(client, db, as_, tmp_path):
+    marker = uuid.uuid4().hex
+    user = _seed_doc_user(db, marker)
+    asset_id = db.scalar(
+        "INSERT INTO assets (asset_tag, name, category, serial_number) "
+        "VALUES ($1, 'docs asset', 'LAPTOP', $2) RETURNING id",
+        f"ASTDOC-{marker}", f"SNDOC-{marker}")
+    doc_old, doc_new = uuid.uuid4(), uuid.uuid4()
+    p_old = tmp_path / f"old_{uuid.uuid4()}.pdf"
+    p_new = tmp_path / f"new_{uuid.uuid4()}.pdf"
+    p_old.write_bytes(b"%PDF-old")
+    p_new.write_bytes(b"%PDF-new")
+    try:
+        db.execute(
+            "INSERT INTO asset_documents (id, asset_id, filename, content_type, size_bytes, "
+            "storage_path, uploaded_by, created_at) VALUES "
+            "($1, $2, 'old.pdf', 'application/pdf', 8, $3, $4, '2026-01-01T00:00:00Z'),"
+            "($5, $2, 'new.pdf', 'application/pdf', 8, $6, $4, '2026-01-02T00:00:00Z')",
+            doc_old, asset_id, str(p_old), user, doc_new, str(p_new))
+        # any authenticated user may read (emp here); unauth -> 401
+        assert client.get(f"/api/v1/assets/{asset_id}/documents").status_code == 401
+        r = client.get(f"/api/v1/assets/{asset_id}/documents", headers=as_("emp"))
+        assert r.status_code == 200, r.text
+        docs = r.json()
+        assert [d["filename"] for d in docs] == ["new.pdf", "old.pdf"]  # created_at DESC
+        assert all("storage_path" not in d and "storagePath" not in d for d in docs)
+        assert docs[0]["asset_id"] == str(asset_id)
+
+        r = client.get(f"/api/v1/assets/{asset_id}/documents/{doc_new}/download",
+                       headers=as_("emp"))
+        assert r.status_code == 200
+        assert r.content == b"%PDF-new"
+        assert r.headers["content-type"] == "application/pdf"
+        assert r.headers["content-disposition"] == 'attachment; filename="new.pdf"'
+
+        # cross-asset / unknown doc -> 404; bad path id -> 400
+        r = client.get(f"/api/v1/assets/{uuid.uuid4()}/documents/{doc_new}/download",
+                       headers=as_("emp"))
+        assert (r.status_code, r.json()) == (404, {"error": "document not found"})
+        assert client.get("/api/v1/assets/nope/documents",
+                          headers=as_("emp")).status_code == 400
+        assert client.get(f"/api/v1/assets/{asset_id}/documents/nope/download",
+                          headers=as_("emp")).status_code == 400
+    finally:
+        db.execute("DELETE FROM asset_documents WHERE asset_id = $1", asset_id)
+        db.execute("DELETE FROM assets WHERE id = $1", asset_id)
+        db.execute("DELETE FROM users WHERE id = $1", user)
