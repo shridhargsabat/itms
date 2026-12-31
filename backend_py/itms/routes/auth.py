@@ -84,6 +84,10 @@ def is_staff_role(role: str) -> bool:
     return role_tiers.is_staff(role)
 
 
+def demo_enabled_value(v: str | None) -> bool:
+    return v == "true"
+
+
 class ThemeRequest(In):
     theme: str
 
@@ -154,3 +158,18 @@ def set_theme(me: Principal = ME, body: ThemeRequest = json_body(ThemeRequest), 
         raise AppError(422, "theme must be one of: " + ", ".join(VALID_THEMES))
     db.execute("UPDATE users SET theme = $1 WHERE id = $2", theme, me.id)
     return JsonOut({"ok": True, "theme": theme})
+
+
+@public_router.post("/demo")
+def demo_login(request: Request, db: Db = DB):
+    request.app.state.attempts.public(f"demo:{client_ip(request)}")
+    settings = request.app.state.settings
+    if not settings.demo_login_enabled:
+        raise AppError(404, "demo login disabled")
+    row = db.fetch_optional(
+        "SELECT id, email, name, role, department, theme, active FROM users WHERE email = $1",
+        settings.demo_login_email.lower())
+    if row is None or not row["active"]:
+        raise AppError(404, "demo login disabled")
+    token, expires_at = issue_session(db, row["id"])
+    return _with_cookie(_session_payload(token, expires_at, row), session_set_cookie(token))

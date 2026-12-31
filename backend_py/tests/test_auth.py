@@ -1,4 +1,5 @@
 import uuid
+from pathlib import Path
 
 import pytest
 from starlette.requests import Request
@@ -15,6 +16,7 @@ from itms.security import hash_password, hash_token
 
 SEED_PW = "legacy-compat-test-pw-7"
 LOGIN_URL = "/api/v1/auth/login"
+MIGRATIONS = Path(__file__).resolve().parents[2] / "backend" / "migrations"
 
 
 def _request(headers=None):
@@ -152,12 +154,9 @@ def test_allowlist_covers_all_seventeen_modes():
 
 
 def test_default_theme_migration_is_opus_light():
-    from pathlib import Path
-
     from itms.routes.auth import is_valid_theme
 
-    sql = (Path(__file__).resolve().parents[2] / "backend" / "migrations"
-           / "0037_theme_default_opus.sql").read_text()
+    sql = (MIGRATIONS / "0037_theme_default_opus.sql").read_text()
     assert "ALTER TABLE users ALTER COLUMN theme SET DEFAULT 'opus-light'" in sql
     assert "'calm-light'" not in sql
     assert is_valid_theme("opus-light")
@@ -429,3 +428,56 @@ def test_single_proxy_chain_still_correct():
 
     assert client_ip_from("10.0.0.1", "203.0.113.9", "10.0.0.1") == "203.0.113.9"
     assert client_ip_from("10.0.0.1", "203.0.113.9", "10.0.0.0/8") == "203.0.113.9"
+
+
+# ---- slice 639-726: account throttle + demo login ----
+
+
+def test_account_bucket_trips_on_6th_failure_and_backs_off():
+    from itms.limits import Attempts
+
+    a = Attempts()
+    for _ in range(5):
+        a.account("victim@example.com")
+    with pytest.raises(AppError) as exc:
+        a.account("victim@example.com")
+    assert exc.value.status == 429
+    assert exc.value.message == "too many login attempts for this account — try again in 15 minutes"
+    len_before = len(a._hits)
+    with pytest.raises(AppError):
+        a.account("victim@example.com")
+    assert len(a._hits["acct:victim@example.com"]) > 5
+    assert len_before == 1
+    a.account("other@example.com")
+    a.clear("acct:victim@example.com")
+    a.account("victim@example.com")
+
+
+def test_demo_gate_is_default_deny_exact_true_only():
+    from itms.routes.auth import demo_enabled_value
+
+    for v in [None, "", "false", "0", "True", "TRUE", "1"]:
+        assert not demo_enabled_value(v), v
+    assert demo_enabled_value("true")
+
+
+def test_demo_login_enabled_issues_session(client, db):
+    r = client.post("/api/v1/auth/demo")
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["user"]["email"] == "demo@itms.local"
+    assert "itms_session=" + body["token"] in r.headers["set-cookie"]
+    db.execute("DELETE FROM sessions WHERE token_hash = $1", hash_token(body["token"]))
+
+
+def test_demo_login_disabled_is_404(db_url, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from itms.app import create_app
+    from itms.settings import Settings
+
+    s = Settings(database_url=db_url, migrations_dir=str(MIGRATIONS), upload_dir=str(tmp_path),
+                 demo_login_enabled=False)
+    with TestClient(create_app(s)) as c:
+        r = c.post("/api/v1/auth/demo")
+        assert (r.status_code, r.json()) == (404, {"error": "demo login disabled"})
