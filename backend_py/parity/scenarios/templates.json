@@ -1,0 +1,22 @@
+{
+  "steps": [
+    {"name": "list unauth", "method": "GET", "path": "/api/v1/templates", "expect": 401},
+    {"name": "list emp", "as": "emp", "method": "GET", "path": "/api/v1/templates", "expect": 200},
+    {"name": "list active only", "as": "emp", "method": "GET", "path": "/api/v1/templates?active_only=1", "expect": 200},
+    {"name": "list active only other value", "as": "emp", "method": "GET", "path": "/api/v1/templates?active_only=yes", "expect": 200},
+    {"name": "create unauth", "method": "POST", "path": "/api/v1/templates", "json": {"name": "PARITY-X"}, "expect": 401},
+    {"name": "create emp", "as": "emp", "method": "POST", "path": "/api/v1/templates", "json": {"name": "PARITY-X"}, "expect": 403},
+    {"name": "create emp malformed", "as": "emp", "method": "POST", "path": "/api/v1/templates", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 400},
+    {"name": "create malformed", "as": "agent", "method": "POST", "path": "/api/v1/templates", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 400},
+    {"name": "create no content-type", "as": "admin", "method": "POST", "path": "/api/v1/templates", "raw": "{}", "expect": 415},
+    {"name": "create missing name", "as": "agent", "method": "POST", "path": "/api/v1/templates", "json": {}, "expect": 422},
+    {"name": "create wrong field type", "as": "agent", "method": "POST", "path": "/api/v1/templates", "json": {"name": 123}, "expect": 422},
+    {"name": "create blank name", "as": "agent", "method": "POST", "path": "/api/v1/templates", "json": {"name": "  "}, "expect": 422},
+    {"name": "create garbage type", "as": "agent", "method": "POST", "path": "/api/v1/templates", "json": {"name": "PARITY-BADTYPE", "ticket_type": "GARBAGE"}, "expect": 422},
+    {"name": "create garbage priority", "as": "agent", "method": "POST", "path": "/api/v1/templates", "json": {"name": "PARITY-BADPRIO", "priority": "CRITICAL"}, "expect": 422},
+    {"name": "create ok", "as": "agent", "method": "POST", "path": "/api/v1/templates", "json": {"name": " PARITY-NEW ", "ticket_type": "request", "priority": "high", "description": " desc "}, "save": {"id": "id"}, "expect": 201},
+    {"name": "create duplicate", "as": "agent", "method": "POST", "path": "/api/v1/templates", "json": {"name": "PARITY-NEW"}, "expect": 409},
+    {"name": "create defaults", "as": "admin", "method": "POST", "path": "/api/v1/templates", "json": {"name": "PARITY-DEFAULTS"}, "save": {"id2": "id"}, "expect": 201},
+    {"name": "list after create", "as": "emp", "method": "GET", "path": "/api/v1/templates", "expect": 200}
+  ]
+}
