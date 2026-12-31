@@ -146,7 +146,7 @@ def test_inactive_assignee_falls_back_to_active_staff(client, db):
     staff = _create_user(db, f"staff-{uniq}", "AGENT", True)
     inactive = _create_user(db, f"inact-{uniq}", "AGENT", False)
     req = _create_user(db, f"req-{uniq}", "EMPLOYEE", True)
-    number = f"INC-7{uniq}"
+    number = f"INC-7{uniq}Z"
     tid = _create_breached_ticket(db, number, "inactive assignee case", req, inactive,
                                    "NOW() - INTERVAL '2 hours'")
 
@@ -166,7 +166,7 @@ def test_active_assignee_notified_directly_without_staff_spam(client, db):
     assignee = _create_user(db, f"asg-{uniq}", "AGENT", True)
     other_staff = _create_user(db, f"other-{uniq}", "ADMIN", True)
     req = _create_user(db, f"req-{uniq}", "EMPLOYEE", True)
-    number = f"INC-6{uniq}"
+    number = f"INC-6{uniq}Z"
     tid = _create_breached_ticket(db, number, "active assignee case", req, assignee,
                                    "NOW() - INTERVAL '2 hours'")
 

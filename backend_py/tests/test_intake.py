@@ -328,10 +328,13 @@ def _long_body(marker: str) -> str:
 
 def _make_request(db, requester, number=None, **cols):
     if number is None:
-        number = f"REQ-2026-{uuid.uuid4().int % 10**6:06d}"
+        # Small suffixes only: the requests allocator takes MAX(suffix)+1 over
+        # REQ-<year>-* on this shared DB, so a huge random suffix here breaks
+        # test_requests' request_number format assertion downstream.
+        number = f"REQ-2026-{uuid.uuid4().int % 900 + 100:06d}"
         while db.scalar("SELECT EXISTS(SELECT 1 FROM service_requests WHERE request_number = $1)",
                         number):
-            number = f"REQ-2026-{uuid.uuid4().int % 10**6:06d}"
+            number = f"REQ-2026-{uuid.uuid4().int % 900 + 100:06d}"
     catalog = db.scalar("SELECT id FROM request_catalog_items WHERE code = 'PASSWORD_RESET'")
     cols.setdefault("subject", "s")
     sql_cols = ["request_number", "catalog_item_id", *cols.keys(), "requester_id"]

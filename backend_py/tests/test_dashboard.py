@@ -43,11 +43,13 @@ def test_r4_dashboard_metrics_scoped_for_employee(client, db):
     _staff, staff_h = create_user(db, "AGENT")
     uniq = uuid.uuid4().hex
     # emp: 2 OPEN (1 HIGH overdue, 1 LOW future due)
-    make_ticket(db, f"INC-R4E{uniq}0", emp, "HIGH", "NOW() - INTERVAL '1 hour'")
-    make_ticket(db, f"INC-R4E{uniq}1", emp, "LOW", "NOW() + INTERVAL '2 days'")
+    # Trailing "Z": these rows must not feed next_ticket_number's MAX-suffix
+    # scan on the shared session DB (same convention as test_kb.py).
+    make_ticket(db, f"INC-R4E{uniq}0Z", emp, "HIGH", "NOW() - INTERVAL '1 hour'")
+    make_ticket(db, f"INC-R4E{uniq}1Z", emp, "LOW", "NOW() + INTERVAL '2 days'")
     # other: 3 OPEN HIGH overdue — must not leak into emp metrics
     for i in range(3):
-        make_ticket(db, f"INC-R4O{uniq}{i}", other, "HIGH", "NOW() - INTERVAL '1 hour'")
+        make_ticket(db, f"INC-R4O{uniq}{i}Z", other, "HIGH", "NOW() - INTERVAL '1 hour'")
 
     r = client.get(f"{URL}/metrics", headers=emp_h)
     assert r.status_code == 200
@@ -129,12 +131,12 @@ def test_r4_velocity_resolved_then_closed_counts_once(client, db):
     a = db.scalar(
         "INSERT INTO tickets (ticket_number, title, description, requester_id, status) "
         "VALUES ($1, 'r4 lg03 a', 'd', $2, 'CLOSED') RETURNING id",
-        f"INC-LG3A{uniq}", req)
+        f"INC-LG3A{uniq}Z", req)
     # Ticket B: direct OPEN->CLOSED on day-5.
     b = db.scalar(
         "INSERT INTO tickets (ticket_number, title, description, requester_id, status) "
         "VALUES ($1, 'r4 lg03 b', 'd', $2, 'CLOSED') RETURNING id",
-        f"INC-LG3B{uniq}", req)
+        f"INC-LG3B{uniq}Z", req)
     for tid, from_, to, days_ago in [
         (a, "IN_PROGRESS", "RESOLVED", 6),
         (a, "RESOLVED", "CLOSED", 5),
@@ -174,11 +176,11 @@ def test_gl_tkt_be03_velocity_scoped_for_employee(client, db):
     emp_tid = db.scalar(
         "INSERT INTO tickets (ticket_number, title, description, requester_id, ticket_type, status) "
         "VALUES ($1, 'gl be03 emp inc', 'd', $2, 'INCIDENT', 'RESOLVED') RETURNING id",
-        f"INC-BE03E{uniq}", emp)
+        f"INC-BE03E{uniq}Z", emp)
     other_tid = db.scalar(
         "INSERT INTO tickets (ticket_number, title, description, requester_id, ticket_type, status) "
         "VALUES ($1, 'gl be03 other inc', 'd', $2, 'INCIDENT', 'RESOLVED') RETURNING id",
-        f"INC-BE03O{uniq}", other)
+        f"INC-BE03O{uniq}Z", other)
     db.execute(
         "INSERT INTO tickets (ticket_number, title, description, requester_id, ticket_type, status) "
         "VALUES ($1, 'gl be03 emp req', 'd', $2, 'SERVICE_REQUEST', 'OPEN')",
