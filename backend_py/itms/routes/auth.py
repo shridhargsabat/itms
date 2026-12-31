@@ -10,6 +10,7 @@ import uuid
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from itms import role_tiers
 from itms.app import Mount
 from itms.auth_ctx import (
     ME,
@@ -71,6 +72,14 @@ VALID_THEMES = (
 
 def is_valid_theme(t: str) -> bool:
     return t in VALID_THEMES
+
+
+def is_admin_role(role: str) -> bool:
+    return role_tiers.is_admin(role)
+
+
+def is_staff_role(role: str) -> bool:
+    return role_tiers.is_staff(role)
 
 
 class ThemeRequest(In):

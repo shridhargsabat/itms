@@ -181,3 +181,130 @@ def test_set_theme_invalid_is_422_and_unauth_is_401(client, as_):
     assert r.json()["error"].endswith("opus-light, opus-dark")
     r = client.put("/api/v1/auth/theme", json={"theme": "dark"})
     assert (r.status_code, r.json()) == (401, {"error": "authentication required"})
+
+
+# ---- slice 346-488: CSRF + staff/admin gates ----
+
+
+def test_auth_source_classifies_bearer_first_then_cookie():
+    from itms.auth_ctx import auth_source
+
+    both = _request([("authorization", "Bearer x"), ("cookie", "itms_session=y")])
+    assert auth_source(both) == "bearer"
+    assert auth_source(_request([("cookie", "itms_session=y")])) == "cookie"
+    malformed = _request([("authorization", "Basic xyz"), ("cookie", "itms_session=y")])
+    assert auth_source(malformed) == "cookie"
+    assert auth_source(_request()) is None
+
+
+def test_cookie_mutation_with_matching_origin_passes():
+    from itms.auth_ctx import csrf_ok
+
+    assert csrf_ok("POST", "cookie", "https://itms.example.com", None, "itms.example.com")
+    assert csrf_ok("PUT", "cookie", "https://ITMS.example.com:443", None, "itms.example.com")
+    assert csrf_ok("PATCH", "cookie", "http://localhost:5173", None, "localhost:5173")
+    assert csrf_ok("DELETE", "cookie", None, "https://itms.example.com/tickets?page=2", "itms.example.com")
+
+
+def test_cookie_mutation_with_foreign_or_missing_origin_is_403():
+    from itms.auth_ctx import csrf_ok
+
+    for origin, referer in [
+        ("https://evil.example.com", None),
+        ("null", None),
+        ("https://itms.example.com.evil.com", None),
+        ("https://itms.example.com:8443", None),
+        (None, "https://evil.example.com/attack"),
+        (None, None),
+    ]:
+        assert not csrf_ok("POST", "cookie", origin, referer, "itms.example.com"), (origin, referer)
+
+
+def test_bearer_and_safe_methods_are_never_blocked():
+    from itms.auth_ctx import csrf_ok
+
+    assert csrf_ok("POST", "bearer", "https://evil.example.com", None, "itms.example.com")
+    assert csrf_ok("POST", "bearer", None, None, "itms.example.com")
+    assert csrf_ok("DELETE", "bearer", None, None, "itms.example.com")
+    assert csrf_ok("GET", "cookie", "https://evil.example.com", None, "itms.example.com")
+    assert csrf_ok("HEAD", "cookie", None, None, "itms.example.com")
+    assert csrf_ok("OPTIONS", "cookie", "https://evil.example.com", None, "itms.example.com")
+    assert csrf_ok("POST", None, None, None, "itms.example.com")
+
+
+def test_staff_gate_allows_admin_and_agent_only():
+    from itms.routes.auth import is_staff_role
+
+    assert is_staff_role("ADMIN")
+    assert is_staff_role("AGENT")
+    assert not is_staff_role("EMPLOYEE")
+    assert not is_staff_role("")
+    assert not is_staff_role("admin")
+    assert not is_staff_role("SUPERADMIN")
+
+
+def test_staff_gate_honours_cached_custom_role_tier():
+    from itms import role_tiers
+    from itms.routes.auth import is_staff_role
+
+    try:
+        role_tiers._cache["OPSGATE"] = "staff"
+        assert is_staff_role("OPSGATE")
+        role_tiers._cache["OPSGATE"] = "requester"
+        assert not is_staff_role("OPSGATE")
+    finally:
+        role_tiers._cache.pop("OPSGATE", None)
+    assert not is_staff_role("OPSGATE")
+
+
+def test_converted_gates_honour_cached_custom_role_tiers():
+    from itms import role_tiers
+    from itms.routes.auth import is_admin_role, is_staff_role
+
+    assert is_admin_role("ADMIN")
+    assert not is_admin_role("AGENT")
+    assert not is_admin_role("EMPLOYEE")
+    assert not is_admin_role("")
+    try:
+        role_tiers._cache["OPSGATE2"] = "admin"
+        assert is_admin_role("OPSGATE2") and is_staff_role("OPSGATE2")
+        role_tiers._cache["OPSGATE2"] = "staff"
+        assert is_staff_role("OPSGATE2") and not is_admin_role("OPSGATE2")
+    finally:
+        role_tiers._cache.pop("OPSGATE2", None)
+    assert not is_admin_role("OPSGATE2")
+
+
+def test_cookie_mutations_require_same_authority_origin_bearer_does_not(client, db):
+    uniq = uuid.uuid4().hex
+    uid = db.scalar(
+        "INSERT INTO users (name, email, role, department, password_hash, active, theme) "
+        "VALUES ($1, $2, 'EMPLOYEE', 'IT', $3, TRUE, 'light') RETURNING id",
+        f"csrf tester {uniq}", f"csrf-{uniq}@itms.local", f"test-hash-{uniq}")
+    token = f"csrf-{uniq}-{uuid.uuid4().hex}"
+    db.execute(
+        "INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, NOW() + INTERVAL '1 hour')",
+        uid, hash_token(token))
+    cookie = {"cookie": f"itms_session={token}"}
+    try:
+        def theme():
+            return db.scalar("SELECT theme FROM users WHERE id = $1", uid)
+
+        r = client.put("/api/v1/auth/theme", headers={**cookie, "origin": "https://evil.example.com"},
+                       json={"theme": "dark"})
+        assert (r.status_code, r.json()) == (403, {"error": "cross-origin request blocked"})
+        assert theme() == "light"
+        r = client.put("/api/v1/auth/theme", headers=cookie, json={"theme": "dark"})
+        assert r.status_code == 403 and theme() == "light"
+        r = client.put("/api/v1/auth/theme", headers={**cookie, "origin": "http://testserver"},
+                       json={"theme": "dark"})
+        assert r.status_code == 200 and theme() == "dark"
+        r = client.put("/api/v1/auth/theme",
+                       headers={"authorization": f"Bearer {token}", "origin": "https://evil.example.com"},
+                       json={"theme": "paper"})
+        assert r.status_code == 200 and theme() == "paper"
+        r = client.get("/api/v1/auth/me", headers={**cookie, "origin": "https://evil.example.com"})
+        assert r.status_code == 200
+    finally:
+        db.execute("DELETE FROM sessions WHERE user_id = $1", uid)
+        db.execute("DELETE FROM users WHERE id = $1", uid)
