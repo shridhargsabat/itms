@@ -19,6 +19,7 @@
     {"name": "alerts expired scope", "as": "admin", "method": "GET", "path": "/api/v1/licenses/alerts?scope=expired", "expect": 200},
     {"name": "alerts expiring scope", "as": "admin", "method": "GET", "path": "/api/v1/licenses/alerts?scope=expiring", "expect": 200},
     {"name": "alerts bad scope", "as": "admin", "method": "GET", "path": "/api/v1/licenses/alerts?scope=bogus", "expect": 422},
+    {"name": "alerts empty scope", "as": "admin", "method": "GET", "path": "/api/v1/licenses/alerts?scope=", "expect": 422},
 
     {"name": "create unauth", "method": "POST", "path": "/api/v1/licenses", "json": {}, "expect": 401},
     {"name": "create emp malformed", "as": "emp", "method": "POST", "path": "/api/v1/licenses", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 403},

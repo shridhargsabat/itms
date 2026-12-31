@@ -153,6 +153,9 @@ def test_license_alerts_buckets_and_scope(client, db, as_):
         bad = client.get(f"{URL}/alerts?scope=bogus", headers=as_("admin"))
         assert (bad.status_code, bad.json()) == (
             422, {"error": "scope must be all, expired or expiring"})
+        empty = client.get(f"{URL}/alerts?scope=", headers=as_("admin"))
+        assert (empty.status_code, empty.json()) == (
+            422, {"error": "scope must be all, expired or expiring"})
         assert client.get(f"{URL}/alerts", headers=as_("emp")).status_code == 403
         assert client.get(f"{URL}/alerts").status_code == 401
     finally:

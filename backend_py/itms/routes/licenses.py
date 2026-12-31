@@ -96,7 +96,7 @@ LICENSE_TYPES = ("SUBSCRIPTION", "PERPETUAL", "OPEN_SOURCE")
 
 @router.get("/alerts", dependencies=[ADMIN])
 def license_alerts(params: AlertsQuery = query(AlertsQuery), db: Db = DB):  # noqa: B008
-    scope = params.scope or "all"
+    scope = params.scope if params.scope is not None else "all"
     if scope not in ("all", "expired", "expiring"):
         raise AppError(422, "scope must be all, expired or expiring")
     expired = [

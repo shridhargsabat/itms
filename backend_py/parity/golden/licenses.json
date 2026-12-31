@@ -17,6 +17,15 @@
   },
   "status": 403
  },
+ "alerts empty scope": {
+  "body": {
+   "error": "scope must be all, expired or expiring"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
  "alerts expired scope": {
   "body": {
    "expired": [
