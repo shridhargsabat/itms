@@ -11,7 +11,9 @@
     "INSERT INTO license_allocations (license_id, user_id, assigned_at, revoked_at) SELECT id, '00000000-0000-0000-0000-0000000000a2', NOW(), NULL FROM licenses WHERE name = 'B09 Lic'",
     "INSERT INTO license_allocations (license_id, user_id, assigned_at, revoked_at) SELECT id, '00000000-0000-0000-0000-0000000000a2', NOW() - INTERVAL '70 days', NOW() - INTERVAL '1 day' FROM licenses WHERE name = 'B09 Lic'",
     "INSERT INTO license_allocations (license_id, user_id, assigned_at, revoked_at) SELECT id, '00000000-0000-0000-0000-0000000000a3', NOW(), NULL FROM licenses WHERE name = 'B09 Lic Over'",
-    "INSERT INTO license_allocations (license_id, user_id, assigned_at, revoked_at) SELECT id, '00000000-0000-0000-0000-0000000000a4', NOW(), NULL FROM licenses WHERE name = 'B09 Lic Over'"
+    "INSERT INTO license_allocations (license_id, user_id, assigned_at, revoked_at) SELECT id, '00000000-0000-0000-0000-0000000000a4', NOW(), NULL FROM licenses WHERE name = 'B09 Lic Over'",
+    "WITH ev AS (INSERT INTO onboarding_events (event_type, person_name, person_email, start_date) VALUES ('OFFBOARDING', 'B09 Late', 'b09-late@example.com', CURRENT_DATE - 1), ('OFFBOARDING', 'B09 Complete', 'b09-complete@example.com', CURRENT_DATE - 5), ('OFFBOARDING', 'B09 Progress', 'b09-prog@example.com', CURRENT_DATE + 5), ('ONBOARDING', 'B09 Joiner', 'b09-joiner@example.com', CURRENT_DATE - 2) RETURNING id, person_name) INSERT INTO onboarding_tasks (event_id, title, category, status) SELECT id, 'b09 task', 'ASSET', 'PENDING' FROM ev WHERE person_name = 'B09 Late' UNION ALL SELECT id, 'b09 task', 'LICENSE', 'PENDING' FROM ev WHERE person_name = 'B09 Late' UNION ALL SELECT id, 'b09 task', 'ACCESS', 'DONE' FROM ev WHERE person_name = 'B09 Late' UNION ALL SELECT id, 'b09 task', 'OTHER', 'PENDING' FROM ev WHERE person_name = 'B09 Late' UNION ALL SELECT id, 'b09 task', 'RETURN', 'DONE' FROM ev WHERE person_name = 'B09 Late' UNION ALL SELECT id, 'b09 task', 'ASSET', 'DONE' FROM ev WHERE person_name = 'B09 Complete' UNION ALL SELECT id, 'b09 task', 'OTHER', 'PENDING' FROM ev WHERE person_name = 'B09 Progress'",
+    "INSERT INTO discovered_apps (name, purpose, uses_ai, users_count, monthly_cost, risk, risk_note, status, owner_id) VALUES ('B09 High App', 'B09 purpose', TRUE, 7, 10, 'HIGH', 'B09 concern', 'NEW', '00000000-0000-0000-0000-0000000000a3'), ('B09 Med App', 'B09 purpose', FALSE, 3, 20, 'MEDIUM', 'B09 concern', 'IN_REVIEW', NULL), ('B09 Low App', 'B09 purpose', FALSE, 1, 5, 'LOW', 'B09 concern', 'APPROVED', NULL)"
   ],
   "steps": [
     {"name": "repeat unauth", "method": "GET", "path": "/api/v1/reports/repeat-incidents", "expect": 401},
@@ -39,6 +41,10 @@
     {"name": "replacement-plan ok", "as": "agent", "method": "GET", "path": "/api/v1/reports/replacement-plan", "expect": 200},
     {"name": "replacement-plan admin", "as": "admin", "method": "GET", "path": "/api/v1/reports/replacement-plan", "expect": 200},
     {"name": "license-usage ok", "as": "agent", "method": "GET", "path": "/api/v1/reports/license-usage", "expect": 200},
-    {"name": "license-usage admin", "as": "admin", "method": "GET", "path": "/api/v1/reports/license-usage", "expect": 200}
+    {"name": "license-usage admin", "as": "admin", "method": "GET", "path": "/api/v1/reports/license-usage", "expect": 200},
+    {"name": "leaver-check ok", "as": "agent", "method": "GET", "path": "/api/v1/reports/leaver-check", "expect": 200},
+    {"name": "leaver-check admin", "as": "admin", "method": "GET", "path": "/api/v1/reports/leaver-check", "expect": 200},
+    {"name": "app-risk ok", "as": "agent", "method": "GET", "path": "/api/v1/reports/app-risk", "expect": 200},
+    {"name": "app-risk admin", "as": "admin", "method": "GET", "path": "/api/v1/reports/app-risk", "expect": 200}
   ]
 }

@@ -347,6 +347,85 @@ def test_b3_reports_suite_rules(client, db, as_):
     saves = [r[8] for r in lu["rows"]]
     assert all(a >= b for a, b in itertools.pairwise(saves)), "could-save desc"
 
+    # ── onboarding: Late / Complete / In progress + ONBOARDING decoy.
+    late_name = f"B3 Late {marker}"
+    late_id = db.scalar(
+        "INSERT INTO onboarding_events (event_type, person_name, person_email, start_date) "
+        "VALUES ('OFFBOARDING', $1, $2, CURRENT_DATE - 1) RETURNING id",
+        late_name, f"b3-late-{marker}@example.com")
+    for cat, status in [
+        ("ASSET", "PENDING"), ("LICENSE", "PENDING"), ("ACCESS", "DONE"),
+        ("OTHER", "PENDING"), ("OTHER", "PENDING"), ("RETURN", "DONE"),
+    ]:
+        db.execute(
+            "INSERT INTO onboarding_tasks (event_id, title, category, status) VALUES ($1, $2, $3, $4)",
+            late_id, f"b3 task {marker}", cat, status)
+    complete_name = f"B3 Complete {marker}"
+    complete_id = db.scalar(
+        "INSERT INTO onboarding_events (event_type, person_name, person_email, start_date) "
+        "VALUES ('OFFBOARDING', $1, $2, CURRENT_DATE - 5) RETURNING id",
+        complete_name, f"b3-complete-{marker}@example.com")
+    db.execute(
+        "INSERT INTO onboarding_tasks (event_id, title, category, status) VALUES ($1, 'b3 done', 'ASSET', 'DONE')",
+        complete_id)
+    prog_name = f"B3 Progress {marker}"
+    prog_id = db.scalar(
+        "INSERT INTO onboarding_events (event_type, person_name, person_email, start_date) "
+        "VALUES ('OFFBOARDING', $1, $2, CURRENT_DATE + 5) RETURNING id",
+        prog_name, f"b3-prog-{marker}@example.com")
+    db.execute(
+        "INSERT INTO onboarding_tasks (event_id, title, category, status) VALUES ($1, 'b3 pend', 'OTHER', 'PENDING')",
+        prog_id)
+    joiner_name = f"B3 Joiner {marker}"
+    db.execute(
+        "INSERT INTO onboarding_events (event_type, person_name, person_email, start_date) "
+        "VALUES ('ONBOARDING', $1, $2, CURRENT_DATE - 2)",
+        joiner_name, f"b3-joiner-{marker}@example.com")
+
+    # ══ leaver-check ══
+    yesterday = db.scalar("SELECT (CURRENT_DATE - 1)::text")
+    lc = _b3_call(client, as_, "leaver-check")
+    assert lc["group"] == "People"
+    late_row = _b3_find(lc, 0, late_name)
+    assert late_row == [late_name, yesterday, 1, 1, 2, "Late"], \
+        "ASSET open 1, LICENSE open 1 (ACCESS done), OTHER+RETURN open 2 (RETURN done)"
+    complete_row = _b3_find(lc, 0, complete_name)
+    assert complete_row[2:] == [0, 0, 0, "Complete"]
+    prog_row = _b3_find(lc, 0, prog_name)
+    assert prog_row[5] == "In progress"
+    assert all(r[0] != joiner_name for r in lc["rows"]), "ONBOARDING excluded"
+    assert "left with steps still open." in lc["summary"], lc["summary"]
+
+    # ══ app-risk ══ (baseline measured before seeding the apps)
+    base_apps = _b3_call(client, as_, "app-risk")
+    base_waiting = sum(1 for r in base_apps["rows"] if r[5] in ("NEW", "IN_REVIEW"))
+    high_name = f"B3 High {marker}"
+    med_name = f"B3 Med {marker}"
+    low_name = f"B3 Low {marker}"
+    for name, risk, status, ai, owner in [
+        (high_name, "HIGH", "NEW", True, employee),
+        (med_name, "MEDIUM", "IN_REVIEW", False, None),
+        (low_name, "LOW", "APPROVED", False, None),
+    ]:
+        db.execute(
+            "INSERT INTO discovered_apps (name, purpose, uses_ai, users_count, monthly_cost, "
+            "risk, risk_note, status, owner_id) VALUES ($1, 'B3 purpose', $2, 7, 10, $3, 'B3 concern', $4, $5)",
+            name, ai, risk, status, owner)
+    apr = _b3_call(client, as_, "app-risk")
+    assert apr["group"] == "Software"
+
+    def _pos(needle):
+        return next(i for i, r in enumerate(apr["rows"]) if r[0] == needle)
+
+    assert _pos(high_name) < _pos(med_name) < _pos(low_name), "HIGH→MEDIUM→LOW"
+    hrow = apr["rows"][_pos(high_name)]
+    assert hrow == [high_name, "B3 purpose", "Yes", "HIGH", "B3 concern",
+                    "NEW", 7, 120.0, emp_name], "yearly = monthly 10 × 12, owner resolved"
+    lrow2 = apr["rows"][_pos(low_name)]
+    assert lrow2[2] == "No"
+    assert lrow2[8] is None, "ownerless stays null"
+    assert apr["summary"] == f"{base_waiting + 2} of {len(base_apps['rows']) + 3} apps still need a decision."
+
     # ── cleanup (marker-scoped)
     db.execute("DELETE FROM audit_logs WHERE target_id IN "
                "(SELECT id FROM tickets WHERE ticket_number LIKE $1)", f"%{marker}%")

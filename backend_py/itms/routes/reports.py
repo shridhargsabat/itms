@@ -228,9 +228,9 @@ def run_report(db: Db, id: str, days: int):
     if id == "license-usage":
         return license_usage(db)
     if id == "leaver-check":
-        return leaver_check(db)  # noqa: F821
+        return leaver_check(db)
     if id == "app-risk":
-        return app_risk(db)  # noqa: F821
+        return app_risk(db)
     raise not_found("unknown report")
 
 
@@ -521,5 +521,95 @@ def license_usage(db: Db):
             col("Could save", "money"),
         ],
         [b[0] for b in built],
+        summary,
+    )
+
+
+def leaver_check(db: Db):
+    rows_data = db.fetch_all(
+        "SELECT e.person_name AS person_name, e.start_date AS start_date, "
+        "(COUNT(*) FILTER (WHERE t.status <> 'DONE' AND t.category = 'ASSET'))::int8 AS assets, "
+        "(COUNT(*) FILTER (WHERE t.status <> 'DONE' AND t.category IN ('LICENSE', 'ACCESS')))::int8 AS access, "
+        "(COUNT(*) FILTER (WHERE t.status <> 'DONE' "
+        "                    AND t.category NOT IN ('ASSET', 'LICENSE', 'ACCESS')))::int8 AS other "
+        "FROM onboarding_events e LEFT JOIN onboarding_tasks t ON t.event_id = e.id "
+        "WHERE e.event_type = 'OFFBOARDING' "
+        "GROUP BY e.id, e.person_name, e.start_date "
+        "ORDER BY e.start_date ASC NULLS LAST, e.person_name ASC, e.id ASC")
+    today = datetime.now(UTC).date()
+    late = 0
+    rows = []
+    for r in rows_data:
+        open_count = r["assets"] + r["access"] + r["other"]
+        if open_count == 0:
+            result = "Complete"
+        elif r["start_date"] is not None and r["start_date"] < today:
+            late += 1
+            result = "Late"
+        else:
+            result = "In progress"
+        rows.append([
+            r["person_name"],
+            date_cell(r["start_date"]),
+            r["assets"],
+            r["access"],
+            r["other"],
+            result,
+        ])
+    if late > 0:
+        summary = f"{plural(late, 'person has', 'people have')} left with steps still open."
+    else:
+        summary = "Nobody has left with steps still open."
+    return (
+        [
+            col("Person", "text"),
+            col("Last day", "date"),
+            col("Assets to collect", "number"),
+            col("Access to remove", "number"),
+            col("Other steps", "number"),
+            col("Result", "text"),
+        ],
+        rows,
+        summary,
+    )
+
+
+def app_risk(db: Db):
+    rows_data = db.fetch_all(
+        "SELECT a.name AS name, a.purpose AS purpose, a.uses_ai AS uses_ai, a.risk AS risk, "
+        "a.risk_note AS risk_note, a.status AS status, a.users_count AS users_count, "
+        "(a.monthly_cost::double precision * 12) AS yearly, u.name AS owner "
+        "FROM discovered_apps a LEFT JOIN users u ON u.id = a.owner_id "
+        "ORDER BY CASE a.risk WHEN 'HIGH' THEN 0 WHEN 'MEDIUM' THEN 1 ELSE 2 END ASC, "
+        "         a.name ASC, a.id ASC")
+    waiting = sum(1 for r in rows_data if r["status"] in ("NEW", "IN_REVIEW"))
+    rows = [
+        [
+            r["name"],
+            r["purpose"],
+            "Yes" if r["uses_ai"] else "No",
+            r["risk"],
+            r["risk_note"],
+            r["status"],
+            r["users_count"],
+            r["yearly"],
+            r["owner"],
+        ]
+        for r in rows_data
+    ]
+    summary = f"{waiting} of {len(rows)} apps still need a decision."
+    return (
+        [
+            col("App", "text"),
+            col("Purpose", "text"),
+            col("Uses AI", "text"),
+            col("Risk", "text"),
+            col("Concern", "text"),
+            col("Decision", "text"),
+            col("People", "number"),
+            col("Yearly spend", "money"),
+            col("Owner", "text"),
+        ],
+        rows,
         summary,
     )
