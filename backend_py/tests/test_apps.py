@@ -105,6 +105,47 @@ def test_name_money_and_count_validation():
         assert exc.value.message == "monthly_cost must be >= 0"
 
 
+def test_empty_string_owner_parses_as_none_and_patch_clear_semantics():
+    from itms.routes.apps import CreateAppRequest, UpdateAppRequest
+
+    # Create: "" owner (cleared select) -> None, not a 422 UUID error.
+    # (model_validate_json mirrors Rust's serde_json::from_value.)
+    create = CreateAppRequest.model_validate_json('{"name": "Acme", "owner_id": ""}')
+    assert create.owner_id is None
+
+    owner = uuid.UUID(int=9)
+    create = CreateAppRequest.model_validate_json(
+        json.dumps({"name": "Acme", "owner_id": str(owner)}))
+    assert create.owner_id == owner
+
+    # Patch: absent = unchanged (not given), null/"" = given (clear).
+    patch = UpdateAppRequest.model_validate_json('{"status": "APPROVED"}')
+    assert not patch.given("owner_id")
+    patch = UpdateAppRequest.model_validate_json('{"owner_id": ""}')
+    assert patch.given("owner_id") and patch.owner_id is None
+    patch = UpdateAppRequest.model_validate_json('{"owner_id": null}')
+    assert patch.given("owner_id") and patch.owner_id is None
+    patch = UpdateAppRequest.model_validate_json(
+        json.dumps({"owner_id": str(owner)}))
+    assert patch.given("owner_id") and patch.owner_id == owner
+
+
+def test_create_validation_is_422_before_db(client, as_):
+    base = {"name": "ok app"}
+    cases = [
+        ({**base, "name": "  "}, "name is required"),
+        ({**base, "risk": "CRITICAL"}, "risk must be one of HIGH, MEDIUM, LOW"),
+        ({**base, "status": "PENDING"},
+         "status must be one of NEW, IN_REVIEW, APPROVED, BLOCKED"),
+        ({**base, "monthly_cost": -1.0}, "monthly_cost must be >= 0"),
+        ({**base, "users_count": -2}, "users_count must be >= 0"),
+        ({**base, "currency": "US"}, "currency must be a 3-letter code"),
+    ]
+    for body, message in cases:
+        r = client.post(URL, headers=as_("agent"), json=body)
+        assert (r.status_code, r.json()) == (422, {"error": message}), body
+
+
 def test_app_serializes_snake_case():
     ts = datetime(2026, 1, 1, tzinfo=UTC)
     app = DiscoveredApp(

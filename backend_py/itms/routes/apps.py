@@ -7,12 +7,12 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from itms.app import Mount
-from itms.auth_ctx import STAFF
+from itms.auth_ctx import ME, STAFF, Principal
 from itms.db import DB, Db, Sql
 from itms.errors import AppError, not_found
 from itms.models.requests import normalize_currency_code
-from itms.util import escape_like, page_params, push_pagination, total_header
-from itms.wire import JsonOut, QInt, project, query, uuid_path
+from itms.util import audit, escape_like, page_params, push_pagination, total_header
+from itms.wire import I32, BlankUuid, In, JsonOut, QInt, json_body, project, query, uuid_path
 
 router = APIRouter()
 MOUNTS = [Mount("/apps", router)]
@@ -45,6 +45,37 @@ class AppListQuery(BaseModel):
     status: str | None = None
     limit: QInt | None = None
     offset: QInt | None = None
+
+
+class CreateAppRequest(In):
+    name: str
+    purpose: str | None = None
+    uses_ai: bool = False
+    users_count: I32 | None = None
+    monthly_cost: float | None = None
+    currency: str | None = None
+    source: str | None = None
+    risk: str | None = None
+    risk_note: str | None = None
+    status: str | None = None
+    # "" from a cleared select = None (empty_string_as_none_uuid)
+    owner_id: BlankUuid = None
+
+
+class UpdateAppRequest(In):
+    name: str | None = None
+    purpose: str | None = None
+    uses_ai: bool | None = None
+    users_count: I32 | None = None
+    monthly_cost: float | None = None
+    # Absent/empty = unchanged (never clearable to empty).
+    currency: str | None = None
+    source: str | None = None
+    risk: str | None = None
+    risk_note: str | None = None
+    status: str | None = None
+    # Double-option: absent = unchanged, explicit null/"" = clear owner.
+    owner_id: BlankUuid = None
 
 
 # Slice 166-292: validation helpers (pulled forward: push_app_filters needs status)
@@ -153,3 +184,26 @@ def get_app(id=uuid_path("id"), db: Db = DB):  # noqa: B008 - FastAPI Depends-in
     if row is None:
         raise not_found("app not found")
     return JsonOut(project(DiscoveredApp, row))
+
+
+@router.post("", dependencies=[STAFF])
+def create_app(me: Principal = ME, body: CreateAppRequest = json_body(CreateAppRequest), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    name = validate_name(body.name)
+    risk = validate_risk(body.risk)
+    status = validate_status(body.status)
+    users_count = validate_users_count(body.users_count)
+    monthly_cost = validate_monthly_cost(body.monthly_cost)
+    currency = validate_currency(body.currency)
+    ensure_owner_exists(db, body.owner_id)
+    row = db.fetch_one(
+        "INSERT INTO discovered_apps "
+        "(name, purpose, uses_ai, users_count, monthly_cost, currency, source, risk, risk_note, status, owner_id) "
+        "VALUES ($1, $2, $3, $4, CAST($5 AS NUMERIC(12,2)), $6, $7, $8, $9, $10, $11) "
+        "RETURNING id, name, purpose, uses_ai, users_count, monthly_cost::double precision AS monthly_cost, "
+        "currency, source, risk, risk_note, status, owner_id, created_at, updated_at",
+        name, (body.purpose or "").strip(), body.uses_ai, users_count, monthly_cost,
+        currency, clean_source(body.source), risk, (body.risk_note or "").strip(),
+        status, body.owner_id)
+    audit(db, me.id, "APP_CREATED", "discovered_app", row["id"],
+          {"name": row["name"], "status": row["status"], "risk": row["risk"]})
+    return JsonOut(project(DiscoveredApp, row), 201)

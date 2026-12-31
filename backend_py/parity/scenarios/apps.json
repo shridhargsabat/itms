@@ -8,6 +8,23 @@
     {"name": "get unauth", "method": "GET", "path": "/api/v1/apps/00000000-0000-0000-0000-0000000000ff", "expect": 401},
     {"name": "get emp", "as": "emp", "method": "GET", "path": "/api/v1/apps/00000000-0000-0000-0000-0000000000ff", "expect": 403},
     {"name": "get bad id", "as": "agent", "method": "GET", "path": "/api/v1/apps/nope", "expect": 422},
-    {"name": "get missing", "as": "agent", "method": "GET", "path": "/api/v1/apps/00000000-0000-0000-0000-0000000000ff", "expect": 404}
+    {"name": "get missing", "as": "agent", "method": "GET", "path": "/api/v1/apps/00000000-0000-0000-0000-0000000000ff", "expect": 404},
+    {"name": "create unauth", "method": "POST", "path": "/api/v1/apps", "json": {}, "expect": 401},
+    {"name": "create emp", "as": "emp", "method": "POST", "path": "/api/v1/apps", "json": {"name": "ParityApp"}, "expect": 403},
+    {"name": "create malformed", "as": "agent", "method": "POST", "path": "/api/v1/apps", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 400},
+    {"name": "create no content-type", "as": "agent", "method": "POST", "path": "/api/v1/apps", "raw": "{}", "expect": 415},
+    {"name": "create missing field", "as": "agent", "method": "POST", "path": "/api/v1/apps", "json": {}, "expect": 422},
+    {"name": "create blank name", "as": "agent", "method": "POST", "path": "/api/v1/apps", "json": {"name": "  "}, "expect": 422},
+    {"name": "create bad risk", "as": "agent", "method": "POST", "path": "/api/v1/apps", "json": {"name": "X", "risk": "CRITICAL"}, "expect": 422},
+    {"name": "create bad status", "as": "agent", "method": "POST", "path": "/api/v1/apps", "json": {"name": "X", "status": "PENDING"}, "expect": 422},
+    {"name": "create bad monthly_cost", "as": "agent", "method": "POST", "path": "/api/v1/apps", "json": {"name": "X", "monthly_cost": -1.0}, "expect": 422},
+    {"name": "create bad users_count", "as": "agent", "method": "POST", "path": "/api/v1/apps", "json": {"name": "X", "users_count": -2}, "expect": 422},
+    {"name": "create bad currency", "as": "agent", "method": "POST", "path": "/api/v1/apps", "json": {"name": "X", "currency": "US"}, "expect": 422},
+    {"name": "create bogus owner", "as": "agent", "method": "POST", "path": "/api/v1/apps", "json": {"name": "X", "owner_id": "00000000-0000-0000-0000-0000000000ff"}, "expect": 422},
+    {"name": "create ok", "as": "agent", "method": "POST", "path": "/api/v1/apps", "json": {"name": "ParityApp", "purpose": "team chat", "uses_ai": true, "users_count": 7, "monthly_cost": 12.5, "risk": "high", "risk_note": "stores prompts", "owner_id": "00000000-0000-0000-0000-0000000000a3"}, "save": {"aid": "id"}, "expect": 201},
+    {"name": "create ok empty owner", "as": "agent", "method": "POST", "path": "/api/v1/apps", "json": {"name": "ParityApp2", "owner_id": "", "currency": "usd"}, "save": {"aid2": "id"}, "expect": 201},
+    {"name": "get created", "as": "agent", "method": "GET", "path": "/api/v1/apps/{{aid}}", "expect": 200},
+    {"name": "list search", "as": "agent", "method": "GET", "path": "/api/v1/apps?search=ParityApp&limit=1&offset=0", "expect": 200},
+    {"name": "list search filtered out", "as": "agent", "method": "GET", "path": "/api/v1/apps?search=ParityApp&status=BLOCKED", "expect": 200}
   ]
 }
