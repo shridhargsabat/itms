@@ -209,3 +209,150 @@ def ocr_page(api_key: str | None, png_path: Path, endpoint: str,
     if not content.strip():
         raise AppError(502, "OCR returned empty text")
     return normalize(content)
+
+
+# ---------------------------------------------------------------------------
+# Task 4: pure-LLM line-split + field extraction (slice 223-358)
+# ---------------------------------------------------------------------------
+
+def ocr_pdf(api_key: str | None, pdf_path: Path,
+            transport: httpx.BaseTransport | None = None) -> str:
+    """Rasterize all pages, OCR each, concatenate.
+
+    The page temp dir is removed on EVERY path (R3-OPS-29, #292).
+    """
+    pages = rasterize_pages(pdf_path)
+    dir_path = pages[0].parent if pages else None
+    parts: list[str] = []
+    try:
+        for p in pages:
+            parts.append(ocr_page(api_key, p, OPENCODE_GO_URL, transport=transport))
+    finally:
+        if dir_path is not None:
+            shutil.rmtree(dir_path, ignore_errors=True)
+    return " ".join(parts)
+
+
+EXTRACT_SYSTEM_PROMPT = (
+    "You extract IT asset line-items from invoice text. "
+    "Return ONLY a JSON array. Each element: {"
+    '"name": string|null, "serialNumber": string|null, "category": string|null, '
+    '"unitCost": number|null, "purchaseDate": "YYYY-MM-DD"|null, '
+    '"warrantyExpiry": "YYYY-MM-DD"|null, "vendorGuess": string|null, '
+    '"confidence": {"name":0..1,"serialNumber":0..1,"category":0..1,'
+    '"unitCost":0..1,"purchaseDate":0..1,"warrantyExpiry":0..1}}. '
+    "Category must be one of: LAPTOP, DESKTOP, SERVER, NETWORK_DEVICE, MONITOR, LICENSE (or null). "
+    "Put each invoice line-item in a separate array element. No prose, no markdown fences."
+)
+
+
+def get_str(obj: dict, key: str) -> str | None:
+    v = obj.get(key)
+    if isinstance(v, str) and v and v != "null":
+        return v
+    return None
+
+
+def parse_drafts_json(content: str) -> list[dict] | None:
+    """Best-effort tolerant parse of the model's JSON, allowing a leading/trailing ```json fence."""
+    if not content.strip():
+        return None
+    trimmed = content.strip()
+    while trimmed.startswith("```json"):
+        trimmed = trimmed[len("```json"):]
+    while trimmed.startswith("```"):
+        trimmed = trimmed[len("```"):]
+    while trimmed.endswith("```"):
+        trimmed = trimmed[:-len("```")]
+    trimmed = trimmed.strip()
+    try:
+        v = json.loads(trimmed)
+    except ValueError:
+        return None
+    if not isinstance(v, list):
+        return None
+    out: list[dict] = []
+    for item in v:
+        if not isinstance(item, dict):
+            return None
+        conf = item.get("confidence", {})
+        raw_cost = item.get("unitCost")
+        unit_cost = (
+            float(raw_cost)
+            if isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool)
+            else None
+        )
+        draft: dict = {
+            "name": get_str(item, "name"),
+            "serialNumber": get_str(item, "serialNumber"),
+            "category": get_str(item, "category"),
+            "unitCost": unit_cost,
+            "purchaseDate": get_str(item, "purchaseDate"),
+            "warrantyExpiry": get_str(item, "warrantyExpiry"),
+        }
+        vendor_guess = get_str(item, "vendorGuess")
+        if vendor_guess is not None:
+            draft["vendorGuess"] = vendor_guess
+        draft["confidence"] = conf
+        out.append(draft)
+    return out
+
+
+def _completion_content(parsed: object) -> str:
+    if isinstance(parsed, dict):
+        choices = parsed.get("choices")
+        if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+            message = choices[0].get("message")
+            if isinstance(message, dict) and isinstance(message.get("content"), str):
+                return message["content"]
+    return ""
+
+
+def extract_items(api_key: str | None, text: str, endpoint: str,
+                  transport: httpx.BaseTransport | None = None) -> list[dict]:
+    """Ask the model to split the invoice text into line items as strict JSON.
+
+    Runs at most 2 attempts (initial + one retry); on persistent failure
+    returns the ``parse_error`` message, never a regex guess.
+    """
+    key = configured_opencode_key(api_key)
+    if key is None:
+        raise AppError(503, "invoice parsing not configured: OPENCODE_GO_API_KEY is not set")
+    try:
+        client = _http_client(transport)
+    except Exception as e:  # noqa: BLE001 - Rust maps client-build failure to 500
+        raise AppError(500, f"http client: {e}") from None
+    instructions = [
+        EXTRACT_SYSTEM_PROMPT,
+        f"{EXTRACT_SYSTEM_PROMPT} AGAIN: output ONLY the raw JSON array. No text around it.",
+    ]
+    with client:
+        for instruction in instructions:
+            body = {
+                "model": DEFAULT_MODEL,
+                "messages": [
+                    {"role": "system", "content": instruction},
+                    {"role": "user", "content": text},
+                ],
+                "max_tokens": 4000,
+                "temperature": 0.0,
+            }
+            try:
+                resp = client.post(
+                    endpoint, json=body,
+                    headers={"Authorization": f"Bearer {key}",
+                             SESSION_HEADER: SESSION_VALUE})
+                raw = resp.text
+            except httpx.HTTPError as e:
+                raise AppError(502, f"opencode go unreachable: {e}") from None
+            if not resp.is_success:
+                raise AppError(
+                    502, f"parse upstream {_status_text(resp.status_code)}: {truncate(raw, 300)}")
+            try:
+                parsed = json.loads(raw)
+            except ValueError:
+                raise AppError(502, "parse upstream invalid JSON") from None
+            drafts = parse_drafts_json(_completion_content(parsed))
+            if drafts is not None:
+                return drafts
+    raise AppError(422, "Couldn't auto-extract this invoice")

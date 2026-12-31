@@ -11,9 +11,12 @@ from itms.llm import SESSION_HEADER, SESSION_VALUE
 from itms.routes.invoice import (
     _PARSE_SEMAPHORE,
     configured_opencode_key,
+    extract_items,
     extract_text,
     normalize,
     ocr_page,
+    ocr_pdf,
+    parse_drafts_json,
     truncate,
 )
 
@@ -81,11 +84,14 @@ def test_empty_opencode_key_counts_as_not_configured():
 
 
 def test_empty_key_gates_at_503_without_upstream_call():
-    # ocr_page gates before any network call, exactly like extract_items.
     with pytest.raises(AppError) as e:
-        ocr_page("", Path("unused.png"), "http://127.0.0.1:1/v1/chat/completions")
+        extract_items("", "invoice text", "http://127.0.0.1:1/v1/chat/completions")
     assert e.value.status == 503
-    assert e.value.message == "OCR not configured: OPENCODE_GO_API_KEY is not set"
+    assert e.value.message == "invoice parsing not configured: OPENCODE_GO_API_KEY is not set"
+    with pytest.raises(AppError) as e2:
+        ocr_page("", Path("unused.png"), "http://127.0.0.1:1/v1/chat/completions")
+    assert e2.value.status == 503
+    assert e2.value.message == "OCR not configured: OPENCODE_GO_API_KEY is not set"
 
 
 def test_ocr_page_sends_session_header_and_default_model(tmp_path):
@@ -121,6 +127,98 @@ def test_parse_semaphore_caps_concurrency_at_two():
     finally:
         _PARSE_SEMAPHORE.release()
         _PARSE_SEMAPHORE.release()
-    # temp dir hygiene for rasterize failures is asserted in slice 2's
-    # test_failed_ocr_leaves_no_temp_dir.
-    assert Path(tempfile.gettempdir()).exists()
+
+
+# ── slice 223-358 ─────────────────────────────────────────────────────────
+
+def test_parse_drafts_json_plain_array():
+    inp = ('[{"name":"Dell Latitude 5440","serialNumber":"SN-X","category":"LAPTOP",'
+           '"unitCost":125000,"purchaseDate":"2026-01-15","warrantyExpiry":null,'
+           '"vendorGuess":null,"confidence":{"name":1.0,"serialNumber":1.0}}]')
+    drafts = parse_drafts_json(inp)
+    assert drafts is not None and len(drafts) == 1
+    assert drafts[0]["name"] == "Dell Latitude 5440"
+    assert drafts[0]["category"] == "LAPTOP"
+    assert drafts[0]["unitCost"] == 125000.0
+    assert drafts[0]["purchaseDate"] == "2026-01-15"
+    assert drafts[0]["warrantyExpiry"] is None
+    assert "vendorGuess" not in drafts[0]
+    assert drafts[0]["confidence"] == {"name": 1.0, "serialNumber": 1.0}
+
+
+def test_parse_drafts_json_accepts_fenced_output():
+    inp = '```json\n[{"name":"HP EliteBook","serialNumber":"SN-HP-2","category":"DESKTOP"}]\n```'
+    drafts = parse_drafts_json(inp)
+    assert drafts is not None and len(drafts) == 1
+    assert drafts[0]["name"] == "HP EliteBook"
+    assert drafts[0]["confidence"] == {}
+
+
+def test_parse_drafts_json_rejects_wrong_shape_and_prose():
+    assert parse_drafts_json("just prose no json") is None
+    assert parse_drafts_json('{"not":"an array"}') is None
+    assert parse_drafts_json("") is None
+
+
+def test_parse_drafts_json_multi_item():
+    inp = ('[{"name":"Laptop A","serialNumber":"S1","category":"LAPTOP","confidence":{}},'
+           '{"name":"Monitor B","serialNumber":"S2","category":"MONITOR","confidence":{}}]')
+    drafts = parse_drafts_json(inp)
+    assert drafts is not None and len(drafts) == 2
+    assert [d["name"] for d in drafts] == ["Laptop A", "Monitor B"]
+
+
+def test_extract_items_sends_session_header_and_default_model():
+    content = ('[{"name":"Dell Latitude 5440","serialNumber":"SN-X","category":"LAPTOP",'
+               '"unitCost":125000,"purchaseDate":"2026-01-15","warrantyExpiry":null,'
+               '"vendorGuess":null,"confidence":{"name":1.0}}]')
+    captured: list[httpx.Request] = []
+    transport = _capturing_transport(content, captured)
+    drafts = extract_items("sk-test", "invoice text", "http://mock.test/v1/chat/completions",
+                           transport=transport)
+    assert len(drafts) == 1
+    assert drafts[0]["name"] == "Dell Latitude 5440"
+    assert len(captured) == 1
+    request = captured[0]
+    assert request.headers[SESSION_HEADER] == SESSION_VALUE
+    body = json.loads(request.content)
+    assert body["model"] == "mimo-v2.6-flash"
+    assert body["temperature"] == 0.0
+    assert body["max_tokens"] == 4000
+    assert body["messages"][1] == {"role": "user", "content": "invoice text"}
+
+
+def test_extract_items_retries_once_then_parse_error():
+    contents = iter(["prose, not json", "still prose"])
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": next(contents)}}]})
+
+    transport = httpx.MockTransport(handler)
+    with pytest.raises(AppError) as e:
+        extract_items("sk-test", "invoice text", "http://mock.test/v1/chat/completions",
+                      transport=transport)
+    assert e.value.status == 422
+    assert e.value.message == "Couldn't auto-extract this invoice"
+    assert len(captured) == 2
+    second = json.loads(captured[1].content)
+    assert second["messages"][0]["content"].endswith(
+        "AGAIN: output ONLY the raw JSON array. No text around it.")
+
+
+def test_failed_ocr_leaves_no_temp_dir(tmp_path):
+    temp = Path(tempfile.gettempdir())
+
+    def ocr_dirs() -> set[str]:
+        return {p.name for p in temp.iterdir() if p.name.startswith("itms_ocr_")}
+
+    before = ocr_dirs()
+    missing = Path(tempfile.gettempdir()) / f"itms_missing_{uuid.uuid4()}.pdf"
+    assert not missing.exists()
+    with pytest.raises(AppError):
+        ocr_pdf(None, missing)
+    leaked = ocr_dirs() - before
+    assert not leaked, f"leaked temp dirs: {leaked}"
