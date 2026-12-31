@@ -224,7 +224,7 @@ def run_report(db: Db, id: str, days: int):
     if id == "asset-register":
         return asset_register(db)
     if id == "replacement-plan":
-        return replacement_plan(db)  # noqa: F821
+        return replacement_plan(db)
     if id == "license-usage":
         return license_usage(db)  # noqa: F821
     if id == "leaver-check":
@@ -406,6 +406,49 @@ def asset_register(db: Db):
             col("Bought", "date"),
             col("Price", "money"),
             col("Cover ends", "date"),
+        ],
+        rows,
+        summary,
+    )
+
+
+def replacement_plan(db: Db):
+    rows_data = db.fetch_all(
+        "SELECT a.asset_tag AS asset_tag, a.name AS name, u.name AS owner, a.expected_eol AS expected_eol, "
+        "CASE WHEN a.warranty_expiry IS NULL THEN NULL "
+        "     WHEN a.warranty_expiry < CURRENT_DATE THEN 'Expired' "
+        "     WHEN a.warranty_expiry <= CURRENT_DATE + 90 THEN 'Ending soon' "
+        "     ELSE 'Covered' END AS cover, "
+        "a.unit_cost::double precision AS unit_cost "
+        "FROM assets a LEFT JOIN users u ON u.id = a.assigned_to_user_id "
+        "WHERE a.status <> 'RETIRED' AND a.expected_eol IS NOT NULL "
+        "  AND a.expected_eol <= (CURRENT_DATE + INTERVAL '12 months')::date "
+        "ORDER BY a.expected_eol ASC, a.asset_tag ASC")
+    total_cost = sum(r["unit_cost"] for r in rows_data if r["unit_cost"] is not None)
+    rows = [
+        [
+            r["asset_tag"],
+            r["name"],
+            r["owner"],
+            date_cell(r["expected_eol"]),
+            r["cover"],
+            opt_money(r["unit_cost"]),
+        ]
+        for r in rows_data
+    ]
+    if not rows:
+        summary = "No device is due for replacement."
+    else:
+        summary = (f"{plural(len(rows), 'device', 'devices')} to replace. "
+                   f"They cost {money_str(total_cost)} when bought.")
+    return (
+        [
+            col("Tag", "text"),
+            col("Name", "text"),
+            col("Assigned to", "text"),
+            col("Replace by", "date"),
+            col("Cover", "text"),
+            col("Price when bought", "money"),
         ],
         rows,
         summary,

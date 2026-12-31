@@ -295,6 +295,31 @@ def test_b3_reports_suite_rules(client, db, as_):
     assert a2[8] is None, "cover null stays null"
     assert "including retired ones." in ar["summary"], ar["summary"]
 
+    # ══ replacement-plan ══
+    # Baseline = the same eligible set minus this test's seeded tags
+    # (Rust measures it via the endpoint before seeding the assets).
+    base_replace_cost = db.scalar(
+        "SELECT COALESCE(SUM(COALESCE(unit_cost, 0)), 0)::double precision FROM assets "
+        "WHERE status <> 'RETIRED' AND expected_eol IS NOT NULL "
+        "AND expected_eol <= (CURRENT_DATE + INTERVAL '12 months')::date "
+        "AND asset_tag NOT LIKE $1", f"%{marker}%")
+    base_replace_len = db.scalar(
+        "SELECT COUNT(*) FROM assets WHERE status <> 'RETIRED' AND expected_eol IS NOT NULL "
+        "AND expected_eol <= (CURRENT_DATE + INTERVAL '12 months')::date "
+        "AND asset_tag NOT LIKE $1", f"%{marker}%")
+    rp = _b3_call(client, as_, "replacement-plan")
+    assert rp["group"] == "Devices"
+    r1 = _b3_find(rp, 0, tag1)
+    assert r1[2] == emp_name
+    assert r1[4] == "Covered", "warranty +200d > 90d"
+    assert r1[5] == 1200.0
+    assert all(r[0] != tag2 for r in rp["rows"]), "RETIRED excluded"
+    assert all(r[0] != tag3 for r in rp["rows"]), "eol >12mo excluded"
+    expected_summary = (
+        f"{'1 device' if base_replace_len + 1 == 1 else f'{base_replace_len + 1} devices'} "
+        f"to replace. They cost {money_str(base_replace_cost + 1200.0)} when bought.")
+    assert rp["summary"] == expected_summary
+
     # ── cleanup (marker-scoped)
     db.execute("DELETE FROM audit_logs WHERE target_id IN "
                "(SELECT id FROM tickets WHERE ticket_number LIKE $1)", f"%{marker}%")

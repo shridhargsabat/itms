@@ -29,6 +29,8 @@
     {"name": "problem-types ok", "as": "agent", "method": "GET", "path": "/api/v1/reports/problem-types?days=28", "expect": 200},
     {"name": "problem-types 7d", "as": "agent", "method": "GET", "path": "/api/v1/reports/problem-types?days=7", "expect": 200},
     {"name": "asset-register ok", "as": "agent", "method": "GET", "path": "/api/v1/reports/asset-register", "expect": 200},
-    {"name": "asset-register admin", "as": "admin", "method": "GET", "path": "/api/v1/reports/asset-register", "expect": 200}
+    {"name": "asset-register admin", "as": "admin", "method": "GET", "path": "/api/v1/reports/asset-register", "expect": 200},
+    {"name": "replacement-plan ok", "as": "agent", "method": "GET", "path": "/api/v1/reports/replacement-plan", "expect": 200},
+    {"name": "replacement-plan admin", "as": "admin", "method": "GET", "path": "/api/v1/reports/replacement-plan", "expect": 200}
   ]
 }
