@@ -1,0 +1,724 @@
+{
+ "cookie claim no origin": {
+  "body": {
+   "error": "cross-origin request blocked"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "coverage bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "coverage created vendor": {
+  "body": {
+   "active_tickets": 0,
+   "amc_expiry": null,
+   "by_category": [],
+   "by_department": [],
+   "by_location": [],
+   "claims_replacement": 0,
+   "claims_total": 0,
+   "total_assets": 0,
+   "unassigned_department": 0,
+   "unassigned_location": 0,
+   "vendor_id": "<uuid:2>",
+   "vendor_name": "PARITY-VENDOR-2"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "coverage seeded vendor": {
+  "body": {
+   "active_tickets": 1,
+   "amc_expiry": "2027-03-31",
+   "by_category": [
+    {
+     "category": "CUSTOM_X",
+     "count": 1,
+     "label": "CUSTOM_X"
+    },
+    {
+     "category": "LAPTOP",
+     "count": 1,
+     "label": "Laptop"
+    }
+   ],
+   "by_department": [
+    {
+     "count": 1,
+     "department": "DESIGN"
+    }
+   ],
+   "by_location": [
+    {
+     "count": 1,
+     "label": "PARITY-SITE / HQ / Rack",
+     "location_id": "<uuid:4>"
+    }
+   ],
+   "claims_replacement": 1,
+   "claims_total": 2,
+   "total_assets": 2,
+   "unassigned_department": 1,
+   "unassigned_location": 1,
+   "vendor_id": "<uuid:1>",
+   "vendor_name": "PARITY-COV"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "coverage unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "coverage unknown": {
+  "body": {
+   "error": "vendor not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "create claim blank issue": {
+  "body": {
+   "error": "issue description is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create claim blank uuids ok": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "created_at": "<ts>",
+   "id": "<uuid:9>",
+   "issue": "blank ids",
+   "outcome": null,
+   "replacement": false,
+   "ticket_id": null,
+   "ticket_number": null,
+   "vendor_id": "<uuid:1>",
+   "vendor_name": "PARITY-COV"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create claim emp": {
+  "body": {
+   "error": "IT support engineers and admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create claim malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create claim missing fields": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create claim no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create claim ok": {
+  "body": {
+   "asset_id": "<uuid:6>",
+   "asset_name": "cov asset 1",
+   "asset_tag": "PARITY-COV-AST-1",
+   "created_at": "<ts>",
+   "id": "<uuid:10>",
+   "issue": "parity claim",
+   "outcome": "fixed",
+   "replacement": true,
+   "ticket_id": "<uuid:8>",
+   "ticket_number": "PARITY-COV-1",
+   "vendor_id": "<uuid:1>",
+   "vendor_name": "PARITY-COV"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create claim unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "create claim unknown asset": {
+  "body": {
+   "error": "asset not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create claim unknown ticket": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create claim unknown vendor": {
+  "body": {
+   "error": "vendor not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create vendor blank": {
+  "body": {
+   "error": "vendor name is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create vendor duplicate": {
+  "body": {
+   "error": "vendor name already exists"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "create vendor emp": {
+  "body": {
+   "error": "IT support engineers and admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create vendor emp malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create vendor malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create vendor missing name": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create vendor name too long bytes": {
+  "body": {
+   "error": "vendor name too long (max 120)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create vendor no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create vendor ok": {
+  "body": {
+   "amc_expiry": "2027-03-31",
+   "contact_email": null,
+   "contact_name": "Jo",
+   "contact_phone": null,
+   "created_at": "<ts>",
+   "id": "<uuid:2>",
+   "name": "PARITY-VENDOR",
+   "support_link": null,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create vendor second": {
+  "body": {
+   "amc_expiry": null,
+   "contact_email": null,
+   "contact_name": null,
+   "contact_phone": null,
+   "created_at": "<ts>",
+   "id": "<uuid:3>",
+   "name": "PARITY-VENDOR-3",
+   "support_link": null,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create vendor unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "create vendor wrong type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "delete claim again": {
+  "body": {
+   "error": "claim not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete claim agent": {
+  "body": {
+   "error": "admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete claim bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "delete claim ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete claim unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "delete claim unknown": {
+  "body": {
+   "error": "claim not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete vendor again": {
+  "body": {
+   "error": "vendor not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete vendor agent": {
+  "body": {
+   "error": "admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete vendor bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "delete vendor ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete vendor unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "delete vendor unknown": {
+  "body": {
+   "error": "vendor not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "list claims bad limit": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "list claims bad vendor id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "list claims by asset": {
+  "body": [
+   {
+    "asset_id": "<uuid:6>",
+    "asset_name": "cov asset 1",
+    "asset_tag": "PARITY-COV-AST-1",
+    "created_at": "<ts>",
+    "id": "<uuid:10>",
+    "issue": "parity claim",
+    "outcome": "fixed",
+    "replacement": true,
+    "ticket_id": "<uuid:8>",
+    "ticket_number": "PARITY-COV-1",
+    "vendor_id": "<uuid:1>",
+    "vendor_name": "PARITY-COV"
+   },
+   {
+    "asset_id": "<uuid:6>",
+    "asset_name": "cov asset 1",
+    "asset_tag": "PARITY-COV-AST-1",
+    "created_at": "<ts>",
+    "id": "<uuid:7>",
+    "issue": "cov issue 1",
+    "outcome": null,
+    "replacement": true,
+    "ticket_id": "<uuid:8>",
+    "ticket_number": "PARITY-COV-1",
+    "vendor_id": "<uuid:1>",
+    "vendor_name": "PARITY-COV"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "2"
+  },
+  "status": 200
+ },
+ "list claims emp": {
+  "body": [
+   {
+    "asset_id": null,
+    "asset_name": null,
+    "asset_tag": null,
+    "created_at": "<ts>",
+    "id": "<uuid:5>",
+    "issue": "cov issue 2",
+    "outcome": null,
+    "replacement": false,
+    "ticket_id": null,
+    "ticket_number": null,
+    "vendor_id": "<uuid:1>",
+    "vendor_name": "PARITY-COV"
+   },
+   {
+    "asset_id": "<uuid:6>",
+    "asset_name": "cov asset 1",
+    "asset_tag": "PARITY-COV-AST-1",
+    "created_at": "<ts>",
+    "id": "<uuid:7>",
+    "issue": "cov issue 1",
+    "outcome": null,
+    "replacement": true,
+    "ticket_id": "<uuid:8>",
+    "ticket_number": "PARITY-COV-1",
+    "vendor_id": "<uuid:1>",
+    "vendor_name": "PARITY-COV"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "2"
+  },
+  "status": 200
+ },
+ "list claims seeded vendor page1": {
+  "body": [
+   {
+    "asset_id": null,
+    "asset_name": null,
+    "asset_tag": null,
+    "created_at": "<ts>",
+    "id": "<uuid:5>",
+    "issue": "cov issue 2",
+    "outcome": null,
+    "replacement": false,
+    "ticket_id": null,
+    "ticket_number": null,
+    "vendor_id": "<uuid:1>",
+    "vendor_name": "PARITY-COV"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "2"
+  },
+  "status": 200
+ },
+ "list claims seeded vendor page2": {
+  "body": [
+   {
+    "asset_id": "<uuid:6>",
+    "asset_name": "cov asset 1",
+    "asset_tag": "PARITY-COV-AST-1",
+    "created_at": "<ts>",
+    "id": "<uuid:7>",
+    "issue": "cov issue 1",
+    "outcome": null,
+    "replacement": true,
+    "ticket_id": "<uuid:8>",
+    "ticket_number": "PARITY-COV-1",
+    "vendor_id": "<uuid:1>",
+    "vendor_name": "PARITY-COV"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "2"
+  },
+  "status": 200
+ },
+ "list claims unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "list claims vendor and asset": {
+  "body": [
+   {
+    "asset_id": "<uuid:6>",
+    "asset_name": "cov asset 1",
+    "asset_tag": "PARITY-COV-AST-1",
+    "created_at": "<ts>",
+    "id": "<uuid:10>",
+    "issue": "parity claim",
+    "outcome": "fixed",
+    "replacement": true,
+    "ticket_id": "<uuid:8>",
+    "ticket_number": "PARITY-COV-1",
+    "vendor_id": "<uuid:1>",
+    "vendor_name": "PARITY-COV"
+   },
+   {
+    "asset_id": "<uuid:6>",
+    "asset_name": "cov asset 1",
+    "asset_tag": "PARITY-COV-AST-1",
+    "created_at": "<ts>",
+    "id": "<uuid:7>",
+    "issue": "cov issue 1",
+    "outcome": null,
+    "replacement": true,
+    "ticket_id": "<uuid:8>",
+    "ticket_number": "PARITY-COV-1",
+    "vendor_id": "<uuid:1>",
+    "vendor_name": "PARITY-COV"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "2"
+  },
+  "status": 200
+ },
+ "list vendors emp": {
+  "body": [
+   {
+    "amc_expiry": "2027-03-31",
+    "contact_email": null,
+    "contact_name": null,
+    "contact_phone": null,
+    "created_at": "<ts>",
+    "id": "<uuid:1>",
+    "name": "PARITY-COV",
+    "support_link": null,
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list vendors unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "update vendor bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "update vendor blank": {
+  "body": {
+   "error": "vendor name is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "update vendor duplicate": {
+  "body": {
+   "error": "vendor name already exists"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "update vendor emp": {
+  "body": {
+   "error": "IT support engineers and admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "update vendor malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "update vendor no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "update vendor ok": {
+  "body": {
+   "amc_expiry": null,
+   "contact_email": "a@b.c",
+   "contact_name": null,
+   "contact_phone": null,
+   "created_at": "<ts>",
+   "id": "<uuid:2>",
+   "name": "PARITY-VENDOR-2",
+   "support_link": null,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "update vendor unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "update vendor unknown": {
+  "body": {
+   "error": "vendor not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "wrong method claims get by id": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "wrong method vendors": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
