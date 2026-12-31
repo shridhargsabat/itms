@@ -150,3 +150,90 @@ def update_catalog_item(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B
     audit(db, me.id, "CATALOG_UPDATE", "request_catalog_item", id,
           {"code": current["code"], "name": current["name"]})
     return JsonOut(project(CatalogItem, row))
+
+
+# ── requests ───────────────────────────────────────────────────────────────
+
+
+class RequestQuery(BaseModel):
+    mine: QBool | None = None
+    status: str | None = None
+    assignee: str | None = None  # "me" | "unassigned" | uuid
+    pending: QBool | None = None  # approval queue
+    search: str | None = None
+    limit: QInt | None = None
+    offset: QInt | None = None
+
+
+def parse_assignee_filter(a: str):
+    """R3-OPS-01: `me` | `unassigned` | uuid; anything else is a 422 so
+    untrusted text never reaches SQL."""
+    if a == "me":
+        return "me"
+    if a == "unassigned":
+        return "unassigned"
+    parsed = _parse_uuid(a)
+    if parsed is None:
+        raise AppError(422, "invalid assignee")
+    return parsed
+
+
+def push_request_filters(qb: Sql, q: RequestQuery, role: str, actor_id: uuid.UUID) -> None:
+    """R3-OPS-01: shared WHERE builder for data + count queries. Every
+    caller-controlled value is bound."""
+    is_agent = role_tiers.is_staff(role)
+    show_all = is_agent and q.mine is not True and q.pending is not True
+    qb.push(" WHERE 1 = 1")
+    if not show_all and q.pending is not True:
+        qb.push(" AND r.requester_id = ").bind(actor_id)
+    if q.mine is True:
+        qb.push(" AND r.requester_id = ").bind(actor_id)
+    if q.status is not None:
+        if q.status not in REQUEST_STATUSES:
+            raise AppError(422, "invalid status")
+        qb.push(" AND r.status = ").bind(q.status)
+    if q.pending is True:
+        qb.push(" AND r.status = 'SUBMITTED' AND c.approval_required = TRUE")
+    if q.assignee is not None:
+        parsed = parse_assignee_filter(q.assignee)
+        if parsed == "me":
+            qb.push(" AND r.assignee_id = ").bind(actor_id)
+        elif parsed == "unassigned":
+            qb.push(" AND r.assignee_id IS NULL")
+        else:
+            qb.push(" AND r.assignee_id = ").bind(parsed)
+    if q.search is not None:
+        pat = f"%{escape_like(q.search)}%"
+        qb.push(" AND (r.request_number ILIKE ").bind(pat).push(" ESCAPE '\\'")
+        qb.push(" OR r.subject ILIKE ").bind(pat).push(" ESCAPE '\\'")
+        qb.push(" OR u.name ILIKE ").bind(pat).push(" ESCAPE '\\'")
+        qb.push(" OR c.name ILIKE ").bind(pat).push(" ESCAPE '\\'")
+        qb.push(")")
+
+
+@router.get("")
+def list_requests(me: Principal = ME, params: RequestQuery = query(RequestQuery), db: Db = DB):  # noqa: B008
+    is_agent = role_tiers.is_staff(me.role)
+    if params.pending is True and not is_agent:
+        return JsonOut([], headers=total_header(0))
+    qb = Sql(REQUEST_SELECT)
+    cqb = Sql(COUNT_SELECT)
+    push_request_filters(qb, params, me.role, me.id)
+    push_request_filters(cqb, params, me.role, me.id)
+    total = db.scalar(cqb.text, *cqb.args)
+    qb.push(" ORDER BY r.created_at DESC")
+    limit, offset = page_params(params.limit, params.offset)
+    push_pagination(qb, 100 if limit is None else limit, offset)
+    rows = db.fetch_all(qb.text, *qb.args)
+    return JsonOut([project(ServiceRequest, r) for r in rows], headers=total_header(total))
+
+
+@router.get("/{id}")
+def get_request(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
+    row = db.fetch_optional(f"{REQUEST_SELECT} WHERE r.id = $1", id)
+    if row is None:
+        raise not_found("request not found")
+    req = project(ServiceRequest, row)
+    if row["requester_id"] != me.id and not role_tiers.is_staff(me.role):
+        raise AppError(403, "not your request")
+    return JsonOut({"request": req})

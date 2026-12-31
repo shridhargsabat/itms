@@ -1,6 +1,14 @@
 import uuid
 
+import pytest
+
+from itms.db import Sql
+from itms.errors import AppError
+from itms.routes.requests import REQUEST_SELECT, RequestQuery, push_request_filters
+
 URL = "/api/v1/requests"
+EMP = uuid.UUID("00000000-0000-0000-0000-0000000000a3")
+AGENT = uuid.UUID("00000000-0000-0000-0000-0000000000a2")
 
 
 def _catalog_body(code, **kw):
@@ -92,3 +100,133 @@ def test_catalog_update_fields_and_description_clear(client, db, as_):
     assert (r.status_code, r.json()) == (404, {"error": "catalog item not found"})
     assert client.patch(f"{URL}/catalog/nope", headers=as_("admin"),
                         json={"name": "x"}).status_code == 400
+
+
+def _filtered_sql(q, role="EMPLOYEE", actor=EMP):
+    qb = Sql(REQUEST_SELECT)
+    push_request_filters(qb, q, role, actor)
+    return qb.text
+
+
+def test_search_injection_never_reaches_sql_text():
+    actor = uuid.uuid4()
+    for payload in ["' OR '1'='1", "'; DROP TABLE users; --", "%_\\", "me'--"]:
+        sql = _filtered_sql(RequestQuery(search=payload), actor=actor)
+        assert payload not in sql, f"payload leaked into SQL: {sql}"
+    sql = _filtered_sql(RequestQuery(search="' OR '1'='1"), actor=actor)
+    assert "' OR '" not in sql
+
+
+def test_assignee_garbage_rejected_with_422():
+    actor = uuid.uuid4()
+    for bad in ["' OR '1'='1", "not-a-uuid", "", "me ", "NULL"]:
+        with pytest.raises(AppError) as exc:
+            push_request_filters(Sql(REQUEST_SELECT), RequestQuery(assignee=bad), "ADMIN", actor)
+        assert exc.value.status == 422, bad
+        assert exc.value.message == "invalid assignee"
+
+
+def test_assignee_literals_and_uuid_accepted():
+    actor = uuid.uuid4()
+    other = uuid.uuid4()
+    sql = _filtered_sql(RequestQuery(assignee="me"), role="ADMIN", actor=actor)
+    assert "r.assignee_id = $" in sql
+    sql = _filtered_sql(RequestQuery(assignee="unassigned"), role="ADMIN", actor=actor)
+    assert "r.assignee_id IS NULL" in sql
+    sql = _filtered_sql(RequestQuery(assignee=str(other)), role="ADMIN", actor=actor)
+    assert "r.assignee_id = $" in sql
+    assert str(other) not in sql
+
+
+def test_invalid_status_filter_is_422(client, as_):
+    with pytest.raises(AppError) as exc:
+        push_request_filters(Sql(REQUEST_SELECT), RequestQuery(status="BOGUS"), "ADMIN", uuid.uuid4())
+    assert exc.value.status == 422 and exc.value.message == "invalid status"
+    r = client.get(f"{URL}?status=BOGUS", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (422, {"error": "invalid status"})
+
+
+def _seed_request(db, subject, requester=EMP, approval=False, status=None, assignee=None):
+    code = "SEED" + uuid.uuid4().hex[:12].upper()
+    item = db.scalar(
+        "INSERT INTO request_catalog_items (code, name, active, approval_required) "
+        "VALUES ($1, 'seed item', TRUE, $2) RETURNING id", code, approval)
+    number = "REQ-SEED-" + uuid.uuid4().hex[:12]
+    kw = {}
+    if status:
+        kw["status"] = status
+    return db.scalar(
+        "INSERT INTO service_requests (request_number, catalog_item_id, requester_id, subject, "
+        "assignee_id, status) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+        number, item, requester, subject, assignee, status or "SUBMITTED")
+
+
+def test_injection_search_returns_no_rows_but_legit_search_works(client, db, as_):
+    marker = "r3p1" + uuid.uuid4().hex[:8]
+    _seed_request(db, f"{marker} alpha laptop")
+    _seed_request(db, f"{marker} beta monitor")
+    r = client.get(f"{URL}?search=' OR '1'='1", headers=as_("emp"))
+    assert r.status_code == 200 and r.headers["x-total-count"] == "0" and r.json() == []
+    r = client.get(f"{URL}?search={marker} alpha", headers=as_("emp"))
+    assert r.headers["x-total-count"] == "1" and len(r.json()) == 1
+
+
+def test_injection_assignee_is_422_not_500(client, as_):
+    r = client.get(f"{URL}?assignee=' OR '1'='1", headers=as_("emp"))
+    assert (r.status_code, r.json()) == (422, {"error": "invalid assignee"})
+
+
+def test_list_scoping_filters_and_pagination(client, db, as_):
+    marker = "lst" + uuid.uuid4().hex[:8]
+    mine1 = _seed_request(db, f"{marker} one", approval=True)
+    _seed_request(db, f"{marker} two", requester=uuid.UUID("00000000-0000-0000-0000-0000000000a4"))
+    _seed_request(db, f"{marker} three", assignee=AGENT)
+    # employee sees only own rows (search marker scopes the assertion)
+    r = client.get(f"{URL}?search={marker}", headers=as_("emp"))
+    assert r.headers["x-total-count"] == "2"
+    # agent sees all
+    r = client.get(f"{URL}?search={marker}", headers=as_("agent"))
+    assert r.headers["x-total-count"] == "3"
+    # pagination over the same marker set
+    r = client.get(f"{URL}?search={marker}&limit=2&offset=1", headers=as_("agent"))
+    assert r.headers["x-total-count"] == "3" and len(r.json()) == 2
+    # mine=true restricts an agent to their own (none here)
+    r = client.get(f"{URL}?search={marker}&mine=true", headers=as_("agent"))
+    assert r.headers["x-total-count"] == "0"
+    # pending queue: non-agent gets an empty list; agent gets approval-required SUBMITTED
+    r = client.get(f"{URL}?search={marker}&pending=true", headers=as_("emp"))
+    assert r.status_code == 200 and r.headers["x-total-count"] == "0" and r.json() == []
+    r = client.get(f"{URL}?search={marker}&pending=true", headers=as_("agent"))
+    assert [x["id"] for x in r.json()] == [str(mine1)]
+    # assignee filters
+    r = client.get(f"{URL}?search={marker}&assignee=unassigned", headers=as_("agent"))
+    assert r.headers["x-total-count"] == "2"
+    r = client.get(f"{URL}?search={marker}&assignee=me", headers=as_("agent"))
+    assert r.headers["x-total-count"] == "1"
+    r = client.get(f"{URL}?search={marker}&assignee={AGENT}", headers=as_("agent"))
+    assert r.headers["x-total-count"] == "1"
+    # status filter + bad query params
+    r = client.get(f"{URL}?search={marker}&status=SUBMITTED", headers=as_("agent"))
+    assert r.headers["x-total-count"] == "3"
+    r = client.get(f"{URL}?search={marker}&status=COMPLETED", headers=as_("agent"))
+    assert r.headers["x-total-count"] == "0"
+    assert client.get(f"{URL}?limit=abc", headers=as_("emp")).status_code == 400
+    assert client.get(f"{URL}?mine=maybe", headers=as_("emp")).status_code == 400
+    assert client.get(URL).status_code == 401
+
+
+def test_get_request_owner_staff_other_and_bad_id(client, db, as_):
+    marker = "get" + uuid.uuid4().hex[:8]
+    rid = _seed_request(db, f"{marker} subject")
+    r = client.get(f"{URL}/{rid}", headers=as_("emp"))
+    assert r.status_code == 200 and r.json()["request"]["id"] == str(rid)
+    assert r.json()["request"]["requester_name"] == "Eve Employee"
+    assert r.json()["request"]["catalog_name"] == "seed item"
+    assert client.get(f"{URL}/{rid}", headers=as_("agent")).status_code == 200
+    r = client.get(f"{URL}/{rid}", headers=as_("other"))
+    assert (r.status_code, r.json()) == (403, {"error": "not your request"})
+    r = client.get(f"{URL}/{uuid.uuid4()}", headers=as_("emp"))
+    assert (r.status_code, r.json()) == (404, {"error": "request not found"})
+    r = client.get(f"{URL}/nope", headers=as_("emp"))
+    assert r.status_code == 400 and r.text == "Invalid URL: Cannot parse `id`"
+    assert client.get(f"{URL}/{rid}").status_code == 401
