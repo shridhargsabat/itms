@@ -9,8 +9,12 @@ from itms.app import Mount
 from itms.auth_ctx import ADMIN, ME, Principal
 from itms.db import DB, Db, Sql
 from itms.errors import AppError, not_found
-from itms.models.requests import (CreateOnboardingRequest, CreateTaskInput,
-                                  UpdateOnboardingRequest, UpdateTaskRequest)
+from itms.models.requests import (
+    CreateOnboardingRequest,
+    CreateTaskInput,
+    UpdateOnboardingRequest,
+    UpdateTaskRequest,
+)
 from itms.models.rows import OnboardingEvent, OnboardingTask
 from itms.util import audit, escape_like, page_params, push_pagination, total_header
 from itms.wire import JsonOut, QInt, json_body, plain_uuid_path, project, query
@@ -118,8 +122,8 @@ def default_checklist(event_type: str, due):
 
 
 @router.post("", dependencies=[ADMIN])
-def create_event(me: Principal = ME, body: CreateOnboardingRequest = json_body(CreateOnboardingRequest),
-                 db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+def create_event(me: Principal = ME, body: CreateOnboardingRequest = json_body(CreateOnboardingRequest),  # noqa: B008 - FastAPI Depends-in-default pattern
+                 db: Db = DB):
     if body.event_type not in ("ONBOARDING", "OFFBOARDING"):
         raise AppError(400, "event_type must be ONBOARDING or OFFBOARDING")
     name, email = body.person_name.strip(), body.person_email.strip()
@@ -167,8 +171,8 @@ def _current_event(db, event_id):
 
 @router.patch("/{id}", dependencies=[ADMIN])
 def update_event(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008 - FastAPI Depends-in-default pattern
-                 body: UpdateOnboardingRequest = json_body(UpdateOnboardingRequest),
-                 db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+                 body: UpdateOnboardingRequest = json_body(UpdateOnboardingRequest),  # noqa: B008 - FastAPI Depends-in-default pattern
+                 db: Db = DB):
     current = _current_event(db, id)
     if body.status is not None and body.status not in ("OPEN", "CLOSED"):
         raise AppError(400, "status must be OPEN or CLOSED")
@@ -205,8 +209,8 @@ TASK_RETURNING = ("id, event_id, title, category, due_date, status, asset_id, li
 
 @router.post("/{id}/tasks", dependencies=[ADMIN])
 def add_task(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008 - FastAPI Depends-in-default pattern
-             body: CreateTaskInput = json_body(CreateTaskInput),
-             db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+             body: CreateTaskInput = json_body(CreateTaskInput),  # noqa: B008 - FastAPI Depends-in-default pattern
+             db: Db = DB):
     title = body.title.strip()
     if not title:
         raise AppError(400, "title is required")
@@ -273,8 +277,8 @@ def _asset_leg(tx, actor_id, task_id, asset_id, event_type, person_email, person
 
 @router.patch("/tasks/{task_id}")
 def update_task(me: Principal = ME, task_id=plain_uuid_path("task_id"),  # noqa: B008 - FastAPI Depends-in-default pattern
-                body: UpdateTaskRequest = json_body(UpdateTaskRequest),
-                db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+                body: UpdateTaskRequest = json_body(UpdateTaskRequest),  # noqa: B008 - FastAPI Depends-in-default pattern
+                db: Db = DB):
     current = db.fetch_optional(
         f"SELECT {TASK_RETURNING}, NULL::text AS asset_tag FROM onboarding_tasks WHERE id = $1",
         task_id)
