@@ -10,7 +10,10 @@ jobs:
     name: Static Security Scan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Pinned by full SHA (v4.2.2): a mutable @v4 tag trips
+      # github-actions-mutable-action-tag in this very scan (new file =
+      # new finding under the baseline), which would block every PR.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           # --baseline-commit needs the PR base SHA in the local history.
           fetch-depth: 0
