@@ -29,6 +29,82 @@ def test_app_list_invalid_status_filter_is_422(client, as_):
         422, {"error": "status must be one of NEW, IN_REVIEW, APPROVED, BLOCKED"})
 
 
+def test_enum_validation_defaults_and_422s():
+    from itms.routes.apps import validate_risk, validate_status
+
+    assert validate_risk(None) == "MEDIUM"
+    assert validate_risk(" high ") == "HIGH"
+    assert validate_risk("low") == "LOW"
+    with pytest.raises(AppError) as exc:
+        validate_risk("CRITICAL")
+    assert exc.value.status == 422
+    assert exc.value.message == "risk must be one of HIGH, MEDIUM, LOW"
+    # Present-but-blank is a 422, not the default.
+    with pytest.raises(AppError) as exc:
+        validate_risk("  ")
+    assert exc.value.status == 422
+
+    assert validate_status(None) == "NEW"
+    assert validate_status("in_review") == "IN_REVIEW"
+    with pytest.raises(AppError) as exc:
+        validate_status("PENDING")
+    assert exc.value.status == 422
+    assert exc.value.message == "status must be one of NEW, IN_REVIEW, APPROVED, BLOCKED"
+
+
+def test_currency_validation_defaults_uppercase_and_422s():
+    from itms.routes.apps import validate_currency, validate_currency_patch
+
+    # Create: absent/blank -> INR, lowercase -> upper.
+    assert validate_currency(None) == "INR"
+    assert validate_currency("") == "INR"
+    assert validate_currency("  ") == "INR"
+    assert validate_currency("usd") == "USD"
+    assert validate_currency(" eur ") == "EUR"
+    for bad in ["US", "USDD", "U1D", "12€"]:
+        with pytest.raises(AppError) as exc:
+            validate_currency(bad)
+        assert exc.value.status == 422, bad
+        assert exc.value.message == "currency must be a 3-letter code"
+    # Patch: absent/blank -> None (keep existing), valid -> normalized.
+    assert validate_currency_patch(None) is None
+    assert validate_currency_patch("") is None
+    assert validate_currency_patch("gbp") == "GBP"
+    with pytest.raises(AppError) as exc:
+        validate_currency_patch("US")
+    assert exc.value.status == 422
+
+
+def test_name_money_and_count_validation():
+    from itms.routes.apps import (
+        validate_monthly_cost,
+        validate_name,
+        validate_users_count,
+    )
+
+    assert validate_name("  Acme  ") == "Acme"
+    with pytest.raises(AppError) as exc:
+        validate_name("   ")
+    assert exc.value.status == 422
+    with pytest.raises(AppError) as exc:
+        validate_name("")
+    assert exc.value.message == "name is required"
+
+    assert validate_users_count(None) == 0
+    assert validate_users_count(3) == 3
+    with pytest.raises(AppError) as exc:
+        validate_users_count(-1)
+    assert exc.value.status == 422
+
+    assert validate_monthly_cost(None) == 0.0
+    assert validate_monthly_cost(9.5) == 9.5
+    for bad in (-0.01, float("nan"), float("inf")):
+        with pytest.raises(AppError) as exc:
+            validate_monthly_cost(bad)
+        assert exc.value.status == 422
+        assert exc.value.message == "monthly_cost must be >= 0"
+
+
 def test_app_serializes_snake_case():
     ts = datetime(2026, 1, 1, tzinfo=UTC)
     app = DiscoveredApp(

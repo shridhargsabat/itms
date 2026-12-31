@@ -1,4 +1,5 @@
 """Port of backend/src/routes/apps.rs (slices 26-137, 166-292, 294-340, 369-503, 505-632)."""
+import math
 import uuid
 from datetime import datetime
 
@@ -9,6 +10,7 @@ from itms.app import Mount
 from itms.auth_ctx import STAFF
 from itms.db import DB, Db, Sql
 from itms.errors import AppError, not_found
+from itms.models.requests import normalize_currency_code
 from itms.util import escape_like, page_params, push_pagination, total_header
 from itms.wire import JsonOut, QInt, project, query, uuid_path
 
@@ -63,6 +65,62 @@ def validate_risk(raw):
 
 def validate_status(raw):
     return validate_enum(raw, "status", ["NEW", "IN_REVIEW", "APPROVED", "BLOCKED"], "NEW")
+
+
+def validate_name(raw: str) -> str:
+    name = raw.strip()
+    if not name:
+        raise AppError(422, "name is required")
+    return name
+
+
+def validate_users_count(v):
+    if v is None:
+        return 0
+    if v < 0:
+        raise AppError(422, "users_count must be >= 0")
+    return v
+
+
+def validate_currency(raw):
+    """Create side: absent/blank -> INR, otherwise normalized code or 422."""
+    if raw is None or not raw.strip():
+        return "INR"
+    code = normalize_currency_code(raw)
+    if code is None:
+        raise AppError(422, "currency must be a 3-letter code")
+    return code
+
+
+def validate_currency_patch(raw):
+    """Patch side: absent/blank -> None (keep existing), else normalized or 422."""
+    if raw is None or not raw.strip():
+        return None
+    code = normalize_currency_code(raw)
+    if code is None:
+        raise AppError(422, "currency must be a 3-letter code")
+    return code
+
+
+def validate_monthly_cost(v):
+    if v is None:
+        return 0.0
+    if not math.isfinite(v) or v < 0.0:
+        raise AppError(422, "monthly_cost must be >= 0")
+    return v
+
+
+def ensure_owner_exists(db, owner_id) -> None:
+    """Bogus owner_id is a 422, never a 500 FK violation."""
+    if owner_id is not None and not db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)", owner_id):
+        raise AppError(422, "owner not found")
+
+
+def clean_source(raw) -> str:
+    if raw is not None and raw.strip():
+        return raw.strip()
+    return "Manual"
 
 
 def push_app_filters(qb: Sql, q: AppListQuery) -> None:
