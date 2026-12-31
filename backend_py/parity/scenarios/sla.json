@@ -1,0 +1,591 @@
+{
+ "setup_sql": [
+  "INSERT INTO tickets (ticket_number, title, description, requester_id, assignee_id, status, priority, sla_due_at) VALUES ('SLA-PAR-1', 'parity sla breach', 'd', '00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000a2', 'OPEN', 'HIGH', NOW() - INTERVAL '2 hours')"
+ ],
+ "steps": [
+  {
+   "name": "policy unauth",
+   "method": "GET",
+   "path": "/api/v1/sla/policy",
+   "expect": 401
+  },
+  {
+   "name": "policy emp",
+   "as": "emp",
+   "method": "GET",
+   "path": "/api/v1/sla/policy",
+   "expect": 200
+  },
+  {
+   "name": "policy wrong method",
+   "as": "emp",
+   "method": "POST",
+   "path": "/api/v1/sla/policy",
+   "json": {},
+   "expect": 405
+  },
+  {
+   "name": "escalate wrong method",
+   "method": "GET",
+   "path": "/api/v1/sla/escalate",
+   "expect": 405
+  },
+  {
+   "name": "escalate no token",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "expect": 401
+  },
+  {
+   "name": "escalate bad token",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate ok",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "parity-intake"
+   },
+   "expect": 200
+  },
+  {
+   "name": "escalate malformed body",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "raw": "{",
+   "headers": {
+    "x-intake-token": "parity-intake",
+    "content-type": "application/json"
+   },
+   "expect": 200
+  },
+  {
+   "name": "escalate again",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "parity-intake"
+   },
+   "expect": 200
+  },
+  {
+   "name": "escalate throttle fill 01",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 02",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 03",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 04",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 05",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 06",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 07",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 08",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 09",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 10",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 11",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 12",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 13",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 14",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 15",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 16",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 17",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 18",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 19",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 20",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 21",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 22",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 23",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 24",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 25",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 26",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 27",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 28",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 29",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 30",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 31",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 32",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 33",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 34",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 35",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 36",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 37",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 38",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 39",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 40",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 41",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 42",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 43",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 44",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 45",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 46",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 47",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 48",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 49",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 50",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 51",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 52",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 53",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 54",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttle fill 55",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 401
+  },
+  {
+   "name": "escalate throttled bad token",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "wrong"
+   },
+   "expect": 429
+  },
+  {
+   "name": "escalate throttled good token",
+   "method": "POST",
+   "path": "/api/v1/sla/escalate",
+   "headers": {
+    "x-intake-token": "parity-intake"
+   },
+   "expect": 429
+  }
+ ]
+}
