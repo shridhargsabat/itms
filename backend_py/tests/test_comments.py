@@ -12,6 +12,7 @@ import pytest
 from itms.errors import AppError
 from itms.routes.comments import (
     ThreadListParams,
+    _clean_file_name,
     check_attachment_quota,
     lock_ticket_for_mutation,
     map_attachment_fk_violation,
@@ -400,3 +401,101 @@ def test_delete_comment_permissions_and_404s(client, db, as_):
     assert client.delete(f"{_comments_url(tid)}/{cid2}").status_code == 401
     r = client.delete(f"{_comments_url(tid2)}/{cid2}", headers=as_("other"))
     assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
+
+
+# ---- slice 438-578 upload_attachment ----
+
+
+def _att_url(tid):
+    return f"/api/v1/tickets/{tid}/attachments"
+
+
+def _upload(client, as_, tid, name="note.txt", data=b"hello", ctype="text/plain", who="agent"):
+    return client.post(_att_url(tid), headers=as_(who), files={"file": (name, data, ctype)})
+
+
+def test_upload_success_stores_file_and_audits(client, db, as_, tmp_path):
+    tid = make_ticket(db, EMP, title="up subject")
+    r = _upload(client, as_, tid)
+    assert r.status_code == 201
+    att = r.json()
+    assert att["file_name"] == "note.txt" and att["size_bytes"] == 5
+    assert att["content_type"] == "text/plain" and att["uploader_name"] == "Gus Agent"
+    # On-disk path pattern: {UPLOAD_DIR}/{ticket_id}/{uuid}.bin
+    assert att["storage_key"].startswith(f"{tid}/") and att["storage_key"].endswith(".bin")
+    stored = tmp_path / att["storage_key"]
+    assert stored.read_bytes() == b"hello"
+    audit = db.fetch_one("SELECT diff FROM audit_logs WHERE action = 'TICKET_ATTACH' AND target_id = $1", tid)
+    assert audit["diff"] == {"subject": "up subject", "file": "note.txt", "bytes": 5}
+
+
+def test_upload_sanitizes_name_and_content_type(client, db, as_):
+    # Control-char filtering is unit-checked (httpx percent-encodes raw control
+    # bytes in filenames, so they cannot be exercised over HTTP verbatim).
+    assert _clean_file_name("../../evil\x01name.pdf") == "evilname.pdf"
+    assert _clean_file_name("..\\..\\evil\x7fname.pdf") == "evilname.pdf"
+    assert _clean_file_name("\x02\x03") == ""
+    tid = make_ticket(db, EMP)
+    r = _upload(client, as_, tid, name="../../evilname.pdf", ctype="text/html")
+    assert r.status_code == 201
+    assert r.json()["file_name"] == "evilname.pdf"
+    assert r.json()["content_type"] == "application/octet-stream"
+    r = _upload(client, as_, tid, name="a" * 250 + ".pdf", ctype="Image/JPEG; charset=x")
+    assert r.json()["file_name"] == "a" * 200
+    assert r.json()["content_type"] == "image/jpeg"
+    # Name that sanitizes to empty (basename of a trailing slash) -> 400.
+    r = _upload(client, as_, tid, name="../")
+    assert (r.status_code, r.json()) == (400, {"error": "invalid file name"})
+
+
+def test_upload_validation_errors(client, db, as_):
+    tid = make_ticket(db, EMP)
+    # No file field at all (multipart with another field).
+    r = client.post(_att_url(tid), headers=as_("agent"), files={"other": ("x.txt", b"hi", "text/plain")})
+    assert (r.status_code, r.json()) == (400, {"error": "missing file field"})
+    # Text field named file (no filename param, raw multipart) -> missing file field.
+    raw = b'--X\r\nContent-Disposition: form-data; name="file"\r\n\r\njust text\r\n--X--\r\n'
+    r = client.post(_att_url(tid), headers={**as_("agent"), "content-type": "multipart/form-data; boundary=X"},
+                    content=raw)
+    assert (r.status_code, r.json()) == (400, {"error": "missing file field"})
+    # Empty file body.
+    r = _upload(client, as_, tid, data=b"")
+    assert (r.status_code, r.json()) == (400, {"error": "file is empty"})
+    # Not multipart at all.
+    r = client.post(_att_url(tid), headers=as_("agent"), content=b"{}")
+    assert r.status_code == 400
+    # Outsider: visibility 404 happens before parser errors would surface in Rust;
+    # here a valid oversize-free upload as outsider still 404s.
+    r = _upload(client, as_, tid, who="other")
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
+    # Unauth + bad path id.
+    assert client.post(_att_url(tid), files={"file": ("x.txt", b"hi", "text/plain")}).status_code == 401
+    assert client.post("/api/v1/tickets/nope/attachments", headers=as_("agent"),
+                       files={"file": ("x.txt", b"hi", "text/plain")}).status_code == 422
+
+
+def test_upload_oversize_file_413_with_byte_count(client, db, as_):
+    tid = make_ticket(db, EMP)
+    big = b"x" * (10 * 1024 * 1024 + 1)
+    r = _upload(client, as_, tid, data=big)
+    assert (r.status_code, r.json()) == (413, {"error": "file exceeds 10 MB limit (10485761 bytes)"})
+    assert db.scalar("SELECT COUNT(*) FROM ticket_attachments WHERE ticket_id = $1", tid) == 0
+
+
+def test_upload_closed_ticket_and_quota(client, db, as_, tmp_path):
+    closed = make_ticket(db, EMP, status="CLOSED")
+    r = _upload(client, as_, closed)
+    assert r.status_code == 422 and "closed" in r.json()["error"]
+    # Count quota: 20 files seeded -> 422 before any file is written.
+    tid = make_ticket(db, EMP)
+    for _ in range(20):
+        make_attachment_row(db, tid, AGENT, 10)
+    before = {p.name for p in tmp_path.rglob("*")}
+    r = _upload(client, as_, tid)
+    assert (r.status_code, r.json()) == (422, {"error": "attachment limit reached: ticket already has 20 files"})
+    assert {p.name for p in tmp_path.rglob("*")} == before  # no orphan file left behind
+    # Byte quota: 100 MB seeded -> 413.
+    tid2 = make_ticket(db, EMP)
+    make_attachment_row(db, tid2, AGENT, 100 * 1024 * 1024)
+    r = _upload(client, as_, tid2)
+    assert (r.status_code, r.json()) == (413, {"error": "attachment quota exceeded: ticket already stores 100 MB"})

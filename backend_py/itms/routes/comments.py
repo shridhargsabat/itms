@@ -1,9 +1,11 @@
 """Port of backend/src/routes/comments.rs (ticket comments, timeline, attachments)."""
 
+import unicodedata
 import uuid
+from pathlib import Path
 
 import psycopg
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
 from starlette.responses import Response
 
@@ -13,11 +15,11 @@ from itms.auth_ctx import ME, Principal
 from itms.db import DB, Db, Tx, jsonb
 from itms.errors import AppError, not_found
 from itms.models.requests import CreateCommentRequest
-from itms.models.rows import TicketComment
+from itms.models.rows import TicketAttachment, TicketComment
 from itms.shared.notify import notify
 from itms.shared.ticket_rules import ensure_ticket_visible
 from itms.util import audit
-from itms.wire import JsonOut, json_body, parse_i64, project, uuid_path
+from itms.wire import JsonOut, Upload, json_body, multipart_file, parse_i64, project, uuid_path
 
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024  # 10 MB
 DEFAULT_THREAD_LIMIT = 100
@@ -236,3 +238,89 @@ def delete_comment(me: Principal = ME,
         audit(tx, me.id, "TICKET_COMMENT_DELETE", "ticket", ticket_id,
               {"subject": subject, "body": row["body"][:80]})
     return Response(status_code=204)
+
+
+def _visible_upload():
+    """Visibility (Rust handler's first statement) runs before the multipart
+    body is parsed; the wire dep does the parsing once visibility passes."""
+    inner = multipart_file(
+        MAX_ATTACHMENT_BYTES + 1024 * 1024, AppError(413, "file exceeds 10 MB limit"))
+
+    async def dep(request: Request, me: Principal = ME,  # noqa: B008 - FastAPI Depends-in-default pattern
+                  ticket_id=uuid_path("ticket_id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+                  db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+        ensure_ticket_visible(db, ticket_id, me.id, me.role)
+        upload: Upload | None = await inner.dependency(request)
+        return ticket_id, upload
+
+    return Depends(dep)
+
+
+def _clean_file_name(file_name: str) -> str:
+    base = file_name.replace("\\", "/").rsplit("/", 1)[-1]
+    return "".join(c for c in base if unicodedata.category(c) != "Cc")[:200]
+
+
+@router.post("/{ticket_id}/attachments")
+def upload_attachment(request: Request,  # noqa: B008 - FastAPI Depends-in-default pattern
+                      up=_visible_upload(),  # noqa: B008 - FastAPI Depends-in-default pattern
+                      me: Principal = ME, db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    ticket_id, upload = up
+    dir_path = Path(request.app.state.settings.upload_dir)
+    try:
+        dir_path.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise AppError(500, f"cannot create upload dir: {e}") from None
+    if upload is None or upload.filename is None:
+        raise AppError(400, "missing file field")
+    data = upload.data
+    if len(data) > MAX_ATTACHMENT_BYTES:
+        raise AppError(413, f"file exceeds 10 MB limit ({len(data)} bytes)")
+    if not data:
+        raise AppError(400, "file is empty")
+    clean = _clean_file_name(upload.filename)
+    if not clean:
+        raise AppError(400, "invalid file name")
+    content_type = sanitize_content_type(upload.content_type)
+
+    abs_path: Path | None = None
+    try:
+        with db.begin() as tx:
+            subject, status = lock_ticket_for_mutation(tx, ticket_id)
+            reject_when_closed(status)
+            check_attachment_quota(tx, ticket_id, len(data))
+            storage_key = f"{ticket_id}/{uuid.uuid4()}.bin"
+            abs_path = dir_path / storage_key
+            try:
+                abs_path.parent.mkdir(parents=True, exist_ok=True)
+            except OSError as e:
+                raise AppError(500, f"cannot create dir: {e}") from None
+            try:
+                abs_path.write_bytes(data)
+            except OSError as e:
+                raise AppError(500, f"cannot store file: {e}") from None
+            try:
+                row = tx.fetch_one(
+                    "INSERT INTO ticket_attachments (ticket_id, uploader_id, file_name, content_type, size_bytes, storage_key) "
+                    "VALUES ($1, $2, $3, $4, $5, $6) "
+                    "RETURNING id, ticket_id, uploader_id, file_name, content_type, size_bytes, storage_key, created_at, "
+                    "(SELECT name FROM users WHERE id = $2) AS uploader_name",
+                    ticket_id, me.id, clean, content_type, len(data), storage_key,
+                )
+            except psycopg.Error as e:
+                abs_path.unlink(missing_ok=True)
+                raise map_attachment_fk_violation(e) from None
+            try:
+                audit(tx, me.id, "TICKET_ATTACH", "ticket", ticket_id,
+                      {"subject": subject, "file": clean, "bytes": len(data)})
+            except Exception:
+                abs_path.unlink(missing_ok=True)
+                raise AppError(500, "internal server error") from None
+    except AppError:
+        raise
+    except psycopg.Error:
+        # Commit failed after the bytes landed: remove the orphan (Rust parity).
+        if abs_path is not None:
+            abs_path.unlink(missing_ok=True)
+        raise AppError(500, "internal server error") from None
+    return JsonOut(project(TicketAttachment, row), 201)
