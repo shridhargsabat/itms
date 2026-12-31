@@ -1,0 +1,1658 @@
+{
+ "add task bad asset": {
+  "body": {
+   "error": "invalid asset_id"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "add task bad category": {
+  "body": {
+   "error": "invalid category"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "add task bad event id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "add task bad license": {
+  "body": {
+   "error": "invalid license_id"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "add task blank title": {
+  "body": {
+   "error": "title is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "add task emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "add task malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "add task missing event": {
+  "body": {
+   "error": "onboarding event not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "add task ok": {
+  "body": {
+   "asset_id": null,
+   "asset_tag": null,
+   "category": "ACCESS",
+   "completed_at": null,
+   "completed_by": null,
+   "created_at": "<ts>",
+   "due_date": null,
+   "event_id": "<uuid:2>",
+   "id": "<uuid:12>",
+   "license_id": null,
+   "note": null,
+   "status": "PENDING",
+   "title": "extra"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "add task unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "create bad asset id": {
+  "body": {
+   "error": "invalid asset_id"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create bad license id": {
+  "body": {
+   "error": "invalid license_id"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create bad task category": {
+  "body": {
+   "error": "invalid task category"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create bad type": {
+  "body": {
+   "error": "event_type must be ONBOARDING or OFFBOARDING"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create blank person": {
+  "body": {
+   "error": "person_name and person_email are required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create blank task title": {
+  "body": {
+   "error": "task titles cannot be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create both-legs event": {
+  "body": {
+   "created_at": "<ts>",
+   "created_by": "<uuid:1>",
+   "done_tasks": 0,
+   "event_type": "ONBOARDING",
+   "id": "<uuid:29>",
+   "notes": null,
+   "overdue_tasks": 0,
+   "person_email": "joiner@parity.example",
+   "person_name": "Parity Joiner",
+   "start_date": null,
+   "status": "OPEN",
+   "total_tasks": 1,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create emp malformed gate first": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create full license event": {
+  "body": {
+   "created_at": "<ts>",
+   "created_by": "<uuid:1>",
+   "done_tasks": 0,
+   "event_type": "ONBOARDING",
+   "id": "<uuid:22>",
+   "notes": null,
+   "overdue_tasks": 0,
+   "person_email": "joiner@parity.example",
+   "person_name": "Parity Joiner",
+   "start_date": null,
+   "status": "OPEN",
+   "total_tasks": 1,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create ghost asset event": {
+  "body": {
+   "created_at": "<ts>",
+   "created_by": "<uuid:1>",
+   "done_tasks": 0,
+   "event_type": "ONBOARDING",
+   "id": "<uuid:17>",
+   "notes": null,
+   "overdue_tasks": 0,
+   "person_email": "ghost@parity.example",
+   "person_name": "Ghost",
+   "start_date": null,
+   "status": "OPEN",
+   "total_tasks": 1,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create ghost license event": {
+  "body": {
+   "created_at": "<ts>",
+   "created_by": "<uuid:1>",
+   "done_tasks": 0,
+   "event_type": "ONBOARDING",
+   "id": "<uuid:25>",
+   "notes": null,
+   "overdue_tasks": 0,
+   "person_email": "ghost@parity.example",
+   "person_name": "Ghost",
+   "start_date": null,
+   "status": "OPEN",
+   "total_tasks": 1,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create missing field": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create no-seat offboarding event": {
+  "body": {
+   "created_at": "<ts>",
+   "created_by": "<uuid:1>",
+   "done_tasks": 0,
+   "event_type": "OFFBOARDING",
+   "id": "<uuid:27>",
+   "notes": null,
+   "overdue_tasks": 0,
+   "person_email": "joiner@parity.example",
+   "person_name": "Parity Joiner",
+   "start_date": null,
+   "status": "OPEN",
+   "total_tasks": 1,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create offboarding asset event": {
+  "body": {
+   "created_at": "<ts>",
+   "created_by": "<uuid:1>",
+   "done_tasks": 0,
+   "event_type": "OFFBOARDING",
+   "id": "<uuid:14>",
+   "notes": null,
+   "overdue_tasks": 0,
+   "person_email": "joiner@parity.example",
+   "person_name": "Parity Joiner",
+   "start_date": null,
+   "status": "OPEN",
+   "total_tasks": 1,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create offboarding license event": {
+  "body": {
+   "created_at": "<ts>",
+   "created_by": "<uuid:1>",
+   "done_tasks": 0,
+   "event_type": "OFFBOARDING",
+   "id": "<uuid:20>",
+   "notes": null,
+   "overdue_tasks": 0,
+   "person_email": "joiner@parity.example",
+   "person_name": "Parity Joiner",
+   "start_date": null,
+   "status": "OPEN",
+   "total_tasks": 1,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create ok custom": {
+  "body": {
+   "created_at": "<ts>",
+   "created_by": "<uuid:1>",
+   "done_tasks": 0,
+   "event_type": "ONBOARDING",
+   "id": "<uuid:2>",
+   "notes": null,
+   "overdue_tasks": 0,
+   "person_email": "joiner@parity.example",
+   "person_name": "Parity Joiner",
+   "start_date": "2026-02-01",
+   "status": "OPEN",
+   "total_tasks": 2,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create ok default offboarding": {
+  "body": {
+   "created_at": "<ts>",
+   "created_by": "<uuid:1>",
+   "done_tasks": 0,
+   "event_type": "OFFBOARDING",
+   "id": "<uuid:3>",
+   "notes": null,
+   "overdue_tasks": 0,
+   "person_email": "leaver@parity.example",
+   "person_name": "Parity Leaver",
+   "start_date": null,
+   "status": "OPEN",
+   "total_tasks": 4,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "delete event again": {
+  "body": {
+   "error": "onboarding event not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete event bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "delete event emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete event missing": {
+  "body": {
+   "error": "onboarding event not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete event ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete task again": {
+  "body": {
+   "error": "onboarding task not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete task bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "delete task emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete task missing": {
+  "body": {
+   "error": "onboarding task not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete task ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete task unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "flip asset done": {
+  "body": {
+   "effects": [
+    {
+     "detail": "asset PARITY-AST-1 assigned to Parity Joiner <joiner@parity.example>",
+     "type": "ASSET_ASSIGNED"
+    }
+   ],
+   "task": {
+    "asset_id": "<uuid:4>",
+    "asset_tag": "PARITY-AST-1",
+    "category": "ASSET",
+    "completed_at": "<ts>",
+    "completed_by": "<uuid:13>",
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:2>",
+    "id": "<uuid:5>",
+    "license_id": null,
+    "note": null,
+    "status": "DONE",
+    "title": "Issue laptop"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "flip asset done again skipped": {
+  "body": {
+   "effects": [
+    {
+     "detail": "asset PARITY-AST-1 already assigned to Parity Joiner",
+     "type": "SKIPPED"
+    }
+   ],
+   "task": {
+    "asset_id": "<uuid:4>",
+    "asset_tag": "PARITY-AST-1",
+    "category": "ASSET",
+    "completed_at": "<ts>",
+    "completed_by": "<uuid:13>",
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:2>",
+    "id": "<uuid:5>",
+    "license_id": null,
+    "note": null,
+    "status": "DONE",
+    "title": "Issue laptop"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "flip asset reopen": {
+  "body": {
+   "effects": [],
+   "task": {
+    "asset_id": "<uuid:4>",
+    "asset_tag": "PARITY-AST-1",
+    "category": "ASSET",
+    "completed_at": null,
+    "completed_by": null,
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:2>",
+    "id": "<uuid:5>",
+    "license_id": null,
+    "note": null,
+    "status": "PENDING",
+    "title": "Issue laptop"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "flip both-legs done": {
+  "body": {
+   "effects": [
+    {
+     "detail": "asset PARITY-AST-2 assigned to Parity Joiner <joiner@parity.example>",
+     "type": "ASSET_ASSIGNED"
+    },
+    {
+     "detail": "Parity Joiner already has a seat on Parity License",
+     "type": "SKIPPED"
+    }
+   ],
+   "task": {
+    "asset_id": "<uuid:15>",
+    "asset_tag": "PARITY-AST-2",
+    "category": "ASSET",
+    "completed_at": "<ts>",
+    "completed_by": "<uuid:13>",
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:29>",
+    "id": "<uuid:30>",
+    "license_id": "<uuid:7>",
+    "note": null,
+    "status": "DONE",
+    "title": "Both"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "flip full license done skipped": {
+  "body": {
+   "effects": [
+    {
+     "detail": "no seats left on Parity Full License (0/0 used)",
+     "type": "SKIPPED"
+    }
+   ],
+   "task": {
+    "asset_id": null,
+    "asset_tag": null,
+    "category": "LICENSE",
+    "completed_at": "<ts>",
+    "completed_by": "<uuid:13>",
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:22>",
+    "id": "<uuid:23>",
+    "license_id": "<uuid:24>",
+    "note": null,
+    "status": "DONE",
+    "title": "Grant full"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "flip ghost asset done skipped": {
+  "body": {
+   "effects": [
+    {
+     "detail": "no active ITMS user for ghost@parity.example; asset PARITY-AST-3 not assigned",
+     "type": "SKIPPED"
+    }
+   ],
+   "task": {
+    "asset_id": "<uuid:18>",
+    "asset_tag": "PARITY-AST-3",
+    "category": "ASSET",
+    "completed_at": "<ts>",
+    "completed_by": "<uuid:13>",
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:17>",
+    "id": "<uuid:19>",
+    "license_id": null,
+    "note": null,
+    "status": "DONE",
+    "title": "Issue laptop"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "flip ghost license done skipped": {
+  "body": {
+   "effects": [
+    {
+     "detail": "no active ITMS user for ghost@parity.example; no seat change on license <uuid:7>",
+     "type": "SKIPPED"
+    }
+   ],
+   "task": {
+    "asset_id": null,
+    "asset_tag": null,
+    "category": "LICENSE",
+    "completed_at": "<ts>",
+    "completed_by": "<uuid:13>",
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:25>",
+    "id": "<uuid:26>",
+    "license_id": "<uuid:7>",
+    "note": null,
+    "status": "DONE",
+    "title": "Grant license"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "flip license done again skipped": {
+  "body": {
+   "effects": [
+    {
+     "detail": "Parity Joiner already has a seat on Parity License",
+     "type": "SKIPPED"
+    }
+   ],
+   "task": {
+    "asset_id": null,
+    "asset_tag": null,
+    "category": "LICENSE",
+    "completed_at": "<ts>",
+    "completed_by": "<uuid:13>",
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:2>",
+    "id": "<uuid:6>",
+    "license_id": "<uuid:7>",
+    "note": null,
+    "status": "DONE",
+    "title": "Grant license"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "flip license offboarding done revoked": {
+  "body": {
+   "effects": [
+    {
+     "detail": "seat on Parity License revoked for Parity Joiner <joiner@parity.example>",
+     "type": "SEAT_REVOKED"
+    }
+   ],
+   "task": {
+    "asset_id": null,
+    "asset_tag": null,
+    "category": "LICENSE",
+    "completed_at": "<ts>",
+    "completed_by": "<uuid:13>",
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:20>",
+    "id": "<uuid:21>",
+    "license_id": "<uuid:7>",
+    "note": null,
+    "status": "DONE",
+    "title": "Revoke license"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "flip license onboarding done assigned": {
+  "body": {
+   "effects": [
+    {
+     "detail": "seat on Parity License assigned to Parity Joiner <joiner@parity.example>",
+     "type": "SEAT_ASSIGNED"
+    }
+   ],
+   "task": {
+    "asset_id": null,
+    "asset_tag": null,
+    "category": "LICENSE",
+    "completed_at": "<ts>",
+    "completed_by": "<uuid:13>",
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:2>",
+    "id": "<uuid:6>",
+    "license_id": "<uuid:7>",
+    "note": null,
+    "status": "DONE",
+    "title": "Grant license"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "flip license reopen": {
+  "body": {
+   "effects": [],
+   "task": {
+    "asset_id": null,
+    "asset_tag": null,
+    "category": "LICENSE",
+    "completed_at": null,
+    "completed_by": null,
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:2>",
+    "id": "<uuid:6>",
+    "license_id": "<uuid:7>",
+    "note": null,
+    "status": "PENDING",
+    "title": "Grant license"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "flip no-seat done skipped": {
+  "body": {
+   "effects": [
+    {
+     "detail": "no active seat on license <uuid:24> for joiner@parity.example; nothing to revoke",
+     "type": "SKIPPED"
+    }
+   ],
+   "task": {
+    "asset_id": null,
+    "asset_tag": null,
+    "category": "LICENSE",
+    "completed_at": "<ts>",
+    "completed_by": "<uuid:13>",
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:27>",
+    "id": "<uuid:28>",
+    "license_id": "<uuid:24>",
+    "note": null,
+    "status": "DONE",
+    "title": "Revoke full"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "flip offboarding asset done": {
+  "body": {
+   "effects": [
+    {
+     "detail": "asset PARITY-AST-2 released to stock for joiner@parity.example",
+     "type": "ASSET_RELEASED"
+    }
+   ],
+   "task": {
+    "asset_id": "<uuid:15>",
+    "asset_tag": "PARITY-AST-2",
+    "category": "RETURN",
+    "completed_at": "<ts>",
+    "completed_by": "<uuid:13>",
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:14>",
+    "id": "<uuid:16>",
+    "license_id": null,
+    "note": null,
+    "status": "DONE",
+    "title": "Collect laptop"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "flip offboarding done again skipped": {
+  "body": {
+   "effects": [
+    {
+     "detail": "asset PARITY-AST-2 is not assigned; nothing to release",
+     "type": "SKIPPED"
+    }
+   ],
+   "task": {
+    "asset_id": "<uuid:15>",
+    "asset_tag": "PARITY-AST-2",
+    "category": "RETURN",
+    "completed_at": "<ts>",
+    "completed_by": "<uuid:13>",
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:14>",
+    "id": "<uuid:16>",
+    "license_id": null,
+    "note": null,
+    "status": "DONE",
+    "title": "Collect laptop"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "flip offboarding reopen": {
+  "body": {
+   "effects": [],
+   "task": {
+    "asset_id": "<uuid:15>",
+    "asset_tag": "PARITY-AST-2",
+    "category": "RETURN",
+    "completed_at": null,
+    "completed_by": null,
+    "created_at": "<ts>",
+    "due_date": null,
+    "event_id": "<uuid:14>",
+    "id": "<uuid:16>",
+    "license_id": null,
+    "note": null,
+    "status": "PENDING",
+    "title": "Collect laptop"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "get both-legs detail": {
+  "body": {
+   "event": {
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "done_tasks": 0,
+    "event_type": "ONBOARDING",
+    "id": "<uuid:29>",
+    "notes": null,
+    "overdue_tasks": 0,
+    "person_email": "joiner@parity.example",
+    "person_name": "Parity Joiner",
+    "start_date": null,
+    "status": "OPEN",
+    "total_tasks": 1,
+    "updated_at": "<ts>"
+   },
+   "tasks": [
+    {
+     "asset_id": "<uuid:15>",
+     "asset_tag": "PARITY-AST-2",
+     "category": "ASSET",
+     "completed_at": null,
+     "completed_by": null,
+     "created_at": "<ts>",
+     "due_date": null,
+     "event_id": "<uuid:29>",
+     "id": "<uuid:30>",
+     "license_id": "<uuid:7>",
+     "note": null,
+     "status": "PENDING",
+     "title": "Both"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get custom detail": {
+  "body": {
+   "event": {
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "done_tasks": 0,
+    "event_type": "ONBOARDING",
+    "id": "<uuid:2>",
+    "notes": null,
+    "overdue_tasks": 0,
+    "person_email": "joiner@parity.example",
+    "person_name": "Parity Joiner",
+    "start_date": "2026-02-01",
+    "status": "OPEN",
+    "total_tasks": 2,
+    "updated_at": "<ts>"
+   },
+   "tasks": [
+    {
+     "asset_id": "<uuid:4>",
+     "asset_tag": "PARITY-AST-1",
+     "category": "ASSET",
+     "completed_at": null,
+     "completed_by": null,
+     "created_at": "<ts>",
+     "due_date": null,
+     "event_id": "<uuid:2>",
+     "id": "<uuid:5>",
+     "license_id": null,
+     "note": null,
+     "status": "PENDING",
+     "title": "Issue laptop"
+    },
+    {
+     "asset_id": null,
+     "asset_tag": null,
+     "category": "LICENSE",
+     "completed_at": null,
+     "completed_by": null,
+     "created_at": "<ts>",
+     "due_date": null,
+     "event_id": "<uuid:2>",
+     "id": "<uuid:6>",
+     "license_id": "<uuid:7>",
+     "note": null,
+     "status": "PENDING",
+     "title": "Grant license"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get default detail": {
+  "body": {
+   "event": {
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "done_tasks": 0,
+    "event_type": "OFFBOARDING",
+    "id": "<uuid:3>",
+    "notes": null,
+    "overdue_tasks": 0,
+    "person_email": "leaver@parity.example",
+    "person_name": "Parity Leaver",
+    "start_date": null,
+    "status": "OPEN",
+    "total_tasks": 4,
+    "updated_at": "<ts>"
+   },
+   "tasks": [
+    {
+     "asset_id": null,
+     "asset_tag": null,
+     "category": "RETURN",
+     "completed_at": null,
+     "completed_by": null,
+     "created_at": "<ts>",
+     "due_date": null,
+     "event_id": "<uuid:3>",
+     "id": "<uuid:8>",
+     "license_id": null,
+     "note": null,
+     "status": "PENDING",
+     "title": "Collect company assets"
+    },
+    {
+     "asset_id": null,
+     "asset_tag": null,
+     "category": "ACCESS",
+     "completed_at": null,
+     "completed_by": null,
+     "created_at": "<ts>",
+     "due_date": null,
+     "event_id": "<uuid:3>",
+     "id": "<uuid:9>",
+     "license_id": null,
+     "note": null,
+     "status": "PENDING",
+     "title": "Revoke email & app access"
+    },
+    {
+     "asset_id": null,
+     "asset_tag": null,
+     "category": "DATA_WIPE",
+     "completed_at": null,
+     "completed_by": null,
+     "created_at": "<ts>",
+     "due_date": null,
+     "event_id": "<uuid:3>",
+     "id": "<uuid:10>",
+     "license_id": null,
+     "note": null,
+     "status": "PENDING",
+     "title": "Data wipe on returned devices"
+    },
+    {
+     "asset_id": null,
+     "asset_tag": null,
+     "category": "OTHER",
+     "completed_at": null,
+     "completed_by": null,
+     "created_at": "<ts>",
+     "due_date": null,
+     "event_id": "<uuid:3>",
+     "id": "<uuid:11>",
+     "license_id": null,
+     "note": null,
+     "status": "PENDING",
+     "title": "Exit clearance sign-off"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get deleted event": {
+  "body": {
+   "error": "onboarding event not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "get full license detail": {
+  "body": {
+   "event": {
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "done_tasks": 0,
+    "event_type": "ONBOARDING",
+    "id": "<uuid:22>",
+    "notes": null,
+    "overdue_tasks": 0,
+    "person_email": "joiner@parity.example",
+    "person_name": "Parity Joiner",
+    "start_date": null,
+    "status": "OPEN",
+    "total_tasks": 1,
+    "updated_at": "<ts>"
+   },
+   "tasks": [
+    {
+     "asset_id": null,
+     "asset_tag": null,
+     "category": "LICENSE",
+     "completed_at": null,
+     "completed_by": null,
+     "created_at": "<ts>",
+     "due_date": null,
+     "event_id": "<uuid:22>",
+     "id": "<uuid:23>",
+     "license_id": "<uuid:24>",
+     "note": null,
+     "status": "PENDING",
+     "title": "Grant full"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get ghost detail": {
+  "body": {
+   "event": {
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "done_tasks": 0,
+    "event_type": "ONBOARDING",
+    "id": "<uuid:17>",
+    "notes": null,
+    "overdue_tasks": 0,
+    "person_email": "ghost@parity.example",
+    "person_name": "Ghost",
+    "start_date": null,
+    "status": "OPEN",
+    "total_tasks": 1,
+    "updated_at": "<ts>"
+   },
+   "tasks": [
+    {
+     "asset_id": "<uuid:18>",
+     "asset_tag": "PARITY-AST-3",
+     "category": "ASSET",
+     "completed_at": null,
+     "completed_by": null,
+     "created_at": "<ts>",
+     "due_date": null,
+     "event_id": "<uuid:17>",
+     "id": "<uuid:19>",
+     "license_id": null,
+     "note": null,
+     "status": "PENDING",
+     "title": "Issue laptop"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get ghost license detail": {
+  "body": {
+   "event": {
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "done_tasks": 0,
+    "event_type": "ONBOARDING",
+    "id": "<uuid:25>",
+    "notes": null,
+    "overdue_tasks": 0,
+    "person_email": "ghost@parity.example",
+    "person_name": "Ghost",
+    "start_date": null,
+    "status": "OPEN",
+    "total_tasks": 1,
+    "updated_at": "<ts>"
+   },
+   "tasks": [
+    {
+     "asset_id": null,
+     "asset_tag": null,
+     "category": "LICENSE",
+     "completed_at": null,
+     "completed_by": null,
+     "created_at": "<ts>",
+     "due_date": null,
+     "event_id": "<uuid:25>",
+     "id": "<uuid:26>",
+     "license_id": "<uuid:7>",
+     "note": null,
+     "status": "PENDING",
+     "title": "Grant license"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get missing": {
+  "body": {
+   "error": "onboarding event not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "get no-seat detail": {
+  "body": {
+   "event": {
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "done_tasks": 0,
+    "event_type": "OFFBOARDING",
+    "id": "<uuid:27>",
+    "notes": null,
+    "overdue_tasks": 0,
+    "person_email": "joiner@parity.example",
+    "person_name": "Parity Joiner",
+    "start_date": null,
+    "status": "OPEN",
+    "total_tasks": 1,
+    "updated_at": "<ts>"
+   },
+   "tasks": [
+    {
+     "asset_id": null,
+     "asset_tag": null,
+     "category": "LICENSE",
+     "completed_at": null,
+     "completed_by": null,
+     "created_at": "<ts>",
+     "due_date": null,
+     "event_id": "<uuid:27>",
+     "id": "<uuid:28>",
+     "license_id": "<uuid:24>",
+     "note": null,
+     "status": "PENDING",
+     "title": "Revoke full"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get offboarding detail": {
+  "body": {
+   "event": {
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "done_tasks": 0,
+    "event_type": "OFFBOARDING",
+    "id": "<uuid:14>",
+    "notes": null,
+    "overdue_tasks": 0,
+    "person_email": "joiner@parity.example",
+    "person_name": "Parity Joiner",
+    "start_date": null,
+    "status": "OPEN",
+    "total_tasks": 1,
+    "updated_at": "<ts>"
+   },
+   "tasks": [
+    {
+     "asset_id": "<uuid:15>",
+     "asset_tag": "PARITY-AST-2",
+     "category": "RETURN",
+     "completed_at": null,
+     "completed_by": null,
+     "created_at": "<ts>",
+     "due_date": null,
+     "event_id": "<uuid:14>",
+     "id": "<uuid:16>",
+     "license_id": null,
+     "note": null,
+     "status": "PENDING",
+     "title": "Collect laptop"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get offboarding license detail": {
+  "body": {
+   "event": {
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "done_tasks": 0,
+    "event_type": "OFFBOARDING",
+    "id": "<uuid:20>",
+    "notes": null,
+    "overdue_tasks": 0,
+    "person_email": "joiner@parity.example",
+    "person_name": "Parity Joiner",
+    "start_date": null,
+    "status": "OPEN",
+    "total_tasks": 1,
+    "updated_at": "<ts>"
+   },
+   "tasks": [
+    {
+     "asset_id": null,
+     "asset_tag": null,
+     "category": "LICENSE",
+     "completed_at": null,
+     "completed_by": null,
+     "created_at": "<ts>",
+     "due_date": null,
+     "event_id": "<uuid:20>",
+     "id": "<uuid:21>",
+     "license_id": "<uuid:7>",
+     "note": null,
+     "status": "PENDING",
+     "title": "Revoke license"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "list bad limit": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "list bad status": {
+  "body": {
+   "error": "status must be OPEN or CLOSED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list bad type": {
+  "body": {
+   "error": "event_type must be ONBOARDING or OFFBOARDING"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list empty": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "0"
+  },
+  "status": 200
+ },
+ "list filter type": {
+  "body": [
+   {
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "done_tasks": 0,
+    "event_type": "OFFBOARDING",
+    "id": "<uuid:3>",
+    "notes": null,
+    "overdue_tasks": 0,
+    "person_email": "leaver@parity.example",
+    "person_name": "Parity Leaver",
+    "start_date": null,
+    "status": "OPEN",
+    "total_tasks": 4,
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list pagination first": {
+  "body": [
+   {
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "done_tasks": 0,
+    "event_type": "ONBOARDING",
+    "id": "<uuid:2>",
+    "notes": null,
+    "overdue_tasks": 0,
+    "person_email": "joiner@parity.example",
+    "person_name": "Parity Joiner",
+    "start_date": "2026-02-01",
+    "status": "OPEN",
+    "total_tasks": 2,
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list pagination past end": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list sorted": {
+  "body": [
+   {
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "done_tasks": 0,
+    "event_type": "ONBOARDING",
+    "id": "<uuid:2>",
+    "notes": null,
+    "overdue_tasks": 0,
+    "person_email": "joiner@parity.example",
+    "person_name": "Parity Joiner",
+    "start_date": "2026-02-01",
+    "status": "OPEN",
+    "total_tasks": 2,
+    "updated_at": "<ts>"
+   },
+   {
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "done_tasks": 0,
+    "event_type": "OFFBOARDING",
+    "id": "<uuid:3>",
+    "notes": null,
+    "overdue_tasks": 0,
+    "person_email": "leaver@parity.example",
+    "person_name": "Parity Leaver",
+    "start_date": null,
+    "status": "OPEN",
+    "total_tasks": 4,
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "2"
+  },
+  "status": 200
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "patch event bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "patch event bad status": {
+  "body": {
+   "error": "status must be OPEN or CLOSED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "patch event close": {
+  "body": {
+   "created_at": "<ts>",
+   "created_by": "<uuid:1>",
+   "done_tasks": 0,
+   "event_type": "OFFBOARDING",
+   "id": "<uuid:3>",
+   "notes": null,
+   "overdue_tasks": 0,
+   "person_email": "leaver@parity.example",
+   "person_name": "Parity Leaver",
+   "start_date": null,
+   "status": "CLOSED",
+   "total_tasks": 4,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch event emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "patch event malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "patch event missing": {
+  "body": {
+   "error": "onboarding event not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "patch event ok clears nulls": {
+  "body": {
+   "created_at": "<ts>",
+   "created_by": "<uuid:1>",
+   "done_tasks": 0,
+   "event_type": "ONBOARDING",
+   "id": "<uuid:2>",
+   "notes": "hi",
+   "overdue_tasks": 0,
+   "person_email": "joiner@parity.example",
+   "person_name": "Parity Joiner Renamed",
+   "start_date": null,
+   "status": "OPEN",
+   "total_tasks": 2,
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch event unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "update task bad asset": {
+  "body": {
+   "error": "invalid asset_id"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "update task bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "update task bad license": {
+  "body": {
+   "error": "invalid license_id"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "update task bad status": {
+  "body": {
+   "error": "status must be PENDING or DONE"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "update task blank title": {
+  "body": {
+   "error": "title must not be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "update task bogus category": {
+  "body": {
+   "error": "invalid category"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "update task malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "update task missing": {
+  "body": {
+   "error": "onboarding task not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "update task unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
