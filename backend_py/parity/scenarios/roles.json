@@ -1,0 +1,143 @@
+{
+  "steps": [
+    {
+      "name": "list unauth",
+      "method": "GET",
+      "path": "/api/v1/roles",
+      "expect": 401
+    },
+    {
+      "name": "list emp",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/roles",
+      "expect": 200
+    },
+    {
+      "name": "list agent",
+      "as": "agent",
+      "method": "GET",
+      "path": "/api/v1/roles",
+      "expect": 200
+    },
+    {
+      "name": "create unauth",
+      "method": "POST",
+      "path": "/api/v1/roles",
+      "json": {},
+      "expect": 401
+    },
+    {
+      "name": "create emp",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/roles",
+      "raw": "{",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "expect": 403
+    },
+    {
+      "name": "create malformed",
+      "as": "admin",
+      "method": "POST",
+      "path": "/api/v1/roles",
+      "raw": "{",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "expect": 400
+    },
+    {
+      "name": "create no content-type",
+      "as": "admin",
+      "method": "POST",
+      "path": "/api/v1/roles",
+      "raw": "{}",
+      "expect": 415
+    },
+    {
+      "name": "create missing field",
+      "as": "admin",
+      "method": "POST",
+      "path": "/api/v1/roles",
+      "json": {},
+      "expect": 422
+    },
+    {
+      "name": "create lowercase code",
+      "as": "admin",
+      "method": "POST",
+      "path": "/api/v1/roles",
+      "json": {
+        "code": "ops",
+        "name": "Ops",
+        "tier": "staff"
+      },
+      "expect": 400
+    },
+    {
+      "name": "create blank name",
+      "as": "admin",
+      "method": "POST",
+      "path": "/api/v1/roles",
+      "json": {
+        "code": "OPS",
+        "name": "  ",
+        "tier": "staff"
+      },
+      "expect": 400
+    },
+    {
+      "name": "create long description",
+      "as": "admin",
+      "method": "POST",
+      "path": "/api/v1/roles",
+      "json": {
+        "code": "OPS",
+        "name": "Ops",
+        "description": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "tier": "staff"
+      },
+      "expect": 400
+    },
+    {
+      "name": "create bad tier",
+      "as": "admin",
+      "method": "POST",
+      "path": "/api/v1/roles",
+      "json": {
+        "code": "OPS",
+        "name": "Ops",
+        "tier": "superadmin"
+      },
+      "expect": 400
+    },
+    {
+      "name": "create ok",
+      "as": "admin",
+      "method": "POST",
+      "path": "/api/v1/roles",
+      "json": {
+        "code": " OPS_LEAD ",
+        "name": " Ops ",
+        "description": " Crew ",
+        "tier": "staff"
+      },
+      "expect": 201
+    },
+    {
+      "name": "create duplicate",
+      "as": "admin",
+      "method": "POST",
+      "path": "/api/v1/roles",
+      "json": {
+        "code": "OPS_LEAD",
+        "name": "Again",
+        "tier": "staff"
+      },
+      "expect": 409
+    }
+  ]
+}
