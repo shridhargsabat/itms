@@ -1,0 +1,1289 @@
+{
+ "alerts all": {
+  "body": [
+   {
+    "asset_tag": "SEEDONLY-004",
+    "days_left": -5,
+    "id": "<uuid:5>",
+    "name": "Seed Expired",
+    "status": "IN_STOCK",
+    "warranty_expiry": "2026-12-26"
+   },
+   {
+    "asset_tag": "SEEDONLY-005",
+    "days_left": 10,
+    "id": "<uuid:6>",
+    "name": "Seed Soon",
+    "status": "ASSIGNED",
+    "warranty_expiry": "2027-01-10"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "2"
+  },
+  "status": 200
+ },
+ "alerts bad scope": {
+  "body": {
+   "error": "scope must be one of: all, expired, expiring"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "alerts expired": {
+  "body": [
+   {
+    "asset_tag": "SEEDONLY-004",
+    "days_left": -5,
+    "id": "<uuid:5>",
+    "name": "Seed Expired",
+    "status": "IN_STOCK",
+    "warranty_expiry": "2026-12-26"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "alerts expiring": {
+  "body": [
+   {
+    "asset_tag": "SEEDONLY-005",
+    "days_left": 10,
+    "id": "<uuid:6>",
+    "name": "Seed Soon",
+    "status": "ASSIGNED",
+    "warranty_expiry": "2027-01-10"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "alerts pagination": {
+  "body": [
+   {
+    "asset_tag": "SEEDONLY-005",
+    "days_left": 10,
+    "id": "<uuid:6>",
+    "name": "Seed Soon",
+    "status": "ASSIGNED",
+    "warranty_expiry": "2027-01-10"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "2"
+  },
+  "status": 200
+ },
+ "alerts unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "assign bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "assign emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "assign inactive user": {
+  "body": {
+   "error": "assigned_to_user_id does not reference an existing active user"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "assign ok": {
+  "body": {
+   "asset_tag": "SEEDONLY-001",
+   "assigned_to_user_id": "<uuid:3>",
+   "assigned_user_name": null,
+   "category": "LAPTOP",
+   "created_at": "<ts>",
+   "currency": "EUR",
+   "current_value": 0.0,
+   "expected_eol": null,
+   "id": "<uuid:1>",
+   "location_id": null,
+   "location_name": null,
+   "name": " Renamed ",
+   "purchase_date": null,
+   "serial_number": "SEED-SER-1",
+   "specs": {
+    "ram": "16GB"
+   },
+   "status": "ASSIGNED",
+   "unit_cost": 99.5,
+   "updated_at": "<ts>",
+   "vendor_id": null,
+   "vendor_name": null,
+   "warranty_expiry": null
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "assign retired": {
+  "body": {
+   "error": "cannot assign a RETIRED asset"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "assign unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "assign unknown asset": {
+  "body": {
+   "error": "asset not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "assign unknown user": {
+  "body": {
+   "error": "assigned_to_user_id does not reference an existing active user"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "bulk assign emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "bulk assign illegal": {
+  "body": {
+   "error": "invalid lifecycle transition RETIRED → ASSIGNED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "bulk assign ok": {
+  "body": {
+   "updated": 1
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "bulk assign unknown user": {
+  "body": {
+   "error": "assigned_to_user_id does not reference an existing active user"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "bulk delete again": {
+  "body": {
+   "updated": 0
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "bulk delete emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "bulk delete empty ids": {
+  "body": {
+   "error": "ids must not be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "bulk delete ok": {
+  "body": {
+   "updated": 1
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "bulk delete unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "bulk status emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "bulk status empty ids": {
+  "body": {
+   "error": "ids must not be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "bulk status illegal transition": {
+  "body": {
+   "error": "invalid lifecycle transition RETIRED → ASSIGNED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "bulk status invalid status": {
+  "body": {
+   "error": "invalid status 'BOGUS'"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "bulk status malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "bulk status ok": {
+  "body": {
+   "updated": 2
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "bulk status too many": {
+  "body": {
+   "error": "too many ids (max 500)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "bulk status unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "bulk unassign ok": {
+  "body": {
+   "updated": 1
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "create bad currency": {
+  "body": {
+   "error": "currency must be a 3-letter code"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create blank category": {
+  "body": {
+   "error": "category must not be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create blank name": {
+  "body": {
+   "error": "name must not be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create duplicate serial": {
+  "body": {
+   "error": "serial_number already exists"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "create emp malformed": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create garbage status": {
+  "body": {
+   "error": "invalid status 'GARBAGE'"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create missing field": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create neg cost": {
+  "body": {
+   "error": "unit_cost must be >= 0"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create ok": {
+  "body": {
+   "asset_tag": "AST-0010",
+   "assigned_to_user_id": null,
+   "assigned_user_name": null,
+   "category": "LAPTOP",
+   "created_at": "<ts>",
+   "currency": "USD",
+   "current_value": 0.0,
+   "expected_eol": null,
+   "id": "<uuid:2>",
+   "location_id": null,
+   "location_name": null,
+   "name": "Created One",
+   "purchase_date": null,
+   "serial_number": "NEW-OK-1",
+   "specs": {
+    "a": 1
+   },
+   "status": "IN_STOCK",
+   "unit_cost": 10.0,
+   "updated_at": "<ts>",
+   "vendor_id": null,
+   "vendor_name": null,
+   "warranty_expiry": null
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "create unknown category": {
+  "body": {
+   "error": "invalid category 'NOPE'"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create unknown location": {
+  "body": {
+   "error": "invalid location_id"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create unknown vendor": {
+  "body": {
+   "error": "invalid vendor_id"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "export bad ids": {
+  "body": {
+   "error": "ids must be a comma-separated list of valid UUIDs"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "export ids": {
+  "body": "asset_tag,name,category,serial_number,status,assigned_to,purchase_date,warranty_expiry,unit_cost,currency,expected_eol,current_value,specs,created_at\nSEEDONLY-001, Renamed ,LAPTOP,SEED-SER-1,IN_STOCK,,,,99.50,EUR,,0.00,\"{\"\"ram\"\":\"\"16GB\"\"}\",2026-01-01T00:00:00+00:00\nSEEDONLY-002,Seed Two,LAPTOP,SEED-SER-2,MAINTENANCE,,2025-06-01,,2000.00,USD,,1055.71,{},2026-01-01T01:00:00+00:00\n",
+  "headers": {
+   "content-disposition": "attachment; filename=\"assets.csv\"",
+   "content-type": "text/csv; charset=utf-8"
+  },
+  "status": 200
+ },
+ "export ok": {
+  "body": "asset_tag,name,category,serial_number,status,assigned_to,purchase_date,warranty_expiry,unit_cost,currency,expected_eol,current_value,specs,created_at\nSEEDONLY-001, Renamed ,LAPTOP,SEED-SER-1,IN_STOCK,,,,99.50,EUR,,0.00,\"{\"\"ram\"\":\"\"16GB\"\"}\",2026-01-01T00:00:00+00:00\nSEEDONLY-009,Seed Delete,LAPTOP,SEED-SER-9,IN_STOCK,,,,,INR,,,{},2026-01-01T08:00:00+00:00\nSEEDONLY-004,Seed Expired,MONITOR,SEED-SER-4,IN_STOCK,,,2026-12-26,,INR,,,{},2026-01-01T03:00:00+00:00\nSEEDONLY-007,Seed Extend,LAPTOP,SEED-SER-7,IN_STOCK,,,2028-02-04,,INR,,,{},2026-01-01T06:00:00+00:00\nSEEDONLY-006,Seed Far,MONITOR,SEED-SER-6,IN_STOCK,,,2027-07-19,,INR,,,{},2026-01-01T05:00:00+00:00\nSEEDONLY-008,Seed Located,LAPTOP,SEED-SER-8,IN_STOCK,,,,,INR,,,{},2026-01-01T07:00:00+00:00\nSEEDONLY-003,Seed Retired,LAPTOP,SEED-SER-3,RETIRED,,,2027-01-10,,INR,,,{},2026-01-01T02:00:00+00:00\nSEEDONLY-005,Seed Soon,MONITOR,SEED-SER-5,ASSIGNED,Eve Employee,,2027-01-10,,INR,,,{},2026-01-01T04:00:00+00:00\nSEEDONLY-002,Seed Two,LAPTOP,SEED-SER-2,MAINTENANCE,,2025-06-01,,2000.00,USD,,1055.71,{},2026-01-01T01:00:00+00:00\n",
+  "headers": {
+   "content-disposition": "attachment; filename=\"assets.csv\"",
+   "content-type": "text/csv; charset=utf-8"
+  },
+  "status": 200
+ },
+ "export too many ids": {
+  "body": {
+   "error": "too many ids (max 500)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "export unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "extend bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "extend emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "extend ok": {
+  "body": {
+   "asset_tag": "SEEDONLY-007",
+   "assigned_to_user_id": null,
+   "assigned_user_name": null,
+   "category": "LAPTOP",
+   "created_at": "<ts>",
+   "currency": "INR",
+   "current_value": null,
+   "expected_eol": null,
+   "id": "<uuid:14>",
+   "location_id": null,
+   "location_name": null,
+   "name": "Seed Extend",
+   "purchase_date": null,
+   "serial_number": "SEED-SER-7",
+   "specs": {},
+   "status": "IN_STOCK",
+   "unit_cost": null,
+   "updated_at": "<ts>",
+   "vendor_id": null,
+   "vendor_name": null,
+   "warranty_expiry": "2029-02-04"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "extend unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "extend unknown": {
+  "body": {
+   "error": "asset not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "get bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "get ok": {
+  "body": {
+   "asset_tag": "SEEDONLY-001",
+   "assigned_to_user_id": null,
+   "assigned_user_name": null,
+   "category": "LAPTOP",
+   "created_at": "<ts>",
+   "currency": "INR",
+   "current_value": 665.75,
+   "expected_eol": null,
+   "id": "<uuid:1>",
+   "location_id": null,
+   "location_name": null,
+   "name": "Seed One",
+   "purchase_date": "2025-01-01",
+   "serial_number": "SEED-SER-1",
+   "specs": {
+    "ram": "16GB"
+   },
+   "status": "IN_STOCK",
+   "unit_cost": 1000.0,
+   "updated_at": "<ts>",
+   "vendor_id": null,
+   "vendor_name": null,
+   "warranty_expiry": null
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "get unknown": {
+  "body": {
+   "error": "asset not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "import bad date": {
+  "body": {
+   "failed": [
+    {
+     "data": {
+      "category": "LAPTOP",
+      "name": "bad date",
+      "purchase_date": "not-a-date",
+      "serial_number": "IMP-BADDATE"
+     },
+     "error": "invalid purchase_date 'not-a-date' (expected YYYY-MM-DD)",
+     "row": 2
+    }
+   ],
+   "imported": 0
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "import duplicate serial": {
+  "body": {
+   "failed": [
+    {
+     "data": {
+      "category": "LAPTOP",
+      "name": "dup imp",
+      "serial_number": "SEED-SER-1"
+     },
+     "error": "serial_number already exists",
+     "row": 2
+    }
+   ],
+   "imported": 0
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "import emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "import empty": {
+  "body": {
+   "error": "missing required column: name"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "import missing column": {
+  "body": {
+   "error": "missing required column: serial_number"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "import mixed": {
+  "body": {
+   "failed": [
+    {
+     "data": {
+      "category": "NOPE",
+      "name": "imp badcat",
+      "serial_number": "IMP-2"
+     },
+     "error": "unknown category 'NOPE'",
+     "row": 3
+    },
+    {
+     "data": {
+      "category": "LAPTOP",
+      "name": "imp nostatus",
+      "serial_number": "IMP-3",
+      "status": "ASSIGNED"
+     },
+     "error": "status ASSIGNED requires an assignee",
+     "row": 4
+    },
+    {
+     "data": {
+      "category": "LAPTOP",
+      "currency": "US",
+      "name": "imp badcur",
+      "serial_number": "IMP-4"
+     },
+     "error": "invalid currency 'US'",
+     "row": 5
+    },
+    {
+     "data": {
+      "category": "LAPTOP",
+      "name": "imp lines",
+      "serial_number": "IMP-5",
+      "specs": "[1]"
+     },
+     "error": "specs must be a JSON object",
+     "row": 6
+    }
+   ],
+   "imported": 1
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "import unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "lifecycle after bulk": {
+  "body": [
+   {
+    "actor_id": "<uuid:7>",
+    "actor_name": "Ada Admin",
+    "asset_id": "<uuid:4>",
+    "created_at": "<ts>",
+    "from_status": "IN_STOCK",
+    "id": "<uuid:15>",
+    "note": null,
+    "to_status": "MAINTENANCE"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "lifecycle bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "lifecycle ok": {
+  "body": [
+   {
+    "actor_id": "<uuid:7>",
+    "actor_name": "Ada Admin",
+    "asset_id": "<uuid:1>",
+    "created_at": "<ts>",
+    "from_status": "ASSIGNED",
+    "id": "<uuid:8>",
+    "note": "assignment changed",
+    "to_status": "IN_STOCK"
+   },
+   {
+    "actor_id": "<uuid:7>",
+    "actor_name": "Ada Admin",
+    "asset_id": "<uuid:1>",
+    "created_at": "<ts>",
+    "from_status": "IN_STOCK",
+    "id": "<uuid:9>",
+    "note": "assignment changed",
+    "to_status": "ASSIGNED"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "lifecycle unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "lifecycle unknown asset": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list bad limit": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "list bad location": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "list emp": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "list pagination": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "list search": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "moves bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "moves ok": {
+  "body": [
+   {
+    "actor_id": "<uuid:7>",
+    "actor_name": "Ada Admin",
+    "asset_id": "<uuid:10>",
+    "created_at": "<ts>",
+    "from_location_id": "<uuid:11>",
+    "from_location_name": "HQ / B1 / 3 / 301",
+    "id": "<uuid:12>",
+    "note": "seeded move",
+    "to_location_id": "<uuid:13>",
+    "to_location_name": "Annex"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "moves unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "moves unknown asset": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch bad currency": {
+  "body": {
+   "error": "currency must be a 3-letter code"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "patch blank category": {
+  "body": {
+   "error": "category must not be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch blank name": {
+  "body": {
+   "error": "name must not be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch blank serial": {
+  "body": {
+   "error": "serial_number must not be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch clear vendor": {
+  "body": {
+   "asset_tag": "SEEDONLY-001",
+   "assigned_to_user_id": null,
+   "assigned_user_name": null,
+   "category": "LAPTOP",
+   "created_at": "<ts>",
+   "currency": "EUR",
+   "current_value": 0.0,
+   "expected_eol": null,
+   "id": "<uuid:1>",
+   "location_id": null,
+   "location_name": null,
+   "name": " Renamed ",
+   "purchase_date": null,
+   "serial_number": "SEED-SER-1",
+   "specs": {
+    "ram": "16GB"
+   },
+   "status": "IN_STOCK",
+   "unit_cost": 99.5,
+   "updated_at": "<ts>",
+   "vendor_id": null,
+   "vendor_name": null,
+   "warranty_expiry": null
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch duplicate serial": {
+  "body": {
+   "error": "serial_number already exists"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "patch emp malformed": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "patch illegal transition": {
+  "body": {
+   "error": "invalid lifecycle transition RETIRED → ASSIGNED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch illegal transition empty": {
+  "body": {
+   "error": "invalid lifecycle transition IN_STOCK → "
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch invalid category": {
+  "body": {
+   "error": "invalid category 'NOPE'"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch invalid location": {
+  "body": {
+   "error": "invalid location_id"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch invalid vendor": {
+  "body": {
+   "error": "invalid vendor_id"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "patch neg cost": {
+  "body": {
+   "error": "unit_cost must be >= 0"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch noop": {
+  "body": {
+   "asset_tag": "SEEDONLY-001",
+   "assigned_to_user_id": null,
+   "assigned_user_name": null,
+   "category": "LAPTOP",
+   "created_at": "<ts>",
+   "currency": "EUR",
+   "current_value": 0.0,
+   "expected_eol": null,
+   "id": "<uuid:1>",
+   "location_id": null,
+   "location_name": null,
+   "name": " Renamed ",
+   "purchase_date": null,
+   "serial_number": "SEED-SER-1",
+   "specs": {
+    "ram": "16GB"
+   },
+   "status": "IN_STOCK",
+   "unit_cost": 99.5,
+   "updated_at": "<ts>",
+   "vendor_id": null,
+   "vendor_name": null,
+   "warranty_expiry": null
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch ok": {
+  "body": {
+   "asset_tag": "SEEDONLY-001",
+   "assigned_to_user_id": null,
+   "assigned_user_name": null,
+   "category": "LAPTOP",
+   "created_at": "<ts>",
+   "currency": "EUR",
+   "current_value": 0.0,
+   "expected_eol": null,
+   "id": "<uuid:1>",
+   "location_id": null,
+   "location_name": null,
+   "name": " Renamed ",
+   "purchase_date": null,
+   "serial_number": "SEED-SER-1",
+   "specs": {
+    "ram": "16GB"
+   },
+   "status": "IN_STOCK",
+   "unit_cost": 99.5,
+   "updated_at": "<ts>",
+   "vendor_id": null,
+   "vendor_name": null,
+   "warranty_expiry": null
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch status ok": {
+  "body": {
+   "asset_tag": "SEEDONLY-002",
+   "assigned_to_user_id": null,
+   "assigned_user_name": null,
+   "category": "LAPTOP",
+   "created_at": "<ts>",
+   "currency": "USD",
+   "current_value": 1055.71,
+   "expected_eol": null,
+   "id": "<uuid:4>",
+   "location_id": null,
+   "location_name": null,
+   "name": "Seed Two",
+   "purchase_date": "2025-06-01",
+   "serial_number": "SEED-SER-2",
+   "specs": {},
+   "status": "MAINTENANCE",
+   "unit_cost": 2000.0,
+   "updated_at": "<ts>",
+   "vendor_id": null,
+   "vendor_name": null,
+   "warranty_expiry": null
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "patch unknown": {
+  "body": {
+   "error": "asset not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "scan bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "scan ok": {
+  "body": {
+   "asset_tag": "SEEDONLY-001",
+   "name": " Renamed ",
+   "serial_number": "SEED-SER-1",
+   "status": "IN_STOCK"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "scan unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "scan unknown": {
+  "body": {
+   "error": "asset not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "unassign ok": {
+  "body": {
+   "asset_tag": "SEEDONLY-001",
+   "assigned_to_user_id": null,
+   "assigned_user_name": null,
+   "category": "LAPTOP",
+   "created_at": "<ts>",
+   "currency": "EUR",
+   "current_value": 0.0,
+   "expected_eol": null,
+   "id": "<uuid:1>",
+   "location_id": null,
+   "location_name": null,
+   "name": " Renamed ",
+   "purchase_date": null,
+   "serial_number": "SEED-SER-1",
+   "specs": {
+    "ram": "16GB"
+   },
+   "status": "IN_STOCK",
+   "unit_cost": 99.5,
+   "updated_at": "<ts>",
+   "vendor_id": null,
+   "vendor_name": null,
+   "warranty_expiry": null
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
