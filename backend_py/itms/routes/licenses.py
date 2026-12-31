@@ -1,6 +1,6 @@
 """Port of backend/src/routes/licenses.rs."""
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -112,7 +112,7 @@ def license_alerts(params: AlertsQuery = query(AlertsQuery), db: Db = DB):  # no
             " AND l.expiry_date >= CURRENT_DATE AND l.expiry_date <= CURRENT_DATE + 90"
             " ORDER BY l.expiry_date")
     ]
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(UTC).date()
 
     def bucket(days: int):
         return [lic for lic in expiring if lic["expiry_date"] is not None

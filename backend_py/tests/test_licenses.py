@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -125,7 +125,7 @@ def test_create_and_get_license(client, db, as_):
 
 def test_license_alerts_buckets_and_scope(client, db, as_):
     marker = uuid.uuid4().hex[:12]
-    utc_today = datetime.now(timezone.utc).date()
+    utc_today = datetime.now(UTC).date()
     ids = {}
     try:
         for label, delta, active in [
