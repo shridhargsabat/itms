@@ -136,7 +136,7 @@ def test_concurrent_redeem_has_exactly_one_winner(client, db):
         raw = _issue_token(db, uid)
         results = {}
 
-        def redeem(tag, pw):
+        def redeem(tag, pw, client=client, raw=raw, results=results):
             results[tag] = _reset(client, raw, pw)
 
         try:

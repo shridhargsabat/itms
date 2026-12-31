@@ -129,7 +129,7 @@ class ChangePasswordRequest(In):
 
 
 @protected_router.post("/change-password")
-def change_password(request: Request, me: Principal = ME,  # noqa: B008
+def change_password(request: Request, me: Principal = ME,
                     body: ChangePasswordRequest = json_body(ChangePasswordRequest), db: Db = DB):  # noqa: B008
     validate_password(body.new_password)
     row = db.fetch_optional("SELECT password_hash FROM users WHERE id = $1", me.id)
