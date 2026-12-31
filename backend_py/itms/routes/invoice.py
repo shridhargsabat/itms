@@ -39,6 +39,9 @@ from itms.models.rows import AssetDocument
 from itms.util import audit
 from itms.wire import JsonOut, multipart_file, plain_uuid_path, project
 
+#: 413 rejection raised when the multipart body exceeds MAX_UPLOAD_BYTES.
+_BODY_LIMIT_REJECTION = Rejection(413, "Failed to buffer the request body: length limit exceeded")
+
 router = APIRouter()
 documents_router = APIRouter()
 MOUNTS = [Mount("/assets", router), Mount("", documents_router)]
@@ -455,10 +458,8 @@ def _parse_pipeline(data: bytes, api_key: str | None) -> tuple[str, str, list[di
 
 
 @router.post("/parse-invoice", dependencies=[ADMIN])
-def parse_invoice(request: Request, me: Principal = ME,  # noqa: B008 - FastAPI Depends-in-default pattern
-                  upload=multipart_file(  # noqa: B008 - FastAPI Depends-in-default pattern
-                      MAX_UPLOAD_BYTES,
-                      Rejection(413, "Failed to buffer the request body: length limit exceeded")),
+def parse_invoice(request: Request, me: Principal = ME,
+                  upload=multipart_file(MAX_UPLOAD_BYTES, _BODY_LIMIT_REJECTION),  # noqa: B008 - FastAPI Depends-in-default pattern
                   db: Db = DB):
     if upload is None:
         raise AppError(400, "missing 'file' field")
@@ -561,7 +562,7 @@ def download_document_endpoint(asset_id=plain_uuid_path("asset_id"),  # noqa: B0
 
 
 @router.delete("/parse-invoice/{doc_id}", dependencies=[ADMIN])
-def delete_staged_document_endpoint(me: Principal = ME,  # noqa: B008
+def delete_staged_document_endpoint(me: Principal = ME,
                                     doc_id=plain_uuid_path("doc_id"),  # noqa: B008
                                     db: Db = DB):
     delete_staged_document(db, me.id, doc_id)
