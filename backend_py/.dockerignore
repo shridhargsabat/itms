@@ -1,0 +1,4 @@
+.venv/
+tests/
+parity/
+**/__pycache__/
