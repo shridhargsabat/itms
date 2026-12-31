@@ -1,0 +1,767 @@
+{
+ "create bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create blank body": {
+  "body": {
+   "error": "comment body is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create long body": {
+  "body": {
+   "error": "comment exceeds 4000 chars"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create mention ghost": {
+  "body": {
+   "error": "one or more mentioned users do not exist"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create mention inactive": {
+  "body": {
+   "error": "one or more mentioned users are inactive"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create mentions over cap": {
+  "body": {
+   "error": "too many mentions (maximum 20)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create missing body field": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create ok": {
+  "body": {
+   "author_id": "<uuid:1>",
+   "author_name": "Gus Agent",
+   "author_role": "AGENT",
+   "body": "hello parity",
+   "created_at": "<ts>",
+   "id": "<uuid:2>",
+   "mentions": [
+    "<uuid:3>"
+   ],
+   "ticket_id": "<uuid:4>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create on closed": {
+  "body": {
+   "error": "ticket is closed — reopen it before adding comments or attachments"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create on missing": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "create outsider": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "create second comment": {
+  "body": {
+   "author_id": "<uuid:1>",
+   "author_name": "Gus Agent",
+   "author_role": "AGENT",
+   "body": "timeline comment",
+   "created_at": "<ts>",
+   "id": "<uuid:5>",
+   "mentions": [],
+   "ticket_id": "<uuid:4>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "delete attachment bad ids": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "delete attachment forbidden": {
+  "body": {
+   "error": "only the uploader or an admin can delete an attachment"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete attachment missing": {
+  "body": {
+   "error": "attachment not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete attachment ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete attachment on closed": {
+  "body": {
+   "error": "ticket is closed — reopen it before adding comments or attachments"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "delete attachment outsider": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete attachment unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "delete attachment wrong ticket": {
+  "body": {
+   "error": "attachment not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete comment bad comment id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "delete comment bad ticket id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "delete comment forbidden": {
+  "body": {
+   "error": "only the author or an admin can delete a comment"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete comment missing": {
+  "body": {
+   "error": "comment not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete comment ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete comment on closed": {
+  "body": {
+   "error": "ticket is closed — reopen it before adding comments or attachments"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "delete comment outsider": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete comment unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "download after delete": {
+  "body": {
+   "error": "attachment not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "download bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "download missing": {
+  "body": {
+   "error": "attachment not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "download ok": {
+  "body": "hello",
+  "headers": {
+   "content-disposition": "attachment; filename=\"note.txt\"",
+   "content-type": "text/plain"
+  },
+  "status": 200
+ },
+ "download outsider": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "download resanitized": {
+  "body": "sha256:<hex64>",
+  "headers": {
+   "content-disposition": "attachment; filename=\"evil.html\"",
+   "content-type": "application/octet-stream"
+  },
+  "status": 200
+ },
+ "download unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "list after create": {
+  "body": [
+   {
+    "author_id": "<uuid:1>",
+    "author_name": "Gus Agent",
+    "author_role": "AGENT",
+    "body": "hello parity",
+    "created_at": "<ts>",
+    "id": "<uuid:2>",
+    "mentions": [
+     "<uuid:3>"
+    ],
+    "ticket_id": "<uuid:4>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list empty emp": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list garbage limit": {
+  "body": {
+   "error": "invalid limit: abc (expected a positive integer)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list garbage offset": {
+  "body": {
+   "error": "invalid offset: 1.5 (expected an integer >= 0)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list missing ticket": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "list outsider": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "list page 1": {
+  "body": [
+   {
+    "author_id": "<uuid:1>",
+    "author_name": "Gus Agent",
+    "author_role": "AGENT",
+    "body": "hello parity",
+    "created_at": "<ts>",
+    "id": "<uuid:2>",
+    "mentions": [
+     "<uuid:3>"
+    ],
+    "ticket_id": "<uuid:4>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list page beyond": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "timeline bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "timeline garbage limit": {
+  "body": {
+   "error": "invalid limit: abc (expected a positive integer)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "timeline missing": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "timeline newest window": {
+  "body": {
+   "attachments": [],
+   "changes": [
+    {
+     "action": "TICKET_ATTACH",
+     "actor": "Gus Agent",
+     "at": "<ts>",
+     "details": {
+      "bytes": 5,
+      "file": "note.txt",
+      "subject": "Parity Thread"
+     },
+     "id": "<uuid:13>",
+     "kind": "change"
+    },
+    {
+     "action": "TICKET_ATTACH",
+     "actor": "Gus Agent",
+     "at": "<ts>",
+     "details": {
+      "bytes": 8,
+      "file": "evil.html",
+      "subject": "Parity Thread"
+     },
+     "id": "<uuid:14>",
+     "kind": "change"
+    }
+   ],
+   "comments": []
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "timeline ok": {
+  "body": {
+   "attachments": [
+    {
+     "content_type": "application/octet-stream",
+     "created_at": "<ts>",
+     "file_name": "evil.html",
+     "id": "<uuid:8>",
+     "size_bytes": 8,
+     "storage_key": "<uuid:4>/<uuid:9>.bin",
+     "ticket_id": "<uuid:4>",
+     "uploader_id": "<uuid:1>",
+     "uploader_name": "Gus Agent"
+    }
+   ],
+   "changes": [
+    {
+     "action": "TICKET_COMMENT",
+     "actor": "Gus Agent",
+     "at": "<ts>",
+     "details": {
+      "comment": "<uuid:2>",
+      "mentions": 1,
+      "subject": "Parity Thread"
+     },
+     "id": "<uuid:10>",
+     "kind": "change"
+    },
+    {
+     "action": "TICKET_COMMENT_DELETE",
+     "actor": "Gus Agent",
+     "at": "<ts>",
+     "details": {
+      "body": "hello parity",
+      "subject": "Parity Thread"
+     },
+     "id": "<uuid:11>",
+     "kind": "change"
+    },
+    {
+     "action": "TICKET_COMMENT",
+     "actor": "Gus Agent",
+     "at": "<ts>",
+     "details": {
+      "comment": "<uuid:5>",
+      "mentions": 0,
+      "subject": "Parity Thread"
+     },
+     "id": "<uuid:12>",
+     "kind": "change"
+    },
+    {
+     "action": "TICKET_ATTACH",
+     "actor": "Gus Agent",
+     "at": "<ts>",
+     "details": {
+      "bytes": 5,
+      "file": "note.txt",
+      "subject": "Parity Thread"
+     },
+     "id": "<uuid:13>",
+     "kind": "change"
+    },
+    {
+     "action": "TICKET_ATTACH",
+     "actor": "Gus Agent",
+     "at": "<ts>",
+     "details": {
+      "bytes": 8,
+      "file": "evil.html",
+      "subject": "Parity Thread"
+     },
+     "id": "<uuid:14>",
+     "kind": "change"
+    },
+    {
+     "action": "TICKET_ATTACH_DELETE",
+     "actor": "Ada Admin",
+     "at": "<ts>",
+     "details": {
+      "file": "note.txt",
+      "subject": "Parity Thread"
+     },
+     "id": "<uuid:15>",
+     "kind": "change"
+    }
+   ],
+   "comments": [
+    {
+     "author_id": "<uuid:1>",
+     "author_name": "Gus Agent",
+     "author_role": "AGENT",
+     "body": "timeline comment",
+     "created_at": "<ts>",
+     "id": "<uuid:5>",
+     "mentions": [],
+     "ticket_id": "<uuid:4>"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "timeline outsider": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "timeline unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "upload bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "upload empty file": {
+  "body": {
+   "error": "file is empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "upload html falls back": {
+  "body": {
+   "content_type": "application/octet-stream",
+   "created_at": "<ts>",
+   "file_name": "evil.html",
+   "id": "<uuid:8>",
+   "size_bytes": 8,
+   "storage_key": "<uuid:4>/<uuid:9>.bin",
+   "ticket_id": "<uuid:4>",
+   "uploader_id": "<uuid:1>",
+   "uploader_name": "Gus Agent"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "upload invalid name": {
+  "body": {
+   "error": "invalid file name"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "upload missing file field": {
+  "body": {
+   "error": "missing file field"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "upload ok": {
+  "body": {
+   "content_type": "text/plain",
+   "created_at": "<ts>",
+   "file_name": "note.txt",
+   "id": "<uuid:6>",
+   "size_bytes": 5,
+   "storage_key": "<uuid:4>/<uuid:7>.bin",
+   "ticket_id": "<uuid:4>",
+   "uploader_id": "<uuid:1>",
+   "uploader_name": "Gus Agent"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "upload on closed": {
+  "body": {
+   "error": "ticket is closed — reopen it before adding comments or attachments"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "upload on missing": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "upload outsider": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "upload quota bytes oversize": {
+  "body": {
+   "error": "attachment quota exceeded: ticket already stores 100 MB"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 413
+ },
+ "upload quota count": {
+  "body": {
+   "error": "attachment limit reached: ticket already has 20 files"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "upload unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
