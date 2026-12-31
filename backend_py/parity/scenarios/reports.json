@@ -1,0 +1,15 @@
+{
+  "setup_sql": [
+    "INSERT INTO tickets (ticket_number, title, description, requester_id, ticket_type, status) VALUES ('INC-B09A0', 'b09 shared title', 'd', '00000000-0000-0000-0000-0000000000a3', 'INCIDENT', 'OPEN'), ('INC-B09A1', 'B09 Shared Title ', 'd', '00000000-0000-0000-0000-0000000000a3', 'INCIDENT', 'CLOSED'), ('INC-B09B0', 'b09 other title', 'd', '00000000-0000-0000-0000-0000000000a4', 'INCIDENT', 'OPEN'), ('INC-B09B1', 'b09 other title', 'd', '00000000-0000-0000-0000-0000000000a4', 'SERVICE_REQUEST', 'OPEN'), ('INC-B09C0', 'b09 solo title', 'd', '00000000-0000-0000-0000-0000000000a3', 'CHANGE', 'OPEN')"
+  ],
+  "steps": [
+    {"name": "repeat unauth", "method": "GET", "path": "/api/v1/reports/repeat-incidents", "expect": 401},
+    {"name": "repeat emp scoped", "as": "emp", "method": "GET", "path": "/api/v1/reports/repeat-incidents?days=90&min_count=2", "expect": 200},
+    {"name": "repeat agent global", "as": "agent", "method": "GET", "path": "/api/v1/reports/repeat-incidents?days=90&min_count=2", "expect": 200},
+    {"name": "repeat emp ticket_type incident", "as": "emp", "method": "GET", "path": "/api/v1/reports/repeat-incidents?ticket_type=incident", "expect": 200},
+    {"name": "repeat agent ticket_type request", "as": "agent", "method": "GET", "path": "/api/v1/reports/repeat-incidents?ticket_type=REQUEST", "expect": 200},
+    {"name": "repeat agent ticket_type ALL", "as": "agent", "method": "GET", "path": "/api/v1/reports/repeat-incidents?ticket_type=ALL", "expect": 200},
+    {"name": "repeat bad days", "as": "emp", "method": "GET", "path": "/api/v1/reports/repeat-incidents?days=abc", "expect": 400},
+    {"name": "repeat wrong method", "as": "emp", "method": "POST", "path": "/api/v1/reports/repeat-incidents", "json": {}, "expect": 405}
+  ]
+}
