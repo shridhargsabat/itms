@@ -572,3 +572,96 @@ def test_import_preloads_assignees_and_caps_rows(client, db, as_):
         db.execute("DELETE FROM audit_logs WHERE actor_id = $1 AND action = 'ASSET_IMPORT'",
                    uuid.UUID("00000000-0000-0000-0000-0000000000a1"))
         db.execute("DELETE FROM users WHERE id IN ($1, $2)", actor, assignee)
+
+
+def test_export_csv_contains_currency_column_and_values(client, db, as_):
+    marker = _marker()
+    serial = f"SER-EXP-{marker}-1"
+    try:
+        r = client.post(URL, headers=as_("admin"), json=_create_body(
+            f"exp-cur-{marker}", serial, unit_cost=42.0, currency="usd"))
+        assert r.status_code == 201 and r.json()["currency"] == "USD"
+        r = client.get(f"{URL}/export?search={marker}", headers=as_("emp"))
+        assert r.status_code == 200, r.text
+        assert r.headers["content-type"] == "text/csv; charset=utf-8"
+        assert r.headers["content-disposition"] == 'attachment; filename="assets.csv"'
+        text = r.text
+        lines = text.splitlines()
+        assert ",unit_cost,currency,expected_eol," in lines[0]
+        row = next(l for l in lines if serial in l)
+        assert ",42.00,USD," in row
+    finally:
+        db.execute("DELETE FROM assets WHERE serial_number = $1", serial)
+
+
+def test_bulk_delete_removes_document_files(client, db, as_, tmp_path):
+    marker = _marker()
+    actor = _seed_user(db, marker, "actor", True)
+    asset_id = db.fetch_one(
+        "INSERT INTO assets (asset_tag, name, category, serial_number) VALUES ($1, 'ops28 asset', 'LAPTOP', $2) RETURNING id",
+        f"AST28-{marker}", f"SER28-{marker}")["id"]
+    doc_path = tmp_path / f"itms_ops28_{marker}.pdf"
+    doc_path.write_bytes(b"%PDF-fake")
+    db.execute(
+        "INSERT INTO asset_documents (asset_id, filename, content_type, size_bytes, storage_path, uploaded_by) "
+        "VALUES ($1, 'inv.pdf', 'application/pdf', 9, $2, $3)",
+        asset_id, str(doc_path), actor)
+    try:
+        assert doc_path.exists()
+        r = client.request("DELETE", f"{URL}/bulk", headers=as_("admin"), json={"ids": [str(asset_id)]})
+        assert r.status_code == 200, r.text
+        assert r.json() == {"updated": 1}
+        assert not doc_path.exists(), "document file removed with the asset"
+        assert db.scalar("SELECT COUNT(*) FROM assets WHERE id = $1", asset_id) == 0
+    finally:
+        db.execute("DELETE FROM audit_logs WHERE actor_id = $1 AND action = 'ASSET_BULK_DELETE'", actor)
+        db.execute("DELETE FROM users WHERE id = $1", actor)
+
+
+def test_failed_bulk_status_leaves_no_phantom_history_or_partial_update(client, db, as_):
+    marker = _marker()
+    actor = _seed_user(db, marker, "actor", True)
+    target = _seed_user(db, marker, "target", True)
+    a1 = _seed_asset(db, marker, 21, "IN_STOCK")
+    a2 = _seed_asset(db, marker, 22, "IN_STOCK")
+    # seeds use GL334 tags/serials with these i values; ensure unique by marker above
+    try:
+        db.execute("DROP TRIGGER IF EXISTS ops21_fail_trg ON audit_logs")
+        db.execute(
+            "CREATE OR REPLACE FUNCTION ops21_fail() RETURNS trigger AS $$ "
+            "BEGIN RAISE EXCEPTION 'ops21 forced failure'; END; $$ LANGUAGE plpgsql")
+        db.execute(
+            "CREATE TRIGGER ops21_fail_trg BEFORE INSERT ON audit_logs "
+            "FOR EACH ROW WHEN (NEW.action = 'ASSET_BULK_STATUS') EXECUTE FUNCTION ops21_fail()")
+        r = client.patch(f"{URL}/bulk/status", headers=as_("admin"),
+                         json={"ids": [str(a1), str(a2)], "status": "MAINTENANCE"})
+        assert r.status_code == 500, r.text
+        for aid in (a1, a2):
+            assert db.scalar("SELECT status FROM assets WHERE id = $1", aid) == "IN_STOCK"
+            assert db.scalar(
+                "SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = $1 AND note = 'bulk status change'",
+                aid) == 0
+        db.execute("DROP TRIGGER IF EXISTS ops21_fail_trg ON audit_logs")
+        db.execute("DROP FUNCTION IF EXISTS ops21_fail()")
+
+        r = client.patch(f"{URL}/bulk/status", headers=as_("admin"),
+                         json={"ids": [str(a1), str(a2)], "status": "MAINTENANCE"})
+        assert r.status_code == 200 and r.json() == {"updated": 2}, r.text
+        assert db.scalar(
+            "SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = ANY($1) AND note = 'bulk status change'",
+            [a1, a2]) == 2
+
+        r = client.patch(f"{URL}/bulk/assign", headers=as_("admin"),
+                         json={"ids": [str(a1), str(a2)], "assigned_to_user_id": str(target)})
+        assert r.status_code == 200 and r.json() == {"updated": 2}, r.text
+        row = db.fetch_one("SELECT status, assigned_to_user_id FROM assets WHERE id = $1", a1)
+        assert row["status"] == "ASSIGNED" and row["assigned_to_user_id"] == target
+    finally:
+        db.execute("DROP TRIGGER IF EXISTS ops21_fail_trg ON audit_logs")
+        db.execute("DROP FUNCTION IF EXISTS ops21_fail()")
+        db.execute("DELETE FROM asset_lifecycle_events WHERE asset_id = ANY($1)", [a1, a2])
+        db.execute("DELETE FROM audit_logs WHERE actor_id = $1 AND action LIKE 'ASSET_BULK%'",
+                   uuid.UUID("00000000-0000-0000-0000-0000000000a1"))
+        db.execute("DELETE FROM assets WHERE id = ANY($1)", [a1, a2])
+        db.execute("DELETE FROM users WHERE email LIKE $1", f"ops21-%-{marker}@example.com")
+        db.execute("DELETE FROM users WHERE email LIKE $1", f"gl334-%-{marker}@example.com")

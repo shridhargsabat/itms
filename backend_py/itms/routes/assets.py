@@ -19,7 +19,7 @@ from itms.models.requests import (
 from itms.models.rows import Asset
 from itms.shared.asset_sql import ASSET_SELECT
 from itms.util import audit, escape_like, page_params, total_header
-from itms.wire import JsonOut, QInt, dumps, json_body, plain_uuid_path, project, query, raw_body
+from itms.wire import In, JsonOut, QInt, dumps, json_body, plain_uuid_path, project, query, raw_body
 
 router = APIRouter()
 MOUNTS = [Mount("/assets", router)]
@@ -694,3 +694,181 @@ def import_assets(me: Principal = ME, body: bytes = raw_body(IMPORT_BODY_LIMIT),
         audit(db, me.id, "ASSET_IMPORT", "asset", uuid.uuid4(),
               {"imported": imported, "failed": len(failed)})
     return JsonOut({"imported": imported, "failed": failed})
+
+
+# ---------------------------------------------------------------------------
+# Export, scan-audit, bulk (slices 1334-1841)
+# ---------------------------------------------------------------------------
+
+BULK_MAX_IDS = 500
+
+
+class BulkIds(In):
+    ids: list[uuid.UUID]
+
+
+class BulkStatusRequest(In):
+    ids: list[uuid.UUID]
+    status: str
+
+
+class BulkAssignRequest(In):
+    ids: list[uuid.UUID]
+    assigned_to_user_id: uuid.UUID | None = None
+
+
+def validate_bulk_ids(ids):
+    if not ids:
+        raise AppError(422, "ids must not be empty")
+    if len(ids) > BULK_MAX_IDS:
+        raise AppError(422, f"too many ids (max {BULK_MAX_IDS})")
+
+
+def _rfc3339_plus(dt) -> str:
+    from datetime import UTC
+
+    dt = dt.astimezone(UTC)
+    base, us = dt.strftime("%Y-%m-%dT%H:%M:%S"), dt.microsecond
+    if us == 0:
+        return base + "+00:00"
+    return base + (f".{us // 1000:03d}+00:00" if us % 1000 == 0 else f".{us:06d}+00:00")
+
+
+@router.get("/export")
+def export_assets(params: AssetListParams = query(AssetListParams), db: Db = DB):  # noqa: B008
+    import csv as _csv
+    import io as _io
+
+    from starlette.responses import Response as _Response
+
+    from itms.util import csv_safe
+
+    where, args = _asset_filters(params)
+    if params.ids and params.ids.strip():
+        ids = []
+        for part in params.ids.split(","):
+            part = part.strip()
+            if not part:
+                continue
+            try:
+                ids.append(uuid.UUID(part))
+            except ValueError:
+                continue
+        if not ids:
+            raise AppError(422, "ids must be a comma-separated list of valid UUIDs")
+        if len(ids) > BULK_MAX_IDS:
+            raise AppError(422, f"too many ids (max {BULK_MAX_IDS})")
+        # Rust inlines validated uuid literals (QueryBuilder binds Vec badly);
+        # ANY($n::uuid[]) is the bound equivalent with the same semantics.
+        where += f" AND a.id = ANY(${len(args) + 1}::uuid[])"
+        args.append(ids)
+    order_dir = "ASC" if params.order == "asc" else "DESC"
+    sql = (f"{ASSET_SELECT} WHERE {where} ORDER BY {asset_sort(params.sort or 'created_at')} "
+           f"{order_dir} LIMIT 10000")
+    rows = db.fetch_all(sql, *args)
+
+    buf = _io.StringIO(newline="")
+    w = _csv.writer(buf, lineterminator="\n")
+    w.writerow(["asset_tag", "name", "category", "serial_number", "status", "assigned_to",
+                "purchase_date", "warranty_expiry", "unit_cost", "currency", "expected_eol",
+                "current_value", "specs", "created_at"])
+    for a in rows:
+        w.writerow([
+            csv_safe(a["asset_tag"]), csv_safe(a["name"]), csv_safe(a["category"]),
+            csv_safe(a["serial_number"]), csv_safe(a["status"]),
+            csv_safe(a["assigned_user_name"] or ""),
+            csv_safe(a["purchase_date"].isoformat() if a["purchase_date"] else ""),
+            csv_safe(a["warranty_expiry"].isoformat() if a["warranty_expiry"] else ""),
+            csv_safe(f"{a['unit_cost']:.2f}" if a["unit_cost"] is not None else ""),
+            csv_safe(a["currency"]),
+            csv_safe(a["expected_eol"].isoformat() if a["expected_eol"] else ""),
+            csv_safe(f"{a['current_value']:.2f}" if a["current_value"] is not None else ""),
+            csv_safe(dumps(a["specs"])),
+            _rfc3339_plus(a["created_at"]),
+        ])
+    return _Response(
+        content=buf.getvalue().encode(),
+        media_type="text/csv; charset=utf-8",
+        headers={"content-disposition": 'attachment; filename="assets.csv"'},
+    )
+
+
+@router.post("/{id}/scan-audit")
+def scan_audit(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
+    row = db.fetch_optional(
+        "SELECT id, asset_tag, name, status, serial_number FROM assets WHERE id = $1", id)
+    if row is None:
+        raise not_found("asset not found")
+    log_lifecycle_event(db, row["id"], row["status"], row["status"], me.id, "QR scan audit")
+    audit(db, me.id, "ASSET_SCAN_AUDIT", "asset", id, {"tag": row["asset_tag"], "name": row["name"]})
+    return JsonOut({
+        "asset_tag": row["asset_tag"], "name": row["name"],
+        "status": row["status"], "serial_number": row["serial_number"],
+    })
+
+
+@router.patch("/bulk/status", dependencies=[ADMIN])
+def bulk_update_status(me: Principal = ME, body: BulkStatusRequest = json_body(BulkStatusRequest),  # noqa: B008
+                       db: Db = DB):  # noqa: B008
+    validate_bulk_ids(body.ids)
+    status = body.status.strip().upper()
+    if status not in KNOWN_STATUSES:
+        raise AppError(422, f"invalid status '{status}'")
+    with db.begin() as tx:
+        current_statuses = [r["status"] for r in tx.fetch_all(
+            "SELECT DISTINCT status FROM assets WHERE id = ANY($1)", body.ids)]
+        for frm in current_statuses:
+            if not can_transition(frm, status):
+                raise transition_error(frm, status)
+        tx.execute(
+            "INSERT INTO asset_lifecycle_events (asset_id, from_status, to_status, actor_id, note) "
+            "SELECT id, status, $2, $3, 'bulk status change' FROM assets WHERE id = ANY($1) AND status <> $2",
+            body.ids, status, me.id)
+        updated = tx.execute(
+            "UPDATE assets SET status = $2, updated_at = NOW() WHERE id = ANY($1)", body.ids, status)
+        audit(tx, me.id, "ASSET_BULK_STATUS", "asset", uuid.uuid4(), {"count": updated, "status": status})
+    return JsonOut({"updated": updated})
+
+
+@router.patch("/bulk/assign", dependencies=[ADMIN])
+def bulk_assign(me: Principal = ME, body: BulkAssignRequest = json_body(BulkAssignRequest),  # noqa: B008
+                db: Db = DB):  # noqa: B008
+    validate_bulk_ids(body.ids)
+    if body.assigned_to_user_id is not None:
+        if not db.scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND active = TRUE)",
+                         body.assigned_to_user_id):
+            raise AppError(422, "assigned_to_user_id does not reference an existing active user")
+    target = "ASSIGNED" if body.assigned_to_user_id is not None else "IN_STOCK"
+    with db.begin() as tx:
+        current_statuses = [r["status"] for r in tx.fetch_all(
+            "SELECT DISTINCT status FROM assets WHERE id = ANY($1)", body.ids)]
+        for frm in current_statuses:
+            if not can_transition(frm, target):
+                raise transition_error(frm, target)
+        tx.execute(
+            "INSERT INTO asset_lifecycle_events (asset_id, from_status, to_status, actor_id, note) "
+            "SELECT id, status, $2, $3, 'bulk assignment' FROM assets WHERE id = ANY($1) AND status <> $2",
+            body.ids, target, me.id)
+        updated = tx.execute(
+            "UPDATE assets SET assigned_to_user_id = $2, status = $3, updated_at = NOW() WHERE id = ANY($1)",
+            body.ids, body.assigned_to_user_id, target)
+        audit(tx, me.id, "ASSET_BULK_ASSIGN", "asset", uuid.uuid4(),
+              {"count": updated, "assigned_to_user_id": body.assigned_to_user_id})
+    return JsonOut({"updated": updated})
+
+
+@router.delete("/bulk", dependencies=[ADMIN])
+def bulk_delete(me: Principal = ME, body: BulkIds = json_body(BulkIds), db: Db = DB):  # noqa: B008
+    import os as _os
+
+    validate_bulk_ids(body.ids)
+    doc_paths = [r["storage_path"] for r in db.fetch_all(
+        "SELECT storage_path FROM asset_documents WHERE asset_id = ANY($1)", body.ids)]
+    deleted = db.execute("DELETE FROM assets WHERE id = ANY($1)", body.ids)
+    for p in doc_paths:
+        try:
+            _os.remove(p)
+        except OSError:
+            pass
+    audit(db, me.id, "ASSET_BULK_DELETE", "asset", uuid.uuid4(), {"count": deleted})
+    return JsonOut({"updated": deleted})
