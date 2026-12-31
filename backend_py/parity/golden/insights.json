@@ -1,0 +1,75 @@
+{
+ "overview bad days 3": {
+  "body": {
+   "error": "days must be one of: 7, 28"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "overview bad days abc": {
+  "body": {
+   "error": "days must be one of: 7, 28"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "overview bad days empty": {
+  "body": {
+   "error": "days must be one of: 7, 28"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "overview emp": {
+  "body": {
+   "error": "staff role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "overview unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "overview wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "today emp": {
+  "body": {
+   "error": "staff role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "today unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "today wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}

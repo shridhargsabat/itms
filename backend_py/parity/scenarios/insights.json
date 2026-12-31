@@ -1,0 +1,27 @@
+{
+  "setup_sql": [
+    "INSERT INTO tickets (ticket_number, title, description, requester_id, assignee_id, status, priority, sla_due_at) VALUES ('INC-INS000', 'ins overdue parity', 'd', '00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000a2', 'OPEN', 'MEDIUM', NOW() - INTERVAL '1 hour'), ('INC-INS001', 'ins due today parity', 'd', '00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000a2', 'OPEN', 'HIGH', (date_trunc('day', NOW()) + INTERVAL '23 hours'))",
+    "WITH ev AS (INSERT INTO onboarding_events (event_type, person_name, person_email, start_date) VALUES ('OFFBOARDING', 'Ins Leaver Parity', 'ins-leaver-parity@example.com', CURRENT_DATE + 2) RETURNING id) INSERT INTO onboarding_tasks (event_id, title, category, status) SELECT id, 'ins step', 'OTHER', 'PENDING' FROM ev",
+    "WITH ev AS (INSERT INTO onboarding_events (event_type, person_name, person_email, start_date) VALUES ('ONBOARDING', 'Ins Joiner Parity', 'ins-joiner-parity@example.com', CURRENT_DATE + 5) RETURNING id) INSERT INTO onboarding_tasks (event_id, title, category, status) SELECT id, 'ins join step', 'OTHER', 'PENDING' FROM ev",
+    "WITH lic AS (INSERT INTO licenses (name, seats_total, cost_per_seat, expiry_date) VALUES ('InsOverParity', 1, 100, CURRENT_DATE + 200) RETURNING id) INSERT INTO license_allocations (license_id, user_id) SELECT lic.id, '00000000-0000-0000-0000-0000000000a3'::uuid FROM lic UNION ALL SELECT lic.id, '00000000-0000-0000-0000-0000000000a4'::uuid FROM lic",
+    "WITH lic AS (INSERT INTO licenses (name, seats_total, cost_per_seat, expiry_date) VALUES ('InsTrimParity', 3, 10, CURRENT_DATE + 10) RETURNING id) INSERT INTO license_allocations (license_id, user_id, assigned_at) SELECT lic.id, '00000000-0000-0000-0000-0000000000a3'::uuid, NOW() - INTERVAL '61 days' FROM lic",
+    "INSERT INTO assets (asset_tag, name, category, serial_number, status, assigned_to_user_id, warranty_expiry, unit_cost, expected_eol) VALUES ('AST-INSPAR1', 'Ins War Parity', 'LAPTOP', 'INSSN1', 'ASSIGNED', '00000000-0000-0000-0000-0000000000a2', CURRENT_DATE + 14, 5000, date_trunc('month', CURRENT_DATE) + INTERVAL '2 months' + INTERVAL '14 days')",
+    "INSERT INTO discovered_apps (name, purpose, users_count, risk_note, risk, status) VALUES ('InsFireParity', 'p', 7, 'Stores client data', 'HIGH', 'NEW')",
+    "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff, created_at) SELECT '00000000-0000-0000-0000-0000000000a2', 'TICKET_STATUS', 'ticket', id, '{\"from\":\"OPEN\",\"to\":\"RESOLVED\"}'::jsonb, CURRENT_DATE - 1 FROM tickets WHERE ticket_number = 'INC-INS000'"
+  ],
+  "steps": [
+    {"name": "today unauth", "method": "GET", "path": "/api/v1/insights/today", "expect": 401},
+    {"name": "today emp", "as": "emp", "method": "GET", "path": "/api/v1/insights/today", "expect": 403},
+    {"name": "today agent", "as": "agent", "method": "GET", "path": "/api/v1/insights/today", "live_only": true, "expect": 200},
+    {"name": "today wrong method", "as": "agent", "method": "POST", "path": "/api/v1/insights/today", "json": {}, "expect": 405},
+    {"name": "overview unauth", "method": "GET", "path": "/api/v1/insights/overview", "expect": 401},
+    {"name": "overview emp", "as": "emp", "method": "GET", "path": "/api/v1/insights/overview", "expect": 403},
+    {"name": "overview agent default", "as": "agent", "method": "GET", "path": "/api/v1/insights/overview", "live_only": true, "expect": 200, "ignore": [{"path": "generated_at", "why": "server clock at call time; Rust emits 9-digit nanos, Python 6-digit micros — value can never match across sequential dual runs"}]},
+    {"name": "overview agent 7", "as": "agent", "method": "GET", "path": "/api/v1/insights/overview?days=7", "live_only": true, "expect": 200, "ignore": [{"path": "generated_at", "why": "server clock at call time; Rust emits 9-digit nanos, Python 6-digit micros — value can never match across sequential dual runs"}]},
+    {"name": "overview agent 28", "as": "agent", "method": "GET", "path": "/api/v1/insights/overview?days=28", "live_only": true, "expect": 200, "ignore": [{"path": "generated_at", "why": "server clock at call time; Rust emits 9-digit nanos, Python 6-digit micros — value can never match across sequential dual runs"}]},
+    {"name": "overview bad days 3", "as": "agent", "method": "GET", "path": "/api/v1/insights/overview?days=3", "expect": 422},
+    {"name": "overview bad days empty", "as": "agent", "method": "GET", "path": "/api/v1/insights/overview?days=", "expect": 422},
+    {"name": "overview bad days abc", "as": "agent", "method": "GET", "path": "/api/v1/insights/overview?days=abc", "expect": 422},
+    {"name": "overview wrong method", "as": "agent", "method": "POST", "path": "/api/v1/insights/overview", "json": {}, "expect": 405}
+  ]
+}
