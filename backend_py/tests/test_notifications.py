@@ -67,6 +67,80 @@ def test_list_notifications_unauth_and_bad_query(client, as_):
     assert client.get(URL, headers=as_("emp"), params={"offset": "1.5"}).status_code == 400
 
 
+def test_unread_count(client, db, as_):
+    seed(db, EMP, "a")
+    seed(db, EMP, "b", read=True)
+    seed(db, EMP, "c")
+    try:
+        assert client.get(f"{URL}/unread-count").status_code == 401
+        assert client.get(f"{URL}/unread-count", headers=as_("emp")).json() == {"unread": 2}
+        assert client.get(f"{URL}/unread-count", headers=as_("other")).json() == {"unread": 0}
+    finally:
+        cleanup(db, EMP)
+
+
+def test_mark_read_and_read_all_are_post_only_get_does_not_mutate(client, db, as_):
+    # Port of Rust `mark_read_and_read_all_are_post_only_get_does_not_mutate`
+    # (GL-TKT-BE-07, #347): GET must 405 and leave rows unread; POST must mark.
+    first = seed(db, EMP, "first")
+    second = seed(db, EMP, "second")
+    try:
+        r = client.get(f"{URL}/{first}/read", headers=as_("emp"))
+        assert r.status_code == 405
+        assert db.scalar("SELECT read_at FROM notifications WHERE id = $1", first) is None
+
+        r = client.post(f"{URL}/{first}/read", headers=as_("emp"))
+        assert r.status_code == 204
+        assert db.scalar("SELECT read_at FROM notifications WHERE id = $1", first) is not None
+
+        r = client.get(f"{URL}/read-all", headers=as_("emp"))
+        assert r.status_code == 405
+        assert db.scalar("SELECT read_at FROM notifications WHERE id = $1", second) is None
+
+        r = client.post(f"{URL}/read-all", headers=as_("emp"))
+        assert r.status_code == 204
+        assert db.scalar("SELECT read_at FROM notifications WHERE id = $1", second) is not None
+    finally:
+        cleanup(db, EMP)
+
+
+def test_mark_read_not_found_idempotent_and_own_only(client, db, as_):
+    nid = seed(db, EMP, "mine")
+    try:
+        # bad path id -> plain Path<Uuid> 400
+        assert client.post(f"{URL}/nope/read", headers=as_("emp")).status_code == 400
+        # another user's notification -> 404 envelope
+        r = client.post(f"{URL}/{nid}/read", headers=as_("other"))
+        assert (r.status_code, r.json()) == (404, {"error": "notification not found"})
+        # unknown id -> 404
+        r = client.post(f"{URL}/{uuid.uuid4()}/read", headers=as_("emp"))
+        assert (r.status_code, r.json()) == (404, {"error": "notification not found"})
+        # unauth -> 401
+        assert client.post(f"{URL}/{nid}/read").status_code == 401
+        assert client.post(f"{URL}/read-all").status_code == 401
+        # marking twice stays 204 and keeps the FIRST read_at (COALESCE)
+        assert client.post(f"{URL}/{nid}/read", headers=as_("emp")).status_code == 204
+        read_at = db.scalar("SELECT read_at FROM notifications WHERE id = $1", nid)
+        assert client.post(f"{URL}/{nid}/read", headers=as_("emp")).status_code == 204
+        assert db.scalar("SELECT read_at FROM notifications WHERE id = $1", nid) == read_at
+    finally:
+        cleanup(db, EMP)
+
+
+def test_mark_all_read_only_touches_own_unread(client, db, as_):
+    mine = seed(db, EMP, "mine unread")
+    mine_read = seed(db, EMP, "mine read", read=True)
+    theirs = seed(db, OTHER, "theirs unread")
+    try:
+        assert client.post(f"{URL}/read-all", headers=as_("emp")).status_code == 204
+        assert db.scalar("SELECT read_at FROM notifications WHERE id = $1", mine) is not None
+        assert db.scalar("SELECT read_at FROM notifications WHERE id = $1", theirs) is None
+        assert client.get(f"{URL}/unread-count", headers=as_("other")).json() == {"unread": 1}
+        assert db.scalar("SELECT read_at FROM notifications WHERE id = $1", mine_read) is not None
+    finally:
+        cleanup(db, EMP, OTHER)
+
+
 def test_notify_created_notification_is_listed(client, db, as_):
     # End-to-end: the shared hook's row (F14) shows up via the list route.
     notify(db, EMP, "TEST_E2E", "hello", "body-e2e", "ticket", uuid.uuid4())
