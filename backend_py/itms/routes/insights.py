@@ -10,10 +10,12 @@ from dataclasses import dataclass
 from datetime import date
 
 from fastapi import APIRouter
+from pydantic import BaseModel
 
 from itms.app import Mount
 from itms.auth_ctx import STAFF
 from itms.db import DB, Db
+from itms.errors import AppError
 from itms.util import format_money, normalize_currency, rround
 from itms.wire import JsonOut
 
@@ -366,3 +368,23 @@ def today(db: Db = DB):
     savings_basis = "unused" if trim_any and trim_all_unused else "assigned"
     return JsonOut({"items": items, "upcoming": upcoming,
                     "savings_basis": savings_basis})
+
+
+# ── GET /overview ────────────────────────────────────────────────────────────
+
+
+class OverviewParams(BaseModel):
+    days: str | None = None
+
+
+def parse_days(raw: str | None) -> int:
+    """Resolved-window derivation shared by tickets_daily and
+    tickets_by_type: the last `days` calendar days including today
+    (dashboard velocity 7d = CURRENT_DATE-6 .. CURRENT_DATE)."""
+    if raw is None:
+        return 28
+    if raw == "7":
+        return 7
+    if raw == "28":
+        return 28
+    raise AppError(422, "days must be one of: 7, 28")

@@ -3,12 +3,14 @@ import uuid
 from datetime import UTC
 
 from itms.db import jsonb
+from itms.errors import AppError
 from itms.routes.insights import (
     encode_query_value,
     fmt_money_currency,
     fmt_short,
     item,
     lower_first,
+    parse_days,
     plural,
     relative_days,
     sort_scored,
@@ -61,6 +63,23 @@ def test_sort_scored_puts_none_last():
         item("mid", "APPS", "mid", "w", "a", "/x", d(15)),
     ])
     assert [i["key"] for i in sorted_items] == ["early", "mid", "late", "none1", "none2"]
+
+
+def test_overview_invalid_days_is_422():
+    for bad in ("3", "0", "31", "abc", ""):
+        try:
+            parse_days(bad)
+        except AppError as e:
+            assert e.status == 422, f"days={bad!r}"
+            assert e.message == "days must be one of: 7, 28"
+        else:
+            raise AssertionError(f"days={bad!r} must be rejected")
+
+
+def test_overview_window_parse_defaults_to_28():
+    assert parse_days(None) == 28
+    assert parse_days("7") == 7
+    assert parse_days("28") == 28
 
 
 URL = "/api/v1/insights"
