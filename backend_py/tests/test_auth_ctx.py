@@ -1,7 +1,18 @@
 import pytest
+from starlette.requests import Request
 
 from itms import role_tiers
-from itms.auth_ctx import client_ip_from, csrf_ok
+from itms.auth_ctx import (
+    SESSION_COOKIE,
+    auth_source,
+    client_ip_from,
+    cookie_value,
+    csrf_ok,
+    session_clear_cookie,
+    session_set_cookie,
+    session_token,
+)
+from itms.errors import AppError
 from itms.limits import Attempts
 
 T, H = "172.18.0.0/16", "itms.example"
@@ -59,3 +70,61 @@ def test_refresh_failure_clears_cache_and_returns_error(monkeypatch):
         role_tiers.refresh(Dead())
     assert role_tiers.tier_of("OPS") is None and role_tiers.is_admin("ADMIN")
     assert not role_tiers.is_staff("admin") and not role_tiers.is_staff("")
+
+
+def _request(headers=None):
+    raw = [(k.lower().encode(), v.encode()) for k, v in (headers or [])]
+    return Request({"type": "http", "method": "GET", "path": "/", "headers": raw})
+
+
+def test_session_cookie_is_httponly_lax_secure_with_path_and_ttl():
+    v = session_set_cookie("abc123")
+    assert v.startswith("itms_session=abc123;")
+    for flag in ["Path=/", "HttpOnly", "SameSite=Lax", "Secure", "Max-Age=604800"]:
+        assert flag in v
+
+
+def test_session_clear_cookie_empties_with_zero_max_age():
+    v = session_clear_cookie()
+    assert v.startswith("itms_session=;")
+    assert "Max-Age=0" in v
+    for flag in ["Path=/", "HttpOnly", "SameSite=Lax", "Secure"]:
+        assert flag in v
+
+
+def test_cookie_value_parses_single_and_multi_cookie_headers():
+    assert cookie_value(_request([("cookie", "itms_session=tok1")]), SESSION_COOKIE) == "tok1"
+    assert (
+        cookie_value(_request([("cookie", "a=1; itms_session=tok2; b=3")]), SESSION_COOKIE)
+        == "tok2"
+    )
+    # token in a later Cookie header of a multi-header request
+    multi = _request([("cookie", "a=1"), ("cookie", "itms_session=tok3; b=2")])
+    assert cookie_value(multi, SESSION_COOKIE) == "tok3"
+    # missing / empty -> None (empty must not become a session lookup)
+    assert cookie_value(_request([("cookie", "a=1; b=2")]), SESSION_COOKIE) is None
+    assert cookie_value(_request([("cookie", "itms_session=")]), SESSION_COOKIE) is None
+    assert cookie_value(_request(), SESSION_COOKIE) is None
+    # prefix-sibling must not match (itms_session2 != itms_session)
+    assert cookie_value(_request([("cookie", "itms_session2=x")]), SESSION_COOKIE) is None
+
+
+def test_auth_source_classifies_bearer_first_then_cookie():
+    both = _request([("authorization", "Bearer x"), ("cookie", "itms_session=y")])
+    assert auth_source(both) == "bearer"
+    assert auth_source(_request([("cookie", "itms_session=y")])) == "cookie"
+    # malformed Bearer falls back to cookie (mirrors session_token)
+    malformed = _request([("authorization", "Basic xyz"), ("cookie", "itms_session=y")])
+    assert auth_source(malformed) == "cookie"
+    assert auth_source(_request()) is None
+
+
+def test_session_token_prefers_bearer_then_cookie_then_401():
+    both = _request([("authorization", "Bearer bearer-tok"), ("cookie", "itms_session=cookie-tok")])
+    assert session_token(both) == "bearer-tok"
+    assert session_token(_request([("cookie", "itms_session=cookie-tok")])) == "cookie-tok"
+    with pytest.raises(AppError) as exc:
+        session_token(_request())
+    assert exc.value.status == 401
+    malformed = _request([("authorization", "Basic xyz"), ("cookie", "itms_session=cookie-tok")])
+    assert session_token(malformed) == "cookie-tok"

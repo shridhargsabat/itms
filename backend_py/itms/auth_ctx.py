@@ -45,6 +45,14 @@ def session_token(request: Request) -> str:
     return token
 
 
+def auth_source(request: Request) -> str | None:
+    if bearer_token(request):
+        return "bearer"
+    if cookie_value(request, SESSION_COOKIE):
+        return "cookie"
+    return None
+
+
 def issue_session(db: Db, user_id: uuid.UUID):
     token = generate_token()
     expires_at = db.scalar(
@@ -70,7 +78,7 @@ def require_auth(request: Request, db: Db = DB) -> Principal:
         hash_token(session_token(request)))
     if row is None:
         raise AppError(401, "session expired or invalid")
-    return Principal(row["id"], row["role"], "bearer" if bearer_token(request) else "cookie", row)
+    return Principal(row["id"], row["role"], auth_source(request) or "cookie", row)
 
 
 ME = Depends(require_auth)

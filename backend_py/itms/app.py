@@ -118,7 +118,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from itms import routes
 
     for info in pkgutil.iter_modules(routes.__path__):
-        for m in importlib.import_module(f"itms.routes.{info.name}").MOUNTS:
+        # info.name comes from pkgutil.iter_modules over our own itms.routes
+        # package directory on disk, never from user input.
+        for m in importlib.import_module(f"itms.routes.{info.name}").MOUNTS:  # nosemgrep: python.lang.security.audit.non-literal-import.non-literal-import
             app.include_router(m.router, prefix="/api/v1" + m.prefix,
                                dependencies=[Depends(csrf_guard)] if m.protected else [])
     errors.install(app)
