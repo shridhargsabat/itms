@@ -1,0 +1,603 @@
+{
+ "escalate again": {
+  "body": {
+   "escalated": 0
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "escalate bad token": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate malformed body": {
+  "body": {
+   "escalated": 0
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "escalate no token": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate ok": {
+  "body": {
+   "escalated": 1
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "escalate throttle fill 01": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 02": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 03": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 04": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 05": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 06": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 07": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 08": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 09": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 10": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 11": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 12": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 13": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 14": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 15": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 16": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 17": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 18": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 19": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 20": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 21": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 22": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 23": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 24": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 25": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 26": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 27": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 28": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 29": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 30": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 31": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 32": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 33": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 34": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 35": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 36": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 37": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 38": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 39": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 40": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 41": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 42": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 43": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 44": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 45": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 46": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 47": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 48": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 49": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 50": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 51": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 52": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 53": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 54": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttle fill 55": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "escalate throttled bad token": {
+  "body": {
+   "error": "too many requests — try again shortly"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 429
+ },
+ "escalate throttled good token": {
+  "body": {
+   "error": "too many requests — try again shortly"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 429
+ },
+ "escalate wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "policy emp": {
+  "body": {
+   "HIGH": {
+    "hours": 8,
+    "label": "8 hours"
+   },
+   "LOW": {
+    "hours": 72,
+    "label": "72 hours"
+   },
+   "MEDIUM": {
+    "hours": 24,
+    "label": "24 hours"
+   },
+   "URGENT": {
+    "hours": 4,
+    "label": "4 hours"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "policy unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "policy wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
