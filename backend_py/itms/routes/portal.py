@@ -5,7 +5,6 @@ a client-supplied user id is never trusted. ``portal_apps`` is the
 any-authenticated catalogue and takes no actor.
 """
 
-
 import uuid
 
 from fastapi import APIRouter
@@ -17,6 +16,7 @@ from itms.db import DB, Db
 from itms.errors import AppError, not_found
 from itms.models.requests import CreateTicketRequest
 from itms.models.rows import Asset, LicenseAllocation, OnboardingTask
+from itms.routes.apps import fetch_app_checks
 from itms.routes.tickets import apply_status_transition, create_ticket_core
 from itms.shared.asset_sql import ASSET_SELECT
 from itms.shared.notify import notify
@@ -258,6 +258,12 @@ def team(me: Principal = ME, db: Db = DB):
     } for r in contact_rows]
     return JsonOut({"department": department, "colleagues": colleagues,
                     "it_contacts": it_contacts})
+
+
+@router.get("/apps")
+def portal_apps(q: str | None = None, db: Db = DB):
+    needle = (q or "").strip()
+    return JsonOut(fetch_app_checks(db, needle, 500))
 
 
 @router.get("/assets")

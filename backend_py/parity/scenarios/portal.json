@@ -20,7 +20,11 @@
     "INSERT INTO assets (id, asset_tag, name, category, serial_number, status, assigned_to_user_id, location_id) VALUES ('00000000-0000-0000-0000-0000000000d3', 'POR-AST-4', 'Other Located', 'LAPTOP', 'PORSN4', 'ASSIGNED', '00000000-0000-0000-0000-0000000000a4', '00000000-0000-0000-0000-0000000000d1')",
     "INSERT INTO assets (id, asset_tag, name, category, serial_number, status, assigned_to_user_id, location_id) VALUES ('00000000-0000-0000-0000-0000000000d4', 'POR-AST-5', 'Admin Located 1', 'LAPTOP', 'PORSN5', 'ASSIGNED', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000d1')",
     "INSERT INTO assets (id, asset_tag, name, category, serial_number, status, assigned_to_user_id, location_id) VALUES ('00000000-0000-0000-0000-0000000000d5', 'POR-AST-6', 'Admin Located 2', 'LAPTOP', 'PORSN6', 'ASSIGNED', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000d2')",
-    "INSERT INTO onboarding_events (event_type, person_name, person_email, start_date) VALUES ('OFFBOARDING', 'Oli Other', 'other@parity.example', '2099-01-01')"
+    "INSERT INTO onboarding_events (event_type, person_name, person_email, start_date) VALUES ('OFFBOARDING', 'Oli Other', 'other@parity.example', '2099-01-01')",
+    "INSERT INTO discovered_apps (id, name, purpose, status) VALUES ('00000000-0000-0000-0000-0000000000e1', 'PorAppOk', 'purpose ok', 'APPROVED')",
+    "INSERT INTO discovered_apps (id, name, purpose, status) VALUES ('00000000-0000-0000-0000-0000000000e2', 'PorAppNo', 'purpose no', 'BLOCKED')",
+    "INSERT INTO discovered_apps (id, name, purpose, status) VALUES ('00000000-0000-0000-0000-0000000000e3', 'PorAppRev', 'purpose rev', 'IN_REVIEW')",
+    "INSERT INTO discovered_apps (id, name, purpose, status) VALUES ('00000000-0000-0000-0000-0000000000e4', 'PorAppNew', 'purpose new', 'NEW')"
   ],
   "steps": [
     {"name": "summary unauth", "method": "GET", "path": "/api/v1/portal/summary", "expect": 401},
@@ -62,6 +66,15 @@
     {"name": "team unauth", "method": "GET", "path": "/api/v1/portal/team", "expect": 401},
     {"name": "team emp", "as": "emp", "method": "GET", "path": "/api/v1/portal/team", "expect": 200},
     {"name": "team admin", "as": "admin", "method": "GET", "path": "/api/v1/portal/team", "expect": 200},
-    {"name": "team wrong method", "as": "emp", "method": "POST", "path": "/api/v1/portal/team", "json": {}, "expect": 405}
+    {"name": "team wrong method", "as": "emp", "method": "POST", "path": "/api/v1/portal/team", "json": {}, "expect": 405},
+    {"name": "apps unauth", "method": "GET", "path": "/api/v1/portal/apps?q=PorApp", "expect": 401},
+    {"name": "apps browse all emp", "as": "emp", "method": "GET", "path": "/api/v1/portal/apps", "expect": 200},
+    {"name": "apps blank q", "as": "emp", "method": "GET", "path": "/api/v1/portal/apps?q=%20%20", "expect": 200},
+    {"name": "apps search porapp", "as": "emp", "method": "GET", "path": "/api/v1/portal/apps?q=PorApp", "expect": 200},
+    {"name": "apps search licence", "as": "emp", "method": "GET", "path": "/api/v1/portal/apps?q=PorLicence", "expect": 200},
+    {"name": "apps search expired none", "as": "emp", "method": "GET", "path": "/api/v1/portal/apps?q=PorExpired", "expect": 200},
+    {"name": "apps search miss", "as": "emp", "method": "GET", "path": "/api/v1/portal/apps?q=NoSuchPorApp", "expect": 200},
+    {"name": "apps wrong method", "as": "emp", "method": "POST", "path": "/api/v1/portal/apps", "json": {}, "expect": 405},
+    {"name": "licenses emp final", "as": "emp", "method": "GET", "path": "/api/v1/portal/licenses", "expect": 200}
   ]
 }

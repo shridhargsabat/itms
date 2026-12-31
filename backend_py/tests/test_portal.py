@@ -181,6 +181,10 @@ def test_portal_licenses_catalogue_expiry_boundary(client, db):
         today_row = next(r for r in v["catalogue"] if r["id"] == str(today))
         assert today_row["seats_used"] == 2 and today_row["free_seats"] == 3
         assert any(s["license_id"] == str(expired) for s in v["mine"]), "held seat stays in mine"
+        apps = client.get(f"{URL}/apps", headers=ha, params={"q": marker}).json()
+        names = [r["name"] for r in apps]
+        assert any("today" in n and marker in n for n in names), names
+        assert not any("yday" in n for n in names), names
     finally:
         cleanup(db, marker, [expired, today, future, no_expiry, inactive])
 
@@ -316,3 +320,64 @@ def test_portal_team_scoping_and_tier_contacts(client, db):
     finally:
         cleanup(db, marker, [])
         db.execute("DELETE FROM locations WHERE site LIKE $1", f"%{marker}%")
+
+
+def test_portal_apps_browse_all_and_search(client, db):
+    marker = uuid.uuid4().hex
+    a = mk_user(db, marker, "a")
+    ha = mk_session(db, a, marker, "a")
+    lic = mk_license(db, marker, "appscat")
+    for label, status in (("ok", "APPROVED"), ("no", "BLOCKED"), ("rev", "IN_REVIEW"), ("new", "NEW")):
+        db.execute("INSERT INTO discovered_apps (name, purpose, status) VALUES ($1, $2, $3)",
+                   f"F12App{label}-{marker}", f"purpose {label}", status)
+    try:
+        def find(rows, needle):
+            return next(r for r in rows if needle in r["name"].lower())
+
+        all_rows = client.get(f"{URL}/apps", headers=ha).json()
+        lic_row = find(all_rows, "appscat")
+        assert lic_row["verdict"] == "YES" and lic_row["reason"] == "Approved for work."
+        assert find(all_rows, "f12appok")["verdict"] == "YES"
+        assert find(all_rows, "f12appno")["verdict"] == "NO"
+        assert find(all_rows, "f12appno")["reason"] == "Please stop using it."
+        assert find(all_rows, "f12apprev")["verdict"] == "NOT_YET"
+        assert find(all_rows, "f12apprev")["reason"] == "IT is checking it now."
+        assert find(all_rows, "f12appnew")["reason"] == "Nobody has checked it yet."
+        assert find(all_rows, "f12appok")["what"] == "purpose ok"
+
+        def marked(rows):
+            return sorted(r["name"] for r in rows if marker in r["name"])
+
+        ws = client.get(f"{URL}/apps", headers=ha, params={"q": "  "}).json()
+        assert len(marked(all_rows)) == 5 and marked(ws) == marked(all_rows)
+        hit = client.get(f"{URL}/apps", headers=ha, params={"q": marker}).json()
+        assert all(marker in r["name"] for r in hit) and marked(hit) == marked(all_rows)
+        miss = client.get(f"{URL}/apps", headers=ha, params={"q": f"nomatch-{marker}"}).json()
+        assert miss == []
+    finally:
+        db.execute("DELETE FROM discovered_apps WHERE name LIKE $1", f"%{marker}%")
+        cleanup(db, marker, [lic])
+
+
+def test_portal_router_gates_401_200_403(client, db):
+    marker = uuid.uuid4().hex
+    emp = mk_user(db, marker, "emp")
+    staff = mk_user(db, marker, "staff", role="AGENT", department="ENG")
+    he = mk_session(db, emp, marker, "emp")
+    hs = mk_session(db, staff, marker, "staff")
+    lic = mk_license(db, marker, "gate")
+    ticket = mk_ticket(db, marker, "gate", emp, "OPEN", lic)
+    try:
+        for path in ("summary", "assets", "licenses", "team", "apps"):
+            assert client.get(f"{URL}/{path}").status_code == 401, path
+            r = client.get(f"{URL}/{path}", headers=he)
+            assert r.status_code == 200, (path, r.text)
+        r = client.post(f"{URL}/tickets", headers=he,
+                        json={"title": f"b5 http ticket {marker}", "description": "via portal"})
+        assert r.status_code == 201, r.text
+        assert r.json()["requester_id"] == str(emp)
+        assert client.post(f"/api/v1/tickets/{ticket}/grant-seat", headers=he).status_code == 403
+        r = client.post(f"/api/v1/tickets/{ticket}/grant-seat", headers=hs)
+        assert r.status_code == 200 and r.json()["status"] == "RESOLVED", r.text
+    finally:
+        cleanup(db, marker, [lic])
