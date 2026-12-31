@@ -330,6 +330,82 @@ def update_task(me: Principal = ME, task_id=plain_uuid_path("task_id"),  # noqa:
                 if row["asset_id"] is not None:
                     effects += _asset_leg(tx, me.id, task_id, row["asset_id"],
                                           ev["event_type"], ev["person_email"], person)
+                if row["license_id"] is not None:
+                    effects += _license_leg(tx, me.id, task_id, row["license_id"],
+                                            ev["event_type"], ev["person_email"], person)
         audit(tx, me.id, "ONBOARDING_TASK_UPDATE", "onboarding_task", task_id,
               {"title": row["title"], "status": row["status"], "effects": effects})
     return JsonOut({"task": project(OnboardingTask, row), "effects": effects})
+
+
+def _license_leg(tx, actor_id, task_id, license_id, event_type, person_email, person):
+    """Seat write-through for a completed LICENSE task.
+
+    Rust-exact mirror of the onboarding license leg: FOR UPDATE lock, then
+    inactive -> over-limit -> duplicate checks reported as SKIPPED effects
+    (never errors), and the ONBOARDING_SEAT_* audit — which differ from
+    shared/seats.allocate_seat (error-raising, dup-before-capacity,
+    LICENSE_ASSIGN audit), so this leg stays inline for parity.
+    """
+    if person is None:
+        return [{"type": "SKIPPED",
+                 "detail": f"no active ITMS user for {person_email};"
+                           f" no seat change on license {license_id}"}]
+    uid, uname = person
+    if event_type == "ONBOARDING":
+        lic = tx.fetch_optional(
+            "SELECT name, seats_total, active FROM licenses WHERE id = $1 FOR UPDATE", license_id)
+        if lic is None:
+            return [{"type": "SKIPPED",
+                     "detail": f"license {license_id} not found; seat not assigned"}]
+        lname, seats_total = lic["name"], lic["seats_total"]
+        if not lic["active"]:
+            return [{"type": "SKIPPED", "detail": f"license {lname} is inactive; seat not assigned"}]
+        used = tx.scalar("SELECT COUNT(*) FROM license_allocations"
+                         " WHERE license_id = $1 AND revoked_at IS NULL", license_id)
+        if used >= seats_total:
+            return [{"type": "SKIPPED",
+                     "detail": f"no seats left on {lname} ({seats_total}/{seats_total} used)"}]
+        dup = tx.scalar("SELECT EXISTS(SELECT 1 FROM license_allocations WHERE license_id = $1"
+                        " AND user_id = $2 AND revoked_at IS NULL)", license_id, uid)
+        if dup:
+            return [{"type": "SKIPPED", "detail": f"{uname} already has a seat on {lname}"}]
+        tx.execute("INSERT INTO license_allocations (license_id, user_id) VALUES ($1, $2)",
+                   license_id, uid)
+        audit(tx, actor_id, "ONBOARDING_SEAT_ASSIGNED", "license", license_id,
+              {"license": lname, "user": uname, "email": person_email, "task_id": task_id})
+        return [{"type": "SEAT_ASSIGNED",
+                 "detail": f"seat on {lname} assigned to {uname} <{person_email}>"}]
+    # OFFBOARDING: revoke the person's active seat, if any.
+    lname = tx.scalar_optional("SELECT name FROM licenses WHERE id = $1", license_id)
+    revoked = tx.scalar_optional(
+        "UPDATE license_allocations SET revoked_at = NOW()"
+        " WHERE license_id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id",
+        license_id, uid)
+    if revoked is None:
+        return [{"type": "SKIPPED",
+                 "detail": f"no active seat on license {license_id} for {person_email};"
+                           " nothing to revoke"}]
+    lname = lname or str(license_id)
+    audit(tx, actor_id, "ONBOARDING_SEAT_REVOKED", "license", license_id,
+          {"license": lname, "user": uname, "email": person_email, "task_id": task_id})
+    return [{"type": "SEAT_REVOKED", "detail": f"seat on {lname} revoked for {uname} <{person_email}>"}]
+
+
+@router.delete("/tasks/{task_id}", dependencies=[ADMIN])
+def delete_task(me: Principal = ME, task_id=plain_uuid_path("task_id"), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    title = db.scalar_optional("SELECT title FROM onboarding_tasks WHERE id = $1", task_id)
+    if title is None:
+        raise not_found("onboarding task not found")
+    db.execute("DELETE FROM onboarding_tasks WHERE id = $1", task_id)
+    audit(db, me.id, "ONBOARDING_TASK_DELETE", "onboarding_task", task_id, {"title": title})
+    return Response(status_code=204)
+
+
+def overdue_task_count(db) -> int:
+    """Dashboard metric: overdue PENDING tasks on OPEN events."""
+    return db.scalar(
+        "SELECT COUNT(*) FROM onboarding_tasks t"
+        " JOIN onboarding_events e ON e.id = t.event_id"
+        " WHERE e.status = 'OPEN' AND t.status = 'PENDING'"
+        " AND t.due_date IS NOT NULL AND t.due_date < CURRENT_DATE")

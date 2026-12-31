@@ -433,4 +433,177 @@ def test_onboarding_asset_task_assigns_and_missing_user_skips(client, db, as_):
     assert arow["status"] == "IN_STOCK" and arow["assigned_to_user_id"] is None
 
 
+# ── update_task license leg, delete_task, overdue count ───────────────────
+
+
+def _license(db, marker, label, seats=5, active=True):
+    return db.scalar(
+        "INSERT INTO licenses (name, vendor, license_type, seats_total, active)"
+        " VALUES ($1, 'B6 Vendor', 'SUBSCRIPTION', $2, $3) RETURNING id",
+        f"b6-license-{label}-{marker}", seats, active)
+
+
+def _active_seats(db, lic, user):
+    return db.scalar("SELECT COUNT(*) FROM license_allocations"
+                     " WHERE license_id = $1 AND user_id = $2 AND revoked_at IS NULL", lic, user)
+
+
+def test_license_tasks_revoke_allocate_and_skip_over_limit(client, db, as_):
+    marker = uuid.uuid4().hex[:12]
+    actor, _ = _user(db, marker, "actor")
+    person, email = _user(db, marker, "seatholder")
+    lic = _license(db, marker, "main", seats=5)
+    db.execute("INSERT INTO license_allocations (license_id, user_id) VALUES ($1, $2)", lic, person)
+
+    ev_off = _event_row(db, marker, "OFFBOARDING", email, actor)
+    task_off = _task_row(db, ev_off, "LICENSE", license_id=lic)
+    body = _flip(client, as_, task_off, "DONE").json()
+    assert _types(body) == ["SEAT_REVOKED"]
+    assert _active_seats(db, lic, person) == 0
+    assert db.scalar("SELECT COUNT(*) FROM audit_logs WHERE target_id = $1"
+                     " AND action = 'ONBOARDING_SEAT_REVOKED'", lic) == 1
+
+    ev_on = _event_row(db, marker, "ONBOARDING", email, actor)
+    task_on = _task_row(db, ev_on, "LICENSE", license_id=lic)
+    body = _flip(client, as_, task_on, "DONE").json()
+    assert _types(body) == ["SEAT_ASSIGNED"]
+    assert _active_seats(db, lic, person) == 1
+    assert db.scalar("SELECT COUNT(*) FROM audit_logs WHERE target_id = $1"
+                     " AND action = 'ONBOARDING_SEAT_ASSIGNED'", lic) == 1
+
+    body = _flip(client, as_, task_on, "PENDING").json()
+    assert _types(body) == []
+    assert _active_seats(db, lic, person) == 1  # reopening must not revoke
+
+    # re-complete: duplicate seat -> SKIPPED (capacity not reached)
+    body = _flip(client, as_, task_on, "DONE").json()
+    assert _types(body) == ["SKIPPED"]
+    assert "already has a seat" in body["effects"][0]["detail"]
+
+    full = _license(db, marker, "full", seats=0)
+    ev_full = _event_row(db, marker, "ONBOARDING", email, actor)
+    task_full = _task_row(db, ev_full, "LICENSE", license_id=full)
+    body = _flip(client, as_, task_full, "DONE").json()
+    assert _types(body) == ["SKIPPED"]
+    assert "no seats left" in body["effects"][0]["detail"]
+    assert db.scalar("SELECT COUNT(*) FROM license_allocations WHERE license_id = $1", full) == 0
+
+    inactive = _license(db, marker, "inactive", seats=5, active=False)
+    ev_in = _event_row(db, marker, "ONBOARDING", email, actor)
+    task_in = _task_row(db, ev_in, "LICENSE", license_id=inactive)
+    body = _flip(client, as_, task_in, "DONE").json()
+    assert _types(body) == ["SKIPPED"]
+    assert "is inactive" in body["effects"][0]["detail"]
+
+    ghost = f"b6-ghostlic-{marker}@example.com"
+    ev_ghost = _event_row(db, marker, "ONBOARDING", ghost, actor)
+    task_ghost = _task_row(db, ev_ghost, "LICENSE", license_id=lic)
+    body = _flip(client, as_, task_ghost, "DONE").json()
+    assert _types(body) == ["SKIPPED"]
+    assert "no active ITMS user" in body["effects"][0]["detail"]
+    assert _active_seats(db, lic, person) == 1
+
+    # offboarding with no active seat -> SKIPPED nothing to revoke
+    ev_off2 = _event_row(db, marker, "OFFBOARDING", email, actor)
+    task_off2 = _task_row(db, ev_off2, "LICENSE", license_id=full)
+    body = _flip(client, as_, task_off2, "DONE").json()
+    assert _types(body) == ["SKIPPED"]
+    assert "nothing to revoke" in body["effects"][0]["detail"]
+
+
+def test_task_add_delete_require_admin_but_completion_stays_open(client, db, as_):
+    admin = uuid.UUID("00000000-0000-0000-0000-0000000000a1")
+    ev = _event(db, admin, "r3p1 carol")
+    task = db.scalar(
+        "INSERT INTO onboarding_tasks (event_id, title, category) VALUES ($1, 'r3p1 revoke access', 'ACCESS') RETURNING id", ev)
+
+    r = client.post(f"{URL}/{ev}/tasks", headers=as_("emp"),
+                    json={"title": "sneaky", "category": "ACCESS"})
+    assert r.status_code == 403
+    r = client.delete(f"{URL}/tasks/{task}", headers=as_("emp"))
+    assert r.status_code == 403
+    r = _flip(client, as_, task, "DONE", who="emp")
+    assert r.status_code == 200  # completion stays open to any authenticated user
+
+    task2 = db.scalar(
+        "INSERT INTO onboarding_tasks (event_id, title, category) VALUES ($1, 'r3p1 temp', 'ACCESS') RETURNING id", ev)
+    r = client.delete(f"{URL}/tasks/{task2}", headers=as_("admin"))
+    assert r.status_code == 204
+    r = client.delete(f"{URL}/tasks/{task2}", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "onboarding task not found"})
+    assert client.delete(f"{URL}/tasks/nope", headers=as_("admin")).status_code == 400
+    assert client.delete(f"{URL}/tasks/{task}").status_code == 401
+    row = db.fetch_one("SELECT diff FROM audit_logs WHERE target_id = $1 AND action = 'ONBOARDING_TASK_DELETE'",
+                       task2)
+    assert row["diff"] == {"title": "r3p1 temp"}
+
+
+def test_detail_and_update_return_real_task_counts(client, db, as_):
+    marker = uuid.uuid4().hex[:12]
+    admin = uuid.UUID("00000000-0000-0000-0000-0000000000a1")
+    email = f"d2-{marker}@example.com"
+    ev = db.scalar(
+        "INSERT INTO onboarding_events (event_type, person_name, person_email, created_by)"
+        " VALUES ('ONBOARDING', $1, $2, $3) RETURNING id",
+        f"d2 person {marker}", email, admin)
+    for title, due_sql, status in [
+            ("d2 done task", "CURRENT_DATE - INTERVAL '1 day'", "DONE"),
+            ("d2 overdue task", "CURRENT_DATE - INTERVAL '1 day'", "PENDING"),
+            ("d2 future task", "CURRENT_DATE + INTERVAL '30 days'", "PENDING"),
+            ("d2 nodue task", "NULL", "PENDING")]:
+        db.execute(f"INSERT INTO onboarding_tasks (event_id, title, category, due_date, status)"
+                   f" VALUES ($1, $2, 'ACCESS', {due_sql}, $3)", ev, f"{title} {marker}", status)
+
+    detail = client.get(f"{URL}/{ev}", headers=as_("admin")).json()
+    assert detail["event"]["total_tasks"] == 4
+    assert detail["event"]["done_tasks"] == 1
+    assert detail["event"]["overdue_tasks"] == 1
+    assert len(detail["tasks"]) == 4
+
+    updated = client.patch(f"{URL}/{ev}", headers=as_("admin"),
+                           json={"person_name": f"d2 renamed {marker}"}).json()
+    assert (updated["total_tasks"], updated["done_tasks"], updated["overdue_tasks"]) == (4, 1, 1)
+
+    r = client.get(f"{URL}/{uuid.uuid4()}", headers=as_("admin"))
+    assert r.status_code == 404
+
+    # create_event consistent: past-due PENDING task created now is overdue.
+    yesterday = db.scalar("SELECT (CURRENT_DATE - INTERVAL '1 day')::date")
+    r = _create(client, as_, person_name=f"d2 created {marker}",
+                person_email=f"d2-created-{marker}@example.com",
+                tasks=[{"title": "d2 created overdue", "category": "ACCESS",
+                        "due_date": str(yesterday)}])
+    assert r.status_code == 201
+    created = r.json()
+    assert (created["total_tasks"], created["done_tasks"], created["overdue_tasks"]) == (1, 0, 1)
+
+
+def test_update_task_both_legs_and_overdue_count(client, db, as_):
+    from itms.routes.onboarding import overdue_task_count
+
+    marker = uuid.uuid4().hex[:12]
+    actor, _ = _user(db, marker, "actor")
+    person, email = _user(db, marker, "both")
+    asset = _asset(db, marker, "both")
+    lic = _license(db, marker, "both", seats=5)
+    ev = _event_row(db, marker, "ONBOARDING", email, actor)
+    task = _task_row(db, ev, "ASSET", asset_id=asset, license_id=lic)
+    before = overdue_task_count(db)
+    db.execute("INSERT INTO onboarding_tasks (event_id, title, category, due_date)"
+               " VALUES ($1, 'b6 overdue', 'ACCESS', CURRENT_DATE - INTERVAL '1 day')", ev)
+
+    body = _flip(client, as_, task, "DONE").json()
+    assert _types(body) == ["ASSET_ASSIGNED", "SEAT_ASSIGNED"]
+    assert _active_seats(db, lic, person) == 1
+    diff = db.fetch_one("SELECT diff FROM audit_logs WHERE target_id = $1"
+                        " AND action = 'ONBOARDING_TASK_UPDATE'", task)["diff"]
+    assert [e["type"] for e in diff["effects"]] == ["ASSET_ASSIGNED", "SEAT_ASSIGNED"]
+
+    # overdue count rises by the one past-due pending task, then falls on close
+    assert overdue_task_count(db) == before + 1
+    db.execute("UPDATE onboarding_events SET status = 'CLOSED' WHERE id = $1", ev)
+    assert overdue_task_count(db) == before
+
+
+
 
