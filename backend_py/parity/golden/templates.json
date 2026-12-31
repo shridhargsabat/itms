@@ -1,0 +1,1055 @@
+{
+ "create blank name": {
+  "body": {
+   "error": "name is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create defaults": {
+  "body": {
+   "active": true,
+   "created_at": "<ts>",
+   "created_by": "<uuid:13>",
+   "created_by_name": "Ada Admin",
+   "description": "",
+   "id": "<uuid:14>",
+   "name": "PARITY-DEFAULTS",
+   "priority": "MEDIUM",
+   "ticket_type": "INCIDENT",
+   "updated_at": "<ts>",
+   "updated_by": "<uuid:13>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create duplicate": {
+  "body": {
+   "error": "template name already exists"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "create emp": {
+  "body": {
+   "error": "IT support engineers and admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create emp malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create garbage priority": {
+  "body": {
+   "error": "invalid priority: CRITICAL (expected one of: LOW, MEDIUM, HIGH, URGENT)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create garbage type": {
+  "body": {
+   "error": "invalid ticket_type: GARBAGE (expected one of: INCIDENT, SERVICE_REQUEST, CHANGE, PROBLEM, ACCESS, OTHER)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create missing name": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create ok": {
+  "body": {
+   "active": true,
+   "created_at": "<ts>",
+   "created_by": "<uuid:11>",
+   "created_by_name": "Gus Agent",
+   "description": "desc",
+   "id": "<uuid:12>",
+   "name": "PARITY-NEW",
+   "priority": "HIGH",
+   "ticket_type": "SERVICE_REQUEST",
+   "updated_at": "<ts>",
+   "updated_by": "<uuid:11>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "create wrong field type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "delete again": {
+  "body": {
+   "error": "template not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete agent": {
+  "body": {
+   "error": "admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "delete emp": {
+  "body": {
+   "error": "admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "delete unknown": {
+  "body": {
+   "error": "template not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "list active only": {
+  "body": [
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Request access to a system or application.\n\n• System / application:\n• User who needs access:\n• Access level needed (read / edit / admin):\n• Business justification:\n• Approver (manager name):\n• Needed until (temporary access — date):",
+    "id": "<uuid:1>",
+    "name": "Access request",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Return equipment for an employee leaving or changing role.\n\n• Employee name:\n• Last working day:\n• Devices to return (asset tags: laptop, monitor, phone, accessories):\n• Systems access to revoke:\n• Handover / new owner (if any):",
+    "id": "<uuid:2>",
+    "name": "Asset return / offboarding",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Email is not working correctly.\n\n• Mailbox / email address:\n• What is wrong (can't send, can't receive, sync, calendar, crashed):\n• Since when:\n• Error message (attach a screenshot if possible):\n• Other email clients affected (phone, webmail)?:",
+    "id": "<uuid:3>",
+    "name": "Email / Outlook problem",
+    "priority": "MEDIUM",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Something is wrong with a laptop.\n\n• Asset tag / device name:\n• What is happening (won't boot, slow, crash, error):\n• Since when:\n• Exact error message (paste it or attach a screenshot):\n• What you already tried (restart, charger, etc.):",
+    "id": "<uuid:4>",
+    "name": "Laptop issue (not working / slow)",
+    "priority": "MEDIUM",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Monitor / docking station is not connecting.\n\n• Asset tag of monitor and dock:\n• Laptop model:\n• Cables used (HDMI, DisplayPort, USB-C):\n• What happens (no signal, flickers, USB devices not working):\n• Works with another laptop / port?:",
+    "id": "<uuid:5>",
+    "name": "Monitor or docking station not detected",
+    "priority": "LOW",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Network / Wi-Fi connectivity problem.\n\n• Location (floor / room / desk):\n• Scope: only me / team / whole floor / whole building:\n• Wired, Wi-Fi or both:\n• Error message or status shown:\n• Since when (date and time):",
+    "id": "<uuid:6>",
+    "name": "Network or Wi-Fi down",
+    "priority": "HIGH",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Set up a new joiner.\n\n• Employee name:\n• Department / team:\n• Start date:\n• Reporting manager:\n• Equipment needed (laptop / monitor / headset / phone):\n• Software and systems access needed:\n• Desk / floor location:",
+    "id": "<uuid:7>",
+    "name": "New hire setup",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Cannot sign in — password reset or locked account.\n\n• Username / email address:\n• System (Windows, email, ERP, VPN, other):\n• Locked out or forgot password?\n• Any error message:\n• Best phone number to reach you:",
+    "id": "<uuid:8>",
+    "name": "Password reset or account locked",
+    "priority": "HIGH",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Printer / scanner is not working.\n\n• Printer location (floor / area) and asset tag:\n• What you were doing (print, scan, copy):\n• Error shown on printer or computer:\n• Is it affecting everyone or only you?\n• Paper size / colour / duplex needed:",
+    "id": "<uuid:9>",
+    "name": "Printer or scanner issue",
+    "priority": "LOW",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Request software to be installed.\n\n• Software name and version:\n• License key or approval reference (if any):\n• Business need:\n• Device asset tag / user:\n• Installation needed by (date):",
+    "id": "<uuid:10>",
+    "name": "Software installation request",
+    "priority": "LOW",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list active only after deactivate": {
+  "body": [
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Request access to a system or application.\n\n• System / application:\n• User who needs access:\n• Access level needed (read / edit / admin):\n• Business justification:\n• Approver (manager name):\n• Needed until (temporary access — date):",
+    "id": "<uuid:1>",
+    "name": "Access request",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Return equipment for an employee leaving or changing role.\n\n• Employee name:\n• Last working day:\n• Devices to return (asset tags: laptop, monitor, phone, accessories):\n• Systems access to revoke:\n• Handover / new owner (if any):",
+    "id": "<uuid:2>",
+    "name": "Asset return / offboarding",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Email is not working correctly.\n\n• Mailbox / email address:\n• What is wrong (can't send, can't receive, sync, calendar, crashed):\n• Since when:\n• Error message (attach a screenshot if possible):\n• Other email clients affected (phone, webmail)?:",
+    "id": "<uuid:3>",
+    "name": "Email / Outlook problem",
+    "priority": "MEDIUM",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Something is wrong with a laptop.\n\n• Asset tag / device name:\n• What is happening (won't boot, slow, crash, error):\n• Since when:\n• Exact error message (paste it or attach a screenshot):\n• What you already tried (restart, charger, etc.):",
+    "id": "<uuid:4>",
+    "name": "Laptop issue (not working / slow)",
+    "priority": "MEDIUM",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Monitor / docking station is not connecting.\n\n• Asset tag of monitor and dock:\n• Laptop model:\n• Cables used (HDMI, DisplayPort, USB-C):\n• What happens (no signal, flickers, USB devices not working):\n• Works with another laptop / port?:",
+    "id": "<uuid:5>",
+    "name": "Monitor or docking station not detected",
+    "priority": "LOW",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Network / Wi-Fi connectivity problem.\n\n• Location (floor / room / desk):\n• Scope: only me / team / whole floor / whole building:\n• Wired, Wi-Fi or both:\n• Error message or status shown:\n• Since when (date and time):",
+    "id": "<uuid:6>",
+    "name": "Network or Wi-Fi down",
+    "priority": "HIGH",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Set up a new joiner.\n\n• Employee name:\n• Department / team:\n• Start date:\n• Reporting manager:\n• Equipment needed (laptop / monitor / headset / phone):\n• Software and systems access needed:\n• Desk / floor location:",
+    "id": "<uuid:7>",
+    "name": "New hire setup",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": "<uuid:13>",
+    "created_by_name": "Ada Admin",
+    "description": "",
+    "id": "<uuid:14>",
+    "name": "PARITY-DEFAULTS",
+    "priority": "MEDIUM",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:13>"
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Cannot sign in — password reset or locked account.\n\n• Username / email address:\n• System (Windows, email, ERP, VPN, other):\n• Locked out or forgot password?\n• Any error message:\n• Best phone number to reach you:",
+    "id": "<uuid:8>",
+    "name": "Password reset or account locked",
+    "priority": "HIGH",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Printer / scanner is not working.\n\n• Printer location (floor / area) and asset tag:\n• What you were doing (print, scan, copy):\n• Error shown on printer or computer:\n• Is it affecting everyone or only you?\n• Paper size / colour / duplex needed:",
+    "id": "<uuid:9>",
+    "name": "Printer or scanner issue",
+    "priority": "LOW",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Request software to be installed.\n\n• Software name and version:\n• License key or approval reference (if any):\n• Business need:\n• Device asset tag / user:\n• Installation needed by (date):",
+    "id": "<uuid:10>",
+    "name": "Software installation request",
+    "priority": "LOW",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list active only other value": {
+  "body": [
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Request access to a system or application.\n\n• System / application:\n• User who needs access:\n• Access level needed (read / edit / admin):\n• Business justification:\n• Approver (manager name):\n• Needed until (temporary access — date):",
+    "id": "<uuid:1>",
+    "name": "Access request",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Return equipment for an employee leaving or changing role.\n\n• Employee name:\n• Last working day:\n• Devices to return (asset tags: laptop, monitor, phone, accessories):\n• Systems access to revoke:\n• Handover / new owner (if any):",
+    "id": "<uuid:2>",
+    "name": "Asset return / offboarding",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Email is not working correctly.\n\n• Mailbox / email address:\n• What is wrong (can't send, can't receive, sync, calendar, crashed):\n• Since when:\n• Error message (attach a screenshot if possible):\n• Other email clients affected (phone, webmail)?:",
+    "id": "<uuid:3>",
+    "name": "Email / Outlook problem",
+    "priority": "MEDIUM",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Something is wrong with a laptop.\n\n• Asset tag / device name:\n• What is happening (won't boot, slow, crash, error):\n• Since when:\n• Exact error message (paste it or attach a screenshot):\n• What you already tried (restart, charger, etc.):",
+    "id": "<uuid:4>",
+    "name": "Laptop issue (not working / slow)",
+    "priority": "MEDIUM",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Monitor / docking station is not connecting.\n\n• Asset tag of monitor and dock:\n• Laptop model:\n• Cables used (HDMI, DisplayPort, USB-C):\n• What happens (no signal, flickers, USB devices not working):\n• Works with another laptop / port?:",
+    "id": "<uuid:5>",
+    "name": "Monitor or docking station not detected",
+    "priority": "LOW",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Network / Wi-Fi connectivity problem.\n\n• Location (floor / room / desk):\n• Scope: only me / team / whole floor / whole building:\n• Wired, Wi-Fi or both:\n• Error message or status shown:\n• Since when (date and time):",
+    "id": "<uuid:6>",
+    "name": "Network or Wi-Fi down",
+    "priority": "HIGH",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Set up a new joiner.\n\n• Employee name:\n• Department / team:\n• Start date:\n• Reporting manager:\n• Equipment needed (laptop / monitor / headset / phone):\n• Software and systems access needed:\n• Desk / floor location:",
+    "id": "<uuid:7>",
+    "name": "New hire setup",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Cannot sign in — password reset or locked account.\n\n• Username / email address:\n• System (Windows, email, ERP, VPN, other):\n• Locked out or forgot password?\n• Any error message:\n• Best phone number to reach you:",
+    "id": "<uuid:8>",
+    "name": "Password reset or account locked",
+    "priority": "HIGH",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Printer / scanner is not working.\n\n• Printer location (floor / area) and asset tag:\n• What you were doing (print, scan, copy):\n• Error shown on printer or computer:\n• Is it affecting everyone or only you?\n• Paper size / colour / duplex needed:",
+    "id": "<uuid:9>",
+    "name": "Printer or scanner issue",
+    "priority": "LOW",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Request software to be installed.\n\n• Software name and version:\n• License key or approval reference (if any):\n• Business need:\n• Device asset tag / user:\n• Installation needed by (date):",
+    "id": "<uuid:10>",
+    "name": "Software installation request",
+    "priority": "LOW",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list after create": {
+  "body": [
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Request access to a system or application.\n\n• System / application:\n• User who needs access:\n• Access level needed (read / edit / admin):\n• Business justification:\n• Approver (manager name):\n• Needed until (temporary access — date):",
+    "id": "<uuid:1>",
+    "name": "Access request",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Return equipment for an employee leaving or changing role.\n\n• Employee name:\n• Last working day:\n• Devices to return (asset tags: laptop, monitor, phone, accessories):\n• Systems access to revoke:\n• Handover / new owner (if any):",
+    "id": "<uuid:2>",
+    "name": "Asset return / offboarding",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Email is not working correctly.\n\n• Mailbox / email address:\n• What is wrong (can't send, can't receive, sync, calendar, crashed):\n• Since when:\n• Error message (attach a screenshot if possible):\n• Other email clients affected (phone, webmail)?:",
+    "id": "<uuid:3>",
+    "name": "Email / Outlook problem",
+    "priority": "MEDIUM",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Something is wrong with a laptop.\n\n• Asset tag / device name:\n• What is happening (won't boot, slow, crash, error):\n• Since when:\n• Exact error message (paste it or attach a screenshot):\n• What you already tried (restart, charger, etc.):",
+    "id": "<uuid:4>",
+    "name": "Laptop issue (not working / slow)",
+    "priority": "MEDIUM",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Monitor / docking station is not connecting.\n\n• Asset tag of monitor and dock:\n• Laptop model:\n• Cables used (HDMI, DisplayPort, USB-C):\n• What happens (no signal, flickers, USB devices not working):\n• Works with another laptop / port?:",
+    "id": "<uuid:5>",
+    "name": "Monitor or docking station not detected",
+    "priority": "LOW",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Network / Wi-Fi connectivity problem.\n\n• Location (floor / room / desk):\n• Scope: only me / team / whole floor / whole building:\n• Wired, Wi-Fi or both:\n• Error message or status shown:\n• Since when (date and time):",
+    "id": "<uuid:6>",
+    "name": "Network or Wi-Fi down",
+    "priority": "HIGH",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Set up a new joiner.\n\n• Employee name:\n• Department / team:\n• Start date:\n• Reporting manager:\n• Equipment needed (laptop / monitor / headset / phone):\n• Software and systems access needed:\n• Desk / floor location:",
+    "id": "<uuid:7>",
+    "name": "New hire setup",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": "<uuid:13>",
+    "created_by_name": "Ada Admin",
+    "description": "",
+    "id": "<uuid:14>",
+    "name": "PARITY-DEFAULTS",
+    "priority": "MEDIUM",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:13>"
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": "<uuid:11>",
+    "created_by_name": "Gus Agent",
+    "description": "desc",
+    "id": "<uuid:12>",
+    "name": "PARITY-NEW",
+    "priority": "HIGH",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:11>"
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Cannot sign in — password reset or locked account.\n\n• Username / email address:\n• System (Windows, email, ERP, VPN, other):\n• Locked out or forgot password?\n• Any error message:\n• Best phone number to reach you:",
+    "id": "<uuid:8>",
+    "name": "Password reset or account locked",
+    "priority": "HIGH",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Printer / scanner is not working.\n\n• Printer location (floor / area) and asset tag:\n• What you were doing (print, scan, copy):\n• Error shown on printer or computer:\n• Is it affecting everyone or only you?\n• Paper size / colour / duplex needed:",
+    "id": "<uuid:9>",
+    "name": "Printer or scanner issue",
+    "priority": "LOW",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Request software to be installed.\n\n• Software name and version:\n• License key or approval reference (if any):\n• Business need:\n• Device asset tag / user:\n• Installation needed by (date):",
+    "id": "<uuid:10>",
+    "name": "Software installation request",
+    "priority": "LOW",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list emp": {
+  "body": [
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Request access to a system or application.\n\n• System / application:\n• User who needs access:\n• Access level needed (read / edit / admin):\n• Business justification:\n• Approver (manager name):\n• Needed until (temporary access — date):",
+    "id": "<uuid:1>",
+    "name": "Access request",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Return equipment for an employee leaving or changing role.\n\n• Employee name:\n• Last working day:\n• Devices to return (asset tags: laptop, monitor, phone, accessories):\n• Systems access to revoke:\n• Handover / new owner (if any):",
+    "id": "<uuid:2>",
+    "name": "Asset return / offboarding",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Email is not working correctly.\n\n• Mailbox / email address:\n• What is wrong (can't send, can't receive, sync, calendar, crashed):\n• Since when:\n• Error message (attach a screenshot if possible):\n• Other email clients affected (phone, webmail)?:",
+    "id": "<uuid:3>",
+    "name": "Email / Outlook problem",
+    "priority": "MEDIUM",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Something is wrong with a laptop.\n\n• Asset tag / device name:\n• What is happening (won't boot, slow, crash, error):\n• Since when:\n• Exact error message (paste it or attach a screenshot):\n• What you already tried (restart, charger, etc.):",
+    "id": "<uuid:4>",
+    "name": "Laptop issue (not working / slow)",
+    "priority": "MEDIUM",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Monitor / docking station is not connecting.\n\n• Asset tag of monitor and dock:\n• Laptop model:\n• Cables used (HDMI, DisplayPort, USB-C):\n• What happens (no signal, flickers, USB devices not working):\n• Works with another laptop / port?:",
+    "id": "<uuid:5>",
+    "name": "Monitor or docking station not detected",
+    "priority": "LOW",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Network / Wi-Fi connectivity problem.\n\n• Location (floor / room / desk):\n• Scope: only me / team / whole floor / whole building:\n• Wired, Wi-Fi or both:\n• Error message or status shown:\n• Since when (date and time):",
+    "id": "<uuid:6>",
+    "name": "Network or Wi-Fi down",
+    "priority": "HIGH",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Set up a new joiner.\n\n• Employee name:\n• Department / team:\n• Start date:\n• Reporting manager:\n• Equipment needed (laptop / monitor / headset / phone):\n• Software and systems access needed:\n• Desk / floor location:",
+    "id": "<uuid:7>",
+    "name": "New hire setup",
+    "priority": "MEDIUM",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Cannot sign in — password reset or locked account.\n\n• Username / email address:\n• System (Windows, email, ERP, VPN, other):\n• Locked out or forgot password?\n• Any error message:\n• Best phone number to reach you:",
+    "id": "<uuid:8>",
+    "name": "Password reset or account locked",
+    "priority": "HIGH",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Printer / scanner is not working.\n\n• Printer location (floor / area) and asset tag:\n• What you were doing (print, scan, copy):\n• Error shown on printer or computer:\n• Is it affecting everyone or only you?\n• Paper size / colour / duplex needed:",
+    "id": "<uuid:9>",
+    "name": "Printer or scanner issue",
+    "priority": "LOW",
+    "ticket_type": "INCIDENT",
+    "updated_at": "<ts>",
+    "updated_by": null
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "created_by": null,
+    "created_by_name": null,
+    "description": "Request software to be installed.\n\n• Software name and version:\n• License key or approval reference (if any):\n• Business need:\n• Device asset tag / user:\n• Installation needed by (date):",
+    "id": "<uuid:10>",
+    "name": "Software installation request",
+    "priority": "LOW",
+    "ticket_type": "SERVICE_REQUEST",
+    "updated_at": "<ts>",
+    "updated_by": null
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "update bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "update blank name": {
+  "body": {
+   "error": "name is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "update blank type": {
+  "body": {
+   "error": "ticket_type must not be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "update duplicate": {
+  "body": {
+   "error": "template name already exists"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "update emp": {
+  "body": {
+   "error": "IT support engineers and admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "update emp malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "update garbage priority": {
+  "body": {
+   "error": "invalid priority: whenever (expected one of: LOW, MEDIUM, HIGH, URGENT)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "update garbage type": {
+  "body": {
+   "error": "invalid ticket_type: NOPE (expected one of: INCIDENT, SERVICE_REQUEST, CHANGE, PROBLEM, ACCESS, OTHER)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "update malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "update no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "update ok": {
+  "body": {
+   "active": false,
+   "created_at": "<ts>",
+   "created_by": "<uuid:11>",
+   "created_by_name": "Gus Agent",
+   "description": "new desc",
+   "id": "<uuid:12>",
+   "name": "PARITY-RENAMED",
+   "priority": "LOW",
+   "ticket_type": "SERVICE_REQUEST",
+   "updated_at": "<ts>",
+   "updated_by": "<uuid:11>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "update unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "update unknown": {
+  "body": {
+   "error": "template not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "update wrong field type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
