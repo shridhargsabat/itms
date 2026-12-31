@@ -137,3 +137,91 @@ def create_user(me: Principal = ME, body: CreateUser = json_body(CreateUser), db
           {"old": {}, "new": {"email": row["email"], "name": row["name"],
                               "role": row["role"], "department": row["department"]}})
     return JsonOut(project(User, row), 201)
+
+
+# Slice 243-386: update (+ session revocation)
+
+
+class UpdateUser(In):
+    email: str | None = None
+    name: str | None = None
+    role: str | None = None
+    department: str | None = None
+    active: bool | None = None
+    password: str | None = None
+
+
+def _password_hash_for_update(password):
+    if password is None:
+        return None
+    if password_too_short(password):
+        raise AppError(400, f"password must be at least {MIN_PASSWORD_LENGTH} characters")
+    return _hash_or_500(password)
+
+
+@router.patch("/{id}", dependencies=[ADMIN])
+def update_user(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
+                body: UpdateUser = json_body(UpdateUser), db: Db = DB):  # noqa: B008
+    existing = db.fetch_optional(f"SELECT {COLS} FROM users WHERE id = $1", id)
+    if existing is None:
+        raise not_found("user not found")
+    if existing["email"] == "admin@itms.local" and body.active is False:
+        raise AppError(400, "cannot disable the seed admin")
+    if body.role is not None and not role_is_active(db, body.role):
+        raise bad_role()
+    new_email = None
+    if body.email is not None:
+        new_email = normalize_email(body.email)
+        if new_email is None:
+            raise AppError(400, "valid email required")
+    if id == me.id:
+        if body.role is not None and body.role != existing["role"]:
+            raise AppError(400, "cannot change your own role")
+        if body.active is False:
+            raise AppError(400, "cannot deactivate your own account")
+    password_hash = _password_hash_for_update(body.password)
+    try:
+        row = db.fetch_optional(
+            "UPDATE users SET email = COALESCE($1, email), name = COALESCE($2, name), "
+            "role = COALESCE($3, role), department = COALESCE($4, department), "
+            "active = COALESCE($5, active), password_hash = COALESCE($6, password_hash) "
+            f"WHERE id = $7 RETURNING {COLS}",
+            new_email,
+            None if body.name is None else body.name.strip(),
+            body.role, body.department, body.active, password_hash, id)
+    except psycopg.errors.IntegrityError as e:
+        if _constraint_conflict(e):
+            raise AppError(409, "email already exists") from None
+        raise
+    if row is None:
+        raise not_found("user not found")
+    # R3-SEC-01 (#229) users.rs:353-361: security-relevant changes revoke the
+    # target's sessions immediately. Name/department/email-only edits and
+    # reactivation do NOT revoke.
+    revoke_sessions = (
+        body.password is not None
+        or body.active is False
+        or (body.role is not None and body.role != existing["role"])
+    )
+    if revoke_sessions:
+        db.execute("DELETE FROM sessions WHERE user_id = $1", id)
+    new = {"email": row["email"], "name": row["name"], "role": row["role"],
+           "department": row["department"], "active": row["active"]}
+    if body.password is not None:
+        new["password_changed"] = True
+    audit(db, me.id, "USER_UPDATE", "user", row["id"],
+          {"old": {k: existing[k] for k in ("email", "name", "role", "department", "active")},
+           "new": new})
+    return JsonOut(project(User, row))
+
+
+# Slice 388-397: test helper
+
+
+def role_of(db, id) -> str | None:
+    """Small helper so tests can fetch a user's role without a session roundtrip."""
+    try:
+        row = db.fetch_optional("SELECT role FROM users WHERE id = $1", id)
+    except Exception:  # Rust: .ok().flatten()
+        return None
+    return None if row is None else row["role"]
