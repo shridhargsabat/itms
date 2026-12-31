@@ -119,3 +119,49 @@ def test_create_and_list_vendors(client, db, as_):
     assert (r.status_code, r.json()) == (409, {"error": "vendor name already exists"})
     assert client.post(URL, headers=as_("agent"), json={}).status_code == 422
     assert admin_id is not None
+
+
+def test_duplicate_vendor_name_is_409(client, as_):
+    name = _name("DupVendor")
+    r = client.post(URL, headers=as_("agent"), json={"name": name})
+    assert r.status_code == 201
+    r = client.post(URL, headers=as_("agent"), json={"name": name})
+    assert (r.status_code, r.json()) == (409, {"error": "vendor name already exists"})
+    other = client.post(URL, headers=as_("agent"), json={"name": _name("DupOther")}).json()
+    r = client.put(f"{URL}/{other['id']}", headers=as_("agent"), json={"name": name})
+    assert (r.status_code, r.json()) == (409, {"error": "vendor name already exists"})
+
+
+def test_update_and_delete_vendor(client, db, as_):
+    admin_id = db.scalar("SELECT id FROM users WHERE email = 'admin@parity.example'")
+    made = client.post(URL, headers=as_("agent"), json={"name": _name()}).json()
+    r = client.put(f"{URL}/{made['id']}", headers=as_("emp"), json={"name": "X"})
+    assert (r.status_code, r.json()) == (403, {"error": "IT support engineers and admins only"})
+    assert client.put(f"{URL}/nope", headers=as_("agent"), json={"name": "X"}).status_code == 400
+    r = client.put(f"{URL}/{uuid.uuid4()}", headers=as_("agent"), json={"name": "X"})
+    assert (r.status_code, r.json()) == (404, {"error": "vendor not found"})
+    r = client.put(f"{URL}/{made['id']}", headers=as_("agent"), json={"name": "  "})
+    assert (r.status_code, r.json()) == (400, {"error": "vendor name is required"})
+    new_name = _name("Renamed")
+    r = client.put(f"{URL}/{made['id']}", headers=as_("agent"),
+                   json={"name": new_name, "contact_email": "a@b.c", "amc_expiry": "2028-01-01"})
+    assert r.status_code == 200 and r.json()["name"] == new_name and r.json()["amc_expiry"] == "2028-01-01"
+    # PUT replaces (absent optionals become NULL), as Rust binds them all.
+    assert r.json()["contact_name"] is None
+    audit = db.fetch_one(
+        "SELECT actor_id, action, diff FROM audit_logs WHERE target_id = $1 AND action = 'VENDOR_UPDATED'",
+        uuid.UUID(made["id"]))
+    assert audit["diff"] == {"name": new_name} and str(audit["actor_id"]).endswith("a2")
+
+    r = client.delete(f"{URL}/{made['id']}", headers=as_("agent"))
+    assert (r.status_code, r.json()) == (403, {"error": "admins only"})
+    assert client.delete(f"{URL}/nope", headers=as_("admin")).status_code == 400
+    assert client.delete(f"{URL}/{made['id']}", headers=as_("admin")).status_code == 204
+    audit = db.fetch_one(
+        "SELECT actor_id, action, diff FROM audit_logs WHERE target_id = $1 AND action = 'VENDOR_DELETED'",
+        uuid.UUID(made["id"]))
+    assert audit["diff"] == {"name": new_name} and audit["actor_id"] == admin_id
+    r = client.delete(f"{URL}/{made['id']}", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "vendor not found"})
+    assert client.get(URL).status_code == 401
+

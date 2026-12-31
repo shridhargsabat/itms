@@ -5,14 +5,15 @@ from datetime import date, datetime
 import psycopg
 from fastapi import APIRouter
 from pydantic import BaseModel
+from starlette.responses import Response
 
 from itms import role_tiers
 from itms.app import Mount
 from itms.auth_ctx import ME, Principal
 from itms.db import DB, Db
-from itms.errors import AppError
+from itms.errors import AppError, not_found
 from itms.util import audit
-from itms.wire import In, JsonOut, json_body, project
+from itms.wire import In, JsonOut, json_body, plain_uuid_path, project
 
 
 class Vendor(BaseModel):
@@ -108,4 +109,37 @@ def create_vendor(me: Principal = ME, body: VendorInput = json_body(VendorInput)
     row = db.fetch_one(f"{VENDOR_SELECT} WHERE id = $1", vid)
     audit(db, me.id, "VENDOR_CREATED", "vendor", row["id"], {"name": row["name"]})
     return JsonOut(project(Vendor, row), 201)
+
+
+@vendors_router.put("/{id}")
+def update_vendor(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
+                  body: VendorInput = json_body(VendorInput), db: Db = DB):  # noqa: B008
+    require_staff(me.role)
+    validate_vendor(body)
+    try:
+        updated = db.scalar_optional(
+            "UPDATE vendors SET name = $1, contact_name = $2, contact_email = $3, "
+            "contact_phone = $4, support_link = $5, amc_expiry = $6, updated_at = NOW() "
+            "WHERE id = $7 RETURNING id",
+            body.name.strip(), body.contact_name, body.contact_email, body.contact_phone,
+            body.support_link, body.amc_expiry, id)
+    except psycopg.errors.IntegrityError as e:
+        raise _name_conflict(e) from None
+    if updated is None:
+        raise not_found("vendor not found")
+    row = db.fetch_one(f"{VENDOR_SELECT} WHERE id = $1", updated)
+    audit(db, me.id, "VENDOR_UPDATED", "vendor", id, {"name": row["name"]})
+    return JsonOut(project(Vendor, row))
+
+
+@vendors_router.delete("/{id}")
+def delete_vendor(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
+    require_admin(me.role)
+    name = db.scalar_optional("SELECT name FROM vendors WHERE id = $1", id)
+    if name is None:
+        raise not_found("vendor not found")
+    # claims cascade (ON DELETE CASCADE); assets keep vendor_id NULL via SET NULL
+    db.execute("DELETE FROM vendors WHERE id = $1", id)
+    audit(db, me.id, "VENDOR_DELETED", "vendor", id, {"name": name})
+    return Response(status_code=204)
 
