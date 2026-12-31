@@ -73,7 +73,7 @@ def test_catalog_gates_and_list_active_only(client, as_):
     assert client.get(f"{URL}/catalog").status_code == 401
 
 
-def test_catalog_update_fields_and_description_clear(client, db, as_):
+def test_catalog_update_fields_and_description_null_keeps(client, db, as_):
     code = "CATU" + uuid.uuid4().hex[:10].upper()
     made = client.post(f"{URL}/catalog", headers=as_("admin"),
                        json=_catalog_body(code, description="keep me", name="Orig"))
@@ -88,11 +88,12 @@ def test_catalog_update_fields_and_description_clear(client, db, as_):
             item["approval_required"], item["description"]) == \
         ("Renamed", "Ops", False, 7, True, "keep me")
     assert item["form_fields"] == [{"key": "k"}] and item["code"] == code
-    # absent description keeps; explicit null clears (double_option)
+    # absent description keeps; explicit null also keeps (plain
+    # Option<Option<String>> without a double_option deserializer in Rust)
     r = client.patch(f"{URL}/catalog/{oid}", headers=as_("admin"), json={"description": "new"})
     assert r.json()["description"] == "new"
     r = client.patch(f"{URL}/catalog/{oid}", headers=as_("admin"), json={"description": None})
-    assert r.json()["description"] is None
+    assert r.json()["description"] == "new"
     row = db.fetch_one("SELECT actor_id, action, diff FROM audit_logs WHERE target_id = $1 "
                        "AND action = 'CATALOG_UPDATE' ORDER BY created_at ASC LIMIT 1", uuid.UUID(oid))
     assert row["action"] == "CATALOG_UPDATE" and row["diff"] == {"code": code, "name": "Orig"}
@@ -428,9 +429,13 @@ def test_update_status_cancel_reassign_gates_and_audit(client, db, as_):
     assert (r.status_code, r.json()) == (403, {"error": "you may only cancel your own pending request"})
     r = client.patch(f"{URL}/{rid}", headers=as_("other"), json={"status": "CANCELLED"})
     assert (r.status_code, r.json()) == (403, {"error": "you may only cancel your own pending request"})
-    # non-agent cannot reassign (even to null)
-    r = client.patch(f"{URL}/{rid}", headers=as_("emp"), json={"assignee_id": None})
+    # non-agent cannot reassign to a real user; explicit null is absent in
+    # Rust (plain Option<Option<Uuid>>) and passes the gate as a no-op
+    r = client.patch(f"{URL}/{rid}", headers=as_("emp"),
+                     json={"assignee_id": "00000000-0000-0000-0000-0000000000a4"})
     assert (r.status_code, r.json()) == (403, {"error": "only IT support engineers can reassign"})
+    r = client.patch(f"{URL}/{rid}", headers=as_("emp"), json={"assignee_id": None})
+    assert r.status_code == 200 and r.json()["assignee_id"] == str(AGENT)
     # agent status change audits once; same-status rewrite does not re-audit
     r = client.patch(f"{URL}/{rid}", headers=as_("agent"), json={"status": "IN_PROGRESS"})
     assert r.status_code == 200 and r.json()["status"] == "IN_PROGRESS"
@@ -447,11 +452,9 @@ def test_update_status_cancel_reassign_gates_and_audit(client, db, as_):
     # owner cancel only from SUBMITTED/APPROVED: now IN_PROGRESS -> 403
     r = client.patch(f"{URL}/{rid}", headers=as_("emp"), json={"status": "CANCELLED"})
     assert r.status_code == 403
-    # agent can clear the assignee with explicit null; absent keeps it
-    r = client.patch(f"{URL}/{rid}", headers=as_("agent"), json={"subject": "gate subject 2"})
-    assert r.json()["assignee_id"] == str(AGENT)
+    # agent explicit-null assignee keeps the current assignee (null == absent)
     r = client.patch(f"{URL}/{rid}", headers=as_("agent"), json={"assignee_id": None})
-    assert r.json()["assignee_id"] is None and r.json()["assignee_name"] is None
+    assert r.json()["assignee_id"] == str(AGENT) and r.json()["assignee_name"] == "Gus Agent"
     # owner cancel from SUBMITTED succeeds
     rid2 = _seed_request(db, "cancel me")
     r = client.patch(f"{URL}/{rid2}", headers=as_("emp"), json={"status": "CANCELLED"})

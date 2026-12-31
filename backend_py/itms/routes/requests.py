@@ -140,7 +140,10 @@ def update_catalog_item(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B
         f"WHERE id = $1 RETURNING {CATALOG_RETURNING}",
         id,
         None if body.name is None else body.name.strip(),
-        body.given("description"),
+        # Plain Option<Option<String>> (no double_option deserializer in
+        # Rust): explicit null deserializes exactly like absent, so the
+        # CASE only fires for a present string value.
+        body.description is not None,
         body.description,
         None if body.category is None else body.category.strip(),
         body.approval_required,
@@ -388,7 +391,9 @@ def update_request(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
             if not allowed:
                 raise AppError(403, "you may only cancel your own pending request")
     new_subject, new_priority = validate_request_update_fields(body.subject, body.priority)
-    if body.given("assignee_id") and not is_agent:
+    # Plain Option<Option<Uuid>> (no double_option_uuid in Rust): is_some()
+    # is true only when a UUID value is present; explicit null == absent.
+    if body.assignee_id is not None and not is_agent:
         raise AppError(403, "only IT support engineers can reassign")
     if body.assignee_id is not None:
         exists = db.scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)", body.assignee_id)
@@ -406,7 +411,7 @@ def update_request(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
         "status = COALESCE($6, status), "
         "updated_at = NOW() "
         f"WHERE id = $1 RETURNING {REQUEST_RETURNING}",
-        id, new_subject, new_priority, body.given("assignee_id"), body.assignee_id, body.status)
+        id, new_subject, new_priority, body.assignee_id is not None, body.assignee_id, body.status)
     if body.status is not None and body.status != old_status:
         audit(db, me.id, "REQUEST_STATUS", "service_request", id,
               {"number": row["request_number"], "from": old_status, "to": body.status})
