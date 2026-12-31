@@ -134,3 +134,50 @@ def test_inactive_login_verifies_then_rate_limits(client, db):
         assert statuses == [403, 403, 403, 429], statuses
     finally:
         db.execute("DELETE FROM users WHERE id = $1", uid)
+
+
+# ---- slice 233-344: theme ----
+
+
+def test_allowlist_covers_all_seventeen_modes():
+    from itms.routes.auth import is_valid_theme
+
+    for t in ["light", "dark", "ledgerly", "ledgerly-light", "system", "paper", "console",
+              "bold", "shell", "terminal", "clarity", "clarity-dark", "calm-light",
+              "ops-console", "neu-light", "opus-light", "opus-dark"]:
+        assert is_valid_theme(t), f"missing {t}"
+    assert not is_valid_theme("paper ")
+    assert not is_valid_theme("DARK")
+    assert not is_valid_theme("")
+
+
+def test_default_theme_migration_is_opus_light():
+    from pathlib import Path
+
+    from itms.routes.auth import is_valid_theme
+
+    sql = (Path(__file__).resolve().parents[2] / "backend" / "migrations"
+           / "0037_theme_default_opus.sql").read_text()
+    assert "ALTER TABLE users ALTER COLUMN theme SET DEFAULT 'opus-light'" in sql
+    assert "'calm-light'" not in sql
+    assert is_valid_theme("opus-light")
+
+
+def test_set_theme_normalizes_and_persists(client, db, as_):
+    uid = "00000000-0000-0000-0000-0000000000a3"
+    before = db.scalar("SELECT theme FROM users WHERE id = $1", uuid.UUID(uid))
+    try:
+        r = client.put("/api/v1/auth/theme", headers=as_("emp"), json={"theme": "  DARK "})
+        assert (r.status_code, r.json()) == (200, {"ok": True, "theme": "dark"})
+        assert db.scalar("SELECT theme FROM users WHERE id = $1", uuid.UUID(uid)) == "dark"
+    finally:
+        db.execute("UPDATE users SET theme = $1 WHERE id = $2", before, uuid.UUID(uid))
+
+
+def test_set_theme_invalid_is_422_and_unauth_is_401(client, as_):
+    r = client.put("/api/v1/auth/theme", headers=as_("emp"), json={"theme": "neon"})
+    assert r.status_code == 422
+    assert r.json()["error"].startswith("theme must be one of: light, dark,")
+    assert r.json()["error"].endswith("opus-light, opus-dark")
+    r = client.put("/api/v1/auth/theme", json={"theme": "dark"})
+    assert (r.status_code, r.json()) == (401, {"error": "authentication required"})

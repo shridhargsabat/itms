@@ -62,6 +62,21 @@ class AuthUser(BaseModel):
     theme: str
 
 
+VALID_THEMES = (
+    "light", "dark", "ledgerly", "ledgerly-light", "system", "paper",
+    "console", "bold", "shell", "terminal", "clarity", "clarity-dark",
+    "calm-light", "ops-console", "neu-light", "opus-light", "opus-dark",
+)
+
+
+def is_valid_theme(t: str) -> bool:
+    return t in VALID_THEMES
+
+
+class ThemeRequest(In):
+    theme: str
+
+
 def _with_cookie(payload, cookie: str):
     resp = JsonOut(payload)
     resp.headers["set-cookie"] = cookie
@@ -119,3 +134,12 @@ def logout(request: Request, db: Db = DB):
 @protected_router.get("/me")
 def me(me: Principal = ME):
     return JsonOut(project(AuthUser, me.user))
+
+
+@protected_router.put("/theme")
+def set_theme(me: Principal = ME, body: ThemeRequest = json_body(ThemeRequest), db: Db = DB):  # noqa: B008
+    theme = body.theme.strip().lower()
+    if not is_valid_theme(theme):
+        raise AppError(422, "theme must be one of: " + ", ".join(VALID_THEMES))
+    db.execute("UPDATE users SET theme = $1 WHERE id = $2", theme, me.id)
+    return JsonOut({"ok": True, "theme": theme})
