@@ -10,7 +10,7 @@ from itms.auth_ctx import ADMIN, ME, Principal
 from itms.db import DB, Db, Sql
 from itms.errors import AppError, not_found
 from itms.models.requests import (CreateOnboardingRequest, CreateTaskInput,
-                                  UpdateOnboardingRequest)
+                                  UpdateOnboardingRequest, UpdateTaskRequest)
 from itms.models.rows import OnboardingEvent, OnboardingTask
 from itms.util import audit, escape_like, page_params, push_pagination, total_header
 from itms.wire import JsonOut, QInt, json_body, plain_uuid_path, project, query
@@ -227,3 +227,109 @@ def add_task(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008 - FastA
         id, title, cat, body.due_date, body.asset_id, body.license_id, body.note)
     audit(db, me.id, "ONBOARDING_TASK_ADD", "onboarding_task", row["id"], {"title": row["title"]})
     return JsonOut(project(OnboardingTask, row), 201)
+
+
+def _asset_leg(tx, actor_id, task_id, asset_id, event_type, person_email, person):
+    """Lifecycle write-through for a completed ASSET task (R3-OPS-22)."""
+    effects = []
+    arow = tx.fetch_optional(
+        "SELECT status, assigned_to_user_id, asset_tag FROM assets WHERE id = $1", asset_id)
+    if arow is None:
+        return [{"type": "SKIPPED",
+                 "detail": f"asset {asset_id} not found; nothing to change"}]
+    from_status, assigned_to, tag = arow["status"], arow["assigned_to_user_id"], arow["asset_tag"]
+    if event_type == "ONBOARDING":
+        if person is None:
+            return [{"type": "SKIPPED",
+                     "detail": f"no active ITMS user for {person_email}; asset {tag} not assigned"}]
+        uid, uname = person
+        if assigned_to == uid and from_status == "ASSIGNED":
+            return [{"type": "SKIPPED", "detail": f"asset {tag} already assigned to {uname}"}]
+        tx.execute("UPDATE assets SET status = 'ASSIGNED', assigned_to_user_id = $2,"
+                   " updated_at = NOW() WHERE id = $1", asset_id, uid)
+        tx.execute("INSERT INTO asset_lifecycle_events (asset_id, from_status, to_status, actor_id, note)"
+                   " VALUES ($1, $2, 'ASSIGNED', $3, $4)",
+                   asset_id, from_status, actor_id,
+                   f"auto-assigned via onboarding checklist → {uname}")
+        effects.append({"type": "ASSET_ASSIGNED",
+                        "detail": f"asset {tag} assigned to {uname} <{person_email}>"})
+        audit(tx, actor_id, "ONBOARDING_ASSET_ASSIGNED", "asset", asset_id,
+              {"asset_tag": tag, "user": uname, "email": person_email, "task_id": task_id})
+    else:  # OFFBOARDING: release only a currently-assigned asset.
+        if assigned_to is None:
+            return [{"type": "SKIPPED",
+                     "detail": f"asset {tag} is not assigned; nothing to release"}]
+        tx.execute("UPDATE assets SET status = 'IN_STOCK', assigned_to_user_id = NULL,"
+                   " updated_at = NOW() WHERE id = $1", asset_id)
+        tx.execute("INSERT INTO asset_lifecycle_events (asset_id, from_status, to_status, actor_id, note)"
+                   " VALUES ($1, $2, 'IN_STOCK', $3, $4)",
+                   asset_id, from_status, actor_id, "returned via offboarding checklist")
+        effects.append({"type": "ASSET_RELEASED",
+                        "detail": f"asset {tag} released to stock for {person_email}"})
+        audit(tx, actor_id, "ONBOARDING_ASSET_RELEASED", "asset", asset_id,
+              {"asset_tag": tag, "email": person_email, "task_id": task_id})
+    return effects
+
+
+@router.patch("/tasks/{task_id}")
+def update_task(me: Principal = ME, task_id=plain_uuid_path("task_id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+                body: UpdateTaskRequest = json_body(UpdateTaskRequest),
+                db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    current = db.fetch_optional(
+        f"SELECT {TASK_RETURNING}, NULL::text AS asset_tag FROM onboarding_tasks WHERE id = $1",
+        task_id)
+    if current is None:
+        raise not_found("onboarding task not found")
+    new_status = None if body.status is None else body.status.strip().upper()
+    if new_status is not None and new_status not in ("PENDING", "DONE"):
+        raise AppError(400, "status must be PENDING or DONE")
+    if body.title is not None and not body.title.strip():
+        raise AppError(422, "title must not be empty")
+    if body.category is not None and body.category.strip().upper() not in TASK_CATEGORIES:
+        raise AppError(422, "invalid category")
+    if body.given("asset_id") and body.asset_id is not None and not db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)", body.asset_id):
+        raise AppError(422, "invalid asset_id")
+    if body.given("license_id") and body.license_id is not None and not db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM licenses WHERE id = $1)", body.license_id):
+        raise AppError(422, "invalid license_id")
+    # Task flip + asset move/history/audit in ONE transaction (R3-OPS-22).
+    effects = []
+    with db.begin() as tx:
+        row = tx.fetch_one(
+            "UPDATE onboarding_tasks SET"
+            " title = COALESCE($3, title), category = COALESCE($4, category),"
+            " due_date = CASE WHEN $5 THEN $6::date ELSE COALESCE($6::date, due_date) END,"
+            " asset_id = CASE WHEN $7 THEN $8::uuid ELSE COALESCE($8::uuid, asset_id) END,"
+            " license_id = CASE WHEN $12 THEN $13::uuid ELSE COALESCE($13::uuid, license_id) END,"
+            " note = CASE WHEN $9 THEN $10::text ELSE COALESCE($10::text, note) END,"
+            " status = COALESCE($11, status),"
+            " completed_by = CASE WHEN $11::text = 'DONE' THEN $2 ELSE NULL END,"
+            " completed_at = CASE WHEN $11::text = 'DONE' THEN NOW() ELSE NULL END"
+            " WHERE id = $1"
+            f" RETURNING {TASK_RETURNING},"
+            " (SELECT asset_tag FROM assets WHERE id = asset_id) AS asset_tag",
+            task_id, me.id,
+            None if body.title is None else body.title.strip(),
+            None if body.category is None else body.category.strip().upper(),
+            body.given("due_date"), body.due_date,
+            body.given("asset_id"), body.asset_id,
+            body.given("note"), body.note,
+            new_status,
+            body.given("license_id"), body.license_id)
+        if row["status"] == "DONE" and current["status"] != "DONE" and (
+                row["asset_id"] is not None or row["license_id"] is not None):
+            ev = tx.fetch_optional(
+                "SELECT e.event_type, e.person_email FROM onboarding_events e"
+                " JOIN onboarding_tasks t ON t.event_id = e.id WHERE t.id = $1", task_id)
+            if ev is not None:
+                prow = tx.fetch_optional(
+                    "SELECT id, name FROM users WHERE LOWER(email) = LOWER($1) AND active = TRUE",
+                    ev["person_email"])
+                person = None if prow is None else (prow["id"], prow["name"])
+                if row["asset_id"] is not None:
+                    effects += _asset_leg(tx, me.id, task_id, row["asset_id"],
+                                          ev["event_type"], ev["person_email"], person)
+        audit(tx, me.id, "ONBOARDING_TASK_UPDATE", "onboarding_task", task_id,
+              {"title": row["title"], "status": row["status"], "effects": effects})
+    return JsonOut({"task": project(OnboardingTask, row), "effects": effects})

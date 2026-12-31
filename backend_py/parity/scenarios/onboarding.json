@@ -47,11 +47,35 @@
     {"name": "add task ok", "as": "admin", "method": "POST", "path": "/api/v1/onboarding/{{eid}}/tasks", "json": {"title": " extra ", "category": " access "}, "save": {"extra_task": "id"}, "expect": 201},
     {"name": "delete event emp", "as": "emp", "method": "DELETE", "path": "/api/v1/onboarding/{{eid2}}", "expect": 403},
     {"name": "delete event bad id", "as": "admin", "method": "DELETE", "path": "/api/v1/onboarding/nope", "expect": 400},
-    {"name": "delete event missing", "as": "admin", "method": "DELETE", "path": "/api/v1/onboarding/00000000-0000-0000-0000-0000000000ff", "expect": 404}
+    {"name": "delete event missing", "as": "admin", "method": "DELETE", "path": "/api/v1/onboarding/00000000-0000-0000-0000-0000000000ff", "expect": 404},
+    {"name": "update task unauth", "method": "PATCH", "path": "/api/v1/onboarding/tasks/{{asset_task}}", "json": {"status": "DONE"}, "expect": 401},
+    {"name": "update task bad id", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/nope", "json": {"status": "DONE"}, "expect": 400},
+    {"name": "update task missing", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/00000000-0000-0000-0000-0000000000ff", "json": {"status": "DONE"}, "expect": 404},
+    {"name": "update task bad status", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/{{asset_task}}", "json": {"status": "BOGUS"}, "expect": 400},
+    {"name": "update task bogus category", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/{{asset_task}}", "json": {"category": "bogus"}, "expect": 422},
+    {"name": "update task blank title", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/{{asset_task}}", "json": {"title": "  "}, "expect": 422},
+    {"name": "update task bad asset", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/{{asset_task}}", "json": {"asset_id": "00000000-0000-0000-0000-0000000000ff"}, "expect": 422},
+    {"name": "update task bad license", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/{{asset_task}}", "json": {"license_id": "00000000-0000-0000-0000-0000000000ff"}, "expect": 422},
+    {"name": "update task malformed", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/{{asset_task}}", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 400},
+    {"name": "flip asset done", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/{{asset_task}}", "json": {"status": "DONE"}, "expect": 200},
+    {"name": "flip asset reopen", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/{{asset_task}}", "json": {"status": "PENDING"}, "expect": 200},
+    {"name": "flip asset done again skipped", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/{{asset_task}}", "json": {"status": "DONE"}, "expect": 200},
+    {"name": "create offboarding asset event", "as": "admin", "method": "POST", "path": "/api/v1/onboarding", "json": {"event_type": "OFFBOARDING", "person_name": "Parity Joiner", "person_email": "joiner@parity.example", "tasks": [{"title": "Collect laptop", "category": "RETURN", "asset_id": "00000000-0000-0000-0000-0000000000b4"}]}, "save": {"eid_off": "id"}, "expect": 201},
+    {"name": "get offboarding detail", "as": "emp", "method": "GET", "path": "/api/v1/onboarding/{{eid_off}}", "save": {"off_task": "tasks.0.id"}, "expect": 200},
+    {"name": "flip offboarding asset done", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/{{off_task}}", "json": {"status": "DONE"}, "expect": 200},
+    {"name": "flip offboarding reopen", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/{{off_task}}", "json": {"status": "PENDING"}, "expect": 200},
+    {"name": "flip offboarding done again skipped", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/{{off_task}}", "json": {"status": "DONE"}, "expect": 200},
+    {"name": "create ghost asset event", "as": "admin", "method": "POST", "path": "/api/v1/onboarding", "json": {"event_type": "ONBOARDING", "person_name": "Ghost", "person_email": "ghost@parity.example", "tasks": [{"title": "Issue laptop", "category": "ASSET", "asset_id": "00000000-0000-0000-0000-0000000000b5"}]}, "save": {"eid_ghost": "id"}, "expect": 201},
+    {"name": "get ghost detail", "as": "emp", "method": "GET", "path": "/api/v1/onboarding/{{eid_ghost}}", "save": {"ghost_task": "tasks.0.id"}, "expect": 200},
+    {"name": "flip ghost asset done skipped", "as": "emp", "method": "PATCH", "path": "/api/v1/onboarding/tasks/{{ghost_task}}", "json": {"status": "DONE"}, "expect": 200}
   ],
   "setup_sql": [
     "INSERT INTO assets (id, asset_tag, name, category, serial_number, status) VALUES ('00000000-0000-0000-0000-0000000000b1', 'PARITY-AST-1', 'Parity Laptop', 'LAPTOP', 'PARITYSN1', 'IN_STOCK')",
     "INSERT INTO licenses (id, name, vendor, license_type, seats_total, active) VALUES ('00000000-0000-0000-0000-0000000000b2', 'Parity License', 'Parity Vendor', 'SUBSCRIPTION', 5, TRUE)",
-    "INSERT INTO users (id, email, name, role, department, active, password_hash) VALUES ('00000000-0000-0000-0000-0000000000b3', 'joiner@parity.example', 'Parity Joiner', 'EMPLOYEE', 'IT', TRUE, 'x')"
+    "INSERT INTO users (id, email, name, role, department, active, password_hash) VALUES ('00000000-0000-0000-0000-0000000000b3', 'joiner@parity.example', 'Parity Joiner', 'EMPLOYEE', 'IT', TRUE, 'x')",
+    "INSERT INTO assets (id, asset_tag, name, category, serial_number, status, assigned_to_user_id) VALUES ('00000000-0000-0000-0000-0000000000b4', 'PARITY-AST-2', 'Parity Leaver Laptop', 'LAPTOP', 'PARITYSN2', 'ASSIGNED', '00000000-0000-0000-0000-0000000000b3')",
+    "INSERT INTO assets (id, asset_tag, name, category, serial_number, status) VALUES ('00000000-0000-0000-0000-0000000000b5', 'PARITY-AST-3', 'Parity Ghost Laptop', 'LAPTOP', 'PARITYSN3', 'IN_STOCK')",
+    "INSERT INTO licenses (id, name, vendor, license_type, seats_total, active) VALUES ('00000000-0000-0000-0000-0000000000b6', 'Parity Full License', 'Parity Vendor', 'SUBSCRIPTION', 0, TRUE)",
+    "INSERT INTO license_allocations (license_id, user_id) VALUES ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000b3')"
   ]
 }
