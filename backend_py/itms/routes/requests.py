@@ -1,0 +1,152 @@
+"""Port of backend/src/routes/requests.rs (slices 28-177, 201-345,
+347-409, 411-540, 542-689, 691-840)."""
+import logging
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+import psycopg
+from fastapi import APIRouter
+from pydantic import BaseModel
+
+from itms import role_tiers
+from itms.app import Mount
+from itms.auth_ctx import ADMIN, ME, Principal
+from itms.db import DB, Db, Sql, jsonb
+from itms.errors import AppError, not_found
+from itms.models.rows import CatalogItem, ServiceRequest
+from itms.shared.notify import notify
+from itms.util import audit, escape_like, page_params, push_pagination, total_header
+from itms.wire import I32, In, JsonOut, QBool, QInt, _parse_uuid, json_body, plain_uuid_path, project, query
+
+log = logging.getLogger("itms")
+
+router = APIRouter()
+MOUNTS = [Mount("/requests", router)]
+
+REQUEST_SELECT = (
+    "SELECT r.id, r.request_number, r.catalog_item_id, r.requester_id, "
+    "r.subject, r.details, r.priority, r.status, r.assignee_id, r.approved_by, r.approved_at, "
+    "r.created_at, r.updated_at, "
+    "u.name AS requester_name, a.name AS assignee_name, "
+    "c.name AS catalog_name, c.code AS catalog_code "
+    "FROM service_requests r "
+    "JOIN users u ON u.id = r.requester_id "
+    "LEFT JOIN users a ON a.id = r.assignee_id "
+    "JOIN request_catalog_items c ON c.id = r.catalog_item_id"
+)
+COUNT_SELECT = (
+    "SELECT COUNT(*) FROM service_requests r "
+    "JOIN users u ON u.id = r.requester_id "
+    "LEFT JOIN users a ON a.id = r.assignee_id "
+    "JOIN request_catalog_items c ON c.id = r.catalog_item_id"
+)
+CATALOG_SELECT = (
+    "SELECT id, code, name, description, category, approval_required, "
+    "form_fields, active, sort_order, created_at, updated_at FROM request_catalog_items"
+)
+CATALOG_RETURNING = (
+    "id, code, name, description, category, approval_required, form_fields, "
+    "active, sort_order, created_at, updated_at"
+)
+REQUEST_RETURNING = (
+    "id, request_number, catalog_item_id, requester_id, subject, details, priority, status, "
+    "assignee_id, approved_by, approved_at, created_at, updated_at, "
+    "(SELECT name FROM users WHERE id = requester_id) AS requester_name, "
+    "(SELECT name FROM users WHERE id = assignee_id) AS assignee_name, "
+    "(SELECT name FROM request_catalog_items WHERE id = catalog_item_id) AS catalog_name, "
+    "(SELECT code FROM request_catalog_items WHERE id = catalog_item_id) AS catalog_code"
+)
+REQUEST_STATUSES = ("SUBMITTED", "APPROVED", "REJECTED", "IN_PROGRESS", "COMPLETED", "CANCELLED")
+PRIORITIES = ("LOW", "MEDIUM", "HIGH", "URGENT")
+
+
+# ── catalog ────────────────────────────────────────────────────────────────
+
+
+class CatalogQuery(BaseModel):
+    include_inactive: QBool | None = None
+
+
+class CreateCatalogRequest(In):
+    code: str
+    name: str
+    description: str | None = None
+    category: str = ""
+    approval_required: bool = False
+    form_fields: Any = None
+    active: bool = False
+    sort_order: I32 = 0
+
+
+class UpdateCatalogRequest(In):
+    name: str | None = None
+    description: str | None = None
+    category: str | None = None
+    approval_required: bool | None = None
+    form_fields: Any = None
+    active: bool | None = None
+    sort_order: I32 | None = None
+
+
+@router.get("/catalog")
+def list_catalog(params: CatalogQuery = query(CatalogQuery), db: Db = DB):  # noqa: B008
+    if params.include_inactive:
+        rows = db.fetch_all(f"{CATALOG_SELECT} ORDER BY sort_order, name")
+    else:
+        rows = db.fetch_all(f"{CATALOG_SELECT} WHERE active = TRUE ORDER BY sort_order, name")
+    return JsonOut([project(CatalogItem, r) for r in rows])
+
+
+@router.post("/catalog", dependencies=[ADMIN])
+def create_catalog_item(me: Principal = ME,  # noqa: B008
+                        body: CreateCatalogRequest = json_body(CreateCatalogRequest), db: Db = DB):  # noqa: B008
+    code = body.code.strip().upper().replace(" ", "_")
+    name = body.name.strip()
+    if not code or not name:
+        raise AppError(400, "code and name are required")
+    category = body.category.strip() or "IT"
+    try:
+        row = db.fetch_one(
+            "INSERT INTO request_catalog_items (code, name, description, category, "
+            "approval_required, form_fields, active, sort_order) "
+            f"VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING {CATALOG_RETURNING}",
+            code, name, body.description, category, body.approval_required,
+            jsonb(body.form_fields), body.active, body.sort_order)
+    except psycopg.errors.UniqueViolation:
+        raise AppError(409, "catalog code already exists") from None
+    audit(db, me.id, "CATALOG_CREATE", "request_catalog_item", row["id"],
+          {"code": code, "name": name, "approval_required": row["approval_required"]})
+    return JsonOut(project(CatalogItem, row), 201)
+
+
+@router.patch("/catalog/{id}", dependencies=[ADMIN])
+def update_catalog_item(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
+                        body: UpdateCatalogRequest = json_body(UpdateCatalogRequest), db: Db = DB):  # noqa: B008
+    current = db.fetch_optional(
+        "SELECT code, name FROM request_catalog_items WHERE id = $1", id)
+    if current is None:
+        raise not_found("catalog item not found")
+    row = db.fetch_one(
+        "UPDATE request_catalog_items SET "
+        "name = COALESCE($2, name), "
+        "description = CASE WHEN $3 THEN $4 ELSE COALESCE($4, description) END, "
+        "category = COALESCE($5, category), "
+        "approval_required = COALESCE($6, approval_required), "
+        "form_fields = COALESCE($7, form_fields), "
+        "active = COALESCE($8, active), "
+        "sort_order = COALESCE($9, sort_order), "
+        "updated_at = NOW() "
+        f"WHERE id = $1 RETURNING {CATALOG_RETURNING}",
+        id,
+        None if body.name is None else body.name.strip(),
+        body.given("description"),
+        body.description,
+        None if body.category is None else body.category.strip(),
+        body.approval_required,
+        None if body.form_fields is None else jsonb(body.form_fields),
+        body.active,
+        body.sort_order)
+    audit(db, me.id, "CATALOG_UPDATE", "request_catalog_item", id,
+          {"code": current["code"], "name": current["name"]})
+    return JsonOut(project(CatalogItem, row))
