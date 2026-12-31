@@ -12,6 +12,7 @@ import pytest
 from itms.db import jsonb
 from itms.errors import AppError
 from itms.routes.tickets import require_staff, resolve_requester_id
+from itms.shared.ticket_rules import MAX_DESCRIPTION_CHARS
 
 URL = "/api/v1/tickets"
 ADMIN = uuid.UUID("00000000-0000-0000-0000-0000000000a1")
@@ -169,3 +170,69 @@ def test_mentioned_non_participant_can_view_unrelated_still_404(client, db, as_)
     assert any(t["id"] == str(tid) for t in seen)
     unseen = client.get(f"{URL}?search={number}", headers=outsider_h).json()
     assert not any(t["id"] == str(tid) for t in unseen)
+
+
+# ---- create ----
+
+
+def test_create_description_cap_enforced_at_boundary(client, as_):
+    for over in (MAX_DESCRIPTION_CHARS + 1, MAX_DESCRIPTION_CHARS + 100):
+        r = client.post(URL, headers=as_("admin"),
+                        json={"title": "cap probe", "description": "x" * over})
+        assert r.status_code == 422, over
+        assert "description exceeds" in r.json()["error"]
+    r = client.post(URL, headers=as_("admin"),
+                    json={"title": "cap probe unique", "description": "x" * MAX_DESCRIPTION_CHARS})
+    assert r.status_code == 201
+    assert len(r.json()["description"]) == MAX_DESCRIPTION_CHARS
+
+
+def test_create_success_defaults_sla_audit(client, db, as_):
+    r = client.post(URL, headers=as_("emp"), json={"title": "  laptop broken  "})
+    assert r.status_code == 201, r.text
+    t = r.json()
+    assert t["title"] == "laptop broken" and t["description"] == ""
+    assert (t["ticket_type"], t["priority"], t["status"], t["source"]) == ("INCIDENT", "MEDIUM", "OPEN", "PORTAL")
+    assert t["requester_id"] == str(EMP) and t["sla_due_at"] is not None
+    assert t["created_at"].endswith("Z")
+    row = db.fetch_one("SELECT actor_id, action, diff FROM audit_logs WHERE target_id = $1", uuid.UUID(t["id"]))
+    assert row["actor_id"] == EMP and row["action"] == "TICKET_CREATE"
+    assert row["diff"]["new"]["ticket_number"] == t["ticket_number"]
+
+
+def test_create_validation_422s(client, as_):
+    cases = [
+        ({"title": "  "}, "title is required"),
+        ({"title": "x" * 256}, "title exceeds 255 characters"),
+        ({"title": "ok", "priority": "BOGUS"}, "invalid priority"),
+        ({"title": "ok", "ticket_type": "BOGUS"}, "invalid ticket_type"),
+        ({"title": "ok", "asset_id": str(uuid.uuid4())}, "asset not found"),
+        ({"title": "ok", "license_id": str(uuid.uuid4())}, "license not found"),
+        ({"title": "ok", "requester_id": str(uuid.uuid4())}, "requester not found"),
+        ({"title": "ok", "requester_id": str(ADMIN), "assignee_id": str(EMP)}, "assignee must be"),
+    ]
+    for body, msg in cases:
+        who = "admin" if "requester_id" in body or "assignee_id" in body else "emp"
+        r = client.post(URL, headers=as_(who), json=body)
+        assert r.status_code == 422, (body, r.text)
+        assert msg in r.json()["error"], (body, r.json())
+
+
+def test_create_nonstaff_forced_requester_and_no_assignee(client, db, as_):
+    r = client.post(URL, headers=as_("emp"), json={
+        "title": "spoof probe", "requester_id": str(ADMIN), "assignee_id": str(AGENT),
+        "asset_id": "", "priority": "high", "ticket_type": "request"})
+    t = r.json()
+    assert r.status_code == 201
+    assert t["requester_id"] == str(EMP) and t["assignee_id"] is None and t["asset_id"] is None
+    assert t["priority"] == "HIGH" and t["ticket_type"] == "SERVICE_REQUEST"
+
+
+def test_create_staff_on_behalf_notifies(client, db, as_):
+    r = client.post(URL, headers=as_("admin"), json={
+        "title": "behalf probe", "requester_id": str(EMP), "assignee_id": str(AGENT)})
+    t = r.json()
+    assert r.status_code == 201 and t["requester_id"] == str(EMP) and t["assignee_id"] == str(AGENT)
+    kinds = {n["kind"] for n in db.fetch_all(
+        "SELECT kind FROM notifications WHERE ref_id = $1", uuid.UUID(t["id"]))}
+    assert kinds == {"TICKET_ASSIGNED", "TICKET_FILED"}
