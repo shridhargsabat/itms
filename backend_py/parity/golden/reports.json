@@ -1,0 +1,1404 @@
+{
+ "app-risk admin": {
+  "body": {
+   "about": "Apps found in expense claims and sign-ins, with the risk and the decision.",
+   "columns": [
+    {
+     "name": "App",
+     "type": "text"
+    },
+    {
+     "name": "Purpose",
+     "type": "text"
+    },
+    {
+     "name": "Uses AI",
+     "type": "text"
+    },
+    {
+     "name": "Risk",
+     "type": "text"
+    },
+    {
+     "name": "Concern",
+     "type": "text"
+    },
+    {
+     "name": "Decision",
+     "type": "text"
+    },
+    {
+     "name": "People",
+     "type": "number"
+    },
+    {
+     "name": "Yearly spend",
+     "type": "money"
+    },
+    {
+     "name": "Owner",
+     "type": "text"
+    }
+   ],
+   "dated": false,
+   "generated_for": "As of 31 Dec 2026",
+   "group": "Software",
+   "id": "app-risk",
+   "rows": [
+    [
+     "B09 High App",
+     "B09 purpose",
+     "Yes",
+     "HIGH",
+     "B09 concern",
+     "NEW",
+     7,
+     120.0,
+     "Eve Employee"
+    ],
+    [
+     "B09 Med App",
+     "B09 purpose",
+     "No",
+     "MEDIUM",
+     "B09 concern",
+     "IN_REVIEW",
+     3,
+     240.0,
+     null
+    ],
+    [
+     "B09 Low App",
+     "B09 purpose",
+     "No",
+     "LOW",
+     "B09 concern",
+     "APPROVED",
+     1,
+     60.0,
+     null
+    ]
+   ],
+   "summary": "2 of 3 apps still need a decision.",
+   "title": "App risk register"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "app-risk ok": {
+  "body": {
+   "about": "Apps found in expense claims and sign-ins, with the risk and the decision.",
+   "columns": [
+    {
+     "name": "App",
+     "type": "text"
+    },
+    {
+     "name": "Purpose",
+     "type": "text"
+    },
+    {
+     "name": "Uses AI",
+     "type": "text"
+    },
+    {
+     "name": "Risk",
+     "type": "text"
+    },
+    {
+     "name": "Concern",
+     "type": "text"
+    },
+    {
+     "name": "Decision",
+     "type": "text"
+    },
+    {
+     "name": "People",
+     "type": "number"
+    },
+    {
+     "name": "Yearly spend",
+     "type": "money"
+    },
+    {
+     "name": "Owner",
+     "type": "text"
+    }
+   ],
+   "dated": false,
+   "generated_for": "As of 31 Dec 2026",
+   "group": "Software",
+   "id": "app-risk",
+   "rows": [
+    [
+     "B09 High App",
+     "B09 purpose",
+     "Yes",
+     "HIGH",
+     "B09 concern",
+     "NEW",
+     7,
+     120.0,
+     "Eve Employee"
+    ],
+    [
+     "B09 Med App",
+     "B09 purpose",
+     "No",
+     "MEDIUM",
+     "B09 concern",
+     "IN_REVIEW",
+     3,
+     240.0,
+     null
+    ],
+    [
+     "B09 Low App",
+     "B09 purpose",
+     "No",
+     "LOW",
+     "B09 concern",
+     "APPROVED",
+     1,
+     60.0,
+     null
+    ]
+   ],
+   "summary": "2 of 3 apps still need a decision.",
+   "title": "App risk register"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "asset-register admin": {
+  "body": {
+   "about": "Every device with its owner, price and dates, for finance or an audit.",
+   "columns": [
+    {
+     "name": "Tag",
+     "type": "text"
+    },
+    {
+     "name": "Category",
+     "type": "text"
+    },
+    {
+     "name": "Name",
+     "type": "text"
+    },
+    {
+     "name": "Serial",
+     "type": "text"
+    },
+    {
+     "name": "Assigned to",
+     "type": "text"
+    },
+    {
+     "name": "Status",
+     "type": "text"
+    },
+    {
+     "name": "Bought",
+     "type": "date"
+    },
+    {
+     "name": "Price",
+     "type": "money"
+    },
+    {
+     "name": "Cover ends",
+     "type": "date"
+    }
+   ],
+   "dated": false,
+   "generated_for": "As of 31 Dec 2026",
+   "group": "Devices",
+   "id": "asset-register",
+   "rows": [
+    [
+     "B09REG-A",
+     "LAPTOP",
+     "b09 reg asset",
+     "B09SNA",
+     "Eve Employee",
+     "ASSIGNED",
+     "2024-01-15",
+     1200.0,
+     "2027-07-19"
+    ],
+    [
+     "B09REG-B",
+     "MONITOR",
+     "b09 ret asset",
+     "B09SNB",
+     null,
+     "RETIRED",
+     null,
+     null,
+     null
+    ],
+    [
+     "B09REG-C",
+     "LAPTOP",
+     "b09 far asset",
+     "B09SNC",
+     null,
+     "IN_STOCK",
+     null,
+     500.0,
+     "2026-12-21"
+    ]
+   ],
+   "summary": "3 devices bought for ₹1,700, including retired ones.",
+   "title": "Asset register"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "asset-register ok": {
+  "body": {
+   "about": "Every device with its owner, price and dates, for finance or an audit.",
+   "columns": [
+    {
+     "name": "Tag",
+     "type": "text"
+    },
+    {
+     "name": "Category",
+     "type": "text"
+    },
+    {
+     "name": "Name",
+     "type": "text"
+    },
+    {
+     "name": "Serial",
+     "type": "text"
+    },
+    {
+     "name": "Assigned to",
+     "type": "text"
+    },
+    {
+     "name": "Status",
+     "type": "text"
+    },
+    {
+     "name": "Bought",
+     "type": "date"
+    },
+    {
+     "name": "Price",
+     "type": "money"
+    },
+    {
+     "name": "Cover ends",
+     "type": "date"
+    }
+   ],
+   "dated": false,
+   "generated_for": "As of 31 Dec 2026",
+   "group": "Devices",
+   "id": "asset-register",
+   "rows": [
+    [
+     "B09REG-A",
+     "LAPTOP",
+     "b09 reg asset",
+     "B09SNA",
+     "Eve Employee",
+     "ASSIGNED",
+     "2024-01-15",
+     1200.0,
+     "2027-07-19"
+    ],
+    [
+     "B09REG-B",
+     "MONITOR",
+     "b09 ret asset",
+     "B09SNB",
+     null,
+     "RETIRED",
+     null,
+     null,
+     null
+    ],
+    [
+     "B09REG-C",
+     "LAPTOP",
+     "b09 far asset",
+     "B09SNC",
+     null,
+     "IN_STOCK",
+     null,
+     500.0,
+     "2026-12-21"
+    ]
+   ],
+   "summary": "3 devices bought for ₹1,700, including retired ones.",
+   "title": "Asset register"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "leaver-check admin": {
+  "body": {
+   "about": "Proof that devices came back and access was removed, for security reviews.",
+   "columns": [
+    {
+     "name": "Person",
+     "type": "text"
+    },
+    {
+     "name": "Last day",
+     "type": "date"
+    },
+    {
+     "name": "Assets to collect",
+     "type": "number"
+    },
+    {
+     "name": "Access to remove",
+     "type": "number"
+    },
+    {
+     "name": "Other steps",
+     "type": "number"
+    },
+    {
+     "name": "Result",
+     "type": "text"
+    }
+   ],
+   "dated": false,
+   "generated_for": "As of 31 Dec 2026",
+   "group": "People",
+   "id": "leaver-check",
+   "rows": [
+    [
+     "B09 Complete",
+     "2026-12-26",
+     0,
+     0,
+     0,
+     "Complete"
+    ],
+    [
+     "B09 Late",
+     "2026-12-30",
+     1,
+     1,
+     1,
+     "Late"
+    ],
+    [
+     "B09 Progress",
+     "2027-01-05",
+     0,
+     0,
+     1,
+     "In progress"
+    ]
+   ],
+   "summary": "1 person has left with steps still open.",
+   "title": "Leaver check"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "leaver-check ok": {
+  "body": {
+   "about": "Proof that devices came back and access was removed, for security reviews.",
+   "columns": [
+    {
+     "name": "Person",
+     "type": "text"
+    },
+    {
+     "name": "Last day",
+     "type": "date"
+    },
+    {
+     "name": "Assets to collect",
+     "type": "number"
+    },
+    {
+     "name": "Access to remove",
+     "type": "number"
+    },
+    {
+     "name": "Other steps",
+     "type": "number"
+    },
+    {
+     "name": "Result",
+     "type": "text"
+    }
+   ],
+   "dated": false,
+   "generated_for": "As of 31 Dec 2026",
+   "group": "People",
+   "id": "leaver-check",
+   "rows": [
+    [
+     "B09 Complete",
+     "2026-12-26",
+     0,
+     0,
+     0,
+     "Complete"
+    ],
+    [
+     "B09 Late",
+     "2026-12-30",
+     1,
+     1,
+     1,
+     "Late"
+    ],
+    [
+     "B09 Progress",
+     "2027-01-05",
+     0,
+     0,
+     1,
+     "In progress"
+    ]
+   ],
+   "summary": "1 person has left with steps still open.",
+   "title": "Leaver check"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "license-usage admin": {
+  "body": {
+   "about": "Paid seats against people assigned, for renewals and software audits.",
+   "columns": [
+    {
+     "name": "License",
+     "type": "text"
+    },
+    {
+     "name": "Paid seats",
+     "type": "number"
+    },
+    {
+     "name": "Assigned",
+     "type": "number"
+    },
+    {
+     "name": "Aging 60d+",
+     "type": "number"
+    },
+    {
+     "name": "Free",
+     "type": "number"
+    },
+    {
+     "name": "Over limit",
+     "type": "number"
+    },
+    {
+     "name": "Renews",
+     "type": "date"
+    },
+    {
+     "name": "Yearly cost",
+     "type": "money"
+    },
+    {
+     "name": "Could save",
+     "type": "money"
+    }
+   ],
+   "dated": false,
+   "generated_for": "As of 31 Dec 2026",
+   "group": "Software",
+   "id": "license-usage",
+   "rows": [
+    [
+     "Visual Studio Enterprise",
+     2,
+     0,
+     0,
+     2,
+     0,
+     "2026-08-22",
+     586080.0,
+     586080.0
+    ],
+    [
+     "Zoho One",
+     15,
+     0,
+     0,
+     15,
+     0,
+     "2026-12-31",
+     221400.0,
+     221400.0
+    ],
+    [
+     "Windows 11 Pro OEM",
+     12,
+     0,
+     0,
+     12,
+     0,
+     null,
+     174000.0,
+     174000.0
+    ],
+    [
+     "AutoCAD LT",
+     3,
+     0,
+     0,
+     3,
+     0,
+     "2026-11-20",
+     163800.0,
+     163800.0
+    ],
+    [
+     "Microsoft 365 Business",
+     25,
+     0,
+     0,
+     25,
+     0,
+     "2026-10-31",
+     153000.0,
+     153000.0
+    ],
+    [
+     "Figma Professional",
+     8,
+     0,
+     0,
+     8,
+     0,
+     "2026-08-31",
+     147840.0,
+     147840.0
+    ],
+    [
+     "Adobe Creative Cloud",
+     5,
+     0,
+     0,
+     5,
+     0,
+     "2026-09-15",
+     142200.0,
+     142200.0
+    ],
+    [
+     "B09 Lic",
+     4,
+     2,
+     1,
+     2,
+     0,
+     "2027-01-30",
+     400.0,
+     300.0
+    ],
+    [
+     "B09 Lic Over",
+     1,
+     2,
+     0,
+     0,
+     1,
+     "2027-03-31",
+     50.0,
+     0.0
+    ],
+    [
+     "VLC Media Player",
+     999,
+     0,
+     0,
+     999,
+     0,
+     null,
+     0.0,
+     0.0
+    ]
+   ],
+   "summary": "₹15,88,770 a year, of which ₹15,88,620 could be saved on free or aging (60+ days) seats. 1 license is over the paid limit.",
+   "title": "License use and savings"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "license-usage ok": {
+  "body": {
+   "about": "Paid seats against people assigned, for renewals and software audits.",
+   "columns": [
+    {
+     "name": "License",
+     "type": "text"
+    },
+    {
+     "name": "Paid seats",
+     "type": "number"
+    },
+    {
+     "name": "Assigned",
+     "type": "number"
+    },
+    {
+     "name": "Aging 60d+",
+     "type": "number"
+    },
+    {
+     "name": "Free",
+     "type": "number"
+    },
+    {
+     "name": "Over limit",
+     "type": "number"
+    },
+    {
+     "name": "Renews",
+     "type": "date"
+    },
+    {
+     "name": "Yearly cost",
+     "type": "money"
+    },
+    {
+     "name": "Could save",
+     "type": "money"
+    }
+   ],
+   "dated": false,
+   "generated_for": "As of 31 Dec 2026",
+   "group": "Software",
+   "id": "license-usage",
+   "rows": [
+    [
+     "Visual Studio Enterprise",
+     2,
+     0,
+     0,
+     2,
+     0,
+     "2026-08-22",
+     586080.0,
+     586080.0
+    ],
+    [
+     "Zoho One",
+     15,
+     0,
+     0,
+     15,
+     0,
+     "2026-12-31",
+     221400.0,
+     221400.0
+    ],
+    [
+     "Windows 11 Pro OEM",
+     12,
+     0,
+     0,
+     12,
+     0,
+     null,
+     174000.0,
+     174000.0
+    ],
+    [
+     "AutoCAD LT",
+     3,
+     0,
+     0,
+     3,
+     0,
+     "2026-11-20",
+     163800.0,
+     163800.0
+    ],
+    [
+     "Microsoft 365 Business",
+     25,
+     0,
+     0,
+     25,
+     0,
+     "2026-10-31",
+     153000.0,
+     153000.0
+    ],
+    [
+     "Figma Professional",
+     8,
+     0,
+     0,
+     8,
+     0,
+     "2026-08-31",
+     147840.0,
+     147840.0
+    ],
+    [
+     "Adobe Creative Cloud",
+     5,
+     0,
+     0,
+     5,
+     0,
+     "2026-09-15",
+     142200.0,
+     142200.0
+    ],
+    [
+     "B09 Lic",
+     4,
+     2,
+     1,
+     2,
+     0,
+     "2027-01-30",
+     400.0,
+     300.0
+    ],
+    [
+     "B09 Lic Over",
+     1,
+     2,
+     0,
+     0,
+     1,
+     "2027-03-31",
+     50.0,
+     0.0
+    ],
+    [
+     "VLC Media Player",
+     999,
+     0,
+     0,
+     999,
+     0,
+     null,
+     0.0,
+     0.0
+    ]
+   ],
+   "summary": "₹15,88,770 a year, of which ₹15,88,620 could be saved on free or aging (60+ days) seats. 1 license is over the paid limit.",
+   "title": "License use and savings"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "problem-types 7d": {
+  "body": {
+   "about": "What people ask about most, to decide which help articles or fixes to work on.",
+   "columns": [
+    {
+     "name": "Type",
+     "type": "text"
+    },
+    {
+     "name": "Opened",
+     "type": "number"
+    },
+    {
+     "name": "Solved",
+     "type": "number"
+    },
+    {
+     "name": "Typical hours to solve (median)",
+     "type": "number"
+    },
+    {
+     "name": "Open now",
+     "type": "number"
+    },
+    {
+     "name": "Overdue now",
+     "type": "number"
+    }
+   ],
+   "dated": true,
+   "generated_for": "Last 7 days, up to 31 Dec 2026",
+   "group": "Tickets",
+   "id": "problem-types",
+   "rows": [
+    [
+     "CHANGE",
+     4,
+     2,
+     12,
+     2,
+     1
+    ],
+    [
+     "INCIDENT",
+     3,
+     0,
+     null,
+     2,
+     0
+    ],
+    [
+     "SERVICE_REQUEST",
+     1,
+     0,
+     null,
+     1,
+     0
+    ]
+   ],
+   "summary": "CHANGE is the most common, with 4 of 8 new tickets.",
+   "title": "Problem types"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "problem-types ok": {
+  "body": {
+   "about": "What people ask about most, to decide which help articles or fixes to work on.",
+   "columns": [
+    {
+     "name": "Type",
+     "type": "text"
+    },
+    {
+     "name": "Opened",
+     "type": "number"
+    },
+    {
+     "name": "Solved",
+     "type": "number"
+    },
+    {
+     "name": "Typical hours to solve (median)",
+     "type": "number"
+    },
+    {
+     "name": "Open now",
+     "type": "number"
+    },
+    {
+     "name": "Overdue now",
+     "type": "number"
+    }
+   ],
+   "dated": true,
+   "generated_for": "Last 28 days, up to 31 Dec 2026",
+   "group": "Tickets",
+   "id": "problem-types",
+   "rows": [
+    [
+     "CHANGE",
+     4,
+     2,
+     12,
+     2,
+     1
+    ],
+    [
+     "INCIDENT",
+     3,
+     0,
+     null,
+     2,
+     0
+    ],
+    [
+     "SERVICE_REQUEST",
+     1,
+     0,
+     null,
+     1,
+     0
+    ]
+   ],
+   "summary": "CHANGE is the most common, with 4 of 8 new tickets.",
+   "title": "Problem types"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "repeat agent global": {
+  "body": [
+   {
+    "assetId": null,
+    "assetTag": null,
+    "count": 2,
+    "lastAt": "<ts>",
+    "ticketNumbers": [
+     "INC-B09B1",
+     "INC-B09B0"
+    ],
+    "ticketType": "INCIDENT",
+    "title": "b09 other title"
+   },
+   {
+    "assetId": null,
+    "assetTag": null,
+    "count": 2,
+    "lastAt": "<ts>",
+    "ticketNumbers": [
+     "INC-B09A0",
+     "INC-B09A1"
+    ],
+    "ticketType": "INCIDENT",
+    "title": "b09 shared title"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "repeat agent ticket_type ALL": {
+  "body": [
+   {
+    "assetId": null,
+    "assetTag": null,
+    "count": 2,
+    "lastAt": "<ts>",
+    "ticketNumbers": [
+     "INC-B09B1",
+     "INC-B09B0"
+    ],
+    "ticketType": "INCIDENT",
+    "title": "b09 other title"
+   },
+   {
+    "assetId": null,
+    "assetTag": null,
+    "count": 2,
+    "lastAt": "<ts>",
+    "ticketNumbers": [
+     "INC-B09A0",
+     "INC-B09A1"
+    ],
+    "ticketType": "INCIDENT",
+    "title": "b09 shared title"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "repeat agent ticket_type request": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "repeat bad days": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "repeat emp scoped": {
+  "body": [
+   {
+    "assetId": null,
+    "assetTag": null,
+    "count": 2,
+    "lastAt": "<ts>",
+    "ticketNumbers": [
+     "INC-B09A1",
+     "INC-B09A0"
+    ],
+    "ticketType": "INCIDENT",
+    "title": "b09 shared title"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "repeat emp ticket_type incident": {
+  "body": [
+   {
+    "assetId": null,
+    "assetTag": null,
+    "count": 2,
+    "lastAt": "<ts>",
+    "ticketNumbers": [
+     "INC-B09A0",
+     "INC-B09A1"
+    ],
+    "ticketType": "INCIDENT",
+    "title": "b09 shared title"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "repeat unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "repeat wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "replacement-plan admin": {
+  "body": {
+   "about": "Devices to replace in the next 12 months, for next year's budget.",
+   "columns": [
+    {
+     "name": "Tag",
+     "type": "text"
+    },
+    {
+     "name": "Name",
+     "type": "text"
+    },
+    {
+     "name": "Assigned to",
+     "type": "text"
+    },
+    {
+     "name": "Replace by",
+     "type": "date"
+    },
+    {
+     "name": "Cover",
+     "type": "text"
+    },
+    {
+     "name": "Price when bought",
+     "type": "money"
+    }
+   ],
+   "dated": false,
+   "generated_for": "As of 31 Dec 2026",
+   "group": "Devices",
+   "id": "replacement-plan",
+   "rows": [
+    [
+     "B09REG-A",
+     "b09 reg asset",
+     "Eve Employee",
+     "2027-06-30",
+     "Covered",
+     1200.0
+    ]
+   ],
+   "summary": "1 device to replace. They cost ₹1,200 when bought.",
+   "title": "Replacement plan"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "replacement-plan ok": {
+  "body": {
+   "about": "Devices to replace in the next 12 months, for next year's budget.",
+   "columns": [
+    {
+     "name": "Tag",
+     "type": "text"
+    },
+    {
+     "name": "Name",
+     "type": "text"
+    },
+    {
+     "name": "Assigned to",
+     "type": "text"
+    },
+    {
+     "name": "Replace by",
+     "type": "date"
+    },
+    {
+     "name": "Cover",
+     "type": "text"
+    },
+    {
+     "name": "Price when bought",
+     "type": "money"
+    }
+   ],
+   "dated": false,
+   "generated_for": "As of 31 Dec 2026",
+   "group": "Devices",
+   "id": "replacement-plan",
+   "rows": [
+    [
+     "B09REG-A",
+     "b09 reg asset",
+     "Eve Employee",
+     "2027-06-30",
+     "Covered",
+     1200.0
+    ]
+   ],
+   "summary": "1 device to replace. They cost ₹1,200 when bought.",
+   "title": "Replacement plan"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "report bad days empty 422": {
+  "body": {
+   "error": "days must be one of: 7, 28"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "report emp forbidden": {
+  "body": {
+   "error": "staff role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "report known bad days 422": {
+  "body": {
+   "error": "days must be one of: 7, 28"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "report unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "report unknown 404": {
+  "body": {
+   "error": "unknown report"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "report unknown bad days still 404": {
+  "body": {
+   "error": "unknown report"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "report wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "team-performance 7d": {
+  "body": {
+   "about": "How many tickets each agent solved, how fast, and how many were on time.",
+   "columns": [
+    {
+     "name": "Agent",
+     "type": "text"
+    },
+    {
+     "name": "Solved",
+     "type": "number"
+    },
+    {
+     "name": "Typical hours to solve (median)",
+     "type": "number"
+    },
+    {
+     "name": "Solved on time",
+     "type": "percent"
+    },
+    {
+     "name": "Open now",
+     "type": "number"
+    }
+   ],
+   "dated": true,
+   "generated_for": "Last 7 days, up to 31 Dec 2026",
+   "group": "Tickets",
+   "id": "team-performance",
+   "rows": [
+    [
+     "Ada Admin",
+     0,
+     null,
+     null,
+     0
+    ],
+    [
+     "Gus Agent",
+     2,
+     12,
+     50,
+     1
+    ]
+   ],
+   "summary": "2 tickets solved, 50% on time.",
+   "title": "Team performance"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "team-performance admin": {
+  "body": {
+   "about": "How many tickets each agent solved, how fast, and how many were on time.",
+   "columns": [
+    {
+     "name": "Agent",
+     "type": "text"
+    },
+    {
+     "name": "Solved",
+     "type": "number"
+    },
+    {
+     "name": "Typical hours to solve (median)",
+     "type": "number"
+    },
+    {
+     "name": "Solved on time",
+     "type": "percent"
+    },
+    {
+     "name": "Open now",
+     "type": "number"
+    }
+   ],
+   "dated": true,
+   "generated_for": "Last 28 days, up to 31 Dec 2026",
+   "group": "Tickets",
+   "id": "team-performance",
+   "rows": [
+    [
+     "Ada Admin",
+     0,
+     null,
+     null,
+     0
+    ],
+    [
+     "Gus Agent",
+     2,
+     12,
+     50,
+     1
+    ]
+   ],
+   "summary": "2 tickets solved, 50% on time.",
+   "title": "Team performance"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "team-performance ok": {
+  "body": {
+   "about": "How many tickets each agent solved, how fast, and how many were on time.",
+   "columns": [
+    {
+     "name": "Agent",
+     "type": "text"
+    },
+    {
+     "name": "Solved",
+     "type": "number"
+    },
+    {
+     "name": "Typical hours to solve (median)",
+     "type": "number"
+    },
+    {
+     "name": "Solved on time",
+     "type": "percent"
+    },
+    {
+     "name": "Open now",
+     "type": "number"
+    }
+   ],
+   "dated": true,
+   "generated_for": "Last 28 days, up to 31 Dec 2026",
+   "group": "Tickets",
+   "id": "team-performance",
+   "rows": [
+    [
+     "Ada Admin",
+     0,
+     null,
+     null,
+     0
+    ],
+    [
+     "Gus Agent",
+     2,
+     12,
+     50,
+     1
+    ]
+   ],
+   "summary": "2 tickets solved, 50% on time.",
+   "title": "Team performance"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ }
+}
