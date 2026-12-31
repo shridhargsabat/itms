@@ -164,3 +164,78 @@ def test_create_event_default_checklists_and_counts(client, db, as_):
     assert detail["tasks"][0]["title"] == "overdue task"
     assert detail["tasks"][0]["category"] == "ACCESS"
 
+
+# ── update / delete event, add task ───────────────────────────────────────
+
+
+def test_update_and_delete_event(client, db, as_):
+    ev = _create(client, as_, person_name="upd person", person_email="upd@example.com",
+                 start_date="2026-03-01", notes="old notes").json()
+    eid = ev["id"]
+
+    assert client.patch(f"{URL}/{eid}", headers=as_("emp"), json={}).status_code == 403
+    assert client.patch(f"{URL}/{eid}", json={}).status_code == 401
+    assert client.patch(f"{URL}/nope", headers=as_("admin"), json={}).status_code == 400
+    r = client.patch(f"{URL}/{uuid.uuid4()}", headers=as_("admin"), json={})
+    assert (r.status_code, r.json()) == (404, {"error": "onboarding event not found"})
+    r = client.patch(f"{URL}/{eid}", headers=as_("admin"), json={"status": "BOGUS"})
+    assert (r.status_code, r.json()) == (400, {"error": "status must be OPEN or CLOSED"})
+    r = client.patch(f"{URL}/{eid}", headers=as_("admin"), json={"status": "open"})
+    assert r.status_code == 400  # exact match, no case folding in Rust
+
+    r = client.patch(f"{URL}/{eid}", headers=as_("admin"),
+                     json={"person_name": "renamed", "notes": None, "start_date": None})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["person_name"] == "renamed" and body["notes"] is None and body["start_date"] is None
+    assert body["total_tasks"] == 4  # real counts, not the 0 placeholders
+
+    # absent fields leave values untouched
+    r = client.patch(f"{URL}/{eid}", headers=as_("admin"), json={"status": "CLOSED"})
+    assert r.json()["status"] == "CLOSED" and r.json()["person_name"] == "renamed"
+
+    assert client.delete(f"{URL}/{eid}", headers=as_("emp")).status_code == 403
+    assert client.delete(f"{URL}/{eid}").status_code == 401
+    assert client.delete(f"{URL}/{eid}", headers=as_("admin")).status_code == 204
+    r = client.delete(f"{URL}/{eid}", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "onboarding event not found"})
+    row = db.fetch_one("SELECT action, diff FROM audit_logs WHERE target_id = $1 AND action = 'ONBOARDING_DELETE'",
+                       uuid.UUID(eid))
+    assert row["diff"] == {"event_type": "ONBOARDING", "person": "renamed"}
+
+
+def test_add_task_validations_and_gates(client, db, as_):
+    ev = _create(client, as_, person_name="addtask person").json()
+    eid = ev["id"]
+
+    assert client.post(f"{URL}/{eid}/tasks", json={}).status_code == 401
+    r = client.post(f"{URL}/{eid}/tasks", headers=as_("emp"),
+                    json={"title": "x", "category": "ACCESS"})
+    assert r.status_code == 403
+    r = client.post(f"{URL}/{eid}/tasks", headers=as_("admin"),
+                    json={"title": "  ", "category": "ACCESS"})
+    assert (r.status_code, r.json()) == (400, {"error": "title is required"})
+    r = client.post(f"{URL}/{eid}/tasks", headers=as_("admin"),
+                    json={"title": "x", "category": "NOPE"})
+    assert (r.status_code, r.json()) == (400, {"error": "invalid category"})
+    r = client.post(f"{URL}/{uuid.uuid4()}/tasks", headers=as_("admin"),
+                    json={"title": "x", "category": "ACCESS"})
+    assert (r.status_code, r.json()) == (404, {"error": "onboarding event not found"})
+    r = client.post(f"{URL}/{eid}/tasks", headers=as_("admin"),
+                    json={"title": "x", "category": "ASSET", "asset_id": str(uuid.uuid4())})
+    assert (r.status_code, r.json()) == (422, {"error": "invalid asset_id"})
+    r = client.post(f"{URL}/{eid}/tasks", headers=as_("admin"),
+                    json={"title": "x", "category": "LICENSE", "license_id": str(uuid.uuid4())})
+    assert (r.status_code, r.json()) == (422, {"error": "invalid license_id"})
+    assert client.post(f"{URL}/nope/tasks", headers=as_("admin"),
+                       json={"title": "x", "category": "ACCESS"}).status_code == 400
+
+    r = client.post(f"{URL}/{eid}/tasks", headers=as_("admin"),
+                    json={"title": "  extra task ", "category": " access ", "asset_id": ""})
+    assert r.status_code == 201
+    task = r.json()
+    assert task["title"] == "extra task" and task["category"] == "ACCESS"
+    assert task["event_id"] == eid and task["status"] == "PENDING" and task["asset_tag"] is None
+    assert task["asset_id"] is None  # "" normalized to None
+
+

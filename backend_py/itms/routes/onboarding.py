@@ -3,12 +3,14 @@ from typing import Annotated
 
 from fastapi import APIRouter
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from starlette.responses import Response
 
 from itms.app import Mount
 from itms.auth_ctx import ADMIN, ME, Principal
 from itms.db import DB, Db, Sql
 from itms.errors import AppError, not_found
-from itms.models.requests import CreateOnboardingRequest, CreateTaskInput
+from itms.models.requests import (CreateOnboardingRequest, CreateTaskInput,
+                                  UpdateOnboardingRequest)
 from itms.models.rows import OnboardingEvent, OnboardingTask
 from itms.util import audit, escape_like, page_params, push_pagination, total_header
 from itms.wire import JsonOut, QInt, json_body, plain_uuid_path, project, query
@@ -153,3 +155,75 @@ def create_event(me: Principal = ME, body: CreateOnboardingRequest = json_body(C
               {"event_type": body.event_type, "person": f"{name} <{email}>", "tasks": len(tasks)})
     return JsonOut(project(OnboardingEvent, row), 201)
 
+
+
+def _current_event(db, event_id):
+    row = db.fetch_optional(
+        "SELECT event_type, person_name FROM onboarding_events WHERE id = $1", event_id)
+    if row is None:
+        raise not_found("onboarding event not found")
+    return row
+
+
+@router.patch("/{id}", dependencies=[ADMIN])
+def update_event(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+                 body: UpdateOnboardingRequest = json_body(UpdateOnboardingRequest),
+                 db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    current = _current_event(db, id)
+    if body.status is not None and body.status not in ("OPEN", "CLOSED"):
+        raise AppError(400, "status must be OPEN or CLOSED")
+    # double_option: present-but-null start_date/notes clear the column.
+    row = db.fetch_one(
+        f"UPDATE onboarding_events SET person_name = COALESCE($2, person_name),"
+        " person_email = COALESCE($3, person_email),"
+        " start_date = CASE WHEN $4 THEN $5::date ELSE COALESCE($5::date, start_date) END,"
+        " notes = CASE WHEN $6 THEN $7::text ELSE COALESCE($7::text, notes) END,"
+        " status = COALESCE($8, status), updated_at = NOW() WHERE id = $1"
+        f" RETURNING {EVENT_COLS}, 0::bigint AS total_tasks, 0::bigint AS done_tasks,"
+        " 0::bigint AS overdue_tasks",
+        id, body.person_name, body.person_email,
+        body.given("start_date"), body.start_date,
+        body.given("notes"), body.notes, body.status)
+    row["total_tasks"], row["done_tasks"], row["overdue_tasks"] = task_counts(db, id)
+    audit(db, me.id, "ONBOARDING_UPDATE", "onboarding_event", id,
+          {"event_type": current["event_type"], "person": current["person_name"]})
+    return JsonOut(project(OnboardingEvent, row))
+
+
+@router.delete("/{id}", dependencies=[ADMIN])
+def delete_event(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    current = _current_event(db, id)
+    db.execute("DELETE FROM onboarding_events WHERE id = $1", id)
+    audit(db, me.id, "ONBOARDING_DELETE", "onboarding_event", id,
+          {"event_type": current["event_type"], "person": current["person_name"]})
+    return Response(status_code=204)
+
+
+TASK_RETURNING = ("id, event_id, title, category, due_date, status, asset_id, license_id, note,"
+                  " completed_by, completed_at, created_at")
+
+
+@router.post("/{id}/tasks", dependencies=[ADMIN])
+def add_task(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+             body: CreateTaskInput = json_body(CreateTaskInput),
+             db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    title = body.title.strip()
+    if not title:
+        raise AppError(400, "title is required")
+    cat = body.category.strip().upper()
+    if cat not in TASK_CATEGORIES:
+        raise AppError(400, "invalid category")
+    if not db.scalar("SELECT EXISTS(SELECT 1 FROM onboarding_events WHERE id = $1)", id):
+        raise not_found("onboarding event not found")
+    if body.asset_id is not None and not db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)", body.asset_id):
+        raise AppError(422, "invalid asset_id")
+    if body.license_id is not None and not db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM licenses WHERE id = $1)", body.license_id):
+        raise AppError(422, "invalid license_id")
+    row = db.fetch_one(
+        "INSERT INTO onboarding_tasks (event_id, title, category, due_date, asset_id, license_id, note)"
+        f" VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING {TASK_RETURNING}, NULL::text AS asset_tag",
+        id, title, cat, body.due_date, body.asset_id, body.license_id, body.note)
+    audit(db, me.id, "ONBOARDING_TASK_ADD", "onboarding_task", row["id"], {"title": row["title"]})
+    return JsonOut(project(OnboardingTask, row), 201)
