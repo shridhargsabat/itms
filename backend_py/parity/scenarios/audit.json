@@ -1,0 +1,20 @@
+{
+  "setup_sql": [
+    "INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, diff, created_at) VALUES ('00000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-0000000000a1', 'AAA_FIRST', 'widget', '00000000-0000-0000-0000-0000000000b1', '{\"old\": {}, \"new\": {\"n\": 1}}', '2020-01-01T00:00:00Z')",
+    "INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, diff, created_at) VALUES ('00000000-0000-0000-0000-0000000000c2', '00000000-0000-0000-0000-0000000000a2', 'BBB_SECOND', 'widget', '00000000-0000-0000-0000-0000000000b2', '{\"old\": {}, \"new\": {\"n\": 2}}', '2020-01-02T00:00:00Z')",
+    "INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, diff, created_at) VALUES ('00000000-0000-0000-0000-0000000000c3', NULL, 'CCC_THIRD', 'gadget', '00000000-0000-0000-0000-0000000000b3', '{\"old\": {}, \"new\": {\"n\": 3}}', '2020-01-03T00:00:00Z')"
+  ],
+  "steps": [
+    {"name": "list unauth", "method": "GET", "path": "/api/v1/audit/log", "expect": 401},
+    {"name": "list emp", "as": "emp", "method": "GET", "path": "/api/v1/audit/log", "expect": 403},
+    {"name": "list agent default desc", "as": "agent", "method": "GET", "path": "/api/v1/audit/log", "expect": 200},
+    {"name": "list admin asc page1", "as": "admin", "method": "GET", "path": "/api/v1/audit/log?sort=created_at&order=asc&limit=2&offset=0", "expect": 200},
+    {"name": "list asc page2 pagination", "as": "agent", "method": "GET", "path": "/api/v1/audit/log?sort=created_at&order=asc&limit=2&offset=2", "expect": 200},
+    {"name": "unknown sort falls back", "as": "agent", "method": "GET", "path": "/api/v1/audit/log?sort=bogus&order=asc&limit=2", "expect": 200},
+    {"name": "sort by action asc", "as": "agent", "method": "GET", "path": "/api/v1/audit/log?sort=action&order=asc&limit=2", "expect": 200},
+    {"name": "sort by target desc", "as": "agent", "method": "GET", "path": "/api/v1/audit/log?sort=target_id&order=desc&limit=1", "expect": 200},
+    {"name": "order foo falls back desc", "as": "agent", "method": "GET", "path": "/api/v1/audit/log?order=foo&limit=1", "expect": 200},
+    {"name": "bad limit", "as": "agent", "method": "GET", "path": "/api/v1/audit/log?limit=abc", "expect": 400},
+    {"name": "wrong method", "as": "agent", "method": "POST", "path": "/api/v1/audit/log", "json": {}, "expect": 405}
+  ]
+}

@@ -1,0 +1,275 @@
+{
+ "bad limit": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "list admin asc page1": {
+  "body": [
+   {
+    "action": "AAA_FIRST",
+    "actor_id": "<uuid:6>",
+    "actor_name": "Ada Admin",
+    "created_at": "<ts>",
+    "diff": {
+     "new": {
+      "n": 1
+     },
+     "old": {}
+    },
+    "id": "<uuid:7>",
+    "target_id": "<uuid:8>",
+    "target_type": "widget"
+   },
+   {
+    "action": "BBB_SECOND",
+    "actor_id": "<uuid:3>",
+    "actor_name": "Gus Agent",
+    "created_at": "<ts>",
+    "diff": {
+     "new": {
+      "n": 2
+     },
+     "old": {}
+    },
+    "id": "<uuid:4>",
+    "target_id": "<uuid:5>",
+    "target_type": "widget"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "list agent default desc": {
+  "body": [
+   {
+    "action": "CCC_THIRD",
+    "actor_id": null,
+    "actor_name": null,
+    "created_at": "<ts>",
+    "diff": {
+     "new": {
+      "n": 3
+     },
+     "old": {}
+    },
+    "id": "<uuid:1>",
+    "target_id": "<uuid:2>",
+    "target_type": "gadget"
+   },
+   {
+    "action": "BBB_SECOND",
+    "actor_id": "<uuid:3>",
+    "actor_name": "Gus Agent",
+    "created_at": "<ts>",
+    "diff": {
+     "new": {
+      "n": 2
+     },
+     "old": {}
+    },
+    "id": "<uuid:4>",
+    "target_id": "<uuid:5>",
+    "target_type": "widget"
+   },
+   {
+    "action": "AAA_FIRST",
+    "actor_id": "<uuid:6>",
+    "actor_name": "Ada Admin",
+    "created_at": "<ts>",
+    "diff": {
+     "new": {
+      "n": 1
+     },
+     "old": {}
+    },
+    "id": "<uuid:7>",
+    "target_id": "<uuid:8>",
+    "target_type": "widget"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "list asc page2 pagination": {
+  "body": [
+   {
+    "action": "CCC_THIRD",
+    "actor_id": null,
+    "actor_name": null,
+    "created_at": "<ts>",
+    "diff": {
+     "new": {
+      "n": 3
+     },
+     "old": {}
+    },
+    "id": "<uuid:1>",
+    "target_id": "<uuid:2>",
+    "target_type": "gadget"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "list emp": {
+  "body": {
+   "error": "staff role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "order foo falls back desc": {
+  "body": [
+   {
+    "action": "CCC_THIRD",
+    "actor_id": null,
+    "actor_name": null,
+    "created_at": "<ts>",
+    "diff": {
+     "new": {
+      "n": 3
+     },
+     "old": {}
+    },
+    "id": "<uuid:1>",
+    "target_id": "<uuid:2>",
+    "target_type": "gadget"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "sort by action asc": {
+  "body": [
+   {
+    "action": "AAA_FIRST",
+    "actor_id": "<uuid:6>",
+    "actor_name": "Ada Admin",
+    "created_at": "<ts>",
+    "diff": {
+     "new": {
+      "n": 1
+     },
+     "old": {}
+    },
+    "id": "<uuid:7>",
+    "target_id": "<uuid:8>",
+    "target_type": "widget"
+   },
+   {
+    "action": "BBB_SECOND",
+    "actor_id": "<uuid:3>",
+    "actor_name": "Gus Agent",
+    "created_at": "<ts>",
+    "diff": {
+     "new": {
+      "n": 2
+     },
+     "old": {}
+    },
+    "id": "<uuid:4>",
+    "target_id": "<uuid:5>",
+    "target_type": "widget"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "sort by target desc": {
+  "body": [
+   {
+    "action": "CCC_THIRD",
+    "actor_id": null,
+    "actor_name": null,
+    "created_at": "<ts>",
+    "diff": {
+     "new": {
+      "n": 3
+     },
+     "old": {}
+    },
+    "id": "<uuid:1>",
+    "target_id": "<uuid:2>",
+    "target_type": "gadget"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "unknown sort falls back": {
+  "body": [
+   {
+    "action": "AAA_FIRST",
+    "actor_id": "<uuid:6>",
+    "actor_name": "Ada Admin",
+    "created_at": "<ts>",
+    "diff": {
+     "new": {
+      "n": 1
+     },
+     "old": {}
+    },
+    "id": "<uuid:7>",
+    "target_id": "<uuid:8>",
+    "target_type": "widget"
+   },
+   {
+    "action": "BBB_SECOND",
+    "actor_id": "<uuid:3>",
+    "actor_name": "Gus Agent",
+    "created_at": "<ts>",
+    "diff": {
+     "new": {
+      "n": 2
+     },
+     "old": {}
+    },
+    "id": "<uuid:4>",
+    "target_id": "<uuid:5>",
+    "target_type": "widget"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
