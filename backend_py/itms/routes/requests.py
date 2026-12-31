@@ -342,3 +342,72 @@ def create_request(me: Principal = ME, body: CreateRequestInput = json_body(Crea
     if agent is not None:
         req_row["assignee_name"] = db.scalar("SELECT name FROM users WHERE id = $1", agent)
     return JsonOut(project(ServiceRequest, req_row), 201)
+
+
+def validate_request_update_fields(subject, priority):
+    """R3-OPS-07: update-side subject/priority validation as 422, returning
+    the normalized (trimmed / uppercased) values to bind."""
+    if subject is None:
+        new_subject = None
+    elif not subject.strip():
+        raise AppError(422, "subject is required")
+    else:
+        new_subject = subject.strip()
+    if priority is None:
+        new_priority = None
+    else:
+        new_priority = priority.strip().upper()
+        if new_priority not in PRIORITIES:
+            raise AppError(422, "priority must be LOW, MEDIUM, HIGH or URGENT")
+    return new_subject, new_priority
+
+
+class UpdateRequestInput(In):
+    status: str | None = None
+    assignee_id: uuid.UUID | None = None
+    priority: str | None = None
+    subject: str | None = None
+
+
+@router.patch("/{id}")
+def update_request(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
+                   body: UpdateRequestInput = json_body(UpdateRequestInput), db: Db = DB):  # noqa: B008
+    current = db.fetch_optional(
+        "SELECT requester_id, status, assignee_id FROM service_requests WHERE id = $1", id)
+    if current is None:
+        raise not_found("request not found")
+    requester_id, old_status = current["requester_id"], current["status"]
+    is_agent = role_tiers.is_staff(me.role)
+
+    if body.status is not None:
+        if body.status not in REQUEST_STATUSES:
+            raise AppError(400, "invalid status")
+        if not is_agent:
+            allowed = (me.id == requester_id and body.status == "CANCELLED"
+                       and old_status in ("SUBMITTED", "APPROVED"))
+            if not allowed:
+                raise AppError(403, "you may only cancel your own pending request")
+    new_subject, new_priority = validate_request_update_fields(body.subject, body.priority)
+    if body.given("assignee_id") and not is_agent:
+        raise AppError(403, "only IT support engineers can reassign")
+    if body.assignee_id is not None:
+        exists = db.scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)", body.assignee_id)
+        if not exists:
+            raise AppError(422, "invalid assignee_id")
+    if not is_agent and (body.subject is not None or body.priority is not None) \
+            and me.id != requester_id:
+        raise AppError(403, "only the requester or IT support engineers can edit this request")
+
+    row = db.fetch_one(
+        "UPDATE service_requests SET "
+        "subject = COALESCE($2, subject), "
+        "priority = COALESCE($3, priority), "
+        "assignee_id = CASE WHEN $4 THEN $5 ELSE COALESCE($5, assignee_id) END, "
+        "status = COALESCE($6, status), "
+        "updated_at = NOW() "
+        f"WHERE id = $1 RETURNING {REQUEST_RETURNING}",
+        id, new_subject, new_priority, body.given("assignee_id"), body.assignee_id, body.status)
+    if body.status is not None and body.status != old_status:
+        audit(db, me.id, "REQUEST_STATUS", "service_request", id,
+              {"number": row["request_number"], "from": old_status, "to": body.status})
+    return JsonOut(project(ServiceRequest, row))

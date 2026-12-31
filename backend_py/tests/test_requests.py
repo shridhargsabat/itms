@@ -372,3 +372,92 @@ def test_concurrent_creates_both_succeed_with_distinct_numbers(client, db, as_):
         assert pair[0] != pair[1], f"round {round_}: concurrent creates must not share a number"
         numbers.extend(pair)
     assert len(set(numbers)) == 10
+
+
+def test_update_fields_reject_bogus_priority_and_empty_subject():
+    from itms.routes.requests import validate_request_update_fields
+
+    with pytest.raises(AppError) as exc:
+        validate_request_update_fields(None, "bogus")
+    assert exc.value.status == 422
+    assert exc.value.message == "priority must be LOW, MEDIUM, HIGH or URGENT"
+    for empty in ("", "   "):
+        with pytest.raises(AppError) as exc:
+            validate_request_update_fields(empty, None)
+        assert exc.value.status == 422 and exc.value.message == "subject is required"
+    assert validate_request_update_fields(None, None) == (None, None)
+    assert validate_request_update_fields("  new laptop ", " high ") == ("new laptop", "HIGH")
+
+
+def test_non_owner_cannot_edit_subject_or_priority(client, db, as_):
+    rid = _seed_request(db, "owner subject")
+    r = client.patch(f"{URL}/{rid}", headers=as_("other"),
+                     json={"subject": "pwned", "priority": "URGENT"})
+    assert r.status_code == 403, r.text
+    assert db.scalar("SELECT subject FROM service_requests WHERE id = $1", rid) == "owner subject"
+    r = client.patch(f"{URL}/{rid}", headers=as_("emp"), json={"subject": "owner edit"})
+    assert r.status_code == 200 and r.json()["subject"] == "owner edit"
+    r = client.patch(f"{URL}/{rid}", headers=as_("agent"), json={"priority": "LOW"})
+    assert r.status_code == 200 and r.json()["priority"] == "LOW"
+
+
+def test_update_request_validation_and_assignee_fk(client, db, as_):
+    rid = _seed_request(db, "r3p2 subject")
+    r = client.patch(f"{URL}/{rid}", headers=as_("emp"), json={"priority": "bogus"})
+    assert (r.status_code, r.json()) == (422, {"error": "priority must be LOW, MEDIUM, HIGH or URGENT"})
+    r = client.patch(f"{URL}/{rid}", headers=as_("emp"), json={"subject": "  "})
+    assert (r.status_code, r.json()) == (422, {"error": "subject is required"})
+    r = client.patch(f"{URL}/{rid}", headers=as_("agent"),
+                     json={"assignee_id": str(uuid.uuid4())})
+    assert (r.status_code, r.json()) == (422, {"error": "invalid assignee_id"})
+    row = db.fetch_one("SELECT subject, priority FROM service_requests WHERE id = $1", rid)
+    assert (row["subject"], row["priority"]) == ("r3p2 subject", "MEDIUM")
+    r = client.patch(f"{URL}/{rid}", headers=as_("emp"),
+                     json={"subject": "r3p2 renamed", "priority": "high"})
+    assert r.status_code == 200 and r.json()["subject"] == "r3p2 renamed"
+    assert r.json()["priority"] == "HIGH"
+
+
+def test_update_status_cancel_reassign_gates_and_audit(client, db, as_):
+    rid = _seed_request(db, "gate subject", assignee=AGENT)
+    # bogus status is a 400 on update (422 only on the list filter)
+    r = client.patch(f"{URL}/{rid}", headers=as_("agent"), json={"status": "BOGUS"})
+    assert (r.status_code, r.json()) == (400, {"error": "invalid status"})
+    # non-agent cannot set a non-cancel status, nor cancel someone else's
+    r = client.patch(f"{URL}/{rid}", headers=as_("emp"), json={"status": "IN_PROGRESS"})
+    assert (r.status_code, r.json()) == (403, {"error": "you may only cancel your own pending request"})
+    r = client.patch(f"{URL}/{rid}", headers=as_("other"), json={"status": "CANCELLED"})
+    assert (r.status_code, r.json()) == (403, {"error": "you may only cancel your own pending request"})
+    # non-agent cannot reassign (even to null)
+    r = client.patch(f"{URL}/{rid}", headers=as_("emp"), json={"assignee_id": None})
+    assert (r.status_code, r.json()) == (403, {"error": "only IT support engineers can reassign"})
+    # agent status change audits once; same-status rewrite does not re-audit
+    r = client.patch(f"{URL}/{rid}", headers=as_("agent"), json={"status": "IN_PROGRESS"})
+    assert r.status_code == 200 and r.json()["status"] == "IN_PROGRESS"
+    n = db.scalar("SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'REQUEST_STATUS'",
+                  rid)
+    assert n == 1
+    row = db.fetch_one("SELECT diff FROM audit_logs WHERE target_id = $1 AND action = 'REQUEST_STATUS'",
+                       rid)
+    assert row["diff"]["from"] == "SUBMITTED" and row["diff"]["to"] == "IN_PROGRESS"
+    r = client.patch(f"{URL}/{rid}", headers=as_("agent"), json={"status": "IN_PROGRESS"})
+    assert r.status_code == 200
+    assert db.scalar("SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'REQUEST_STATUS'",
+                     rid) == 1
+    # owner cancel only from SUBMITTED/APPROVED: now IN_PROGRESS -> 403
+    r = client.patch(f"{URL}/{rid}", headers=as_("emp"), json={"status": "CANCELLED"})
+    assert r.status_code == 403
+    # agent can clear the assignee with explicit null; absent keeps it
+    r = client.patch(f"{URL}/{rid}", headers=as_("agent"), json={"subject": "gate subject 2"})
+    assert r.json()["assignee_id"] == str(AGENT)
+    r = client.patch(f"{URL}/{rid}", headers=as_("agent"), json={"assignee_id": None})
+    assert r.json()["assignee_id"] is None and r.json()["assignee_name"] is None
+    # owner cancel from SUBMITTED succeeds
+    rid2 = _seed_request(db, "cancel me")
+    r = client.patch(f"{URL}/{rid2}", headers=as_("emp"), json={"status": "CANCELLED"})
+    assert r.status_code == 200 and r.json()["status"] == "CANCELLED"
+    # 404 / bad id / unauth
+    r = client.patch(f"{URL}/{uuid.uuid4()}", headers=as_("emp"), json={"subject": "x"})
+    assert (r.status_code, r.json()) == (404, {"error": "request not found"})
+    assert client.patch(f"{URL}/nope", headers=as_("emp"), json={}).status_code == 400
+    assert client.patch(f"{URL}/{rid}", json={"subject": "x"}).status_code == 401
