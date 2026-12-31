@@ -313,3 +313,19 @@ def convert_to_article(me: Principal = ME, id=uuid_path("id"),  # noqa: B008 - F
             status = 201
     row = db.fetch_one(f"{ARTICLE_SELECT} WHERE a.id = $1", article_id)
     return JsonOut(project(KbArticle, row), status)
+
+
+@router.get("/suggest")
+def suggest(params: ArticleListQuery = query(ArticleListQuery), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    # Reads the `search` field (ArticleListQuery), like the Rust handler.
+    term = params.search.strip() if params.search is not None else ""
+    if not term:
+        return JsonOut([])
+    tokens = [suggest_token(t) for t in term.split()]
+    # tokenized AND match: every word must appear in title OR body (lite search)
+    cond = " AND ".join(
+        f"(a.title ILIKE '%{t}%' ESCAPE '\\' OR a.body ILIKE '%{t}%' ESCAPE '\\')" for t in tokens)
+    rows = db.fetch_all(
+        f"{ARTICLE_SELECT} WHERE {cond} "
+        f"ORDER BY (a.title ILIKE '%{tokens[0]}%' ESCAPE '\\') DESC, a.updated_at DESC LIMIT 3")
+    return JsonOut([project(KbArticle, r) for r in rows])

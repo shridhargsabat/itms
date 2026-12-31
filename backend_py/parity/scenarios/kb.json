@@ -679,6 +679,83 @@
       "method": "GET",
       "path": "/api/v1/kb/articles/{{convid}}",
       "expect": 200
+    },
+    {
+      "name": "suggest unauth",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?search=printer",
+      "expect": 401
+    },
+    {
+      "name": "suggest no params",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest",
+      "expect": 200
+    },
+    {
+      "name": "suggest query param ignored",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?query=printer",
+      "expect": 200
+    },
+    {
+      "name": "suggest blank",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?search=%20%20",
+      "expect": 200
+    },
+    {
+      "name": "suggest printer",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?search=printer",
+      "expect": 200
+    },
+    {
+      "name": "suggest multi token",
+      "as": "agent",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?search=printer%20tray",
+      "expect": 200
+    },
+    {
+      "name": "suggest wildcard literal",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?search=100%25",
+      "expect": 200
+    },
+    {
+      "name": "suggest no match",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?search=zzz-absent",
+      "expect": 200
+    },
+    {
+      "name": "suggest bad limit",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?search=x&limit=abc",
+      "expect": 400
+    },
+    {
+      "name": "suggest wrong method",
+      "as": "agent",
+      "method": "DELETE",
+      "path": "/api/v1/kb/suggest",
+      "expect": 405
+    },
+    {
+      "name": "articles wrong method",
+      "as": "agent",
+      "method": "PUT",
+      "path": "/api/v1/kb/articles",
+      "json": {},
+      "expect": 405
     }
   ]
 }

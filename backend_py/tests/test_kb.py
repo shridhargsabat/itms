@@ -330,3 +330,47 @@ def test_r4_concurrent_convert_creates_one_article(client, db, as_):
     assert results[0].json()["id"] == results[1].json()["id"]
     n = db.scalar("SELECT COUNT(*) FROM kb_articles WHERE source_ticket_id = $1", tid)
     assert n == 1
+
+
+def test_suggest(client, db, as_):
+    url = "/api/v1/kb/suggest"
+    assert client.get(url, headers=as_("emp"), params={"search": "zzz-no-match-term"}).json() == []
+    assert client.get(url).status_code == 401
+
+    def add(title, body, updated):
+        return db.scalar(
+            "INSERT INTO kb_articles (ticket_type, title, body, created_by, updated_by, updated_at) "
+            "VALUES ('INCIDENT', $1, $2, $3, $3, $4::timestamptz) RETURNING id",
+            title, body, uuid.UUID(ADMIN_ID), updated)
+
+    a1 = add("alpha guide", "beta steps inside", "2026-02-01T00:00:00Z")
+    a2 = add("plain title", "alpha and beta both in body", "2026-02-02T00:00:00Z")
+    a3 = add("qzuniqueprinter help", "tray jam", "2026-02-03T00:00:00Z")
+
+    # No term (or only a `query=` param, which this endpoint does not read) -> [].
+    assert client.get(url, headers=as_("emp")).json() == []
+    assert client.get(url, headers=as_("emp"), params={"query": "printer"}).json() == []
+    assert client.get(url, headers=as_("emp"), params={"search": "  "}).json() == []
+
+    # Title match on the first token outranks a newer body-only match.
+    rows = client.get(url, headers=as_("emp"), params={"search": "alpha beta"}).json()
+    assert [r["id"] for r in rows] == [str(a1), str(a2)]
+
+    rows = client.get(url, headers=as_("emp"), params={"search": "qzuniqueprinter"}).json()
+    assert [r["id"] for r in rows] == [str(a3)]
+
+    # Every token must appear (title OR body); one missing token -> no match.
+    assert client.get(url, headers=as_("emp"), params={"search": "alpha absent"}).json() == []
+
+    # Wildcards are literal.
+    add("coverage plan qz", "100%qzdone now", "2026-02-04T00:00:00Z")
+    rows = client.get(url, headers=as_("emp"), params={"search": "100%qzdone"}).json()
+    assert [r["title"] for r in rows] == ["coverage plan qz"]
+
+    # Top 3 only.
+    for i in range(3):
+        add(f"common {i}", "common body", f"2026-02-0{5 + i}T00:00:00Z")
+    rows = client.get(url, headers=as_("emp"), params={"search": "common"}).json()
+    assert len(rows) == 3
+
+    assert client.get(url, headers=as_("emp"), params={"search": "x", "limit": "abc"}).status_code == 400
