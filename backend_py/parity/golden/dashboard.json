@@ -1,0 +1,148 @@
+{
+ "metrics agent global": {
+  "body": {
+   "asset_count": 4,
+   "assets_by_status": [
+    {
+     "count": 1,
+     "key": "IN_STOCK"
+    },
+    {
+     "count": 1,
+     "key": "ASSIGNED"
+    },
+    {
+     "count": 1,
+     "key": "MAINTENANCE"
+    },
+    {
+     "count": 1,
+     "key": "RETIRED"
+    }
+   ],
+   "devices_in_service": 1,
+   "high_priority_count": 4,
+   "in_stock_count": 1,
+   "license_alerts": 7,
+   "onboarding_overdue": 1,
+   "open_requests": 1,
+   "open_tickets": 6,
+   "overdue_tickets": 4,
+   "tickets_by_priority": [
+    {
+     "count": 4,
+     "key": "HIGH"
+    },
+    {
+     "count": 1,
+     "key": "MEDIUM"
+    },
+    {
+     "count": 1,
+     "key": "LOW"
+    }
+   ],
+   "warranty_alerts_count": 1
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "metrics emp scoped": {
+  "body": {
+   "asset_count": 4,
+   "assets_by_status": [
+    {
+     "count": 1,
+     "key": "IN_STOCK"
+    },
+    {
+     "count": 1,
+     "key": "ASSIGNED"
+    },
+    {
+     "count": 1,
+     "key": "MAINTENANCE"
+    },
+    {
+     "count": 1,
+     "key": "RETIRED"
+    }
+   ],
+   "devices_in_service": 1,
+   "high_priority_count": 1,
+   "in_stock_count": 1,
+   "license_alerts": 7,
+   "onboarding_overdue": 1,
+   "open_requests": 1,
+   "open_tickets": 3,
+   "overdue_tickets": 1,
+   "tickets_by_priority": [
+    {
+     "count": 1,
+     "key": "HIGH"
+    },
+    {
+     "count": 1,
+     "key": "MEDIUM"
+    },
+    {
+     "count": 1,
+     "key": "LOW"
+    }
+   ],
+   "warranty_alerts_count": 1
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "metrics unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "metrics wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "velocity bad range": {
+  "body": {
+   "error": "range must be one of: 7d, 30d"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "velocity empty range": {
+  "body": {
+   "error": "range must be one of: 7d, 30d"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "velocity unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "velocity wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
