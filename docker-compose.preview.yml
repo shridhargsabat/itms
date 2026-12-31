@@ -1,0 +1,117 @@
+# ITMS Python-backend preview stack (cutover X3).
+#
+# Mirrors production (docker-compose.yml) service-for-service — same images
+# (backend pinned to the Python tag), hardening, healthchecks and resource
+# limits — differing only where a preview must: project name, its own
+# network, scratch volumes, and the frontend published on loopback only
+# (127.0.0.1:18088, no Traefik labels, nothing on dokploy-network).
+#
+# The frontend nginx proxies /api/ to http://backend:8080 (service name
+# `backend`), so the preview backend MUST keep the service name `backend`.
+#
+# Usage (environment comes from a dedicated preview env file, never prod .env):
+#   docker compose -p itms-preview --env-file /root/itms-preview.env \
+#     -f docker-compose.preview.yml up -d
+# Required vars in the env file: POSTGRES_PASSWORD, INTAKE_SENDER_ALLOWLIST.
+name: itms-preview
+services:
+  db:
+    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: itms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+      POSTGRES_DB: itms
+      TZ: Asia/Kolkata
+    command: ["postgres", "-c", "timezone=Asia/Kolkata"]
+    volumes:
+      - preview_pgdata:/var/lib/postgresql   # PG18+: mount parent dir (pg_ctlcluster layout); /var/lib/postgresql/data is REJECTED by 18+ images
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U itms -d itms"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [preview-net]
+    # Same as production db: drop all capabilities, no privilege escalation,
+    # read-only rootfs (data on the volume; socket/tmp dirs are tmpfs).
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, SETUID, SETGID, FOWNER]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/postgresql
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 768M }
+
+  backend:
+    # Python backend image published by the dual rust+py deploy build (X2).
+    image: ghcr.io/shridhargsabat/itms-backend:${BACKEND_TAG:-itms-py-latest}
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://itms:${POSTGRES_PASSWORD:?set in .env}@db:5432/itms
+      INTAKE_TOKEN: ${INTAKE_TOKEN:-}
+      # Same fail-closed contract as prod: missing/empty denies intake.
+      INTAKE_SENDER_ALLOWLIST: ${INTAKE_SENDER_ALLOWLIST:?set in .env}
+      OPENCODE_GO_API_KEY: ${OPENCODE_GO_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      # Demo login stays off on the preview (deny-by-default in code).
+      DEMO_LOGIN_ENABLED: ${DEMO_LOGIN_ENABLED:-false}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      TZ: Asia/Kolkata
+    volumes:
+      - preview_uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/v1/readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks: [preview-net]
+    # Same as production backend: image USER uid 10001, no caps, read-only rootfs.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    deploy:
+      resources:
+        limits: { cpus: "0.75", memory: 512M }
+
+  frontend:
+    image: ghcr.io/shridhargsabat/itms-frontend:${FRONTEND_TAG:-itms-latest}
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Kolkata
+    # Loopback only: the preview is reached from this host (QA card / curl /
+    # pwbox on the VPS), never from the public edge. No Traefik labels.
+    ports:
+      - "127.0.0.1:18088:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [preview-net]
+    # Same as production frontend: nginx-unprivileged (uid 101) on 8080.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run
+      - /var/cache/nginx
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 256M }
+
+volumes:
+  preview_pgdata:
+  preview_uploads:
+
+networks:
+  preview-net:
+    driver: bridge
