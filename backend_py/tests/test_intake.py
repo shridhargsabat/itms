@@ -19,6 +19,7 @@ from itms.routes.intake import (
     create_intake_ticket,
     duplicate_response,
     extract_ticket_number,
+    intake_email_core,
     is_ticket_participant,
     normalize_thread_key,
     resolve_or_create_sender,
@@ -26,6 +27,7 @@ from itms.routes.intake import (
     try_insert_ingest,
     validate_intake_lengths,
 )
+from itms.settings import Settings
 
 URL = "/api/v1/intake/email"
 TOKEN_HEADERS = {"x-intake-token": "parity-intake"}
@@ -152,11 +154,11 @@ def _unique_email(tag: str) -> str:
     return f"{tag}-{uuid.uuid4().hex}@parity.example"
 
 
-def _create_user(db, email: str, active: bool) -> uuid.UUID:
+def _create_user(db, email: str, active: bool, role: str = "EMPLOYEE") -> uuid.UUID:
     return db.scalar(
         "INSERT INTO users (name, email, role, department, password_hash, active) "
-        "VALUES ('Intake Tester', $1, 'EMPLOYEE', 'IT', 'test-hash', $2) RETURNING id",
-        email, active)
+        "VALUES ('Intake Tester', $1, $2, 'IT', 'test-hash', $3) RETURNING id",
+        email, role, active)
 
 
 class _Rollback(Exception):
@@ -282,3 +284,384 @@ def test_is_ticket_participant_scope(db):
         assert is_ticket_participant(tx, tid, commenter)
         assert is_ticket_participant(tx, tid, mentioned)
         assert not is_ticket_participant(tx, tid, outsider)
+
+
+# ---- slices 547-802 (+804-834): handler gates/branches (DB, via HTTP) ----
+
+CORE_SETTINGS = Settings(database_url="unused", intake_token="parity-intake",
+                         intake_sender_allowlist="@parity.example")
+
+
+def _payload(from_email, subject, body="b", **over):
+    payload = {"message_id": f"m-{uuid.uuid4().hex}", "from_email": from_email,
+               "from_name": "Intake Tester", "subject": subject, "body": body}
+    payload.update(over)
+    return payload
+
+
+def _post(client, payload, headers=None):
+    return client.post(URL, json=payload, headers=TOKEN_HEADERS if headers is None else headers)
+
+
+def _count(db, sql, *args):
+    return db.scalar(sql, *args)
+
+
+def _long_body(marker: str) -> str:
+    # Long body (over 600 chars) with a unique marker — proves retention
+    # beyond the 500-char audit excerpt and the 120-char notify snippet.
+    pad = "Lorem ipsum dolor sit amet, consectetur adipiscing elit. " * 14
+    return f"{marker}\n{pad}"
+
+
+def _make_request(db, requester, number=None, **cols):
+    number = number or f"REQ-2026-{uuid.uuid4().int % 10**6:06d}"
+    catalog = db.scalar("SELECT id FROM request_catalog_items WHERE code = 'PASSWORD_RESET'")
+    cols.setdefault("subject", "s")
+    sql_cols = ["request_number", "catalog_item_id", *cols.keys(), "requester_id"]
+    sql_vals = [number, catalog, *cols.values(), requester]
+    placeholders = ", ".join(f"${i + 1}" for i in range(len(sql_cols)))
+    rid = db.scalar(
+        f"INSERT INTO service_requests ({', '.join(sql_cols)}) VALUES ({placeholders}) RETURNING id",
+        *sql_vals)
+    return rid, number
+
+
+def test_intake_handler_throttles_full_bucket_with_429(db):
+    # GL-TKT-BE-06 handler wiring: a full per-IP bucket 429s before the
+    # token gate or any DB work.
+    attempts = Attempts()
+    for _ in range(60):
+        assert attempts.hit("intake:127.0.0.1", 60, 60)
+    body = _input(from_email="alice@parity.example", subject="hi", body="b")
+    with pytest.raises(AppError) as excinfo:
+        intake_email_core(db, attempts, CORE_SETTINGS, {"x-intake-token": "irrelevant"},
+                          "127.0.0.1", body)
+    assert excinfo.value.status == 429
+    assert excinfo.value.message == "too many requests — try again shortly"
+
+
+def test_intake_gates_missing_and_wrong_token(client):
+    payload = _payload("alice@parity.example", "hi")
+    r = _post(client, payload, headers={})
+    assert r.status_code == 401 and r.json() == {"error": "invalid intake token"}
+    r = _post(client, payload, headers={"x-intake-token": "wrong"})
+    assert r.status_code == 401 and r.json() == {"error": "invalid intake token"}
+
+
+def test_intake_non_allowlisted_sender_403(client):
+    r = _post(client, _payload("eve@other.example", "hi"))
+    assert r.status_code == 403 and r.json() == {"error": "sender not allowed"}
+
+
+def test_intake_validation_runs_before_token_gate(client):
+    # Rust order: from_email/message_id/length checks precede the token gate.
+    r = _post(client, _payload("not-an-email", "hi"), headers={})
+    assert r.status_code == 422 and r.json() == {"error": "from_email is required"}
+    r = _post(client, _payload("alice@parity.example", "s" * 256), headers={})
+    assert r.status_code == 422 and r.json() == {"error": "subject exceeds 255 characters"}
+
+
+def test_intake_malformed_body_rejected(client):
+    r = client.post(URL, content="{", headers={**TOKEN_HEADERS, "content-type": "application/json"})
+    assert r.status_code == 400  # axum Json rejection: unparseable JSON
+    r = client.post(URL, json={"message_id": "x"}, headers=TOKEN_HEADERS)
+    assert r.status_code == 422  # missing fields: serde deserialize rejection
+
+
+def test_inactive_sender_new_ticket_rejected(client, db):
+    email = _unique_email("inactive-new")
+    sender = _create_user(db, email, False)
+    r = _post(client, _payload(email, "printer down", "please help with my printer"))
+    assert r.status_code == 403 and "inactive" in r.json()["error"]
+    # Nothing created: no ticket, no ingest row, no audit row — and the
+    # sender stays inactive (no auto-reactivation).
+    assert _count(db, "SELECT COUNT(*) FROM tickets WHERE requester_id = $1", sender) == 0
+    assert _count(db, "SELECT COUNT(*) FROM email_ingest WHERE from_email = $1", email) == 0
+    assert _count(db, "SELECT COUNT(*) FROM audit_logs WHERE actor_id = $1", sender) == 0
+    assert db.scalar("SELECT active FROM users WHERE id = $1", sender) is False
+
+
+def test_inactive_sender_ticket_reply_rejected(client, db):
+    email = _unique_email("inactive-reply")
+    sender = _create_user(db, email, False)
+    tid, number = _make_ticket(db, sender)
+    r = _post(client, _payload(email, f"[{number}] still broken", "any update?"))
+    assert r.status_code == 403 and "inactive" in r.json()["error"]
+    assert _count(db, "SELECT COUNT(*) FROM ticket_comments WHERE author_id = $1", sender) == 0
+    assert _count(db, "SELECT COUNT(*) FROM email_ingest WHERE ticket_id = $1", tid) == 0
+
+
+def test_inactive_sender_request_reply_rejected(client, db):
+    email = _unique_email("inactive-req")
+    sender = _create_user(db, email, False)
+    _rid, number = _make_request(db, sender)
+    r = _post(client, _payload(email, f"[{number}] ping", "any update?"))
+    assert r.status_code == 403 and "inactive" in r.json()["error"]
+    assert _count(db, "SELECT COUNT(*) FROM email_ingest WHERE from_email = $1", email) == 0
+
+
+def test_request_reply_persists_full_body(client, db):
+    email = _unique_email("req-body")
+    sender = _create_user(db, email, True)
+    rid, number = _make_request(db, sender)
+    marker = f"REQBODY-{uuid.uuid4().hex}"
+    full = _long_body(marker)
+    assert len(full) > 600
+    payload = _payload(email, f"[{number}] details", full)
+    r = _post(client, payload)
+    assert r.status_code == 200 and r.json()["kind"] == "request_reply"
+    assert r.json()["request_id"] == str(rid) and r.json()["request_number"] == number
+    assert db.scalar("SELECT body FROM email_ingest WHERE message_id = $1",
+                     payload["message_id"]) == full
+    # Excerpt behavior unchanged: audit keeps the 500-char prefix.
+    excerpt = db.scalar(
+        "SELECT diff->>'excerpt' FROM audit_logs WHERE action = 'REQUEST_EMAIL_REPLY' "
+        "AND diff->>'message_id' = $1", payload["message_id"])
+    assert excerpt == full.strip()[:500]
+
+
+def test_ticket_reply_persists_full_body(client, db):
+    email = _unique_email("tkt-body")
+    sender = _create_user(db, email, True)
+    _tid, number = _make_ticket(db, sender)
+    marker = f"TKTBODY-{uuid.uuid4().hex}"
+    full = _long_body(marker)
+    assert len(full) > 600
+    payload = _payload(email, f"[{number}] update", full)
+    r = _post(client, payload)
+    assert r.status_code == 200 and r.json()["kind"] == "reply"
+    assert db.scalar("SELECT body FROM email_ingest WHERE message_id = $1",
+                     payload["message_id"]) == full
+
+
+def test_new_ticket_persists_full_body(client, db):
+    # Unknown allowlisted sender: auto-created (active) + ticket + body.
+    email = _unique_email("new-body")
+    marker = f"NEWBODY-{uuid.uuid4().hex}"
+    full = _long_body(marker)
+    assert len(full) > 600
+    payload = _payload(email, "brand new issue", full)
+    r = _post(client, payload)
+    assert r.status_code == 200 and r.json()["kind"] == "ticket"
+    assert db.scalar("SELECT body FROM email_ingest WHERE message_id = $1",
+                     payload["message_id"]) == full
+    assert db.scalar("SELECT active FROM users WHERE LOWER(email) = $1", email.lower()) is True
+
+
+def test_sequential_double_delivery_returns_duplicate(client, db):
+    email = _unique_email("dup-seq")
+    payload = _payload(email, "double delivery", "help please")
+    r1 = _post(client, payload)
+    assert r1.status_code == 200 and r1.json()["kind"] == "ticket"
+    r2 = _post(client, payload)
+    assert r2.status_code == 200 and r2.json() == {"duplicate": True, "kind": "TICKET"}
+    assert _count(db, "SELECT COUNT(*) FROM email_ingest WHERE message_id = $1",
+                  payload["message_id"]) == 1
+
+
+def test_concurrent_duplicate_deliveries_single_winner_no_500(db):
+    import threading
+
+    # Brand-new sender + brand-new message: both deliveries race through
+    # the pre-check, user creation, and the Message-ID claim together.
+    email = _unique_email("dup-race")
+    mid = f"race-{uuid.uuid4().hex}"
+    attempts = Attempts()
+    results, errors = {}, {}
+
+    def deliver(tag):
+        try:
+            results[tag] = intake_email_core(
+                db, attempts, CORE_SETTINGS, dict(TOKEN_HEADERS), "127.0.0.1",
+                _input(from_email=email, message_id=mid, subject="race me", body="race body"))
+        except Exception as e:  # noqa: BLE001 - collected and asserted below
+            errors[tag] = e
+
+    threads = [threading.Thread(target=deliver, args=(i,)) for i in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert not errors, f"a delivery errored: {errors}"
+    assert len(results) == 2
+    dups = [o for o in results.values() if o.get("duplicate") is True]
+    assert len(dups) == 1
+    assert "kind" in dups[0]
+    assert next(o for o in results.values() if not o.get("duplicate"))["kind"] == "ticket"
+    assert _count(db, "SELECT COUNT(*) FROM email_ingest WHERE message_id = $1", mid) == 1
+    assert _count(db, "SELECT COUNT(*) FROM users WHERE LOWER(email) = $1", email.lower()) == 1
+
+
+def test_empty_message_id_rejected(client, db):
+    for mid in ("", "   ", "\t\n "):
+        r = _post(client, _payload(_unique_email("emptymid"), "s", "b", message_id=mid))
+        assert r.status_code == 422 and "message_id" in r.json()["error"], mid
+    assert _count(db, "SELECT COUNT(*) FROM email_ingest WHERE message_id = ''") == 0
+
+
+def test_blank_thread_key_stored_as_null(client, db):
+    payload = _payload(_unique_email("emptytk"), "thread test", "b", thread_key="   ")
+    r = _post(client, payload)
+    assert r.status_code == 200 and r.json()["kind"] == "ticket"
+    assert db.scalar("SELECT thread_key FROM email_ingest WHERE message_id = $1",
+                     payload["message_id"]) is None
+    # Padded keys are trimmed on insert.
+    payload2 = _payload(_unique_email("trimtk"), "thread test 2", "b",
+                        thread_key="  tk-trim-target  ")
+    r2 = _post(client, payload2)
+    assert r2.status_code == 200 and r2.json()["kind"] == "ticket"
+    assert db.scalar("SELECT thread_key FROM email_ingest WHERE message_id = $1",
+                     payload2["message_id"]) == "tk-trim-target"
+
+
+def test_blank_thread_key_does_not_link_threads(client, db):
+    # Two deliveries with blank thread_keys must NOT thread together:
+    # blank normalizes to None on lookup, so the second is a new ticket.
+    email = _unique_email("nolink")
+    r1 = _post(client, _payload(email, "original subject", "b", thread_key="   "))
+    r2 = _post(client, _payload(email, "unrelated subject", "b2", thread_key=""))
+    assert r1.json()["kind"] == "ticket" and r2.json()["kind"] == "ticket"
+    assert r1.json()["ticket_id"] != r2.json()["ticket_id"]
+
+
+def test_r4_concurrent_close_quarantines_reply(db):
+    import threading
+
+    email = _unique_email("r4close")
+    sender = _create_user(db, email, True)
+    tid, number = _make_ticket(db, sender, status="OPEN")
+    # Hold the ticket row lock and close (uncommitted) — intake must block
+    # on FOR UPDATE, then see CLOSED and quarantine after we commit.
+    cm = db.begin()
+    tx = cm.__enter__()
+    tx.scalar("SELECT status FROM tickets WHERE id = $1 FOR UPDATE", tid)
+    tx.execute("UPDATE tickets SET status = 'CLOSED' WHERE id = $1", tid)
+    outcome = {}
+
+    def deliver():
+        try:
+            outcome["value"] = intake_email_core(
+                db, Attempts(), CORE_SETTINGS, dict(TOKEN_HEADERS), "127.0.0.1",
+                _input(from_email=email, subject=f"[{number}] late reply",
+                       body="reply during close race"))
+        except Exception as e:  # noqa: BLE001 - collected and asserted below
+            outcome["error"] = e
+
+    thread = threading.Thread(target=deliver)
+    thread.start()
+    thread.join(0.5)
+    assert thread.is_alive(), "intake must block on the ticket row lock"
+    cm.__exit__(None, None, None)  # commit the close
+    thread.join(30)
+    assert not thread.is_alive()
+    assert "error" not in outcome, outcome.get("error")
+    out = outcome["value"]
+    assert out["kind"] == "ticket" and "quarantined_from" in out
+    assert _count(db, "SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", tid) == 0
+
+
+def test_mentioned_user_email_reply_appends_outsider_quarantines(client, db):
+    requester_email = _unique_email("gl336-requester")
+    requester = _create_user(db, requester_email, True)
+    mentioned_email = _unique_email("gl336-mentioned")
+    mentioned = _create_user(db, mentioned_email, True)
+    outsider_email = _unique_email("gl336-outsider")
+    outsider = _create_user(db, outsider_email, True)
+    tid, number = _make_ticket(db, requester, title="gl336 ticket", status="OPEN")
+    # Seed comment mentions `mentioned` only — they are neither requester,
+    # assignee, nor a prior commenter (portal parity R4-BE-01).
+    db.execute(
+        "INSERT INTO ticket_comments (ticket_id, author_id, body, mentions) VALUES ($1, $2, $3, $4)",
+        tid, requester, "you were mentioned here", jsonb([str(mentioned)]))
+    r = _post(client, _payload(mentioned_email, f"Re: [{number}] mentioned reply",
+                               "mentioned reply body"))
+    assert r.status_code == 200 and r.json()["kind"] == "reply", r.text
+    assert r.json()["ticket_id"] == str(tid)
+    assert _count(db, "SELECT COUNT(*) FROM ticket_comments WHERE author_id = $1", mentioned) == 1
+    # A non-participant citing the same ticket still quarantines.
+    r2 = _post(client, _payload(outsider_email, f"Re: [{number}] outsider reply",
+                                "outsider reply body"))
+    assert r2.status_code == 200 and r2.json()["kind"] == "ticket", r2.text
+    assert "quarantined_from" in r2.json()
+    assert r2.json()["ticket_id"] != str(tid)
+    assert _count(db, "SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", tid) == 2
+    assert _count(db, "SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1 AND author_id = $2",
+                  tid, outsider) == 0
+
+
+def _seed_thread_ticket(db, tk: str):
+    email = _unique_email("r4lg02")
+    sender = _create_user(db, email, True)
+    tid, _number = _make_ticket(db, sender, title="r4 lg02 seed", status="OPEN")
+    db.execute(
+        "INSERT INTO email_ingest (message_id, thread_key, ticket_id, from_email, from_name, subject, kind, body) "
+        "VALUES ($1, $2, $3, $4, 'R4 LG02', 'seed subject', 'TICKET', 'seed body')",
+        f"r4lg02-seed-{uuid.uuid4().hex}", tk, tid, email)
+    return tid, email
+
+
+def test_missing_citation_does_not_fall_back_to_thread_ticket(client, db):
+    tk = f"r4lg02-k-{uuid.uuid4().hex}"
+    tid, email = _seed_thread_ticket(db, tk)
+    assert _count(db, "SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", tid) == 0
+    # Explicit citation of a non-existent number + the thread key of a
+    # DIFFERENT ticket: must take the no-target (new ticket) path.
+    missing = f"INC-9{uuid.uuid4().int % 10**8:08d}"
+    r = _post(client, _payload(email, f"Re: [{missing}] where is my ticket",
+                               "r4 lg02 reply body", thread_key=tk))
+    assert r.status_code == 200 and r.json()["kind"] == "ticket", r.text
+    assert r.json()["ticket_id"] != str(tid)
+    assert _count(db, "SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", tid) == 0
+
+
+def test_no_citation_thread_key_still_routes_to_thread_ticket(client, db):
+    tk = f"r4lg02-k2-{uuid.uuid4().hex}"
+    tid, email = _seed_thread_ticket(db, tk)
+    r = _post(client, _payload(email, "Re: seed subject", "r4 lg02 reply body", thread_key=tk))
+    assert r.status_code == 200 and r.json()["kind"] == "reply", r.text
+    assert r.json()["ticket_id"] == str(tid)
+    assert _count(db, "SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", tid) == 1
+
+
+def test_email_reply_skips_inactive_assignee_and_prior_commenter(client, db):
+    # R4-BE-05 delta: the email-reply fan-out must skip inactive
+    # participants just like the portal comments path.
+    requester_email = _unique_email("r4be05-requester")
+    requester = _create_user(db, requester_email, True)
+    active_commenter = _create_user(db, _unique_email("r4be05-active"), True)
+    inactive_assignee = _create_user(db, _unique_email("r4be05-assignee"), True, role="AGENT")
+    inactive_commenter = _create_user(db, _unique_email("r4be05-inactive"), True)
+    tid, number = _make_ticket(db, requester, title="r4 be05 intake", assignee_id=inactive_assignee)
+    # Both soon-to-be-inactive users become participants while active.
+    for author, seed in [(inactive_commenter, "seed from soon-inactive"),
+                         (active_commenter, "seed from active")]:
+        db.execute("INSERT INTO ticket_comments (ticket_id, author_id, body) VALUES ($1, $2, $3)",
+                   tid, author, seed)
+    for uid in (inactive_assignee, inactive_commenter):
+        db.execute("UPDATE users SET active = FALSE WHERE id = $1", uid)
+    assert _count(db, "SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", tid) == 2
+    # The (still active) requester replies by email citing the ticket.
+    r = _post(client, _payload(requester_email, f"Re: [{number}] any update?",
+                               "r4 be05 reply body", thread_key=f"r4be05-k-{uuid.uuid4().hex}"))
+    assert r.status_code == 200 and r.json()["kind"] == "reply", r.text
+    assert r.json()["ticket_id"] == str(tid)
+    assert _count(db, "SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1", tid) == 3
+
+    def notif_count(uid):
+        return _count(db, "SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2",
+                      uid, tid)
+
+    def pending_count(uid):
+        return _count(db, "SELECT COUNT(*) FROM pending_emails WHERE ref_id = $1 "
+                           "AND to_email IN (SELECT email FROM users WHERE id = $2)", tid, uid)
+
+    # Inactive assignee + inactive prior commenter: no in-app row, no email.
+    for uid in (inactive_assignee, inactive_commenter):
+        assert notif_count(uid) == 0
+        assert pending_count(uid) == 0
+    # Active participant recipient still gets exactly one of each.
+    assert notif_count(active_commenter) == 1
+    assert pending_count(active_commenter) == 1
+    # Sender exclusion unchanged.
+    assert notif_count(requester) == 0

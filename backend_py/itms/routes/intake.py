@@ -16,16 +16,21 @@ subject citation -> thread-key fallback (uncited only) -> branches.
 import logging
 import uuid
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from itms.app import Mount
-from itms.db import Db, Sql, Tx
+from itms.auth_ctx import client_ip
+from itms.db import DB, Db, Sql, Tx
 from itms.errors import AppError
+from itms.limits import Attempts
 from itms.security import hash_password
+from itms.settings import Settings
 from itms.shared import sla_rules
+from itms.shared.intake_gate import check_intake_token, check_sender_allowlist
+from itms.shared.notify import notify
 from itms.shared.ticket_rules import push_ticket_visibility_scope
 from itms.util import audit
-from itms.wire import In
+from itms.wire import In, JsonOut, json_body
 
 log = logging.getLogger("itms")
 
@@ -289,3 +294,244 @@ def is_ticket_participant(tx: Tx, ticket_id: uuid.UUID, sender: uuid.UUID) -> bo
     push_ticket_visibility_scope(q, "t", sender)
     q.push(")")
     return tx.scalar(q.text, *q.args)
+
+
+class _Duplicate(Exception):
+    """Internal: the Message-ID claim was lost — roll back, report duplicate."""
+
+
+class _Quarantine(Exception):
+    """Internal: the cited thread may not be appended to — roll back, then
+    quarantine as a new ticket citing ``cited_ref`` (Rust quarantine path)."""
+
+    def __init__(self, cited_ref: str) -> None:
+        super().__init__(cited_ref)
+        self.cited_ref = cited_ref
+
+
+def _rust_debug_option_str(value: str | None) -> str:
+    """Rust ``{:?}`` of Option<String> — used only for the thread-key
+    quarantine citation (``thread:None`` / ``thread:Some("k")``)."""
+    if value is None:
+        return "None"
+    escaped = (value.replace("\\", "\\\\").replace('"', '\\"')
+               .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t"))
+    return f'Some("{escaped}")'
+
+
+def quarantine_as_new_ticket(db: Db, body: EmailIntakeInput, from_email: str,
+                             subject_clean: str, cited_ref: str) -> dict:
+    """TBE-15 quarantine: a reply that may not be linked (sender isn't a
+    participant, or the target is closed/terminal) becomes a NEW ticket so
+    the content is triaged instead of polluting other threads or being
+    dropped."""
+    try:
+        with db.begin() as tx:
+            requester = resolve_or_create_sender(tx, from_email, body.from_name)
+            base_title = subject_clean if subject_clean else "Email request"
+            full_title = f"[Quarantined reply to {cited_ref}] {base_title}"
+            title = full_title[:MAX_TITLE_CHARS]
+            # R2-BE-06 (#139): None = a concurrent delivery claimed the Message-ID.
+            claimed = create_intake_ticket(tx, requester, title, body.body.strip(),
+                                           body, from_email, cited_ref)
+            if claimed is None:
+                raise _Duplicate
+            ticket_id, ticket_number = claimed
+            result = {"kind": "ticket", "ticket_id": ticket_id,
+                      "ticket_number": ticket_number, "quarantined_from": cited_ref}
+    except _Duplicate:
+        return duplicate_response(db, body.message_id)
+    log.info("intake: quarantined reply citing %s as %s", cited_ref, ticket_number)
+    return result
+
+
+def intake_email_core(db: Db, attempts: Attempts, settings: Settings, headers, ip: str,
+                      body: EmailIntakeInput) -> dict:
+    """Plain-function core of POST /intake/email (Rust ``intake_email``).
+
+    Gate order kept exact (intake.rs:547-598): throttle -> from_email /
+    message_id required -> thread_key normalize -> length prechecks ->
+    token gate -> sender allowlist -> dedupe pre-check -> subject citation
+    -> thread-key fallback (uncited only) -> request-reply / ticket-reply /
+    new-ticket branches. The JSON body parse (axum ``Json`` extractor)
+    precedes the handler in both stacks.
+    """
+    # GL-TKT-BE-06 (#347): per-IP throttle before any other work — bounds
+    # both token guessing and valid-token spam.
+    attempts.token_gate(f"intake:{ip}")
+    from_email = body.from_email.strip().lower()
+    if not from_email or "@" not in from_email:
+        raise AppError(422, "from_email is required")
+    # R2-BE-10 (#143): blank message_id is 422 (an empty key must never reach
+    # the dedupe/insert path); blank thread_key normalizes to None for both
+    # the thread lookup and every email_ingest insert below.
+    message_id = body.message_id.strip()
+    if not message_id:
+        raise AppError(422, "message_id is required")
+    body.message_id = message_id
+    body.thread_key = normalize_thread_key(body.thread_key)
+    validate_intake_lengths(body)
+
+    # service-token gate (F16 shared): fail-closed + constant-time.
+    check_intake_token(headers, settings.intake_token)
+    # TBE-15 handler-layer sender allowlist (F16 shared, fail CLOSED).
+    check_sender_allowlist(from_email, settings.intake_sender_allowlist)
+
+    # 1. dedupe by Message-ID — idempotent redelivery is a no-op
+    dup_kind = db.scalar_optional("SELECT kind FROM email_ingest WHERE message_id = $1",
+                                  body.message_id)
+    if dup_kind is not None:
+        return {"duplicate": True, "kind": dup_kind}
+
+    # 2. reply routing: [INC-xxxx]/[REQ-xxxx] in subject wins, then
+    # thread-key linkage. TBE-14: the scan is case-insensitive and REQ-
+    # numbers route to service_requests — never duplicate as new INCIDENTs.
+    subject_clean = clean_subject(body.subject)
+    cited = extract_ticket_number(body.subject)
+    target_ticket: uuid.UUID | None = None
+    target_request = None
+    if cited is not None:
+        if cited.startswith("REQ-"):
+            target_request = db.fetch_optional(
+                "SELECT id, request_number, status, requester_id, assignee_id "
+                "FROM service_requests WHERE UPPER(request_number) = $1", cited)
+        else:
+            target_ticket = db.scalar_optional(
+                "SELECT id FROM tickets WHERE UPPER(ticket_number) = $1", cited)
+    # R4-LG-02 (#326): the thread-key fallback runs ONLY when there was no
+    # explicit citation. A cited [INC-xxxx]/[REQ-xxxx] that misses must not
+    # silently land on the thread's (different) ticket — it takes the
+    # no-target path below and becomes a new ticket.
+    if cited is None and target_ticket is None and target_request is None \
+            and body.thread_key is not None:
+        target_ticket = db.scalar_optional(
+            "SELECT ticket_id FROM email_ingest "
+            "WHERE thread_key = $1 AND ticket_id IS NOT NULL ORDER BY received_at DESC LIMIT 1",
+            body.thread_key)
+
+    if target_request is not None:
+        # Reply to a service request -> notify its people (service requests
+        # have no comment thread; the reply is recorded in email_ingest +
+        # audit, never duplicated as an INCIDENT).
+        request_id = target_request["id"]
+        request_number = target_request["request_number"]
+        try:
+            with db.begin() as tx:
+                sender = resolve_or_create_sender(tx, from_email, body.from_name)
+                is_member = (sender == target_request["requester_id"]
+                             or sender == target_request["assignee_id"])
+                terminal = target_request["status"] in ("COMPLETED", "REJECTED", "CANCELLED")
+                if not is_member or terminal:
+                    # TBE-15: spoofed or late reply -> quarantine as a new ticket.
+                    raise _Quarantine(request_number)
+                # R2-BE-06 (#139): Message-ID claim — a concurrent
+                # same-message delivery loses here and reports duplicate:true.
+                if not try_insert_ingest(tx, body, None, from_email, "REPLY"):
+                    raise _Duplicate
+                audit(tx, sender, "REQUEST_EMAIL_REPLY", "service_request", request_id, {
+                    "message_id": body.message_id,
+                    "from": from_email,
+                    "number": request_number,
+                    "excerpt": body.body.strip()[:500],
+                })
+                result = {"kind": "request_reply", "request_id": request_id,
+                          "request_number": request_number}
+                recipients = [target_request["requester_id"]]
+                if target_request["assignee_id"] is not None:
+                    recipients.append(target_request["assignee_id"])
+        except _Quarantine as q:
+            return quarantine_as_new_ticket(db, body, from_email, subject_clean, q.cited_ref)
+        except _Duplicate:
+            return duplicate_response(db, body.message_id)
+        # notify requester + assignee (skip the sender)
+        for uid in recipients:
+            if uid != sender:
+                notify(db, uid, "REQUEST_EMAIL_REPLY", f"New email reply on {request_number}",
+                       f"{from_email} wrote: {body.body.strip()[:120]}",
+                       "service_request", request_id)
+        return result
+
+    if target_ticket is not None:
+        # reply -> append comment on the linked ticket (attributed to the
+        # sender). Atomic: sender user + comment + ingest row + audit, or
+        # nothing.
+        ticket_id = target_ticket
+        try:
+            with db.begin() as tx:
+                sender = resolve_or_create_sender(tx, from_email, body.from_name)
+                # R4-BE-03 (#317): lock the ticket row FOR UPDATE before
+                # reading status so a concurrent close serializes first — a
+                # reply then sees CLOSED and quarantines (parity with
+                # comments::lock_ticket_for_mutation).
+                ticket_status = tx.scalar_optional(
+                    "SELECT status FROM tickets WHERE id = $1 FOR UPDATE", ticket_id)
+                closed = ticket_status == "CLOSED"
+                # TBE-15: link the reply ONLY if the sender is the requester,
+                # the assignee, a prior commenter, or a mentioned user
+                # (#336) — and the ticket isn't CLOSED (portal parity with
+                # TBE-05). Anything else quarantines.
+                if closed or not is_ticket_participant(tx, ticket_id, sender):
+                    cited_ref = cited if cited is not None else (
+                        f"thread:{_rust_debug_option_str(body.thread_key)}")
+                    raise _Quarantine(cited_ref)
+                # TBE-04: truncate past the 4000-char CHECK with a marker
+                # (was: 500 + infinite cron retry). TBE-21: store trimmed.
+                reply_body = truncate_with_marker(body.body.strip(), MAX_REPLY_CHARS)
+                comment = tx.fetch_one(
+                    "INSERT INTO ticket_comments (ticket_id, author_id, body) VALUES ($1, $2, $3) "
+                    "RETURNING id, ticket_id, author_id, body, mentions, created_at",
+                    ticket_id, sender, reply_body)
+                # R2-BE-06 (#139): Message-ID claim — a concurrent
+                # same-message delivery loses here and reports duplicate:true
+                # (rollback drops the comment row above; no 23505).
+                if not try_insert_ingest(tx, body, ticket_id, from_email, "REPLY"):
+                    raise _Duplicate
+                audit(tx, sender, "TICKET_EMAIL_REPLY", "ticket", ticket_id,
+                      {"message_id": body.message_id, "from": from_email})
+                result = {"kind": "reply", "ticket_id": ticket_id, "comment_id": comment["id"]}
+        except _Quarantine as q:
+            return quarantine_as_new_ticket(db, body, from_email, subject_clean, q.cited_ref)
+        except _Duplicate:
+            return duplicate_response(db, body.message_id)
+
+        # notify participants — portal parity (TBE-32): requester +
+        # assignee + prior commenters, skip the sender. R4-BE-05 delta:
+        # inactive participants are excluded (parity with comments.rs).
+        participants = db.fetch_all(
+            "SELECT DISTINCT p.user_id FROM ("
+            "    SELECT requester_id AS user_id FROM tickets WHERE id = $1"
+            "    UNION SELECT assignee_id FROM tickets WHERE id = $1 AND assignee_id IS NOT NULL"
+            "    UNION SELECT author_id FROM ticket_comments WHERE ticket_id = $1"
+            " ) p JOIN users u ON u.id = p.user_id"
+            " WHERE p.user_id IS NOT NULL AND p.user_id <> $2 AND u.active = TRUE",
+            ticket_id, sender)
+        for row in participants:
+            notify(db, row["user_id"], "TICKET_COMMENT", "New email reply on your ticket",
+                   f"{from_email} wrote: {body.body.strip()[:120]}", "ticket", ticket_id)
+        return result
+
+    # 3. new ticket — sender must map to a user (auto-create EMPLOYEE if
+    # unknown). Atomic: requester user + ticket + SLA + ingest row + audit,
+    # or nothing.
+    try:
+        with db.begin() as tx:
+            requester = resolve_or_create_sender(tx, from_email, body.from_name)
+            title = subject_clean if subject_clean else "Email request"
+            # R2-BE-06 (#139): None = a concurrent delivery claimed the Message-ID.
+            claimed = create_intake_ticket(tx, requester, title, body.body.strip(),
+                                           body, from_email, None)
+            if claimed is None:
+                raise _Duplicate
+            ticket_id, ticket_number = claimed
+            result = {"kind": "ticket", "ticket_id": ticket_id, "ticket_number": ticket_number}
+    except _Duplicate:
+        return duplicate_response(db, body.message_id)
+    return result
+
+
+@router.post("/email")
+def intake_email(request: Request, body: EmailIntakeInput = json_body(EmailIntakeInput),  # noqa: B008 - FastAPI Depends-in-default pattern
+                 db: Db = DB):
+    return JsonOut(intake_email_core(db, request.app.state.attempts,
+                                     request.app.state.settings, request.headers,
+                                     client_ip(request), body))
