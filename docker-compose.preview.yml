@@ -92,6 +92,11 @@ services:
     # pwbox on the VPS), never from the public edge. No Traefik labels.
     ports:
       - "127.0.0.1:18088:8080"
+    # Preview-only nginx override: pin the upstream Host header to the
+    # fixed :18088 loopback authority so browser cookie mutations pass
+    # the backend CSRF/origin compare. Prod does not mount this (443 default).
+    volumes:
+      - ./deploy/preview-nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
       backend:
         condition: service_healthy
