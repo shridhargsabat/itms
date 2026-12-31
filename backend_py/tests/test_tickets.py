@@ -427,3 +427,25 @@ def test_update_priority_assignee_asset(client, db, as_):
     edit = db.fetch_one(
         "SELECT diff FROM audit_logs WHERE target_id = $1 AND action = 'TICKET_EDIT' ORDER BY created_at DESC", tid)
     assert edit["diff"] == {"title": {"from": "t", "to": "edited"}}
+
+
+# ---- export ----
+
+
+def test_export_csv_staff_only(client, db, as_):
+    _, number = make_ticket(db, requester=EMP, title="=formula,title", description="d,esc")
+    r = client.get(f"{URL}/export?search={number}", headers=as_("admin"))
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "text/csv; charset=utf-8"
+    assert r.headers["content-disposition"] == 'attachment; filename="tickets.csv"'
+    lines = r.text.splitlines()
+    assert lines[0] == "ticket_number,title,description,ticket_type,priority,status,requester,assignee,asset_tag,asset_name,created_at,updated_at"
+    assert number in lines[1]
+    assert "'=formula" in lines[1]  # csv_safe prefix
+    assert '"d,esc"' in lines[1]  # csv quoting
+    assert lines[1].split(",")[-2].endswith("+00:00")  # chrono to_rfc3339 form
+    # non-staff dump is forbidden; bad sort still 422 (after the staff gate)
+    assert client.get(f"{URL}/export", headers=as_("emp")).status_code == 403
+    assert client.get(f"{URL}/export?sort=sla", headers=as_("admin")).status_code == 422
+    # unauth
+    assert client.get(f"{URL}/export").status_code == 401

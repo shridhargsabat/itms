@@ -5,10 +5,13 @@ Exports for C1 (portal): ``create_ticket_core`` and ``apply_status_transition``
 as plain functions.
 """
 
+import csv
+import io
 import logging
 
 import psycopg
 from fastapi import APIRouter, Request
+from starlette.responses import Response
 
 from itms import role_tiers
 from itms.app import Mount
@@ -44,13 +47,19 @@ from itms.shared.ticket_rules import (
     validate_ticket_type_db,
     validate_ticket_type_update_db,
 )
-from itms.util import audit, push_pagination, total_header
-from itms.wire import JsonOut, json_body, project, uuid_path
+from itms.util import audit, csv_safe, push_pagination, total_header
+from itms.wire import JsonOut, json_body, project, rfc3339, uuid_path
 
 log = logging.getLogger("itms")
 
 router = APIRouter()
 MOUNTS = [Mount("/tickets", router)]
+
+
+def _chrono_rfc3339(dt) -> str:
+    """Rust ``DateTime::to_rfc3339()`` — same AutoSi fractional rule as serde
+    but with a ``+00:00`` suffix instead of ``Z`` (export CSV only)."""
+    return rfc3339(dt).removesuffix("Z") + "+00:00"
 
 
 def _params(request: Request) -> TicketListParams:
@@ -399,3 +408,35 @@ def update_ticket(me: Principal = ME, id=uuid_path("id"),  # noqa: B008
                f"{ticket['ticket_number']} · {ticket['title']} — {ticket['priority']}",
                "ticket", id)
     return JsonOut(ticket)
+
+
+@router.get("/export")
+def export_tickets(request: Request, me: Principal = ME, db: Db = DB):
+    require_staff(me.role)
+    params = _params(request)
+    filters = parse_filters(params)
+    sort_sql = parse_sort_key(params.sort)
+    asc = parse_order_asc(params.order)
+
+    qb = Sql(TICKET_SELECT + " WHERE ")
+    push_filter_clauses(qb, filters, None)
+    push_order_by(qb, sort_sql, asc)
+    qb.push(" LIMIT 10000")
+    rows = db.fetch_all(qb.text, *qb.args)
+
+    buf = io.StringIO()
+    wtr = csv.writer(buf, lineterminator="\n")
+    wtr.writerow(["ticket_number", "title", "description", "ticket_type", "priority", "status",
+                  "requester", "assignee", "asset_tag", "asset_name", "created_at", "updated_at"])
+    for t in rows:
+        wtr.writerow([
+            csv_safe(t["ticket_number"]), csv_safe(t["title"]), csv_safe(t["description"]),
+            csv_safe(t["ticket_type"]), csv_safe(t["priority"]), csv_safe(t["status"]),
+            csv_safe(t["requester_name"] or ""), csv_safe(t["assignee_name"] or ""),
+            csv_safe(t["asset_tag"] or ""), csv_safe(t["asset_name"] or ""),
+            _chrono_rfc3339(t["created_at"]), _chrono_rfc3339(t["updated_at"]),
+        ])
+    return Response(
+        content=buf.getvalue().encode(),
+        headers={"content-type": "text/csv; charset=utf-8",
+                 "content-disposition": 'attachment; filename="tickets.csv"'})
