@@ -10,10 +10,10 @@ from starlette.responses import Response
 from itms import role_tiers
 from itms.app import Mount
 from itms.auth_ctx import ME, Principal
-from itms.db import DB, Db
+from itms.db import DB, Db, Sql
 from itms.errors import AppError, not_found
-from itms.util import audit
-from itms.wire import I64, In, JsonOut, json_body, plain_uuid_path, project
+from itms.util import audit, page_params, total_header
+from itms.wire import BlankUuid, I64, In, JsonOut, QInt, json_body, plain_uuid_path, project, query
 
 
 class Vendor(BaseModel):
@@ -226,3 +226,77 @@ def vendor_coverage(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
         "active_tickets": active_tickets,
     }
     return JsonOut(project(VendorCoverage, row))
+
+
+class ClaimListParams(BaseModel):
+    vendor_id: uuid.UUID | None = None
+    asset_id: uuid.UUID | None = None
+    limit: QInt | None = None
+    offset: QInt | None = None
+
+
+class ClaimInput(In):
+    vendor_id: uuid.UUID
+    asset_id: BlankUuid = None
+    ticket_id: BlankUuid = None
+    issue: str
+    outcome: str | None = None
+    replacement: bool = False
+
+
+@claims_router.get("")
+def list_claims(params: ClaimListParams = query(ClaimListParams), db: Db = DB):  # noqa: B008
+    cqb = Sql("SELECT COUNT(*) FROM vendor_claims c "
+              "LEFT JOIN assets a ON a.id = c.asset_id "
+              "LEFT JOIN tickets t ON t.id = c.ticket_id LEFT JOIN vendors v ON v.id = c.vendor_id")
+    qb = Sql(CLAIM_SELECT)
+    any_filter = False
+    if params.vendor_id is not None:
+        any_filter = True
+        qb.push(" WHERE c.vendor_id = ").bind(params.vendor_id)
+        cqb.push(" WHERE c.vendor_id = ").bind(params.vendor_id)
+    if params.asset_id is not None:
+        qb.push(" AND " if any_filter else " WHERE ").push("c.asset_id = ").bind(params.asset_id)
+        cqb.push(" AND " if any_filter else " WHERE ").push("c.asset_id = ").bind(params.asset_id)
+    total = db.scalar(cqb.text, *cqb.args)
+    limit, offset = page_params(params.limit, params.offset)
+    limit = 50 if limit is None else limit
+    qb.push(" ORDER BY c.created_at DESC LIMIT ").bind(limit)
+    if offset > 0:
+        qb.push(" OFFSET ").bind(offset)
+    rows = db.fetch_all(qb.text, *qb.args)
+    return JsonOut([project(Claim, r) for r in rows], headers=total_header(total))
+
+
+@claims_router.post("")
+def create_claim(me: Principal = ME, body: ClaimInput = json_body(ClaimInput), db: Db = DB):  # noqa: B008
+    require_staff(me.role)
+    if not body.issue.strip():
+        raise AppError(400, "issue description is required")
+    if not db.scalar("SELECT EXISTS(SELECT 1 FROM vendors WHERE id = $1)", body.vendor_id):
+        raise AppError(400, "vendor not found")
+    # R3-OPS-13 (#242): unchecked asset_id/ticket_id were 500 FK violations.
+    if body.asset_id is not None and not db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)", body.asset_id):
+        raise AppError(422, "asset not found")
+    if body.ticket_id is not None and not db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM tickets WHERE id = $1)", body.ticket_id):
+        raise AppError(422, "ticket not found")
+    cid = db.scalar(
+        "INSERT INTO vendor_claims (vendor_id, asset_id, ticket_id, issue, outcome, replacement, "
+        "created_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+        body.vendor_id, body.asset_id, body.ticket_id, body.issue.strip(), body.outcome,
+        body.replacement, me.id)
+    row = db.fetch_one(f"{CLAIM_SELECT} WHERE c.id = $1", cid)
+    audit(db, me.id, "CLAIM_CREATED", "vendor_claim", row["id"],
+          {"vendor": row["vendor_name"], "issue": row["issue"]})
+    return JsonOut(project(Claim, row), 201)
+
+
+@claims_router.delete("/{id}")
+def delete_claim(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
+    require_admin(me.role)
+    if db.execute("DELETE FROM vendor_claims WHERE id = $1", id) == 0:
+        raise not_found("claim not found")
+    audit(db, me.id, "CLAIM_DELETED", "vendor_claim", id, {})
+    return Response(status_code=204)

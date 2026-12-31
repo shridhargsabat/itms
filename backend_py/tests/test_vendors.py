@@ -261,3 +261,122 @@ def test_vendor_coverage_derives_breakdowns(client, db, as_):
     r = client.get(f"{URL}/{uuid.uuid4()}/coverage", headers=as_("emp"))
     assert (r.status_code, r.json()) == (404, {"error": "vendor not found"})
     assert client.get(f"{URL}/nope/coverage", headers=as_("emp")).status_code == 400
+
+
+def test_claim_input_tolerates_empty_string_uuids():
+    from itms.routes.vendors import ClaimInput
+
+    # JSON path (what the wire uses; Rust used serde_json::from_value).
+    inp = ClaimInput.model_validate_json(
+        '{"vendor_id": "00000000-0000-0000-0000-000000000001", "asset_id": "", '
+        '"ticket_id": "  ", "issue": "screen flickers"}')
+    assert inp.asset_id is None and inp.ticket_id is None and inp.replacement is False
+    with_asset = ClaimInput.model_validate_json(
+        '{"vendor_id": "00000000-0000-0000-0000-000000000001", '
+        '"asset_id": "00000000-0000-0000-0000-000000000009", "issue": "screen flickers"}')
+    assert with_asset.asset_id == uuid.UUID(int=9)
+
+
+def test_create_claim_rejects_unknown_asset_and_ticket(client, db, as_):
+    marker = uuid.uuid4().hex[:12]
+    vendor_id = db.scalar("INSERT INTO vendors (name) VALUES ($1) RETURNING id", f"ClaimVendor-{marker}")
+    asset_id = db.scalar(
+        "INSERT INTO assets (asset_tag, name, category, serial_number) "
+        "VALUES ($1, 'claim asset', 'LAPTOP', $2) RETURNING id", f"ASTCLM-{marker}", f"SNCLM-{marker}")
+    actor_id = db.scalar("SELECT id FROM users WHERE email = 'agent@parity.example'")
+    ticket_id = db.scalar(
+        "INSERT INTO tickets (ticket_number, title, description, requester_id, status) "
+        "VALUES ($1, 'claim ticket', 'cov', $2, 'OPEN') RETURNING id", f"INC-{marker}", actor_id)
+    random_id = uuid.uuid4()
+
+    def claim(**kw):
+        body = {"vendor_id": str(vendor_id), "issue": "r3p2 claim issue"}
+        body.update(kw)
+        return body
+
+    r = client.post(CLAIMS_URL, headers=as_("agent"), json=claim(asset_id=str(random_id)))
+    assert (r.status_code, r.json()) == (422, {"error": "asset not found"})
+    r = client.post(CLAIMS_URL, headers=as_("agent"), json=claim(ticket_id=str(random_id)))
+    assert (r.status_code, r.json()) == (422, {"error": "ticket not found"})
+    r = client.post(CLAIMS_URL, headers=as_("agent"),
+                    json=claim(asset_id=str(asset_id), ticket_id=str(ticket_id), outcome="fixed",
+                               replacement=True))
+    assert r.status_code == 201, r.text
+    created = r.json()
+    assert created["asset_id"] == str(asset_id) and created["ticket_id"] == str(ticket_id)
+    assert created["asset_tag"] == f"ASTCLM-{marker}" and created["ticket_number"] == f"INC-{marker}"
+    assert created["vendor_name"] == f"ClaimVendor-{marker}" and created["replacement"] is True
+    audit = db.fetch_one(
+        "SELECT actor_id, action, target_type, diff FROM audit_logs WHERE target_id = $1",
+        uuid.UUID(created["id"]))
+    assert audit["action"] == "CLAIM_CREATED" and audit["target_type"] == "vendor_claim"
+    assert audit["diff"] == {"vendor": f"ClaimVendor-{marker}", "issue": "r3p2 claim issue"}
+    assert audit["actor_id"] == actor_id
+
+
+def test_claims_list_filters_pagination_and_delete(client, db, as_):
+    marker = uuid.uuid4().hex[:12]
+    vendor_id = db.scalar("INSERT INTO vendors (name) VALUES ($1) RETURNING id", f"ListVendor-{marker}")
+    other_id = db.scalar("INSERT INTO vendors (name) VALUES ($1) RETURNING id", f"ListOther-{marker}")
+    asset_id = db.scalar(
+        "INSERT INTO assets (asset_tag, name, category, serial_number) "
+        "VALUES ($1, 'list asset', 'LAPTOP', $2) RETURNING id", f"ASTLST-{marker}", f"SNLST-{marker}")
+    ids = []
+    for i in range(3):
+        r = client.post(CLAIMS_URL, headers=as_("agent"),
+                        json={"vendor_id": str(vendor_id), "asset_id": str(asset_id),
+                              "issue": f" issue {i} "})
+        assert r.status_code == 201, r.text
+        assert r.json()["issue"] == f"issue {i}"  # trimmed on insert
+        ids.append(r.json()["id"])
+    assert client.post(CLAIMS_URL, headers=as_("agent"),
+                       json={"vendor_id": str(other_id), "issue": "other vendor"}).status_code == 201
+
+    assert client.get(CLAIMS_URL).status_code == 401
+    r = client.get(CLAIMS_URL, headers=as_("emp"), params={"vendor_id": str(vendor_id)})
+    assert r.status_code == 200 and r.headers["x-total-count"] == "3"
+    assert [c["id"] for c in r.json()] == list(reversed(ids)), "created_at DESC"
+    r = client.get(CLAIMS_URL, headers=as_("emp"),
+                   params={"vendor_id": str(vendor_id), "limit": 2, "offset": 2})
+    assert r.headers["x-total-count"] == "3" and [c["id"] for c in r.json()] == [ids[0]]
+    r = client.get(CLAIMS_URL, headers=as_("emp"), params={"asset_id": str(asset_id)})
+    assert r.headers["x-total-count"] == "3"
+    r = client.get(CLAIMS_URL, headers=as_("emp"),
+                   params={"vendor_id": str(vendor_id), "asset_id": str(uuid.uuid4())})
+    assert r.json() == [] and r.headers["x-total-count"] == "0"
+    # Default limit 50; limit clamps via page_params.
+    r = client.get(CLAIMS_URL, headers=as_("emp"),
+                   params={"vendor_id": str(vendor_id), "limit": 0})
+    assert len(r.json()) == 1  # clamped to 1
+    assert client.get(CLAIMS_URL, headers=as_("emp"), params={"vendor_id": "nope"}).status_code == 400
+    assert client.get(CLAIMS_URL, headers=as_("emp"), params={"limit": "abc"}).status_code == 400
+
+    # Create gates / distinct 4xx messages.
+    r = client.post(CLAIMS_URL, headers=as_("emp"),
+                    json={"vendor_id": str(vendor_id), "issue": "x"})
+    assert (r.status_code, r.json()) == (403, {"error": "IT support engineers and admins only"})
+    r = client.post(CLAIMS_URL, headers=as_("agent"),
+                    json={"vendor_id": str(vendor_id), "issue": "  "})
+    assert (r.status_code, r.json()) == (400, {"error": "issue description is required"})
+    r = client.post(CLAIMS_URL, headers=as_("agent"),
+                    json={"vendor_id": str(uuid.uuid4()), "issue": "x"})
+    assert (r.status_code, r.json()) == (400, {"error": "vendor not found"})
+    # Empty-string asset/ticket selects parse as None over the wire too.
+    r = client.post(CLAIMS_URL, headers=as_("agent"),
+                    json={"vendor_id": str(vendor_id), "asset_id": "", "ticket_id": "  ",
+                          "issue": "blank ids"})
+    assert r.status_code == 201 and r.json()["asset_id"] is None and r.json()["ticket_id"] is None
+    blank_id = r.json()["id"]
+
+    # Delete: admin only, 404 once gone, attributed audit with {} diff.
+    r = client.delete(f"{CLAIMS_URL}/{blank_id}", headers=as_("agent"))
+    assert (r.status_code, r.json()) == (403, {"error": "admins only"})
+    assert client.delete(f"{CLAIMS_URL}/nope", headers=as_("admin")).status_code == 400
+    assert client.delete(f"{CLAIMS_URL}/{blank_id}", headers=as_("admin")).status_code == 204
+    audit = db.fetch_one(
+        "SELECT actor_id, action, diff FROM audit_logs WHERE target_id = $1 AND action = 'CLAIM_DELETED'",
+        uuid.UUID(blank_id))
+    assert audit["diff"] == {}
+    assert str(audit["actor_id"]).endswith("a1")
+    r = client.delete(f"{CLAIMS_URL}/{blank_id}", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "claim not found"})
