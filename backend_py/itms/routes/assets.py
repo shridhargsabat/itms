@@ -398,3 +398,74 @@ def _audit_update(db, actor_id, asset_id, current, updated):
             "warranty_expiry", "unit_cost", "currency", "expected_eol")
     audit(db, actor_id, "ASSET_UPDATE", "asset", asset_id,
           {"old": {k: current[k] for k in keys}, "new": {k: updated[k] for k in keys}})
+
+
+@router.post("/{id}/extend-warranty", dependencies=[ADMIN])
+def extend_warranty(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
+    row = db.fetch_optional("SELECT warranty_expiry FROM assets WHERE id = $1", id)
+    if row is None:
+        raise not_found("asset not found")
+    old_expiry = row["warranty_expiry"]
+    updated = db.fetch_one(
+        "UPDATE assets SET warranty_expiry = (GREATEST(CURRENT_DATE, COALESCE(warranty_expiry, CURRENT_DATE)) "
+        f"+ INTERVAL '12 months')::date, updated_at = NOW() WHERE id = $1 {ASSET_RETURNING}", id)
+    audit(db, me.id, "WARRANTY_EXTENDED", "asset", id,
+          {"old": {"warranty_expiry": old_expiry}, "new": {"warranty_expiry": updated["warranty_expiry"]}})
+    return JsonOut(project(Asset, updated))
+
+
+@router.get("/{id}/lifecycle")
+def asset_lifecycle(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
+    rows = db.fetch_all(
+        "SELECT e.id, e.asset_id, e.from_status, e.to_status, e.actor_id, e.note, e.created_at, "
+        "u.name AS actor_name FROM asset_lifecycle_events e LEFT JOIN users u ON u.id = e.actor_id "
+        "WHERE e.asset_id = $1 ORDER BY e.created_at DESC", id)
+    # LifecycleEvent imported lazily to keep slice boundaries clear
+    from itms.models.rows import LifecycleEvent
+    return JsonOut([project(LifecycleEvent, r) for r in rows])
+
+
+@router.get("/{id}/moves")
+def asset_moves(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
+    rows = db.fetch_all(
+        "SELECT m.id, m.asset_id, m.from_location_id, m.to_location_id, "
+        "fl.site || CASE WHEN NULLIF(fl.building,'') IS NULL THEN '' ELSE ' / ' || fl.building END || "
+        "CASE WHEN NULLIF(fl.floor,'') IS NULL THEN '' ELSE ' / ' || fl.floor END || "
+        "CASE WHEN NULLIF(fl.room,'') IS NULL THEN '' ELSE ' / ' || fl.room END AS from_location_name, "
+        "tl.site || CASE WHEN NULLIF(tl.building,'') IS NULL THEN '' ELSE ' / ' || tl.building END || "
+        "CASE WHEN NULLIF(tl.floor,'') IS NULL THEN '' ELSE ' / ' || tl.floor END || "
+        "CASE WHEN NULLIF(tl.room,'') IS NULL THEN '' ELSE ' / ' || tl.room END AS to_location_name, "
+        "m.actor_id, u.name AS actor_name, m.note, m.created_at "
+        "FROM asset_moves m LEFT JOIN locations fl ON fl.id = m.from_location_id "
+        "LEFT JOIN locations tl ON tl.id = m.to_location_id LEFT JOIN users u ON u.id = m.actor_id "
+        "WHERE m.asset_id = $1 ORDER BY m.created_at DESC", id)
+    from itms.models.rows import AssetMove
+    return JsonOut([project(AssetMove, r) for r in rows])
+
+
+class AlertParams(BaseModel):
+    scope: str | None = None
+    limit: QInt | None = None
+    offset: QInt | None = None
+
+
+@router.get("/alerts")
+def warranty_alerts(params: AlertParams = query(AlertParams), db: Db = DB):  # noqa: B008
+    scope = params.scope if params.scope is not None else "all"
+    where_sql = ("WHERE status <> 'RETIRED' AND warranty_expiry IS NOT NULL "
+                 "AND warranty_expiry <= CURRENT_DATE + 90")
+    if scope == "expired":
+        where_sql += " AND warranty_expiry < CURRENT_DATE"
+    elif scope == "expiring":
+        where_sql += " AND warranty_expiry >= CURRENT_DATE"
+    elif scope != "all":
+        raise AppError(422, "scope must be one of: all, expired, expiring")
+    total = db.scalar(f"SELECT COUNT(*) AS c FROM assets {where_sql}")
+    limit_v, offset = page_params(params.limit, params.offset)
+    limit = limit_v if limit_v is not None else 20
+    rows = db.fetch_all(
+        "SELECT id, asset_tag, name, status, warranty_expiry, "
+        f"(warranty_expiry - CURRENT_DATE)::bigint AS days_left FROM assets {where_sql} "
+        f"ORDER BY warranty_expiry ASC LIMIT {limit} OFFSET {offset}")
+    from itms.models.rows import WarrantyAlert
+    return JsonOut([project(WarrantyAlert, r) for r in rows], headers=total_header(total))

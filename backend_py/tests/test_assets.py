@@ -395,3 +395,57 @@ def test_create_asset_validation_vendor_fk_and_duplicate_serial(client, db, as_)
             db.execute("DELETE FROM audit_logs WHERE target_id = ANY($1)",
                        [uuid.UUID(x) for x in created_ids])
         db.execute("DELETE FROM assets WHERE serial_number LIKE $1", f"SER-P2-{marker}-%")
+
+
+def test_extend_warranty_adds_twelve_months_from_max(client, db, as_):
+    from datetime import UTC, datetime, timedelta
+
+    marker = _marker()
+    today = datetime.now(UTC).date()
+    actor = _seed_user(db, marker, "actor", True)
+    ids = []
+    try:
+        for label, before, base in [
+            ("lapsed", today - timedelta(days=10), today),
+            ("live", today + timedelta(days=400), today + timedelta(days=400)),
+            ("none", None, today),
+        ]:
+            aid = db.fetch_one(
+                "INSERT INTO assets (asset_tag, name, category, serial_number, status, warranty_expiry) "
+                "VALUES ($1, $2, 'LAPTOP', $3, 'IN_STOCK', $4) RETURNING id",
+                f"B4W-{marker}-{label}", f"b4w asset {label} {marker}", f"SER-B4W-{marker}-{label}", before,
+            )["id"]
+            ids.append(aid)
+            r = client.post(f"{URL}/{aid}/extend-warranty", headers=as_("admin"))
+            assert r.status_code == 200, (label, r.text)
+            expected = db.scalar("SELECT ($1::date + INTERVAL '12 months')::date", base)
+            got = r.json()["warranty_expiry"]
+            assert got == expected.isoformat(), (label, got, expected)
+            admin_id = uuid.UUID("00000000-0000-0000-0000-0000000000a1")
+            assert db.scalar(
+                "SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'WARRANTY_EXTENDED' AND actor_id = $2",
+                aid, admin_id) == 1
+        r = client.post(f"{URL}/{uuid.uuid4()}/extend-warranty", headers=as_("admin"))
+        assert r.status_code == 404
+    finally:
+        if ids:
+            db.execute("DELETE FROM audit_logs WHERE target_id = ANY($1)", ids)
+            db.execute("DELETE FROM assets WHERE id = ANY($1)", ids)
+        db.execute("DELETE FROM users WHERE email LIKE $1", f"%{marker}%")
+        db.execute("DELETE FROM users WHERE id = $1", actor)
+
+
+def test_extend_warranty_gate_unauth_employee_admin(client, db, as_):
+    marker = _marker()
+    aid = db.fetch_one(
+        "INSERT INTO assets (asset_tag, name, category, serial_number, status, warranty_expiry) "
+        "VALUES ($1, $2, 'LAPTOP', $3, 'IN_STOCK', NULL) RETURNING id",
+        f"B4W-{marker}-gate", f"b4w asset gate {marker}", f"SER-B4W-{marker}-gate",
+    )["id"]
+    try:
+        assert client.post(f"{URL}/{aid}/extend-warranty").status_code == 401
+        assert client.post(f"{URL}/{aid}/extend-warranty", headers=as_("emp")).status_code == 403
+        assert client.post(f"{URL}/{aid}/extend-warranty", headers=as_("admin")).status_code == 200
+    finally:
+        db.execute("DELETE FROM audit_logs WHERE target_id = $1", aid)
+        db.execute("DELETE FROM assets WHERE id = $1", aid)
