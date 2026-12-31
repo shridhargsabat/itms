@@ -308,3 +308,124 @@ def test_cookie_mutations_require_same_authority_origin_bearer_does_not(client, 
     finally:
         db.execute("DELETE FROM sessions WHERE user_id = $1", uid)
         db.execute("DELETE FROM users WHERE id = $1", uid)
+
+
+# ---- slice 490-633: client IP walk + IP rate bucket ----
+
+
+def test_client_ip_prefers_peer_over_spoofable_xff():
+    from itms.routes.auth import client_ip_from
+
+    assert client_ip_from("198.51.100.7", "9.9.9.9", "") == "198.51.100.7"
+
+
+def test_client_ip_falls_back_to_xff_without_peer():
+    from itms.routes.auth import client_ip_from
+
+    assert client_ip_from(None, "203.0.113.9, 10.0.0.1", "") == "203.0.113.9"
+    assert client_ip_from(None, None, "") == "unknown"
+
+
+def test_ip_bucket_trips_on_11th_failure():
+    from itms.limits import Attempts
+
+    a = Attempts()
+    for _ in range(10):
+        a.public("203.0.113.9")
+    with pytest.raises(AppError) as exc:
+        a.public("203.0.113.9")
+    assert exc.value.status == 429
+    a.clear("203.0.113.9")
+    a.public("203.0.113.9")
+
+
+def test_trusted_peer_xff_yields_xff_ip():
+    from itms.routes.auth import client_ip_from
+
+    assert client_ip_from("10.0.0.1", "203.0.113.9", "10.0.0.1") == "203.0.113.9"
+    assert client_ip_from("10.0.0.1", "203.0.113.9, 10.0.0.1", "10.0.0.2, 10.0.0.1") == "203.0.113.9"
+    assert client_ip_from("10.0.0.1", "203.0.113.9, 10.0.0.1", "10.0.0.0/8") == "203.0.113.9"
+
+
+def test_untrusted_peer_spoofed_xff_yields_peer():
+    from itms.routes.auth import client_ip_from
+
+    assert client_ip_from("198.51.100.7", "9.9.9.9", "10.0.0.1") == "198.51.100.7"
+    assert client_ip_from("198.51.100.7", "9.9.9.9", "10.0.0.0/8") == "198.51.100.7"
+
+
+def test_invalid_xff_yields_peer_even_when_trusted():
+    from itms.routes.auth import client_ip_from
+
+    for bad in ["not-an-ip", "999.999.999.999", "", "   ", "203.0.113.9x"]:
+        assert client_ip_from("10.0.0.1", bad, "10.0.0.1") == "10.0.0.1", bad
+    assert client_ip_from("10.0.0.1", None, "10.0.0.1") == "10.0.0.1"
+
+
+def test_empty_trust_set_yields_peer():
+    from itms.routes.auth import client_ip_from
+
+    for trust in ["", "   ", " , , "]:
+        assert client_ip_from("172.18.0.2", "203.0.113.9", trust) == "172.18.0.2", trust
+    assert client_ip_from("172.18.0.2", "203.0.113.9", "bogus, 10.0.0.0/99, 1.2.3.4/abc") == "172.18.0.2"
+
+
+def test_cidr_boundary_matches_inside_only():
+    import ipaddress
+
+    from itms.routes.auth import client_ip_from
+
+    net16 = ipaddress.ip_network("172.20.0.0/16")
+    assert ipaddress.ip_address("172.20.0.5") in net16
+    assert ipaddress.ip_address("172.20.255.255") in net16
+    assert ipaddress.ip_address("172.21.0.5") not in net16
+    assert ipaddress.ip_address("10.1.2.3") in ipaddress.ip_network("10.1.2.3/32")
+    assert ipaddress.ip_address("10.1.2.4") not in ipaddress.ip_network("10.1.2.3/32")
+    assert ipaddress.ip_address("192.0.2.1") in ipaddress.ip_network("0.0.0.0/0")
+    assert client_ip_from("172.20.0.5", "203.0.113.9", "172.20.0.0/16") == "203.0.113.9"
+    assert client_ip_from("172.21.0.5", "203.0.113.9", "172.20.0.0/16") == "172.21.0.5"
+
+
+def test_two_proxy_chain_with_spoof_yields_real():
+    from itms.routes.auth import client_ip_from
+
+    trust = "10.0.0.1, 172.18.0.2"
+    assert client_ip_from("10.0.0.1", "198.51.100.99, 203.0.113.9, 172.18.0.2", trust) == "203.0.113.9"
+    assert client_ip_from("10.0.0.1", "198.51.100.99, 203.0.113.9, 172.18.0.2",
+                          "10.0.0.0/8, 172.18.0.0/16") == "203.0.113.9"
+    assert client_ip_from("10.0.0.1", "garbage, 198.51.100.99, 203.0.113.9, 172.18.0.2, , ", trust) == "203.0.113.9"
+
+
+def test_two_proxy_chain_without_spoof_yields_real():
+    from itms.routes.auth import client_ip_from
+
+    assert client_ip_from("10.0.0.1", "203.0.113.9, 172.18.0.2", "10.0.0.1, 172.18.0.2") == "203.0.113.9"
+
+
+def test_all_trusted_chain_yields_peer():
+    from itms.routes.auth import client_ip_from
+
+    assert client_ip_from("10.0.0.1", "10.0.0.2, 172.18.0.2", "10.0.0.0/8, 172.18.0.0/16") == "10.0.0.1"
+    assert client_ip_from("10.0.0.1", "10.0.0.2, 172.18.0.2", "10.0.0.1, 10.0.0.2, 172.18.0.2") == "10.0.0.1"
+
+
+def test_untrusted_peer_ignores_xff_chain_entirely():
+    from itms.routes.auth import client_ip_from
+
+    trust = "10.0.0.1, 172.18.0.2"
+    assert client_ip_from("198.51.100.7", "203.0.113.9, 172.18.0.2", trust) == "198.51.100.7"
+    assert client_ip_from("198.51.100.7", "198.51.100.99, 203.0.113.9, 172.18.0.2", trust) == "198.51.100.7"
+
+
+def test_empty_trust_set_ignores_two_proxy_chain():
+    from itms.routes.auth import client_ip_from
+
+    for trust in ["", "   ", " , , "]:
+        assert client_ip_from("10.0.0.1", "198.51.100.99, 203.0.113.9, 172.18.0.2", trust) == "10.0.0.1", trust
+
+
+def test_single_proxy_chain_still_correct():
+    from itms.routes.auth import client_ip_from
+
+    assert client_ip_from("10.0.0.1", "203.0.113.9", "10.0.0.1") == "203.0.113.9"
+    assert client_ip_from("10.0.0.1", "203.0.113.9", "10.0.0.0/8") == "203.0.113.9"

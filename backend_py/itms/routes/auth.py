@@ -17,6 +17,7 @@ from itms.auth_ctx import (
     SESSION_COOKIE,
     Principal,
     client_ip,
+    client_ip_from,
     cookie_value,
     issue_session,
     session_clear_cookie,
@@ -33,6 +34,7 @@ DUMMY_HASH = "$argon2id$v=19$m=19456,t=2,p=1$WJTsXQIWAJyDithOWz2n3A$FV4ZObbnkcR6
 
 __all__ = [
     "SESSION_COOKIE",
+    "client_ip_from",
     "cookie_value",
     "protected_router",
     "public_router",
