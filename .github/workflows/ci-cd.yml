@@ -149,6 +149,62 @@ jobs:
           cd backend
           cargo test -- --test-threads=1
 
+  # ── Backend: Python tests + parity gates (backend_py) ───────────────────
+  # Cutover X4: until now no CI job compiled or tested backend_py/ — every
+  # Python PR was gated only by reviewer runs, which is how the A3/A4 modules
+  # could be missing while parity/routes.txt listed their routes. This job
+  # runs the full pytest suite against a real Postgres (tests create/drop
+  # their own itms_t_<pid> databases via TEST_DATABASE_URL, never skipped),
+  # the pip-audit dependency scan, and the three parity gates: route
+  # coverage against routes.txt, the Rust-test port map, and a live dual run
+  # against the pinned Rust oracle image (public GHCR package; HTTP behaviour
+  # identical to itms-rust-latest at the pin — the only Rust change since is
+  # X1's boot-time set_ignore_missing). The Rust jobs above stay until X7.
+  backend-py-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+        env: { POSTGRES_USER: itms, POSTGRES_PASSWORD: itms, POSTGRES_DB: itms_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U itms" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://itms:***@localhost:5432/itms_test
+      PARITY_PG_URL: postgres://itms:***@localhost:5432/itms_test
+      PARITY_RUST_IMAGE: ghcr.io/shridhargsabat/itms-backend:itms-3479a306
+    defaults:
+      run:
+        working-directory: backend_py
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install uv (version pinned in backend_py/.uv-version)
+        run: pipx install --force "uv==$(cat .uv-version)"
+
+      - name: Backend (Python) - install dependencies
+        run: uv sync --frozen --dev --python 3.12
+
+      - name: Backend (Python) - pytest
+        run: uv run pytest -q
+
+      - name: Backend (Python) - dependency audit
+        run: uv run pip-audit
+
+      - name: Parity - route coverage
+        run: uv run python -m parity.coverage
+
+      - name: Parity - test map
+        run: uv run python -m parity.testmap
+
+      - name: Parity - dual run against the Rust oracle image
+        # GHCR package is public, so the login is belt-and-braces only;
+        # a login failure must not mask the dual run itself.
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin \
+            || echo "::warning::docker login failed; pulling the public GHCR package anonymously"
+          uv run python -m parity.run dual
+
   # ── Backend: clippy lints (warn-level only — warnings never fail) ───────
   # Deliberately NO `-D warnings`: the tree has pre-existing warnings and the
   # gate must stay green while they are paid down incrementally.
@@ -183,7 +239,7 @@ jobs:
   # so the VPS can pull on container restarts without credentials.
   deploy:
     runs-on: ubuntu-latest
-    needs: [frontend-check, backend-check]
+    needs: [frontend-check, backend-check, backend-py-tests]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     steps:
       - name: Checkout code (deploy-script copy source)
