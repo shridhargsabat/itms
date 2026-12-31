@@ -304,13 +304,20 @@ def test_create_request_status_routing_and_validation(client, db, as_):
     needs_approval = _make_catalog(client, as_, approval_required=True)
     auto = _make_catalog(client, as_, approval_required=False)
     inactive = _make_catalog(client, as_, active=False)
+    year = datetime.now(UTC).year
+    # Shared session DB: earlier tests (test_intake) seed REQ-{year}-<6-digit>
+    # rows, so the allocated number is current-max+1 (same query the handler
+    # uses), not a fresh-database sequence starting near 1.
+    seq = db.scalar(
+        "SELECT COALESCE(MAX((substring(request_number FROM '([0-9]+)$'))::bigint), 0) "
+        "FROM service_requests WHERE request_number LIKE $1", f"REQ-{year}-%")
+    expected_number = f"REQ-{year}-{seq + 1:04d}"
     r = client.post(URL, headers=as_("emp"), json={
         "catalog_item_id": needs_approval["id"], "subject": "  New laptop please  ",
         "priority": " high "})
     assert r.status_code == 201, r.text
     req = r.json()
-    year = datetime.now(UTC).year
-    assert req["request_number"].startswith(f"REQ-{year}-") and len(req["request_number"]) == 13
+    assert req["request_number"] == expected_number
     assert req["status"] == "SUBMITTED" and req["priority"] == "HIGH"
     assert req["subject"] == "New laptop please" and req["details"] == {}
     assert req["requester_id"] == str(EMP)
