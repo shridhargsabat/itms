@@ -1,7 +1,8 @@
 name: Semgrep SAST
 
 on:
-  # Manual runs only — auto-run disabled per #175 (CI/CD stays automatic).
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -10,6 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # --baseline-commit needs the PR base SHA in the local history.
+          fetch-depth: 0
       - name: Setup Python + Semgrep
         run: |
           # Bullseye is EOL: deb.debian.org 404s. Repoint ALL sources at the
@@ -23,38 +27,57 @@ jobs:
         env:
           SEMGREP_RULES: >-
             p/default
-                        p/typescript
+            p/typescript
             p/owasp-top-ten
             p/security-audit
             p/secrets
-        run: semgrep ci --sarif --output semgrep-results.sarif || true
+        # --error makes semgrep exit non-zero on blocking findings, and
+        # --baseline-commit (PRs only) scopes it to findings this PR introduces,
+        # so legacy findings elsewhere in the tree do not block every PR.
+        # workflow_dispatch has no PR base SHA and falls back to a full scan.
+        run: |
+          if [ -n "${{ github.event.pull_request.base.sha }}" ]; then
+            semgrep ci --sarif --output semgrep-results.sarif --error --baseline-commit "${{ github.event.pull_request.base.sha }}"
+          else
+            semgrep ci --sarif --output semgrep-results.sarif --error
+          fi
       - name: Fail on high-severity
         if: always()
         run: |
-          CRITICAL=$(python3 -c "
+          python3 - <<'PY' > /tmp/semgrep-counts.txt
           import json
+          critical = 0
+          high = 0
           try:
               sarif = json.load(open('semgrep-results.sarif'))
-              count = 0
-              for run in sarif.get('runs', []):
-                  for result in run.get('results', []):
-                      if result.get('level') == 'error':
-                          count += 1
-              print(count)
-          except: print(0)
-          ")
-          HIGH=$(python3 -c "
-          import json
-          try:
-              sarif = json.load(open('semgrep-results.sarif'))
-              count = 0
-              for run in sarif.get('runs', []):
-                  for result in run.get('results', []):
-                      if result.get('level') == 'warning':
-                          count += 1
-              print(count)
-          except: print(0)
-          ")
+          except Exception:
+              sarif = {}
+          for run in sarif.get('runs', []):
+              # semgrep ci writes no result-level level field; severity lives
+              # on the rule: tool.driver.rules[].defaultConfiguration.level
+              # (+ properties.security-severity). Resolve ruleId there.
+              rules = {}
+              driver = run.get('tool', {}).get('driver', {})
+              for rule in driver.get('rules', []) or []:
+                  rule_id = rule.get('id')
+                  if not rule_id:
+                      continue
+                  level = (rule.get('defaultConfiguration') or {}).get('level')
+                  raw_sev = (rule.get('properties') or {}).get('security-severity')
+                  try:
+                      sev = float(raw_sev) if raw_sev is not None else None
+                  except (TypeError, ValueError):
+                      sev = None
+                  rules[rule_id] = (level, sev)
+              for result in run.get('results', []):
+                  level, sev = rules.get(result.get('ruleId'), (None, None))
+                  if level == 'error' or (level is None and sev is not None and sev >= 7.0):
+                      critical += 1
+                  elif level == 'warning' or (level is None and sev is not None and sev >= 4.0):
+                      high += 1
+          print(critical, high)
+          PY
+          read CRITICAL HIGH < /tmp/semgrep-counts.txt
           echo "Critical: $CRITICAL, High: $HIGH"
           if [ "$CRITICAL" -gt 0 ] || [ "$HIGH" -gt 5 ]; then
             echo "Too many high-severity findings. Fix before merging."
