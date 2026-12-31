@@ -5,12 +5,22 @@
     "WITH ev AS (INSERT INTO onboarding_events (event_type, person_name, person_email, status, created_by) VALUES ('ONBOARDING', 'A13 Person', 'a13@example.com', 'OPEN', '00000000-0000-0000-0000-0000000000a1') RETURNING id) INSERT INTO onboarding_tasks (event_id, title, due_date, status) SELECT id, 'a13 overdue task', CURRENT_DATE - 1, 'PENDING' FROM ev UNION ALL SELECT id, 'a13 future task', CURRENT_DATE + 5, 'PENDING' FROM ev",
     "INSERT INTO service_requests (request_number, catalog_item_id, requester_id, subject, status) SELECT 'REQ-A13-1', id, '00000000-0000-0000-0000-0000000000a3', 'a13 open request', 'SUBMITTED' FROM request_catalog_items WHERE code = 'NEW_LAPTOP'",
     "INSERT INTO service_requests (request_number, catalog_item_id, requester_id, subject, status) SELECT 'REQ-A13-2', id, '00000000-0000-0000-0000-0000000000a3', 'a13 done request', 'COMPLETED' FROM request_catalog_items WHERE code = 'NEW_LAPTOP'",
-    "INSERT INTO licenses (name, expiry_date, active) VALUES ('A13 Alert Lic', CURRENT_DATE + 30, TRUE), ('A13 Far Lic', CURRENT_DATE + 300, TRUE)"
+    "INSERT INTO licenses (name, expiry_date, active) VALUES ('A13 Alert Lic', CURRENT_DATE + 30, TRUE), ('A13 Far Lic', CURRENT_DATE + 300, TRUE)",
+    "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff, created_at) SELECT '00000000-0000-0000-0000-0000000000a2', 'TICKET_STATUS', 'ticket', id, '{\"from\":\"IN_PROGRESS\",\"to\":\"RESOLVED\"}'::jsonb, CURRENT_DATE - 2 FROM tickets WHERE ticket_number = 'INC-A13E0'",
+    "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff, created_at) SELECT '00000000-0000-0000-0000-0000000000a2', 'TICKET_STATUS', 'ticket', id, '{\"from\":\"RESOLVED\",\"to\":\"CLOSED\"}'::jsonb, CURRENT_DATE - 1 FROM tickets WHERE ticket_number = 'INC-A13E0'",
+    "INSERT INTO tickets (ticket_number, title, description, requester_id, ticket_type, status) VALUES ('REQ-A13-T1', 'a13 emp request', 'd', '00000000-0000-0000-0000-0000000000a3', 'SERVICE_REQUEST', 'OPEN')"
   ],
   "steps": [
     {"name": "metrics unauth", "method": "GET", "path": "/api/v1/dashboard/metrics", "expect": 401},
     {"name": "metrics emp scoped", "as": "emp", "method": "GET", "path": "/api/v1/dashboard/metrics", "expect": 200},
     {"name": "metrics agent global", "as": "agent", "method": "GET", "path": "/api/v1/dashboard/metrics", "expect": 200},
-    {"name": "metrics wrong method", "as": "emp", "method": "POST", "path": "/api/v1/dashboard/metrics", "json": {}, "expect": 405}
+    {"name": "metrics wrong method", "as": "emp", "method": "POST", "path": "/api/v1/dashboard/metrics", "json": {}, "expect": 405},
+    {"name": "velocity unauth", "method": "GET", "path": "/api/v1/dashboard/velocity", "expect": 401},
+    {"name": "velocity emp default", "as": "emp", "method": "GET", "path": "/api/v1/dashboard/velocity", "live_only": true, "expect": 200},
+    {"name": "velocity emp 7d", "as": "emp", "method": "GET", "path": "/api/v1/dashboard/velocity?range=7d", "live_only": true, "expect": 200},
+    {"name": "velocity agent 30d", "as": "agent", "method": "GET", "path": "/api/v1/dashboard/velocity?range=30d", "live_only": true, "expect": 200},
+    {"name": "velocity bad range", "as": "admin", "method": "GET", "path": "/api/v1/dashboard/velocity?range=bogus", "expect": 422},
+    {"name": "velocity empty range", "as": "admin", "method": "GET", "path": "/api/v1/dashboard/velocity?range=", "expect": 422},
+    {"name": "velocity wrong method", "as": "emp", "method": "POST", "path": "/api/v1/dashboard/velocity", "json": {}, "expect": 405}
   ]
 }

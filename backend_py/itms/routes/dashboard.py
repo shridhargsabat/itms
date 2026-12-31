@@ -2,14 +2,16 @@
 import uuid
 
 from fastapi import APIRouter
+from pydantic import BaseModel
 
 from itms import role_tiers
 from itms.app import Mount
 from itms.auth_ctx import ME, Principal
 from itms.db import DB, Db, Sql
-from itms.models.rows import DashboardMetrics, MetricBucket
+from itms.errors import AppError
+from itms.models.rows import DashboardMetrics, MetricBucket, VelocityPoint, VelocityResponse
 from itms.shared.ticket_rules import push_visibility_scope
-from itms.wire import JsonOut, project
+from itms.wire import JsonOut, project, query
 
 router = APIRouter()
 MOUNTS = [Mount("/dashboard", router)]
@@ -104,3 +106,103 @@ def metrics(me: Principal = ME, db: Db = DB):
         "tickets_by_priority": tickets_by_priority,
         "assets_by_status": assets_by_status,
     }))
+
+
+class VelocityParams(BaseModel):
+    range: str | None = None
+
+
+def _scoped(q: Sql, scope: uuid.UUID | None) -> None:
+    if scope is not None:
+        q.push(" AND ")
+        push_visibility_scope(q, "t", scope)
+
+
+@router.get("/velocity")
+def velocity(me: Principal = ME, params: VelocityParams = query(VelocityParams), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    # GET /api/v1/dashboard/velocity?range=7d|30d
+    #
+    # Ticket flow over time: incidents opened, service requests opened, and
+    # tickets resolved. R4-LG-03 (#326): a RESOLVED->CLOSED lifecycle counts
+    # ONCE (at resolution) — a CLOSED transition only counts when it closed
+    # directly from a non-RESOLVED status (e.g. OPEN->CLOSED), never as a
+    # second point for an already-resolved ticket.
+    # `7d` (default) returns 7 daily rows (today-6..today); `30d` returns 4
+    # weekly rows (7-day buckets ending today, oldest first). Auth is inherited
+    # from the dashboard router's middleware, same as /metrics.
+    # GL-TKT-BE-03 (#347): counts follow the same ticket visibility scope as
+    # /metrics (requester/assignee/commenter/mentioned for non-staff; staff see
+    # global) — incidents/requests via the tickets rows, resolved via an
+    # audit_logs->tickets join so the scope predicate applies there too.
+    range_ = params.range if params.range is not None else "7d"
+    if range_ not in ("7d", "30d"):
+        raise AppError(422, "range must be one of: 7d, 30d")
+    scope = _ticket_scope(me)
+    # Tuple decode + map, same style as the metrics breakdowns above.
+    if range_ == "7d":
+        q = Sql(
+            "SELECT to_char(CURRENT_DATE - 6 + g.n, 'Dy') AS day, "
+            "COALESCE(i.cnt, 0)::int8 AS incidents, "
+            "COALESCE(r.cnt, 0)::int8 AS requests, "
+            "COALESCE(s.cnt, 0)::int8 AS resolved "
+            "FROM generate_series(0, 6) AS g(n) "
+            "LEFT JOIN ( "
+            "SELECT t.created_at::date AS d, COUNT(*) AS cnt FROM tickets t "
+            "WHERE t.ticket_type = 'INCIDENT' AND t.created_at::date >= CURRENT_DATE - 6")
+        _scoped(q, scope)
+        q.push(
+            " GROUP BY 1 "
+            ") i ON i.d = (CURRENT_DATE - 6 + g.n) "
+            "LEFT JOIN ( "
+            "SELECT t.created_at::date AS d, COUNT(*) AS cnt FROM tickets t "
+            "WHERE t.ticket_type IN ('SERVICE_REQUEST', 'REQUEST') AND t.created_at::date >= CURRENT_DATE - 6")
+        _scoped(q, scope)
+        q.push(
+            " GROUP BY 1 "
+            ") r ON r.d = (CURRENT_DATE - 6 + g.n) "
+            "LEFT JOIN ( "
+            "SELECT a.created_at::date AS d, COUNT(*) AS cnt FROM audit_logs a "
+            "JOIN tickets t ON t.id = a.target_id "
+            "WHERE a.action = 'TICKET_STATUS' AND a.target_type = 'ticket' "
+            "AND (a.diff->>'to' = 'RESOLVED' "
+            "OR (a.diff->>'to' = 'CLOSED' AND a.diff->>'from' IS DISTINCT FROM 'RESOLVED')) "
+            "AND a.created_at::date >= CURRENT_DATE - 6")
+        _scoped(q, scope)
+        q.push(" GROUP BY 1) s ON s.d = (CURRENT_DATE - 6 + g.n) ORDER BY g.n")
+    else:  # "30d"
+        q = Sql(
+            "SELECT 'Wk ' || (g.w + 1) AS day, "
+            "COALESCE(i.cnt, 0)::int8 AS incidents, "
+            "COALESCE(r.cnt, 0)::int8 AS requests, "
+            "COALESCE(s.cnt, 0)::int8 AS resolved "
+            "FROM generate_series(0, 3) AS g(w) "
+            "LEFT JOIN ( "
+            "SELECT ((t.created_at::date - (CURRENT_DATE - 27)) / 7) AS w, COUNT(*) AS cnt "
+            "FROM tickets t "
+            "WHERE t.ticket_type = 'INCIDENT' AND t.created_at::date >= CURRENT_DATE - 27")
+        _scoped(q, scope)
+        q.push(
+            " GROUP BY 1 "
+            ") i ON i.w = g.w "
+            "LEFT JOIN ( "
+            "SELECT ((t.created_at::date - (CURRENT_DATE - 27)) / 7) AS w, COUNT(*) AS cnt "
+            "FROM tickets t "
+            "WHERE t.ticket_type IN ('SERVICE_REQUEST', 'REQUEST') AND t.created_at::date >= CURRENT_DATE - 27")
+        _scoped(q, scope)
+        q.push(
+            " GROUP BY 1 "
+            ") r ON r.w = g.w "
+            "LEFT JOIN ( "
+            "SELECT ((a.created_at::date - (CURRENT_DATE - 27)) / 7) AS w, COUNT(*) AS cnt "
+            "FROM audit_logs a "
+            "JOIN tickets t ON t.id = a.target_id "
+            "WHERE a.action = 'TICKET_STATUS' AND a.target_type = 'ticket' "
+            "AND (a.diff->>'to' = 'RESOLVED' "
+            "OR (a.diff->>'to' = 'CLOSED' AND a.diff->>'from' IS DISTINCT FROM 'RESOLVED')) "
+            "AND a.created_at::date >= CURRENT_DATE - 27")
+        _scoped(q, scope)
+        q.push(" GROUP BY 1) s ON s.w = g.w ORDER BY g.w")
+    rows = db.fetch_all(q.text, *q.args)
+
+    points = [project(VelocityPoint, r) for r in rows]
+    return JsonOut(project(VelocityResponse, {"range": range_, "points": points}))
