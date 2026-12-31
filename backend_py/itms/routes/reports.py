@@ -2,18 +2,18 @@
 387-521, 525-585, 587-677, 679-805)."""
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
 from itms import role_tiers
 from itms.app import Mount
-from itms.auth_ctx import ME, Principal
+from itms.auth_ctx import ME, STAFF, Principal
 from itms.db import DB, Db, Sql
-from itms.errors import AppError
+from itms.errors import AppError, not_found
 from itms.shared.ticket_rules import normalize_ticket_type, push_visibility_scope
-from itms.util import format_money
+from itms.util import format_money, rround
 from itms.wire import JsonOut, QInt, project, query
 
 router = APIRouter()
@@ -166,3 +166,95 @@ def money_str(n: float) -> str:
 
 def plural(n: int, one: str, many: str) -> str:
     return f"{n} {one}" if n == 1 else f"{n} {many}"
+
+
+def date_cell(d) -> str | None:
+    return d.strftime("%Y-%m-%d") if d is not None else None
+
+
+def opt_money(v: float | None):
+    return v
+
+
+# Solved-events CTE shared by the two dated reports (window bound by $1).
+SOLVED_CTE = """WITH solved AS ( \
+     SELECT t.assignee_id, t.ticket_type, t.created_at AS ticket_created, \
+            a.created_at AS resolved_at, t.sla_due_at \
+     FROM audit_logs a JOIN tickets t ON t.id = a.target_id \
+     WHERE a.action = 'TICKET_STATUS' AND a.target_type = 'ticket' \
+       AND (a.diff->>'to' = 'RESOLVED' \
+            OR (a.diff->>'to' = 'CLOSED' AND a.diff->>'from' IS DISTINCT FROM 'RESOLVED')) \
+       AND a.created_at::date >= CURRENT_DATE - ($1 - 1) \
+ ) """
+
+
+@router.get("/{id}", dependencies=[STAFF])
+def report_by_id(id: str, params: ReportParams = query(ReportParams), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    # GET /api/v1/reports/{id}?days=7|28 — unknown id 404 (checked before the
+    # days parse, so a bad id never masks as a days error and vice versa is
+    # impossible: a known id with bad days is 422).
+    meta = next((m for m in REPORT_METAS if m.id == id), None)
+    if meta is None:
+        raise not_found("unknown report")
+    days = parse_days(params.days)
+    columns, rows, summary = run_report(db, meta.id, days)
+    today = datetime.now(UTC).date()
+    generated_for = (
+        f"Last {days} days, up to {today.strftime('%-d %b %Y')}"
+        if meta.dated else f"As of {today.strftime('%-d %b %Y')}")
+    return JsonOut({
+        "id": meta.id,
+        "title": meta.title,
+        "about": meta.about,
+        "group": meta.group,
+        "dated": meta.dated,
+        "columns": [{"name": c.name, "type": c.col_type} for c in columns],
+        "rows": rows,
+        "summary": summary,
+        "generated_for": generated_for,
+    })
+
+
+def run_report(db: Db, id: str, days: int):
+    # Report bodies are appended below, one per slice (298-805).
+    if id == "team-performance":
+        return team_performance(db, days)  # noqa: F821
+    if id == "problem-types":
+        return problem_types(db, days)  # noqa: F821
+    if id == "asset-register":
+        return asset_register(db)  # noqa: F821
+    if id == "replacement-plan":
+        return replacement_plan(db)  # noqa: F821
+    if id == "license-usage":
+        return license_usage(db)  # noqa: F821
+    if id == "leaver-check":
+        return leaver_check(db)  # noqa: F821
+    if id == "app-risk":
+        return app_risk(db)  # noqa: F821
+    raise not_found("unknown report")
+
+
+def pct(on_time: int, with_sla: int):
+    if with_sla == 0:
+        return None
+    return rround(on_time / with_sla * 100.0)
+
+
+def median_cell(m: float | None):
+    return None if m is None else rround(m)
+
+
+def team_summary(global_agg: tuple) -> str:
+    """One-sentence summary for team-performance. The on-time clause exists
+    only when the denominator does: solved tickets carrying an
+    `sla_due_at` (`with_sla`) — when none do, `pct` is Null (the column
+    renders "–") and the summary must say there is no on-time data,
+    never "0% on time" (that read as every ticket late)."""
+    solved, _median, with_sla, on_time = global_agg
+    if solved == 0:
+        return "No tickets were solved in this period."
+    solved_phrase = plural(solved, "ticket", "tickets")
+    if with_sla == 0:
+        return f"{solved_phrase} solved, with no on-time data."
+    p = pct(on_time, with_sla)
+    return f"{solved_phrase} solved, {0 if p is None else p}% on time."

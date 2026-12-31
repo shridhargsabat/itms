@@ -8,7 +8,7 @@ fresh identities keep the assertions absolute).
 import hashlib
 import uuid
 
-from itms.routes.reports import money_str
+from itms.routes.reports import money_str, parse_days, team_summary
 from itms.util import format_money
 
 URL = "/api/v1/reports"
@@ -82,3 +82,42 @@ def test_money_str_is_inr_en_in_never_usd():
     # Explicit currencies via the shared formatter money_str delegates to.
     assert format_money(1234567.0, "USD") == "$1,234,567"
     assert format_money(1234567.0, "EUR") == "EUR 12,34,567"
+
+
+def test_team_summary_never_claims_zero_percent_without_sla_data():
+    # (solved, median, with_sla, on_time) -> summary. The audit case:
+    # 1 solved ticket with no sla_due_at — column is Null ("–"), so
+    # the banner must say "no on-time data", not "0% on time".
+    cases = [
+        ((0, None, 0, 0), "No tickets were solved in this period."),
+        ((1, 2.0, 0, 0), "1 ticket solved, with no on-time data."),
+        ((3, 2.0, 0, 0), "3 tickets solved, with no on-time data."),
+        ((1, 2.0, 1, 1), "1 ticket solved, 100% on time."),
+        ((4, 2.0, 4, 1), "4 tickets solved, 25% on time."),
+    ]
+    for agg, expected in cases:
+        assert team_summary(agg) == expected, f"agg: {agg!r}"
+    # And a genuine 0% (denominator present, none on time) still reads 0%.
+    assert team_summary((2, None, 2, 0)) == "2 tickets solved, 0% on time."
+
+
+def test_b3_parse_days_and_error_ordering(client, as_):
+    from itms.errors import AppError
+
+    assert parse_days(None) == 28
+    assert parse_days("7") == 7
+    assert parse_days("28") == 28
+    for bad in ("3", "0", "31", "abc", ""):
+        try:
+            parse_days(bad)
+        except AppError as e:
+            assert e.status == 422, f"days={bad!r}"
+            assert e.message == "days must be one of: 7, 28"
+        else:
+            raise AssertionError(f"days={bad!r} should have raised")
+    # Unknown id → 404 before the days parse (bad days must not mask it).
+    r = client.get(f"{URL}/nope", headers=as_("agent"), params={"days": "99"})
+    assert (r.status_code, r.json()) == (404, {"error": "unknown report"})
+    # Known id + invalid days → 422.
+    r = client.get(f"{URL}/team-performance", headers=as_("agent"), params={"days": "99"})
+    assert (r.status_code, r.json()) == (422, {"error": "days must be one of: 7, 28"})

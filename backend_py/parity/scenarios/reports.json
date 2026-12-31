@@ -10,6 +10,13 @@
     {"name": "repeat agent ticket_type request", "as": "agent", "method": "GET", "path": "/api/v1/reports/repeat-incidents?ticket_type=REQUEST", "expect": 200},
     {"name": "repeat agent ticket_type ALL", "as": "agent", "method": "GET", "path": "/api/v1/reports/repeat-incidents?ticket_type=ALL", "expect": 200},
     {"name": "repeat bad days", "as": "emp", "method": "GET", "path": "/api/v1/reports/repeat-incidents?days=abc", "expect": 400},
-    {"name": "repeat wrong method", "as": "emp", "method": "POST", "path": "/api/v1/reports/repeat-incidents", "json": {}, "expect": 405}
+    {"name": "repeat wrong method", "as": "emp", "method": "POST", "path": "/api/v1/reports/repeat-incidents", "json": {}, "expect": 405},
+    {"name": "report unauth", "method": "GET", "path": "/api/v1/reports/asset-register", "expect": 401},
+    {"name": "report emp forbidden", "as": "emp", "method": "GET", "path": "/api/v1/reports/asset-register", "expect": 403},
+    {"name": "report unknown 404", "as": "agent", "method": "GET", "path": "/api/v1/reports/nope", "expect": 404},
+    {"name": "report unknown bad days still 404", "as": "agent", "method": "GET", "path": "/api/v1/reports/nope?days=99", "expect": 404},
+    {"name": "report known bad days 422", "as": "agent", "method": "GET", "path": "/api/v1/reports/team-performance?days=99", "expect": 422},
+    {"name": "report bad days empty 422", "as": "agent", "method": "GET", "path": "/api/v1/reports/team-performance?days=", "expect": 422},
+    {"name": "report wrong method", "as": "agent", "method": "POST", "path": "/api/v1/reports/team-performance", "json": {}, "expect": 405}
   ]
 }
