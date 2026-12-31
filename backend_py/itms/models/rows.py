@@ -76,13 +76,13 @@ class Asset(BaseModel):
     category: str
     serial_number: str
     status: str
-    assigned_to_user_id: uuid.UUID | None = None
+    assigned_to_user_id: uuid.UUID | None
     specs: Any
-    purchase_date: date | None = None
-    warranty_expiry: date | None = None
-    unit_cost: float | None = None
+    purchase_date: date | None
+    warranty_expiry: date | None
+    unit_cost: float | None
     currency: str
-    expected_eol: date | None = None
+    expected_eol: date | None
     created_at: datetime
     updated_at: datetime
     assigned_user_name: str | None = None
@@ -96,11 +96,11 @@ class Asset(BaseModel):
 class AssetDocument(BaseModel):
     # storage_path is skip_serializing in Rust — omitted, never sent.
     id: uuid.UUID
-    asset_id: uuid.UUID | None = None
+    asset_id: uuid.UUID | None
     filename: str
     content_type: str
     size_bytes: I64
-    uploaded_by: uuid.UUID | None = None
+    uploaded_by: uuid.UUID | None
     created_at: datetime
 
 
@@ -114,8 +114,8 @@ class Ticket(BaseModel):
     status: str
     source: str
     requester_id: uuid.UUID
-    assignee_id: uuid.UUID | None = None
-    asset_id: uuid.UUID | None = None
+    assignee_id: uuid.UUID | None
+    asset_id: uuid.UUID | None
     license_id: uuid.UUID | None = None
     created_at: datetime
     updated_at: datetime
@@ -137,7 +137,7 @@ class CiRelationship(BaseModel):
 
 class AuditLogEntry(BaseModel):
     id: uuid.UUID
-    actor_id: uuid.UUID | None = None
+    actor_id: uuid.UUID | None
     action: str
     target_type: str
     target_id: uuid.UUID
@@ -194,10 +194,10 @@ class VelocityResponse(BaseModel):
 class LifecycleEvent(BaseModel):
     id: uuid.UUID
     asset_id: uuid.UUID
-    from_status: str | None = None
+    from_status: str | None
     to_status: str
-    actor_id: uuid.UUID | None = None
-    note: str | None = None
+    actor_id: uuid.UUID | None
+    note: str | None
     created_at: datetime
     actor_name: str | None = None
 
@@ -207,8 +207,8 @@ class WarrantyAlert(BaseModel):
     asset_tag: str
     name: str
     status: str
-    warranty_expiry: date | None = None
-    days_left: I64 | None = None
+    warranty_expiry: date | None
+    days_left: I64 | None
 
 
 class TopologyNode(BaseModel):
@@ -250,10 +250,10 @@ class OnboardingEvent(BaseModel):
     event_type: str
     person_name: str
     person_email: str
-    start_date: date | None = None
-    notes: str | None = None
+    start_date: date | None
+    notes: str | None
     status: str
-    created_by: uuid.UUID | None = None
+    created_by: uuid.UUID | None
     created_at: datetime
     updated_at: datetime
     total_tasks: I64 = 0
@@ -266,13 +266,13 @@ class OnboardingTask(BaseModel):
     event_id: uuid.UUID
     title: str
     category: str
-    due_date: date | None = None
+    due_date: date | None
     status: str
-    asset_id: uuid.UUID | None = None
+    asset_id: uuid.UUID | None
     license_id: uuid.UUID | None = None
-    note: str | None = None
-    completed_by: uuid.UUID | None = None
-    completed_at: datetime | None = None
+    note: str | None
+    completed_by: uuid.UUID | None
+    completed_at: datetime | None
     created_at: datetime
     asset_tag: str | None = None
 
@@ -281,7 +281,7 @@ class CatalogItem(BaseModel):
     id: uuid.UUID
     code: str
     name: str
-    description: str | None = None
+    description: str | None
     category: str
     approval_required: bool
     form_fields: Any
@@ -300,9 +300,9 @@ class ServiceRequest(BaseModel):
     details: Any
     priority: str
     status: str
-    assignee_id: uuid.UUID | None = None
-    approved_by: uuid.UUID | None = None
-    approved_at: datetime | None = None
+    assignee_id: uuid.UUID | None
+    approved_by: uuid.UUID | None
+    approved_at: datetime | None
     created_at: datetime
     updated_at: datetime
     requester_name: str | None = None
@@ -314,16 +314,16 @@ class ServiceRequest(BaseModel):
 class License(BaseModel):
     id: uuid.UUID
     name: str
-    vendor: str | None = None
+    vendor: str | None
     license_type: str
     seats_total: I32
     seats_used: I64
-    cost_per_seat: float | None = None
-    cost_total: float | None = None
+    cost_per_seat: float | None
+    cost_total: float | None
     currency: str
-    expiry_date: date | None = None
-    renewal_cost: float | None = None
-    notes: str | None = None
+    expiry_date: date | None
+    renewal_cost: float | None
+    notes: str | None
     active: bool
     created_at: datetime
     updated_at: datetime
@@ -334,7 +334,7 @@ class LicenseAllocation(BaseModel):
     license_id: uuid.UUID
     user_id: uuid.UUID
     assigned_at: datetime
-    revoked_at: datetime | None = None
+    revoked_at: datetime | None
     user_name: str | None = None
     user_email: str | None = None
 
@@ -355,7 +355,7 @@ class TicketAttachment(BaseModel):
     ticket_id: uuid.UUID
     uploader_id: uuid.UUID
     file_name: str
-    content_type: str | None = None
+    content_type: str | None
     size_bytes: I64
     storage_key: str
     created_at: datetime
@@ -368,9 +368,9 @@ class Notification(BaseModel):
     kind: str
     title: str
     body: str
-    ref_type: str | None = None
-    ref_id: uuid.UUID | None = None
-    read_at: datetime | None = None
+    ref_type: str | None
+    ref_id: uuid.UUID | None
+    read_at: datetime | None
     created_at: datetime
 
 
@@ -396,11 +396,11 @@ class LocationWithCount(BaseModel):
 class AssetMove(BaseModel):
     id: uuid.UUID
     asset_id: uuid.UUID
-    from_location_id: uuid.UUID | None = None
-    to_location_id: uuid.UUID | None = None
+    from_location_id: uuid.UUID | None
+    to_location_id: uuid.UUID | None
     from_location_name: str | None = None
     to_location_name: str | None = None
-    actor_id: uuid.UUID | None = None
+    actor_id: uuid.UUID | None
     actor_name: str | None = None
     note: str
     created_at: datetime

@@ -10,6 +10,8 @@ import json
 import uuid
 from datetime import UTC, date, datetime
 
+import pytest
+
 from itms.models.requests import (
     AssignAssetRequest,
     CreateAssetRequest,
@@ -21,8 +23,8 @@ from itms.models.requests import (
     UpdateTaskRequest,
     normalize_currency_code,
 )
-from itms.models.rows import AssetDocument
-from itms.wire import dumps
+from itms.models.rows import Asset, AssetDocument
+from itms.wire import dumps, project
 
 
 def _parse(model, payload: dict):
@@ -146,3 +148,43 @@ def test_normalize_currency_code():
     assert normalize_currency_code("US") is None
     assert normalize_currency_code("US1") is None
     assert normalize_currency_code("") is None
+
+
+def _asset_row(**overrides):
+    row = {
+        "id": uuid.UUID(int=1),
+        "asset_tag": "AST-1",
+        "name": "Laptop",
+        "category": "LAPTOP",
+        "serial_number": "SN1",
+        "status": "IN_STOCK",
+        "assigned_to_user_id": None,
+        "specs": {},
+        "purchase_date": None,
+        "warranty_expiry": None,
+        "unit_cost": None,
+        "currency": "INR",
+        "expected_eol": None,
+        "created_at": datetime(2026, 1, 1, tzinfo=UTC),
+        "updated_at": datetime(2026, 1, 1, tzinfo=UTC),
+    }
+    row.update(overrides)
+    return row
+
+
+def test_project_raises_on_missing_required_nullable_column():
+    # assigned_to_user_id is plain Option in Rust (no #[sqlx(default)]):
+    # sqlx errors on a missing column, so project() must raise, not fill None.
+    row = _asset_row()
+    del row["assigned_to_user_id"]
+    with pytest.raises(KeyError, match=r"Asset\.assigned_to_user_id not selected"):
+        project(Asset, row)
+
+
+def test_project_defaults_sqlx_default_columns():
+    # vendor_id carries #[sqlx(default)] in Rust: absent column defaults to None.
+    out = project(Asset, _asset_row())
+    assert out["vendor_id"] is None
+    assert out["assigned_user_name"] is None
+    # Present-but-null required-nullable column still projects as None.
+    assert out["assigned_to_user_id"] is None
