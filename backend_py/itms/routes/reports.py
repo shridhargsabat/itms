@@ -218,7 +218,7 @@ def report_by_id(id: str, params: ReportParams = query(ReportParams), db: Db = D
 def run_report(db: Db, id: str, days: int):
     # Report bodies are appended below, one per slice (298-805).
     if id == "team-performance":
-        return team_performance(db, days)  # noqa: F821
+        return team_performance(db, days)
     if id == "problem-types":
         return problem_types(db, days)  # noqa: F821
     if id == "asset-register":
@@ -258,3 +258,64 @@ def team_summary(global_agg: tuple) -> str:
         return f"{solved_phrase} solved, with no on-time data."
     p = pct(on_time, with_sla)
     return f"{solved_phrase} solved, {0 if p is None else p}% on time."
+
+
+def team_performance(db: Db, days: int):
+    # Staff-tier users via the roles tier module (cache + legacy fallback),
+    # never a literal role string in SQL.
+    users = db.fetch_all("SELECT id, name, role FROM users WHERE active ORDER BY name ASC, id ASC")
+    staff = [(u["id"], u["name"]) for u in users if role_tiers.is_staff(u["role"])]
+
+    agg_rows = db.fetch_all(
+        f"{SOLVED_CTE} "
+        "SELECT assignee_id, COUNT(*)::int8 AS solved, "
+        "percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (resolved_at - ticket_created)) / 3600.0) AS median_hours, "
+        "(COUNT(*) FILTER (WHERE sla_due_at IS NOT NULL))::int8 AS with_sla, "
+        "(COUNT(*) FILTER (WHERE sla_due_at IS NOT NULL AND resolved_at <= sla_due_at))::int8 AS on_time "
+        "FROM solved WHERE assignee_id IS NOT NULL GROUP BY assignee_id",
+        days)
+    agg_by_id = {r["assignee_id"]: r for r in agg_rows}
+
+    open_rows = db.fetch_all(
+        "SELECT assignee_id, COUNT(*)::int8 AS c FROM tickets "
+        "WHERE status NOT IN ('RESOLVED', 'CLOSED') AND assignee_id IS NOT NULL "
+        "GROUP BY assignee_id")
+    open_by_id = {r["assignee_id"]: r["c"] for r in open_rows}
+
+    g = db.fetch_one(
+        f"{SOLVED_CTE} "
+        "SELECT COUNT(*)::int8 AS solved, "
+        "percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (resolved_at - ticket_created)) / 3600.0) AS median_hours, "
+        "(COUNT(*) FILTER (WHERE sla_due_at IS NOT NULL))::int8 AS with_sla, "
+        "(COUNT(*) FILTER (WHERE sla_due_at IS NOT NULL AND resolved_at <= sla_due_at))::int8 AS on_time "
+        "FROM solved",
+        days)
+    global_agg = (g["solved"], g["median_hours"], g["with_sla"], g["on_time"])
+
+    rows = []
+    for uid, name in staff:
+        agg = agg_by_id.get(uid)
+        if agg is None:
+            solved, med, with_sla, on_time = 0, None, 0, 0
+        else:
+            solved, med, with_sla, on_time = agg["solved"], agg["median_hours"], agg["with_sla"], agg["on_time"]
+        rows.append([
+            name,
+            solved,
+            median_cell(med),
+            pct(on_time, with_sla),
+            open_by_id.get(uid, 0),
+        ])
+
+    summary = team_summary(global_agg)
+    return (
+        [
+            col("Agent", "text"),
+            col("Solved", "number"),
+            col("Typical hours to solve (median)", "number"),
+            col("Solved on time", "percent"),
+            col("Open now", "number"),
+        ],
+        rows,
+        summary,
+    )

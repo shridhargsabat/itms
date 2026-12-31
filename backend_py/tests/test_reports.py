@@ -8,6 +8,7 @@ fresh identities keep the assertions absolute).
 import hashlib
 import uuid
 
+from itms.db import jsonb
 from itms.routes.reports import money_str, parse_days, team_summary
 from itms.util import format_money
 
@@ -121,3 +122,104 @@ def test_b3_parse_days_and_error_ordering(client, as_):
     # Known id + invalid days → 422.
     r = client.get(f"{URL}/team-performance", headers=as_("agent"), params={"days": "99"})
     assert (r.status_code, r.json()) == (422, {"error": "days must be one of: 7, 28"})
+
+
+def _b3_call(client, as_, report_id, days=None):
+    params = {} if days is None else {"days": days}
+    r = client.get(f"{URL}/{report_id}", headers=as_("agent"), params=params)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _b3_find(resp, idx, needle):
+    for row in resp["rows"]:
+        if row[idx] == needle:
+            return row
+    raise AssertionError(f"row with {needle!r} at col {idx} must exist")
+
+
+def _day_first(offset_days=0):
+    from datetime import UTC, datetime, timedelta
+
+    return (datetime.now(UTC).date() + timedelta(days=offset_days)).strftime("%-d %b %Y")
+
+
+def test_b3_reports_suite_rules(client, db, as_):
+    marker = uuid.uuid4().hex
+
+    # ── users
+    def mk_user(name, email, role):
+        return db.scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) "
+            "VALUES ($1, $2, $3, 'IT', 'test-hash', TRUE) RETURNING id",
+            name, email, role)
+
+    agent_name = f"B3 Agent {marker}"
+    agent = mk_user(agent_name, f"b3-agent-{marker}@example.com", "AGENT")
+    emp_name = f"B3 Emp {marker}"
+    employee = mk_user(emp_name, f"b3-emp-{marker}@example.com", "EMPLOYEE")
+
+    # ── tickets (CHANGE): t1 on-time 8h, t2 late 16h (+RESOLVED→CLOSED
+    # decoy audit), t3 open+overdue, t4 old solved decoy (40d out).
+    ticket_ids = []
+    for suffix, status, sla_expr, created_expr in [
+        ("1", "RESOLVED", "NOW() + INTERVAL '5 hours'", "NOW() - INTERVAL '10 hours'"),
+        ("2", "RESOLVED", "NOW() - INTERVAL '30 hours'", "NOW() - INTERVAL '20 hours'"),
+        ("3", "OPEN", "NOW() - INTERVAL '30 minutes'", "NOW() - INTERVAL '1 hour'"),
+        ("4", "RESOLVED", "NOW() - INTERVAL '38 days'", "NOW() - INTERVAL '40 days'"),
+    ]:
+        tid = db.scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, "
+            f"assignee_id, ticket_type, status, sla_due_at, created_at) "
+            f"VALUES ($1, $2, 'd', $3, $4, 'CHANGE', '{status}', {sla_expr}, {created_expr}) RETURNING id",
+            f"INCB3{marker}{suffix}", f"B3 ticket {marker} {suffix}", employee, agent)
+        ticket_ids.append(tid)
+    for tid, diff, ago in [
+        (ticket_ids[0], {"from": "OPEN", "to": "RESOLVED"}, "NOW() - INTERVAL '2 hours'"),
+        (ticket_ids[1], {"from": "OPEN", "to": "RESOLVED"}, "NOW() - INTERVAL '4 hours'"),
+        (ticket_ids[1], {"from": "RESOLVED", "to": "CLOSED"}, "NOW() - INTERVAL '3 hours'"),
+        (ticket_ids[3], {"from": "OPEN", "to": "RESOLVED"}, "NOW() - INTERVAL '39 days'"),
+    ]:
+        db.execute(
+            "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff, created_at) "
+            f"VALUES ($1, 'TICKET_STATUS', 'ticket', $2, $3, {ago})",
+            agent, tid, jsonb(diff))
+
+    # ══ team-performance ══
+    tp = _b3_call(client, as_, "team-performance", "28")
+    assert tp["id"] == "team-performance"
+    assert tp["title"] == "Team performance"
+    assert tp["group"] == "Tickets"
+    assert tp["dated"] is True
+    # Day-first en-GB date (R21/D24): "up to 30 Dec 2026", never
+    # month-first "Dec 30, 2026" (+1d covers a midnight-boundary run).
+    assert tp["generated_for"] in (
+        f"Last 28 days, up to {_day_first(0)}", f"Last 28 days, up to {_day_first(1)}"), tp["generated_for"]
+    col_names = [(c["name"], c["type"]) for c in tp["columns"]]
+    assert col_names == [
+        ("Agent", "text"),
+        ("Solved", "number"),
+        ("Typical hours to solve (median)", "number"),
+        ("Solved on time", "percent"),
+        ("Open now", "number"),
+    ]
+    my_row = _b3_find(tp, 0, agent_name)
+    assert my_row == [agent_name, 2, 12, 50, 1], \
+        "8h on-time + 16h late (RESOLVED→CLOSED decoy and 40d decoy excluded), 1 open"
+    assert all(r[0] != emp_name for r in tp["rows"]), "employee-tier user must not appear"
+    assert "% on time." in tp["summary"], tp["summary"]
+    # 7d window still contains the recent seeds; the 40d decoy stays out.
+    tp7 = _b3_call(client, as_, "team-performance", "7")
+    assert _b3_find(tp7, 0, agent_name)[1] == 2
+    assert tp7["generated_for"] in (
+        f"Last 7 days, up to {_day_first(0)}", f"Last 7 days, up to {_day_first(1)}"), tp7["generated_for"]
+
+    # ── cleanup (marker-scoped)
+    db.execute("DELETE FROM audit_logs WHERE target_id IN "
+               "(SELECT id FROM tickets WHERE ticket_number LIKE $1)", f"%{marker}%")
+    db.execute("DELETE FROM tickets WHERE ticket_number LIKE $1", f"%{marker}%")
+    db.execute("DELETE FROM onboarding_events WHERE person_email LIKE $1", f"%{marker}%")
+    db.execute("DELETE FROM licenses WHERE name LIKE $1", f"%{marker}%")
+    db.execute("DELETE FROM assets WHERE asset_tag LIKE $1", f"%{marker}%")
+    db.execute("DELETE FROM discovered_apps WHERE name LIKE $1", f"%{marker}%")
+    db.execute("DELETE FROM users WHERE email LIKE $1", f"%{marker}%")

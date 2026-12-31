@@ -1,6 +1,10 @@
 {
   "setup_sql": [
-    "INSERT INTO tickets (ticket_number, title, description, requester_id, ticket_type, status) VALUES ('INC-B09A0', 'b09 shared title', 'd', '00000000-0000-0000-0000-0000000000a3', 'INCIDENT', 'OPEN'), ('INC-B09A1', 'B09 Shared Title ', 'd', '00000000-0000-0000-0000-0000000000a3', 'INCIDENT', 'CLOSED'), ('INC-B09B0', 'b09 other title', 'd', '00000000-0000-0000-0000-0000000000a4', 'INCIDENT', 'OPEN'), ('INC-B09B1', 'b09 other title', 'd', '00000000-0000-0000-0000-0000000000a4', 'SERVICE_REQUEST', 'OPEN'), ('INC-B09C0', 'b09 solo title', 'd', '00000000-0000-0000-0000-0000000000a3', 'CHANGE', 'OPEN')"
+    "INSERT INTO tickets (ticket_number, title, description, requester_id, ticket_type, status) VALUES ('INC-B09A0', 'b09 shared title', 'd', '00000000-0000-0000-0000-0000000000a3', 'INCIDENT', 'OPEN'), ('INC-B09A1', 'B09 Shared Title ', 'd', '00000000-0000-0000-0000-0000000000a3', 'INCIDENT', 'CLOSED'), ('INC-B09B0', 'b09 other title', 'd', '00000000-0000-0000-0000-0000000000a4', 'INCIDENT', 'OPEN'), ('INC-B09B1', 'b09 other title', 'd', '00000000-0000-0000-0000-0000000000a4', 'SERVICE_REQUEST', 'OPEN'), ('INC-B09C0', 'b09 solo title', 'd', '00000000-0000-0000-0000-0000000000a3', 'CHANGE', 'OPEN')",
+    "INSERT INTO tickets (ticket_number, title, description, requester_id, assignee_id, ticket_type, status, sla_due_at, created_at) VALUES ('INC-B09T1', 'b09 solved ontime', 'd', '00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000a2', 'CHANGE', 'RESOLVED', NOW() + INTERVAL '5 hours', NOW() - INTERVAL '10 hours'), ('INC-B09T2', 'b09 solved late', 'd', '00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000a2', 'CHANGE', 'RESOLVED', NOW() - INTERVAL '30 hours', NOW() - INTERVAL '20 hours'), ('INC-B09T3', 'b09 open overdue', 'd', '00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000a2', 'CHANGE', 'OPEN', NOW() - INTERVAL '30 minutes', NOW() - INTERVAL '1 hour')",
+    "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff, created_at) SELECT '00000000-0000-0000-0000-0000000000a2', 'TICKET_STATUS', 'ticket', id, '{\"from\":\"OPEN\",\"to\":\"RESOLVED\"}'::jsonb, NOW() - INTERVAL '2 hours' FROM tickets WHERE ticket_number = 'INC-B09T1'",
+    "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff, created_at) SELECT '00000000-0000-0000-0000-0000000000a2', 'TICKET_STATUS', 'ticket', id, '{\"from\":\"OPEN\",\"to\":\"RESOLVED\"}'::jsonb, NOW() - INTERVAL '4 hours' FROM tickets WHERE ticket_number = 'INC-B09T2'",
+    "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff, created_at) SELECT '00000000-0000-0000-0000-0000000000a2', 'TICKET_STATUS', 'ticket', id, '{\"from\":\"RESOLVED\",\"to\":\"CLOSED\"}'::jsonb, NOW() - INTERVAL '3 hours' FROM tickets WHERE ticket_number = 'INC-B09T2'"
   ],
   "steps": [
     {"name": "repeat unauth", "method": "GET", "path": "/api/v1/reports/repeat-incidents", "expect": 401},
@@ -17,6 +21,9 @@
     {"name": "report unknown bad days still 404", "as": "agent", "method": "GET", "path": "/api/v1/reports/nope?days=99", "expect": 404},
     {"name": "report known bad days 422", "as": "agent", "method": "GET", "path": "/api/v1/reports/team-performance?days=99", "expect": 422},
     {"name": "report bad days empty 422", "as": "agent", "method": "GET", "path": "/api/v1/reports/team-performance?days=", "expect": 422},
-    {"name": "report wrong method", "as": "agent", "method": "POST", "path": "/api/v1/reports/team-performance", "json": {}, "expect": 405}
+    {"name": "report wrong method", "as": "agent", "method": "POST", "path": "/api/v1/reports/team-performance", "json": {}, "expect": 405},
+    {"name": "team-performance ok", "as": "agent", "method": "GET", "path": "/api/v1/reports/team-performance?days=28", "expect": 200},
+    {"name": "team-performance 7d", "as": "agent", "method": "GET", "path": "/api/v1/reports/team-performance?days=7", "expect": 200},
+    {"name": "team-performance admin", "as": "admin", "method": "GET", "path": "/api/v1/reports/team-performance", "expect": 200}
   ]
 }
