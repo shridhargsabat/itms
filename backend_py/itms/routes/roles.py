@@ -5,12 +5,13 @@ import uuid
 import psycopg
 from fastapi import APIRouter
 from pydantic import BaseModel
+from starlette.responses import Response
 
 from itms import role_tiers
 from itms.app import Mount
 from itms.auth_ctx import ADMIN, ME, Principal
 from itms.db import DB, Db
-from itms.errors import AppError
+from itms.errors import AppError, not_found
 from itms.util import audit
 from itms.wire import I64, In, JsonOut, json_body, project
 
@@ -36,6 +37,13 @@ class CreateRole(In):
     name: str
     description: str | None = None
     tier: str
+
+
+class UpdateRole(In):
+    name: str | None = None
+    description: str | None = None
+    tier: str | None = None
+    active: bool | None = None
 
 
 router = APIRouter()
@@ -68,6 +76,10 @@ def role_audit_id(code: str) -> uuid.UUID:
 
 def _fetch_role(db: Db, code: str) -> dict | None:
     return db.fetch_optional(f"{ROLE_SELECT} WHERE r.code = $1", code)
+
+
+def _assigned_error(user_count: int) -> AppError:
+    return AppError(409, f"role is assigned to {user_count} users — reassign them first")
 
 
 @router.get("")
@@ -107,3 +119,61 @@ def create_role(me: Principal = ME, body: CreateRole = json_body(CreateRole), db
                               "description": row["description"], "tier": row["tier"]}})
     role_tiers.refresh(db)
     return JsonOut(project(RoleRow, row), 201)
+
+
+@router.patch("/{code}", dependencies=[ADMIN])
+def update_role(code: str, me: Principal = ME, body: UpdateRole = json_body(UpdateRole), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    existing = _fetch_role(db, code)
+    if existing is None:
+        raise not_found("role not found")
+    if body.name is not None and (not body.name.strip() or len(body.name.strip()) > 100):
+        raise AppError(400, "name must be non-empty and at most 100 characters")
+    if body.description is not None and len(body.description.strip()) > 500:
+        raise AppError(400, "description must be at most 500 characters")
+    if body.tier is not None and not valid_tier(body.tier):
+        raise AppError(400, "tier must be admin, staff or requester")
+
+    if existing["is_system"]:
+        if body.tier is not None and body.tier != existing["tier"]:
+            raise AppError(400, "tier of a built-in role cannot be changed")
+        if body.active is False:
+            raise AppError(400, "built-in roles cannot be deactivated")
+    elif body.active is False and existing["user_count"] > 0:
+        raise _assigned_error(existing["user_count"])
+
+    def _trimmed(v: str | None) -> str | None:
+        return v.strip() if v is not None else None
+
+    row = db.fetch_optional(
+        "UPDATE roles SET name = COALESCE($1, name), description = COALESCE($2, description), "
+        "tier = COALESCE($3, tier), active = COALESCE($4, active), updated_at = NOW() "
+        "WHERE code = $5 RETURNING code, name, description, tier, is_system, active, "
+        "(SELECT count(*)::bigint FROM users u WHERE u.role = roles.code) AS user_count",
+        _trimmed(body.name), _trimmed(body.description), body.tier, body.active, code)
+    if row is None:
+        raise not_found("role not found")
+    audit(db, me.id, "ROLE_UPDATE", "role", role_audit_id(code),
+          {"old": {"code": existing["code"], "name": existing["name"],
+                   "description": existing["description"], "tier": existing["tier"],
+                   "active": existing["active"]},
+           "new": {"code": row["code"], "name": row["name"], "description": row["description"],
+                   "tier": row["tier"], "active": row["active"]}})
+    role_tiers.refresh(db)
+    return JsonOut(project(RoleRow, row))
+
+
+@router.delete("/{code}", dependencies=[ADMIN])
+def delete_role(code: str, me: Principal = ME, db: Db = DB):
+    existing = _fetch_role(db, code)
+    if existing is None:
+        raise not_found("role not found")
+    if existing["is_system"]:
+        raise AppError(409, "built-in role cannot be deleted")
+    if existing["user_count"] > 0:
+        raise _assigned_error(existing["user_count"])
+    db.execute("DELETE FROM roles WHERE code = $1", code)
+    audit(db, me.id, "ROLE_DELETE", "role", role_audit_id(code),
+          {"old": {"code": existing["code"], "name": existing["name"], "tier": existing["tier"]},
+           "new": {}})
+    role_tiers.refresh(db)
+    return Response(status_code=204)

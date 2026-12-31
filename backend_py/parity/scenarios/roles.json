@@ -138,6 +138,181 @@
         "tier": "staff"
       },
       "expect": 409
+    },
+    {
+      "name": "cookie no origin",
+      "cookie_as": "admin",
+      "method": "PATCH",
+      "path": "/api/v1/roles/OPS_LEAD",
+      "json": {},
+      "expect": 403
+    },
+    {
+      "name": "patch unauth",
+      "method": "PATCH",
+      "path": "/api/v1/roles/OPS_LEAD",
+      "json": {},
+      "expect": 401
+    },
+    {
+      "name": "patch emp",
+      "as": "emp",
+      "method": "PATCH",
+      "path": "/api/v1/roles/OPS_LEAD",
+      "json": {
+        "name": "X"
+      },
+      "expect": 403
+    },
+    {
+      "name": "patch malformed",
+      "as": "admin",
+      "method": "PATCH",
+      "path": "/api/v1/roles/OPS_LEAD",
+      "raw": "{",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "expect": 400
+    },
+    {
+      "name": "patch not found",
+      "as": "admin",
+      "method": "PATCH",
+      "path": "/api/v1/roles/NOPE99",
+      "json": {
+        "name": "X"
+      },
+      "expect": 404
+    },
+    {
+      "name": "patch blank name",
+      "as": "admin",
+      "method": "PATCH",
+      "path": "/api/v1/roles/OPS_LEAD",
+      "json": {
+        "name": "  "
+      },
+      "expect": 400
+    },
+    {
+      "name": "patch long description",
+      "as": "admin",
+      "method": "PATCH",
+      "path": "/api/v1/roles/OPS_LEAD",
+      "json": {
+        "description": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      },
+      "expect": 400
+    },
+    {
+      "name": "patch bad tier",
+      "as": "admin",
+      "method": "PATCH",
+      "path": "/api/v1/roles/OPS_LEAD",
+      "json": {
+        "tier": "superadmin"
+      },
+      "expect": 400
+    },
+    {
+      "name": "patch builtin tier change",
+      "as": "admin",
+      "method": "PATCH",
+      "path": "/api/v1/roles/AGENT",
+      "json": {
+        "tier": "admin"
+      },
+      "expect": 400
+    },
+    {
+      "name": "patch builtin deactivate",
+      "as": "admin",
+      "method": "PATCH",
+      "path": "/api/v1/roles/AGENT",
+      "json": {
+        "active": false
+      },
+      "expect": 400
+    },
+    {
+      "name": "patch builtin same tier",
+      "as": "admin",
+      "method": "PATCH",
+      "path": "/api/v1/roles/AGENT",
+      "json": {
+        "tier": "staff"
+      },
+      "expect": 200
+    },
+    {
+      "name": "patch ok",
+      "as": "admin",
+      "method": "PATCH",
+      "path": "/api/v1/roles/OPS_LEAD",
+      "json": {
+        "name": " Ops Leads ",
+        "description": " Crew leads ",
+        "tier": "admin",
+        "active": true
+      },
+      "expect": 200
+    },
+    {
+      "name": "delete unauth",
+      "method": "DELETE",
+      "path": "/api/v1/roles/OPS_LEAD",
+      "expect": 401
+    },
+    {
+      "name": "delete emp",
+      "as": "emp",
+      "method": "DELETE",
+      "path": "/api/v1/roles/OPS_LEAD",
+      "expect": 403
+    },
+    {
+      "name": "delete builtin",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/roles/EMPLOYEE",
+      "expect": 409
+    },
+    {
+      "name": "delete not found",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/roles/NOPE99",
+      "expect": 404
+    },
+    {
+      "name": "delete ok",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/roles/OPS_LEAD",
+      "expect": 204
+    },
+    {
+      "name": "delete again",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/roles/OPS_LEAD",
+      "expect": 404
+    },
+    {
+      "name": "get single role",
+      "as": "admin",
+      "method": "GET",
+      "path": "/api/v1/roles/OPS_LEAD",
+      "expect": 405
+    },
+    {
+      "name": "wrong method",
+      "as": "admin",
+      "method": "PUT",
+      "path": "/api/v1/roles",
+      "json": {},
+      "expect": 405
     }
   ]
 }
