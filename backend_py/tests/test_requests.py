@@ -284,3 +284,91 @@ def test_pick_agent_least_loaded(db):
             pass
     finally:
         db.execute("DELETE FROM users WHERE id = $1", agent2)
+
+
+def _make_catalog(client, as_, **kw):
+    code = "MK" + uuid.uuid4().hex[:10].upper()
+    body = _catalog_body(code, **kw)
+    r = client.post(f"{URL}/catalog", headers=as_("admin"), json=body)
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_create_request_status_routing_and_validation(client, db, as_):
+    from datetime import UTC, datetime
+
+    needs_approval = _make_catalog(client, as_, approval_required=True)
+    auto = _make_catalog(client, as_, approval_required=False)
+    inactive = _make_catalog(client, as_, active=False)
+    r = client.post(URL, headers=as_("emp"), json={
+        "catalog_item_id": needs_approval["id"], "subject": "  New laptop please  ",
+        "priority": " high "})
+    assert r.status_code == 201, r.text
+    req = r.json()
+    year = datetime.now(UTC).year
+    assert req["request_number"].startswith(f"REQ-{year}-") and len(req["request_number"]) == 13
+    assert req["status"] == "SUBMITTED" and req["priority"] == "HIGH"
+    assert req["subject"] == "New laptop please" and req["details"] == {}
+    assert req["requester_id"] == str(EMP) and req["assignee_id"] == str(AGENT)
+    assert req["assignee_name"] == "Gus Agent" and req["catalog_name"] == needs_approval["name"]
+    assert req["requester_name"] is None and req["catalog_code"] is None
+    row = db.fetch_one("SELECT actor_id, action, diff FROM audit_logs WHERE target_id = $1",
+                       uuid.UUID(req["id"]))
+    assert row["action"] == "REQUEST_CREATE" and str(row["actor_id"]).endswith("a3")
+    assert row["diff"] == {"number": req["request_number"], "catalog": needs_approval["name"],
+                           "priority": "HIGH", "status": "SUBMITTED", "routed_to": str(AGENT)}
+    note = db.fetch_one("SELECT kind, title, body FROM notifications WHERE ref_id = $1",
+                        uuid.UUID(req["id"]))
+    assert note["kind"] == "REQUEST_ASSIGNED" and note["title"] == "New request: New laptop please"
+    # auto-approved catalog + default priority
+    r = client.post(URL, headers=as_("emp"), json={
+        "catalog_item_id": auto["id"], "subject": "Reset my password",
+        "details": {"system": "Email"}})
+    assert r.status_code == 201 and r.json()["status"] == "APPROVED"
+    assert r.json()["priority"] == "MEDIUM" and r.json()["details"] == {"system": "Email"}
+    # 404s: unknown and inactive catalog
+    for cid in (str(uuid.uuid4()), inactive["id"]):
+        r = client.post(URL, headers=as_("emp"), json={"catalog_item_id": cid, "subject": "x"})
+        assert (r.status_code, r.json()) == (404, {"error": "catalog item not found or inactive"})
+    r = client.post(URL, headers=as_("emp"), json={"catalog_item_id": auto["id"], "subject": "  "})
+    assert (r.status_code, r.json()) == (400, {"error": "subject is required"})
+    r = client.post(URL, headers=as_("emp"), json={
+        "catalog_item_id": auto["id"], "subject": "x", "priority": "bogus"})
+    assert (r.status_code, r.json()) == (400, {"error": "priority must be LOW, MEDIUM, HIGH or URGENT"})
+    assert client.post(URL, json={"catalog_item_id": auto["id"], "subject": "x"}).status_code == 401
+
+
+def test_create_request_catalog_required_fields(client, as_):
+    item = _make_catalog(client, as_, form_fields=[
+        {"key": "employee_name", "label": "Employee name", "required": True},
+        {"key": "justification", "label": "Justification", "required": True}])
+    r = client.post(URL, headers=as_("emp"), json={
+        "catalog_item_id": item["id"], "subject": "laptop",
+        "details": {"employee_name": "Ada"}})
+    assert (r.status_code, r.json()) == (400, {"error": "missing required catalog fields: Justification"})
+    r = client.post(URL, headers=as_("emp"), json={
+        "catalog_item_id": item["id"], "subject": "laptop",
+        "details": {"employee_name": "Ada", "justification": "new joiner"}})
+    assert r.status_code == 201
+
+
+def test_concurrent_creates_both_succeed_with_distinct_numbers(client, db, as_):
+    from concurrent.futures import ThreadPoolExecutor
+
+    item = _make_catalog(client, as_)
+    marker = uuid.uuid4().hex[:8]
+
+    def create(tag):
+        return client.post(URL, headers=as_("emp"), json={
+            "catalog_item_id": item["id"], "subject": f"ops16 {tag} {marker}"})
+
+    numbers = []
+    for round_ in range(5):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(create, [f"a-{round_}", f"b-{round_}"]))
+        for r in results:
+            assert r.status_code == 201, r.text
+        pair = [r.json()["request_number"] for r in results]
+        assert pair[0] != pair[1], f"round {round_}: concurrent creates must not share a number"
+        numbers.extend(pair)
+    assert len(set(numbers)) == 10

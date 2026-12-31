@@ -277,3 +277,68 @@ def validate_catalog_required(form_fields, details) -> None:
             missing.append(label if isinstance(label, str) and label.strip() else key)
     if missing:
         raise AppError(400, f"missing required catalog fields: {', '.join(missing)}")
+
+
+class CreateRequestInput(In):
+    catalog_item_id: uuid.UUID
+    subject: str
+    details: Any = None
+    priority: str = "MEDIUM"
+
+
+@router.post("")
+def create_request(me: Principal = ME, body: CreateRequestInput = json_body(CreateRequestInput),  # noqa: B008
+                   db: Db = DB):
+    catalog = db.fetch_optional(
+        "SELECT name, approval_required, form_fields FROM request_catalog_items "
+        "WHERE id = $1 AND active = TRUE", body.catalog_item_id)
+    if catalog is None:
+        raise not_found("catalog item not found or inactive")
+    subject = body.subject.strip()
+    if not subject:
+        raise AppError(400, "subject is required")
+    priority = body.priority.strip().upper()
+    if priority not in PRIORITIES:
+        raise AppError(400, "priority must be LOW, MEDIUM, HIGH or URGENT")
+    details = {} if body.details is None else body.details
+    validate_catalog_required(catalog["form_fields"], details)
+
+    agent = pick_agent(db)
+    year = str(datetime.now(UTC).year)
+    req_row = None
+    for attempt in range(10):
+        seq = db.scalar(
+            "SELECT COALESCE(MAX((substring(request_number FROM '([0-9]+)$'))::bigint), 0) + 1 "
+            "FROM service_requests WHERE request_number LIKE $1", f"REQ-{year}-%")
+        request_number = f"REQ-{year}-{seq + attempt:04d}"
+        inserted = db.fetch_optional(
+            "INSERT INTO service_requests "
+            "(request_number, catalog_item_id, requester_id, subject, details, priority, status, assignee_id) "
+            "VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7 THEN 'SUBMITTED' ELSE 'APPROVED' END, $8) "
+            "ON CONFLICT (request_number) DO NOTHING "
+            "RETURNING id, request_number, catalog_item_id, requester_id, subject, details, priority, status, "
+            "assignee_id, approved_by, approved_at, created_at, updated_at, "
+            "NULL::text AS requester_name, NULL::text AS assignee_name, "
+            "NULL::text AS catalog_name, NULL::text AS catalog_code",
+            request_number, body.catalog_item_id, me.id, subject, jsonb(details), priority,
+            catalog["approval_required"], agent)
+        if inserted is not None:
+            req_row = inserted
+            break
+        log.warning("request number collision, retrying")
+    if req_row is None:
+        raise AppError(500, "could not allocate a unique request number")
+    request_number = req_row["request_number"]
+
+    audit(db, me.id, "REQUEST_CREATE", "service_request", req_row["id"],
+          {"number": request_number, "catalog": catalog["name"], "priority": priority,
+           "status": req_row["status"],
+           "routed_to": "none" if agent is None else str(agent)})
+    if agent is not None:
+        notify(db, agent, "REQUEST_ASSIGNED", f"New request: {subject}",
+               f"{request_number} · {catalog['name']} · {priority} (assigned to you)",
+               "service_request", req_row["id"])
+    req_row["catalog_name"] = catalog["name"]
+    if agent is not None:
+        req_row["assignee_name"] = db.scalar("SELECT name FROM users WHERE id = $1", agent)
+    return JsonOut(project(ServiceRequest, req_row), 201)
