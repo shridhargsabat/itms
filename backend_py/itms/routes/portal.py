@@ -10,6 +10,7 @@ import uuid
 
 from fastapi import APIRouter
 
+from itms import role_tiers
 from itms.app import Mount
 from itms.auth_ctx import ME, Principal
 from itms.db import DB, Db
@@ -188,6 +189,75 @@ def portal_ticket_status(me: Principal = ME, id=uuid_path("id"), body: PortalTic
                f"{old_status.replace('_', ' ')} to {new_status.replace('_', ' ')}",
                "ticket", id)
     return JsonOut(updated)
+
+
+@router.get("/team")
+def team(me: Principal = ME, db: Db = DB):
+    department = db.scalar_optional("SELECT department FROM users WHERE id = $1", me.id)
+    if department is None:
+        raise not_found("user not found")
+    if department.strip():
+        colleague_rows = db.fetch_all(
+            "SELECT id, name, email, role, department FROM users "
+            "WHERE department = $1 AND id != $2 AND active = TRUE ORDER BY name",
+            department, me.id)
+    else:
+        colleague_rows = []
+    candidates = db.fetch_all(
+        "SELECT id, name, email, role, department FROM users WHERE active = TRUE ORDER BY name")
+    contact_rows = [r for r in candidates if role_tiers.is_staff(r["role"])]
+
+    role_names = {r["code"]: r["name"] for r in
+                  db.fetch_all("SELECT code, name FROM roles")}
+
+    def display_role(code):
+        return role_names.get(code, code)
+
+    person_ids = [r["id"] for r in [*colleague_rows, *contact_rows]]
+    sites = {}
+    if person_ids:
+        for row in db.fetch_all(
+                "SELECT a.assigned_to_user_id, "
+                "concat_ws(' / ', NULLIF(l.site, ''), NULLIF(l.building, ''), "
+                "NULLIF(l.floor, ''), NULLIF(l.room, '')) AS path "
+                "FROM assets a JOIN locations l ON l.id = a.location_id "
+                "WHERE a.assigned_to_user_id = ANY($1::uuid[]) AND a.status != 'RETIRED'",
+                person_ids):
+            path = row["path"]
+            if not path:
+                continue
+            uid = row["assigned_to_user_id"]
+            if uid not in sites:
+                sites[uid] = path
+            elif sites[uid] != path:
+                sites[uid] = None
+
+    emails = [r["email"].lower() for r in [*colleague_rows, *contact_rows]]
+    moves = {}
+    if emails:
+        for row in db.fetch_all(
+                "SELECT LOWER(person_email) AS email, event_type, start_date "
+                "FROM onboarding_events WHERE LOWER(person_email) = ANY($1::text[]) "
+                "ORDER BY CASE WHEN status = 'OPEN' THEN 0 ELSE 1 END, created_at DESC",
+                emails):
+            moves.setdefault(row["email"],
+                             {"kind": row["event_type"], "date": row["start_date"]})
+
+    colleagues = [{
+        "id": r["id"], "name": r["name"], "email": r["email"],
+        "department": r["department"], "role_code": r["role"],
+        "role": display_role(r["role"]),
+        "site": sites.get(r["id"]),
+        "next_move": moves.get(r["email"].lower()),
+    } for r in colleague_rows]
+    it_contacts = [{
+        "id": r["id"], "name": r["name"], "email": r["email"],
+        "role_code": r["role"], "role": display_role(r["role"]),
+        "site": sites.get(r["id"]),
+        "next_move": moves.get(r["email"].lower()),
+    } for r in contact_rows]
+    return JsonOut({"department": department, "colleagues": colleagues,
+                    "it_contacts": it_contacts})
 
 
 @router.get("/assets")

@@ -269,3 +269,50 @@ def test_grant_seat_allocates_resolves_comments_idempotent(client, db):
                          "AND author_id = $2", ticket, staff) == 1
     finally:
         cleanup(db, marker, [lic])
+
+
+def test_portal_team_scoping_and_tier_contacts(client, db):
+    marker = uuid.uuid4().hex
+    a = mk_user(db, marker, "a", department="ENG")
+    b = mk_user(db, marker, "b", department="ENG")
+    c = mk_user(db, marker, "c", department="HR")
+    staff = mk_user(db, marker, "staff", role="AGENT", department="HR")
+    admin = mk_user(db, marker, "admin", role="ADMIN", department="IT")
+    inactive_staff = mk_user(db, marker, "idead", role="AGENT", department="ENG", active=False)
+    ha = mk_session(db, a, marker, "a")
+    loc1 = db.scalar("INSERT INTO locations (site, building) VALUES ($1, 'B1') RETURNING id",
+                     f"F12Site-{marker}")
+    loc2 = db.scalar("INSERT INTO locations (site, building) VALUES ($1, 'B2') RETURNING id",
+                     f"F12Other-{marker}")
+    asset_b = mk_asset(db, marker, "tb1", b, "ASSIGNED")
+    db.execute("UPDATE assets SET location_id = $1 WHERE id = $2", loc1, asset_b)
+    asset_admin1 = mk_asset(db, marker, "ta1", admin, "ASSIGNED")
+    asset_admin2 = mk_asset(db, marker, "ta2", admin, "ASSIGNED")
+    db.execute("UPDATE assets SET location_id = $1 WHERE id = $2", loc1, asset_admin1)
+    db.execute("UPDATE assets SET location_id = $1 WHERE id = $2", loc2, asset_admin2)
+    b_email = db.scalar("SELECT email FROM users WHERE id = $1", b)
+    db.execute("INSERT INTO onboarding_events (event_type, person_name, person_email, start_date) "
+               "VALUES ('OFFBOARDING', 'Leaver', $1, '2099-01-01')", b_email)
+    try:
+        v = client.get(f"{URL}/team", headers=ha).json()
+        assert v["department"] == "ENG"
+        colleagues = [p["id"] for p in v["colleagues"]]
+        assert str(b) in colleagues and str(a) not in colleagues
+        assert str(c) not in colleagues and str(inactive_staff) not in colleagues
+        contacts = [p["id"] for p in v["it_contacts"]]
+        assert str(staff) in contacts and str(admin) in contacts
+        assert str(a) not in contacts and str(inactive_staff) not in contacts
+        agent_name = db.scalar("SELECT name FROM roles WHERE code = 'AGENT'")
+        employee_name = db.scalar("SELECT name FROM roles WHERE code = 'EMPLOYEE'")
+        brow = next(p for p in v["colleagues"] if p["id"] == str(b))
+        assert brow["role_code"] == "EMPLOYEE" and brow["role"] == employee_name
+        assert brow["site"] == f"F12Site-{marker} / B1"
+        assert brow["next_move"] == {"kind": "OFFBOARDING", "date": "2099-01-01"}
+        srow = next(p for p in v["it_contacts"] if p["id"] == str(staff))
+        assert srow["role_code"] == "AGENT" and srow["role"] == agent_name
+        assert srow["site"] is None and srow["next_move"] is None
+        arow = next(p for p in v["it_contacts"] if p["id"] == str(admin))
+        assert arow["site"] is None, "two distinct locations -> no single site"
+    finally:
+        cleanup(db, marker, [])
+        db.execute("DELETE FROM locations WHERE site LIKE $1", f"%{marker}%")

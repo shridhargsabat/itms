@@ -14,7 +14,13 @@
     "INSERT INTO license_allocations (license_id, user_id) VALUES ('00000000-0000-0000-0000-0000000000c3', '00000000-0000-0000-0000-0000000000a4')",
     "INSERT INTO assets (id, asset_tag, name, category, serial_number, status, assigned_to_user_id) VALUES ('00000000-0000-0000-0000-0000000000c9', 'POR-AST-3', 'Other Laptop', 'LAPTOP', 'PORSN3', 'ASSIGNED', '00000000-0000-0000-0000-0000000000a4')",
     "INSERT INTO tickets (id, ticket_number, title, description, ticket_type, priority, status, source, requester_id, assignee_id) VALUES ('00000000-0000-0000-0000-0000000000ca', 'INC-910003', 'Portal in progress', 'd', 'INCIDENT', 'MEDIUM', 'IN_PROGRESS', 'PORTAL', '00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000a2')",
-    "INSERT INTO tickets (id, ticket_number, title, description, ticket_type, priority, status, source, requester_id) VALUES ('00000000-0000-0000-0000-0000000000cb', 'INC-910004', 'Portal open other', 'd', 'INCIDENT', 'MEDIUM', 'OPEN', 'PORTAL', '00000000-0000-0000-0000-0000000000a4')"
+    "INSERT INTO tickets (id, ticket_number, title, description, ticket_type, priority, status, source, requester_id) VALUES ('00000000-0000-0000-0000-0000000000cb', 'INC-910004', 'Portal open other', 'd', 'INCIDENT', 'MEDIUM', 'OPEN', 'PORTAL', '00000000-0000-0000-0000-0000000000a4')",
+    "INSERT INTO locations (id, site, building) VALUES ('00000000-0000-0000-0000-0000000000d1', 'PorSite', 'B1')",
+    "INSERT INTO locations (id, site, building) VALUES ('00000000-0000-0000-0000-0000000000d2', 'PorOther', 'B2')",
+    "INSERT INTO assets (id, asset_tag, name, category, serial_number, status, assigned_to_user_id, location_id) VALUES ('00000000-0000-0000-0000-0000000000d3', 'POR-AST-4', 'Other Located', 'LAPTOP', 'PORSN4', 'ASSIGNED', '00000000-0000-0000-0000-0000000000a4', '00000000-0000-0000-0000-0000000000d1')",
+    "INSERT INTO assets (id, asset_tag, name, category, serial_number, status, assigned_to_user_id, location_id) VALUES ('00000000-0000-0000-0000-0000000000d4', 'POR-AST-5', 'Admin Located 1', 'LAPTOP', 'PORSN5', 'ASSIGNED', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000d1')",
+    "INSERT INTO assets (id, asset_tag, name, category, serial_number, status, assigned_to_user_id, location_id) VALUES ('00000000-0000-0000-0000-0000000000d5', 'POR-AST-6', 'Admin Located 2', 'LAPTOP', 'PORSN6', 'ASSIGNED', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000d2')",
+    "INSERT INTO onboarding_events (event_type, person_name, person_email, start_date) VALUES ('OFFBOARDING', 'Oli Other', 'other@parity.example', '2099-01-01')"
   ],
   "steps": [
     {"name": "summary unauth", "method": "GET", "path": "/api/v1/portal/summary", "expect": 401},
@@ -52,6 +58,10 @@
     {"name": "status resolved ok", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/00000000-0000-0000-0000-0000000000ca/status", "json": {"status": "RESOLVED"}, "expect": 200},
     {"name": "status reopen ok", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/00000000-0000-0000-0000-0000000000ca/status", "json": {"status": "OPEN"}, "expect": 200},
     {"name": "status already open", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/00000000-0000-0000-0000-0000000000ca/status", "json": {"status": "OPEN"}, "expect": 422},
-    {"name": "status created open illegal", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/{{ctid}}/status", "json": {"status": "RESOLVED"}, "expect": 422}
+    {"name": "status created open illegal", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/{{ctid}}/status", "json": {"status": "RESOLVED"}, "expect": 422},
+    {"name": "team unauth", "method": "GET", "path": "/api/v1/portal/team", "expect": 401},
+    {"name": "team emp", "as": "emp", "method": "GET", "path": "/api/v1/portal/team", "expect": 200},
+    {"name": "team admin", "as": "admin", "method": "GET", "path": "/api/v1/portal/team", "expect": 200},
+    {"name": "team wrong method", "as": "emp", "method": "POST", "path": "/api/v1/portal/team", "json": {}, "expect": 405}
   ]
 }
