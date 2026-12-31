@@ -1,0 +1,761 @@
+{
+  "setup_sql": [
+    "INSERT INTO kb_articles (id, ticket_type, title, body, created_by, updated_by, created_at, updated_at) VALUES ('00000000-0000-0000-0000-0000000000b1', 'INCIDENT', 'Printer jam fix', 'Clear the tray', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+    "INSERT INTO kb_articles (id, ticket_type, title, body, created_by, updated_by, created_at, updated_at) VALUES ('00000000-0000-0000-0000-0000000000b2', 'REQUEST', 'Legacy request article', 'old body', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z')",
+    "INSERT INTO kb_articles (id, ticket_type, title, body, created_by, updated_by, created_at, updated_at) VALUES ('00000000-0000-0000-0000-0000000000b3', 'SERVICE_REQUEST', 'New request article', '100% coverage', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '2026-01-03T00:00:00Z', '2026-01-03T00:00:00Z')",
+    "INSERT INTO tickets (id, ticket_number, title, description, ticket_type, requester_id, status) VALUES ('00000000-0000-0000-0000-0000000000c1', 'PARITY-INC-1', 'Printer cleared', 'fixed it', 'SERVICE_REQUEST', '00000000-0000-0000-0000-0000000000a3', 'RESOLVED')",
+    "INSERT INTO tickets (id, ticket_number, title, description, ticket_type, requester_id, status) VALUES ('00000000-0000-0000-0000-0000000000c2', 'PARITY-INC-2', 'Still open', 'not fixed', 'INCIDENT', '00000000-0000-0000-0000-0000000000a3', 'OPEN')",
+    "INSERT INTO tickets (id, ticket_number, title, description, ticket_type, requester_id, status) VALUES ('00000000-0000-0000-0000-0000000000c3', 'PARITY-INC-3', 'Done thing', 'done desc', 'INCIDENT', '00000000-0000-0000-0000-0000000000a3', 'CLOSED')"
+  ],
+  "steps": [
+    {
+      "name": "list unauth",
+      "method": "GET",
+      "path": "/api/v1/kb/articles",
+      "expect": 401
+    },
+    {
+      "name": "list emp",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/articles",
+      "expect": 200
+    },
+    {
+      "name": "list pagination",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/articles?limit=1&offset=1",
+      "expect": 200
+    },
+    {
+      "name": "list type request legacy",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/articles?ticket_type=REQUEST",
+      "expect": 200
+    },
+    {
+      "name": "list type all",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/articles?ticket_type=ALL",
+      "expect": 200
+    },
+    {
+      "name": "list type empty",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/articles?ticket_type=",
+      "expect": 200
+    },
+    {
+      "name": "list type incident",
+      "as": "agent",
+      "method": "GET",
+      "path": "/api/v1/kb/articles?ticket_type=incident",
+      "expect": 200
+    },
+    {
+      "name": "list search",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/articles?search=printer",
+      "expect": 200
+    },
+    {
+      "name": "list search wildcard literal",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/articles?search=100%25",
+      "expect": 200
+    },
+    {
+      "name": "list search blank",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/articles?search=%20%20",
+      "expect": 200
+    },
+    {
+      "name": "list bad limit",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/articles?limit=abc",
+      "expect": 400
+    },
+    {
+      "name": "get unauth",
+      "method": "GET",
+      "path": "/api/v1/kb/articles/00000000-0000-0000-0000-0000000000b1",
+      "expect": 401
+    },
+    {
+      "name": "get ok",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/articles/00000000-0000-0000-0000-0000000000b1",
+      "expect": 200
+    },
+    {
+      "name": "get bad id",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/articles/nope",
+      "expect": 400
+    },
+    {
+      "name": "get unknown",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/articles/11111111-1111-1111-1111-111111111111",
+      "expect": 404
+    },
+    {
+      "name": "create unauth",
+      "method": "POST",
+      "path": "/api/v1/kb/articles",
+      "json": {
+        "title": "T",
+        "body": "B"
+      },
+      "expect": 401
+    },
+    {
+      "name": "create emp",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/kb/articles",
+      "json": {
+        "title": "T",
+        "body": "B"
+      },
+      "expect": 403
+    },
+    {
+      "name": "create emp malformed",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/kb/articles",
+      "raw": "{",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "expect": 400
+    },
+    {
+      "name": "create malformed",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/articles",
+      "raw": "{",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "expect": 400
+    },
+    {
+      "name": "create no content-type",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/articles",
+      "raw": "{}",
+      "expect": 415
+    },
+    {
+      "name": "create wrong type",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/articles",
+      "json": {
+        "title": 123,
+        "body": "B"
+      },
+      "expect": 422
+    },
+    {
+      "name": "create missing body field",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/articles",
+      "json": {
+        "title": "T"
+      },
+      "expect": 422
+    },
+    {
+      "name": "create blank title",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/articles",
+      "json": {
+        "title": "  ",
+        "body": "B"
+      },
+      "expect": 422
+    },
+    {
+      "name": "create blank body",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/articles",
+      "json": {
+        "title": "T",
+        "body": ""
+      },
+      "expect": 422
+    },
+    {
+      "name": "create ok",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/articles",
+      "json": {
+        "ticket_type": "request",
+        "title": " VPN guide ",
+        "body": " steps "
+      },
+      "save": {
+        "aid": "id"
+      },
+      "expect": 201
+    },
+    {
+      "name": "create default type ok",
+      "as": "admin",
+      "method": "POST",
+      "path": "/api/v1/kb/articles",
+      "json": {
+        "title": "Second",
+        "body": "Body two"
+      },
+      "save": {
+        "aid2": "id"
+      },
+      "expect": 201
+    },
+    {
+      "name": "update unauth",
+      "method": "PUT",
+      "path": "/api/v1/kb/articles/{{aid}}",
+      "json": {
+        "title": "X"
+      },
+      "expect": 401
+    },
+    {
+      "name": "update emp",
+      "as": "emp",
+      "method": "PUT",
+      "path": "/api/v1/kb/articles/{{aid}}",
+      "json": {
+        "title": "X"
+      },
+      "expect": 403
+    },
+    {
+      "name": "update malformed",
+      "as": "agent",
+      "method": "PUT",
+      "path": "/api/v1/kb/articles/{{aid}}",
+      "raw": "{",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "expect": 400
+    },
+    {
+      "name": "update emp malformed",
+      "as": "emp",
+      "method": "PUT",
+      "path": "/api/v1/kb/articles/{{aid}}",
+      "raw": "{",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "expect": 400
+    },
+    {
+      "name": "update bad id",
+      "as": "agent",
+      "method": "PUT",
+      "path": "/api/v1/kb/articles/nope",
+      "json": {
+        "title": "X"
+      },
+      "expect": 400
+    },
+    {
+      "name": "update unknown",
+      "as": "agent",
+      "method": "PUT",
+      "path": "/api/v1/kb/articles/11111111-1111-1111-1111-111111111111",
+      "json": {
+        "title": "X"
+      },
+      "expect": 404
+    },
+    {
+      "name": "update empty ticket_type",
+      "as": "agent",
+      "method": "PUT",
+      "path": "/api/v1/kb/articles/{{aid}}",
+      "json": {
+        "ticket_type": ""
+      },
+      "expect": 422
+    },
+    {
+      "name": "update whitespace ticket_type",
+      "as": "agent",
+      "method": "PUT",
+      "path": "/api/v1/kb/articles/{{aid}}",
+      "json": {
+        "ticket_type": "  "
+      },
+      "expect": 422
+    },
+    {
+      "name": "update type ok",
+      "as": "agent",
+      "method": "PUT",
+      "path": "/api/v1/kb/articles/{{aid}}",
+      "json": {
+        "ticket_type": " incident "
+      },
+      "expect": 200
+    },
+    {
+      "name": "update partial ok",
+      "as": "admin",
+      "method": "PUT",
+      "path": "/api/v1/kb/articles/{{aid}}",
+      "json": {
+        "title": "Renamed",
+        "body": "rewritten"
+      },
+      "expect": 200
+    },
+    {
+      "name": "delete unauth",
+      "method": "DELETE",
+      "path": "/api/v1/kb/articles/{{aid2}}",
+      "expect": 401
+    },
+    {
+      "name": "delete agent",
+      "as": "agent",
+      "method": "DELETE",
+      "path": "/api/v1/kb/articles/{{aid2}}",
+      "expect": 403
+    },
+    {
+      "name": "delete bad id",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/kb/articles/nope",
+      "expect": 400
+    },
+    {
+      "name": "delete unknown",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/kb/articles/11111111-1111-1111-1111-111111111111",
+      "expect": 404
+    },
+    {
+      "name": "delete ok",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/kb/articles/{{aid2}}",
+      "expect": 204
+    },
+    {
+      "name": "delete again",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/kb/articles/{{aid2}}",
+      "expect": 404
+    },
+    {
+      "name": "get deleted",
+      "as": "admin",
+      "method": "GET",
+      "path": "/api/v1/kb/articles/{{aid2}}",
+      "expect": 404
+    },
+    {
+      "name": "canned list unauth",
+      "method": "GET",
+      "path": "/api/v1/kb/canned",
+      "expect": 401
+    },
+    {
+      "name": "canned list empty",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/canned",
+      "expect": 200
+    },
+    {
+      "name": "canned create unauth",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "json": {
+        "title": "T",
+        "body": "B"
+      },
+      "expect": 401
+    },
+    {
+      "name": "canned create emp",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "json": {
+        "title": "T",
+        "body": "B"
+      },
+      "expect": 403
+    },
+    {
+      "name": "canned create malformed",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "raw": "{",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "expect": 400
+    },
+    {
+      "name": "canned create no content-type",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "raw": "{}",
+      "expect": 415
+    },
+    {
+      "name": "canned create wrong type",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "json": {
+        "title": "T",
+        "body": 5
+      },
+      "expect": 422
+    },
+    {
+      "name": "canned create blank",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "json": {
+        "title": "",
+        "body": "B"
+      },
+      "expect": 422
+    },
+    {
+      "name": "canned create ok",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "json": {
+        "title": " Zebra canned ",
+        "body": " z body "
+      },
+      "save": {
+        "cid": "id"
+      },
+      "expect": 201
+    },
+    {
+      "name": "canned create second ok",
+      "as": "admin",
+      "method": "POST",
+      "path": "/api/v1/kb/canned",
+      "json": {
+        "title": "Alpha canned",
+        "body": "a body"
+      },
+      "save": {
+        "cid2": "id"
+      },
+      "expect": 201
+    },
+    {
+      "name": "canned list ordered",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/canned",
+      "expect": 200
+    },
+    {
+      "name": "canned delete unauth",
+      "method": "DELETE",
+      "path": "/api/v1/kb/canned/{{cid}}",
+      "expect": 401
+    },
+    {
+      "name": "canned delete agent",
+      "as": "agent",
+      "method": "DELETE",
+      "path": "/api/v1/kb/canned/{{cid}}",
+      "expect": 403
+    },
+    {
+      "name": "canned delete bad id",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/kb/canned/nope",
+      "expect": 400
+    },
+    {
+      "name": "canned delete unknown",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/kb/canned/11111111-1111-1111-1111-111111111111",
+      "expect": 404
+    },
+    {
+      "name": "canned delete ok",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/kb/canned/{{cid}}",
+      "expect": 204
+    },
+    {
+      "name": "canned delete again",
+      "as": "admin",
+      "method": "DELETE",
+      "path": "/api/v1/kb/canned/{{cid}}",
+      "expect": 404
+    },
+    {
+      "name": "canned list after delete",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/canned",
+      "expect": 200
+    },
+    {
+      "name": "convert unauth",
+      "method": "POST",
+      "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000c1/convert-to-article",
+      "json": {},
+      "expect": 401
+    },
+    {
+      "name": "convert emp",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000c1/convert-to-article",
+      "json": {},
+      "expect": 403
+    },
+    {
+      "name": "convert bad id",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/tickets/nope/convert-to-article",
+      "json": {},
+      "expect": 422
+    },
+    {
+      "name": "convert emp bad id",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/tickets/nope/convert-to-article",
+      "json": {},
+      "expect": 422
+    },
+    {
+      "name": "convert malformed",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000c1/convert-to-article",
+      "raw": "{",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "expect": 400
+    },
+    {
+      "name": "convert emp malformed",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000c1/convert-to-article",
+      "raw": "{",
+      "headers": {
+        "content-type": "application/json"
+      },
+      "expect": 400
+    },
+    {
+      "name": "convert no content-type",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000c1/convert-to-article",
+      "raw": "{}",
+      "expect": 415
+    },
+    {
+      "name": "convert wrong type",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000c1/convert-to-article",
+      "json": {
+        "title": 123
+      },
+      "expect": 422
+    },
+    {
+      "name": "convert unknown ticket",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/tickets/11111111-1111-1111-1111-111111111111/convert-to-article",
+      "json": {},
+      "expect": 404
+    },
+    {
+      "name": "convert open ticket",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000c2/convert-to-article",
+      "json": {},
+      "expect": 422
+    },
+    {
+      "name": "convert resolved defaults",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000c1/convert-to-article",
+      "json": {},
+      "save": {
+        "convid": "id"
+      },
+      "expect": 201
+    },
+    {
+      "name": "convert reconvert custom",
+      "as": "admin",
+      "method": "POST",
+      "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000c1/convert-to-article",
+      "json": {
+        "title": " Custom ",
+        "body": " custom body "
+      },
+      "expect": 200
+    },
+    {
+      "name": "convert reconvert blank",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000c1/convert-to-article",
+      "json": {
+        "title": "  ",
+        "body": ""
+      },
+      "expect": 200
+    },
+    {
+      "name": "convert closed custom",
+      "as": "agent",
+      "method": "POST",
+      "path": "/api/v1/tickets/00000000-0000-0000-0000-0000000000c3/convert-to-article",
+      "json": {
+        "title": "Given",
+        "body": "Given body"
+      },
+      "expect": 201
+    },
+    {
+      "name": "get converted",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/articles/{{convid}}",
+      "expect": 200
+    },
+    {
+      "name": "suggest unauth",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?search=printer",
+      "expect": 401
+    },
+    {
+      "name": "suggest no params",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest",
+      "expect": 200
+    },
+    {
+      "name": "suggest query param ignored",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?query=printer",
+      "expect": 200
+    },
+    {
+      "name": "suggest blank",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?search=%20%20",
+      "expect": 200
+    },
+    {
+      "name": "suggest printer",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?search=printer",
+      "expect": 200
+    },
+    {
+      "name": "suggest multi token",
+      "as": "agent",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?search=printer%20tray",
+      "expect": 200
+    },
+    {
+      "name": "suggest wildcard literal",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?search=100%25",
+      "expect": 200
+    },
+    {
+      "name": "suggest no match",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?search=zzz-absent",
+      "expect": 200
+    },
+    {
+      "name": "suggest bad limit",
+      "as": "emp",
+      "method": "GET",
+      "path": "/api/v1/kb/suggest?search=x&limit=abc",
+      "expect": 400
+    },
+    {
+      "name": "suggest wrong method",
+      "as": "agent",
+      "method": "DELETE",
+      "path": "/api/v1/kb/suggest",
+      "expect": 405
+    },
+    {
+      "name": "articles wrong method",
+      "as": "agent",
+      "method": "PUT",
+      "path": "/api/v1/kb/articles",
+      "json": {},
+      "expect": 405
+    }
+  ]
+}

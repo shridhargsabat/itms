@@ -1,0 +1,1116 @@
+{
+ "articles wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "canned create blank": {
+  "body": {
+   "error": "title and body are required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "canned create emp": {
+  "body": {
+   "error": "IT support engineers and admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "canned create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "canned create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "canned create ok": {
+  "body": {
+   "body": "z body",
+   "created_at": "<ts>",
+   "created_by": "<uuid:5>",
+   "id": "<uuid:8>",
+   "title": "Zebra canned"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "canned create second ok": {
+  "body": {
+   "body": "a body",
+   "created_at": "<ts>",
+   "created_by": "<uuid:1>",
+   "id": "<uuid:9>",
+   "title": "Alpha canned"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "canned create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "canned create wrong type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "canned delete again": {
+  "body": {
+   "error": "canned response not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "canned delete agent": {
+  "body": {
+   "error": "admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "canned delete bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "canned delete ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "canned delete unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "canned delete unknown": {
+  "body": {
+   "error": "canned response not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "canned list after delete": {
+  "body": [
+   {
+    "body": "a body",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "id": "<uuid:9>",
+    "title": "Alpha canned"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "canned list empty": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "canned list ordered": {
+  "body": [
+   {
+    "body": "a body",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "id": "<uuid:9>",
+    "title": "Alpha canned"
+   },
+   {
+    "body": "z body",
+    "created_at": "<ts>",
+    "created_by": "<uuid:5>",
+    "id": "<uuid:8>",
+    "title": "Zebra canned"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "canned list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "convert bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "convert closed custom": {
+  "body": {
+   "body": "Given body",
+   "created_at": "<ts>",
+   "created_by": "<uuid:5>",
+   "created_by_name": "Gus Agent",
+   "id": "<uuid:12>",
+   "source_ticket_id": "<uuid:13>",
+   "ticket_type": "INCIDENT",
+   "title": "Given",
+   "updated_at": "<ts>",
+   "updated_by": "<uuid:5>",
+   "updated_by_name": "Gus Agent"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "convert emp": {
+  "body": {
+   "error": "IT support engineers and admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "convert emp bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "convert emp malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "convert malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "convert no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "convert open ticket": {
+  "body": {
+   "error": "only resolved or closed tickets can become articles"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "convert reconvert blank": {
+  "body": {
+   "body": "custom body",
+   "created_at": "<ts>",
+   "created_by": "<uuid:5>",
+   "created_by_name": "Gus Agent",
+   "id": "<uuid:10>",
+   "source_ticket_id": "<uuid:11>",
+   "ticket_type": "SERVICE_REQUEST",
+   "title": "Custom",
+   "updated_at": "<ts>",
+   "updated_by": "<uuid:1>",
+   "updated_by_name": "Ada Admin"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "convert reconvert custom": {
+  "body": {
+   "body": "custom body",
+   "created_at": "<ts>",
+   "created_by": "<uuid:5>",
+   "created_by_name": "Gus Agent",
+   "id": "<uuid:10>",
+   "source_ticket_id": "<uuid:11>",
+   "ticket_type": "SERVICE_REQUEST",
+   "title": "Custom",
+   "updated_at": "<ts>",
+   "updated_by": "<uuid:1>",
+   "updated_by_name": "Ada Admin"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "convert resolved defaults": {
+  "body": {
+   "body": "Resolution for Printer cleared.\n\nTicket description:\nfixed it\n\n---\nConverted from ticket (capture-at-close).",
+   "created_at": "<ts>",
+   "created_by": "<uuid:5>",
+   "created_by_name": "Gus Agent",
+   "id": "<uuid:10>",
+   "source_ticket_id": "<uuid:11>",
+   "ticket_type": "SERVICE_REQUEST",
+   "title": "Printer cleared (how it was fixed)",
+   "updated_at": "<ts>",
+   "updated_by": "<uuid:5>",
+   "updated_by_name": "Gus Agent"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "convert unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "convert unknown ticket": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "convert wrong type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create blank body": {
+  "body": {
+   "error": "title and body are required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create blank title": {
+  "body": {
+   "error": "title and body are required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create default type ok": {
+  "body": {
+   "body": "Body two",
+   "created_at": "<ts>",
+   "created_by": "<uuid:1>",
+   "created_by_name": "Ada Admin",
+   "id": "<uuid:7>",
+   "source_ticket_id": null,
+   "ticket_type": "INCIDENT",
+   "title": "Second",
+   "updated_at": "<ts>",
+   "updated_by": "<uuid:1>",
+   "updated_by_name": "Ada Admin"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create emp": {
+  "body": {
+   "error": "IT support engineers and admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create emp malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create missing body field": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create ok": {
+  "body": {
+   "body": "steps",
+   "created_at": "<ts>",
+   "created_by": "<uuid:5>",
+   "created_by_name": "Gus Agent",
+   "id": "<uuid:6>",
+   "source_ticket_id": null,
+   "ticket_type": "SERVICE_REQUEST",
+   "title": "VPN guide",
+   "updated_at": "<ts>",
+   "updated_by": "<uuid:5>",
+   "updated_by_name": "Gus Agent"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "create wrong type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "delete again": {
+  "body": {
+   "error": "article not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete agent": {
+  "body": {
+   "error": "admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "delete ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "delete unknown": {
+  "body": {
+   "error": "article not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "get bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "get converted": {
+  "body": {
+   "body": "custom body",
+   "created_at": "<ts>",
+   "created_by": "<uuid:5>",
+   "created_by_name": "Gus Agent",
+   "id": "<uuid:10>",
+   "source_ticket_id": "<uuid:11>",
+   "ticket_type": "SERVICE_REQUEST",
+   "title": "Custom",
+   "updated_at": "<ts>",
+   "updated_by": "<uuid:1>",
+   "updated_by_name": "Ada Admin"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get deleted": {
+  "body": {
+   "error": "article not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "get ok": {
+  "body": {
+   "body": "Clear the tray",
+   "created_at": "<ts>",
+   "created_by": "<uuid:1>",
+   "created_by_name": "Ada Admin",
+   "id": "<uuid:4>",
+   "source_ticket_id": null,
+   "ticket_type": "INCIDENT",
+   "title": "Printer jam fix",
+   "updated_at": "<ts>",
+   "updated_by": "<uuid:1>",
+   "updated_by_name": "Ada Admin"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "get unknown": {
+  "body": {
+   "error": "article not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "list bad limit": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "list emp": {
+  "body": [
+   {
+    "body": "100% coverage",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:2>",
+    "source_ticket_id": null,
+    "ticket_type": "SERVICE_REQUEST",
+    "title": "New request article",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   },
+   {
+    "body": "old body",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:3>",
+    "source_ticket_id": null,
+    "ticket_type": "REQUEST",
+    "title": "Legacy request article",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   },
+   {
+    "body": "Clear the tray",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:4>",
+    "source_ticket_id": null,
+    "ticket_type": "INCIDENT",
+    "title": "Printer jam fix",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "list pagination": {
+  "body": [
+   {
+    "body": "old body",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:3>",
+    "source_ticket_id": null,
+    "ticket_type": "REQUEST",
+    "title": "Legacy request article",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "list search": {
+  "body": [
+   {
+    "body": "Clear the tray",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:4>",
+    "source_ticket_id": null,
+    "ticket_type": "INCIDENT",
+    "title": "Printer jam fix",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list search blank": {
+  "body": [
+   {
+    "body": "100% coverage",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:2>",
+    "source_ticket_id": null,
+    "ticket_type": "SERVICE_REQUEST",
+    "title": "New request article",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   },
+   {
+    "body": "old body",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:3>",
+    "source_ticket_id": null,
+    "ticket_type": "REQUEST",
+    "title": "Legacy request article",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   },
+   {
+    "body": "Clear the tray",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:4>",
+    "source_ticket_id": null,
+    "ticket_type": "INCIDENT",
+    "title": "Printer jam fix",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "list search wildcard literal": {
+  "body": [
+   {
+    "body": "100% coverage",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:2>",
+    "source_ticket_id": null,
+    "ticket_type": "SERVICE_REQUEST",
+    "title": "New request article",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list type all": {
+  "body": [
+   {
+    "body": "100% coverage",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:2>",
+    "source_ticket_id": null,
+    "ticket_type": "SERVICE_REQUEST",
+    "title": "New request article",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   },
+   {
+    "body": "old body",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:3>",
+    "source_ticket_id": null,
+    "ticket_type": "REQUEST",
+    "title": "Legacy request article",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   },
+   {
+    "body": "Clear the tray",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:4>",
+    "source_ticket_id": null,
+    "ticket_type": "INCIDENT",
+    "title": "Printer jam fix",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "list type empty": {
+  "body": [
+   {
+    "body": "100% coverage",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:2>",
+    "source_ticket_id": null,
+    "ticket_type": "SERVICE_REQUEST",
+    "title": "New request article",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   },
+   {
+    "body": "old body",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:3>",
+    "source_ticket_id": null,
+    "ticket_type": "REQUEST",
+    "title": "Legacy request article",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   },
+   {
+    "body": "Clear the tray",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:4>",
+    "source_ticket_id": null,
+    "ticket_type": "INCIDENT",
+    "title": "Printer jam fix",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "list type incident": {
+  "body": [
+   {
+    "body": "Clear the tray",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:4>",
+    "source_ticket_id": null,
+    "ticket_type": "INCIDENT",
+    "title": "Printer jam fix",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list type request legacy": {
+  "body": [
+   {
+    "body": "100% coverage",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:2>",
+    "source_ticket_id": null,
+    "ticket_type": "SERVICE_REQUEST",
+    "title": "New request article",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   },
+   {
+    "body": "old body",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:3>",
+    "source_ticket_id": null,
+    "ticket_type": "REQUEST",
+    "title": "Legacy request article",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "2"
+  },
+  "status": 200
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "suggest bad limit": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "suggest blank": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "suggest multi token": {
+  "body": [
+   {
+    "body": "Clear the tray",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:4>",
+    "source_ticket_id": null,
+    "ticket_type": "INCIDENT",
+    "title": "Printer jam fix",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "suggest no match": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "suggest no params": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "suggest printer": {
+  "body": [
+   {
+    "body": "Clear the tray",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:4>",
+    "source_ticket_id": null,
+    "ticket_type": "INCIDENT",
+    "title": "Printer jam fix",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "suggest query param ignored": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "suggest unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "suggest wildcard literal": {
+  "body": [
+   {
+    "body": "100% coverage",
+    "created_at": "<ts>",
+    "created_by": "<uuid:1>",
+    "created_by_name": "Ada Admin",
+    "id": "<uuid:2>",
+    "source_ticket_id": null,
+    "ticket_type": "SERVICE_REQUEST",
+    "title": "New request article",
+    "updated_at": "<ts>",
+    "updated_by": "<uuid:1>",
+    "updated_by_name": "Ada Admin"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "suggest wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "update bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "update emp": {
+  "body": {
+   "error": "IT support engineers and admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "update emp malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "update empty ticket_type": {
+  "body": {
+   "error": "ticket_type must not be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "update malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "update partial ok": {
+  "body": {
+   "body": "rewritten",
+   "created_at": "<ts>",
+   "created_by": "<uuid:5>",
+   "created_by_name": "Gus Agent",
+   "id": "<uuid:6>",
+   "source_ticket_id": null,
+   "ticket_type": "INCIDENT",
+   "title": "Renamed",
+   "updated_at": "<ts>",
+   "updated_by": "<uuid:1>",
+   "updated_by_name": "Ada Admin"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "update type ok": {
+  "body": {
+   "body": "steps",
+   "created_at": "<ts>",
+   "created_by": "<uuid:5>",
+   "created_by_name": "Gus Agent",
+   "id": "<uuid:6>",
+   "source_ticket_id": null,
+   "ticket_type": "INCIDENT",
+   "title": "VPN guide",
+   "updated_at": "<ts>",
+   "updated_by": "<uuid:5>",
+   "updated_by_name": "Gus Agent"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "update unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "update unknown": {
+  "body": {
+   "error": "article not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "update whitespace ticket_type": {
+  "body": {
+   "error": "ticket_type must not be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ }
+}
