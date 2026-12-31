@@ -418,6 +418,15 @@
   "headers": {},
   "status": 204
  },
+ "delete event unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
  "delete task again": {
   "body": {
    "error": "onboarding task not found"

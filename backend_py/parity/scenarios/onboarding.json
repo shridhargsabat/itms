@@ -45,6 +45,7 @@
     {"name": "add task bad license", "as": "admin", "method": "POST", "path": "/api/v1/onboarding/{{eid}}/tasks", "json": {"title": "x", "category": "LICENSE", "license_id": "00000000-0000-0000-0000-0000000000ff"}, "expect": 422},
     {"name": "add task malformed", "as": "admin", "method": "POST", "path": "/api/v1/onboarding/{{eid}}/tasks", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 400},
     {"name": "add task ok", "as": "admin", "method": "POST", "path": "/api/v1/onboarding/{{eid}}/tasks", "json": {"title": " extra ", "category": " access "}, "save": {"extra_task": "id"}, "expect": 201},
+    {"name": "delete event unauth", "method": "DELETE", "path": "/api/v1/onboarding/{{eid2}}", "expect": 401},
     {"name": "delete event emp", "as": "emp", "method": "DELETE", "path": "/api/v1/onboarding/{{eid2}}", "expect": 403},
     {"name": "delete event bad id", "as": "admin", "method": "DELETE", "path": "/api/v1/onboarding/nope", "expect": 400},
     {"name": "delete event missing", "as": "admin", "method": "DELETE", "path": "/api/v1/onboarding/00000000-0000-0000-0000-0000000000ff", "expect": 404},

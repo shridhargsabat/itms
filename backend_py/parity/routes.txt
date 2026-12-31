@@ -38,6 +38,7 @@ GET /api/v1/cmdb/impact/{asset_id}
 GET /api/v1/cmdb/topology
 GET /api/v1/dashboard/metrics
 GET /api/v1/dashboard/velocity
+GET /api/v1/healthz
 GET /api/v1/insights/overview
 GET /api/v1/insights/today
 GET /api/v1/kb/articles
@@ -59,6 +60,7 @@ GET /api/v1/portal/assets
 GET /api/v1/portal/licenses
 GET /api/v1/portal/summary
 GET /api/v1/portal/team
+GET /api/v1/readyz
 GET /api/v1/reports/repeat-incidents
 GET /api/v1/reports/{id}
 GET /api/v1/requests
@@ -75,8 +77,6 @@ GET /api/v1/tickets/{ticket_id}/timeline
 GET /api/v1/users
 GET /api/v1/vendors
 GET /api/v1/vendors/{id}/coverage
-GET /healthz
-GET /readyz
 PATCH /api/v1/apps/{id}
 PATCH /api/v1/assets/bulk/assign
 PATCH /api/v1/assets/bulk/status

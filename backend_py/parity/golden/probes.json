@@ -1,0 +1,16 @@
+{
+ "healthz ok": {
+  "body": "ok",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 200
+ },
+ "readyz ok": {
+  "body": "ready",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 200
+ }
+}
