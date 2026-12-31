@@ -103,3 +103,101 @@ def test_get_article(client, db, as_):
     assert (r.status_code, r.json()) == (404, {"error": "article not found"})
     assert client.get(f"{URL}/nope", headers=as_("emp")).status_code == 400
     assert client.get(f"{URL}/{ids[0]}").status_code == 401
+
+
+AGENT_ID = "00000000-0000-0000-0000-0000000000a2"
+
+
+def test_gl_tkt_be04_update_missing_article_404_no_phantom_audit(client, db, as_):
+    article_id = db.scalar(
+        "INSERT INTO kb_articles (ticket_type, title, body, created_by, updated_by) "
+        "VALUES ('INCIDENT', 'gl be04', 'body v1', $1, $1) RETURNING id",
+        uuid.UUID(AGENT_ID))
+    r = client.put(f"{URL}/{article_id}", headers=as_("agent"),
+                   json={"title": "gl be04 updated", "body": "body v2"})
+    assert r.status_code == 200
+    assert r.json()["title"] == "gl be04 updated"
+    assert r.json()["body"] == "body v2"
+    audits = db.scalar(
+        "SELECT COUNT(*) FROM audit_logs WHERE action = 'KB_ARTICLE_UPDATED' AND target_id = $1",
+        article_id)
+    assert audits == 1
+
+    missing = uuid.uuid4()
+    r = client.put(f"{URL}/{missing}", headers=as_("agent"),
+                   json={"title": "nope", "body": "body v2"})
+    assert (r.status_code, r.json()) == (404, {"error": "article not found"})
+    phantom = db.scalar(
+        "SELECT COUNT(*) FROM audit_logs WHERE action = 'KB_ARTICLE_UPDATED' AND target_id = $1",
+        missing)
+    assert phantom == 0
+
+
+def test_empty_ticket_type_update_is_422_and_keeps_stored_type(client, db, as_):
+    article_id = db.scalar(
+        "INSERT INTO kb_articles (ticket_type, title, body, created_by, updated_by) "
+        "VALUES ('SERVICE_REQUEST', 'r3p2 kb', 'body', $1, $1) RETURNING id",
+        uuid.UUID(AGENT_ID))
+    r = client.put(f"{URL}/{article_id}", headers=as_("agent"), json={"ticket_type": ""})
+    assert (r.status_code, r.json()) == (422, {"error": "ticket_type must not be empty"})
+    stored = db.scalar("SELECT ticket_type FROM kb_articles WHERE id = $1", article_id)
+    assert stored == "SERVICE_REQUEST"
+    # Absent ticket_type keeps the stored value.
+    r = client.put(f"{URL}/{article_id}", headers=as_("agent"), json={"title": "renamed"})
+    assert r.status_code == 200 and r.json()["ticket_type"] == "SERVICE_REQUEST"
+
+
+def test_create_article_gates_validation_and_audit(client, db, as_):
+    assert client.post(URL, json={"title": "T", "body": "B"}).status_code == 401
+    r = client.post(URL, headers=as_("emp"), json={"title": "T", "body": "B"})
+    assert (r.status_code, r.json()) == (403, {"error": "IT support engineers and admins only"})
+    r = client.post(URL, headers=as_("agent"), json={"title": "  ", "body": "B"})
+    assert (r.status_code, r.json()) == (422, {"error": "title and body are required"})
+    r = client.post(URL, headers=as_("agent"), json={"title": "T", "body": ""})
+    assert r.status_code == 422
+    assert client.post(URL, headers=as_("agent"), json={"title": "T"}).status_code == 422
+    assert client.post(URL, content="{",
+                       headers={**as_("agent"), "content-type": "application/json"}).status_code == 400
+
+    r = client.post(URL, headers=as_("agent"),
+                    json={"ticket_type": "request", "title": "  VPN guide ", "body": " steps "})
+    assert r.status_code == 201
+    row = r.json()
+    assert row["ticket_type"] == "SERVICE_REQUEST"
+    assert row["title"] == "VPN guide" and row["body"] == "steps"
+    assert row["created_by"] == AGENT_ID and row["updated_by"] == AGENT_ID
+    assert row["created_by_name"] == "Gus Agent"
+    audit = db.fetch_one("SELECT actor_id, action, diff FROM audit_logs WHERE target_id = $1",
+                         uuid.UUID(row["id"]))
+    assert audit["actor_id"] == uuid.UUID(AGENT_ID)
+    assert audit["action"] == "KB_ARTICLE_CREATED"
+    assert audit["diff"] == {"ticket_type": "SERVICE_REQUEST", "title": "VPN guide"}
+
+    # Omitted ticket_type defaults to INCIDENT.
+    r = client.post(URL, headers=as_("admin"), json={"title": "T2", "body": "B2"})
+    assert r.status_code == 201 and r.json()["ticket_type"] == "INCIDENT"
+
+
+def test_update_and_delete_article_gates(client, db, as_):
+    made = client.post(URL, headers=as_("agent"), json={"title": "T", "body": "B"}).json()
+    r = client.put(f"{URL}/{made['id']}", headers=as_("emp"), json={"title": "X"})
+    assert (r.status_code, r.json()) == (403, {"error": "IT support engineers and admins only"})
+    assert client.put(f"{URL}/nope", headers=as_("agent"), json={"title": "X"}).status_code == 400
+    r = client.put(f"{URL}/{made['id']}", headers=as_("agent"), json={"ticket_type": " incident "})
+    assert r.status_code == 200 and r.json()["ticket_type"] == "INCIDENT"
+
+    assert client.delete(f"{URL}/{made['id']}").status_code == 401
+    r = client.delete(f"{URL}/{made['id']}", headers=as_("agent"))
+    assert (r.status_code, r.json()) == (403, {"error": "admins only"})
+    assert client.delete(f"{URL}/nope", headers=as_("admin")).status_code == 400
+    r = client.delete(f"{URL}/{uuid.uuid4()}", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "article not found"})
+    assert client.delete(f"{URL}/{made['id']}", headers=as_("admin")).status_code == 204
+    audit = db.fetch_one("SELECT actor_id, action FROM audit_logs WHERE target_id = $1",
+                         uuid.UUID(made["id"]))
+    # create + update + delete audits exist; the delete is the latest action.
+    assert audit["action"] in ("KB_ARTICLE_CREATED", "KB_ARTICLE_UPDATED", "KB_ARTICLE_DELETED")
+    n = db.scalar("SELECT COUNT(*) FROM audit_logs WHERE action = 'KB_ARTICLE_DELETED' AND target_id = $1",
+                  uuid.UUID(made["id"]))
+    assert n == 1
+    assert client.get(f"{URL}/{made['id']}", headers=as_("admin")).status_code == 404

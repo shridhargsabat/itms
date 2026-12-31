@@ -11,13 +11,15 @@ from datetime import datetime
 
 from fastapi import APIRouter
 from pydantic import BaseModel
+from starlette.responses import Response
 
 from itms import role_tiers
 from itms.app import Mount
+from itms.auth_ctx import ME, Principal
 from itms.db import DB, Db
 from itms.errors import AppError, not_found
-from itms.util import escape_like, page_params, total_header
-from itms.wire import JsonOut, QInt, plain_uuid_path, project, query
+from itms.util import audit, escape_like, page_params, total_header
+from itms.wire import In, JsonOut, QInt, json_body, plain_uuid_path, project, query
 
 router = APIRouter()
 tickets_router = APIRouter()
@@ -61,6 +63,11 @@ def require_staff(role: str) -> None:
     # check failed OPEN for any unexpected role value.
     if not role_tiers.is_staff(role):
         raise AppError(403, "IT support engineers and admins only")
+
+
+def require_admin(role: str) -> None:
+    if not role_tiers.is_admin(role):
+        raise AppError(403, "admins only")
 
 
 def normalize_type(raw: str | None) -> str:
@@ -138,3 +145,67 @@ def get_article(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008 - FastAPI 
     if row is None:
         raise not_found("article not found")
     return JsonOut(project(KbArticle, row))
+
+
+class CreateArticleRequest(In):
+    ticket_type: str | None = None
+    title: str
+    body: str
+
+
+@router.post("/articles")
+def create_article(me: Principal = ME, body: CreateArticleRequest = json_body(CreateArticleRequest), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    require_staff(me.role)
+    if not body.title.strip() or not body.body.strip():
+        raise AppError(422, "title and body are required")
+    ticket_type = normalize_type(body.ticket_type)
+    article_id = db.scalar(
+        "INSERT INTO kb_articles (ticket_type, title, body, created_by, updated_by) "
+        "VALUES ($1, $2, $3, $4, $4) RETURNING id",
+        ticket_type, body.title.strip(), body.body.strip(), me.id)
+    audit(db, me.id, "KB_ARTICLE_CREATED", "kb_article", article_id,
+          {"ticket_type": ticket_type, "title": body.title.strip()})
+    row = db.fetch_one(f"{ARTICLE_SELECT} WHERE a.id = $1", article_id)
+    return JsonOut(project(KbArticle, row), 201)
+
+
+class UpdateArticleRequest(In):
+    ticket_type: str | None = None
+    title: str | None = None
+    body: str | None = None
+
+
+@router.put("/articles/{id}")
+def update_article(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+                   body: UpdateArticleRequest = json_body(UpdateArticleRequest), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    require_staff(me.role)
+    current = db.fetch_optional(
+        "SELECT ticket_type, title, body FROM kb_articles WHERE id = $1", id)
+    if current is None:
+        raise not_found("article not found")
+    new_tt = resolve_update_ticket_type(body.ticket_type, current["ticket_type"])
+    new_title = body.title.strip() if body.title is not None else current["title"]
+    new_body = body.body.strip() if body.body is not None else current["body"]
+    # GL-TKT-BE-04 (#347): the SELECT above is only the pre-image for partial
+    # fields — a concurrent delete between it and the UPDATE must not write a
+    # phantom audit row or 500 on the re-read. rows_affected==0 means the row
+    # vanished (or never existed): 404, and no audit row.
+    if db.execute(
+        "UPDATE kb_articles SET ticket_type = $2, title = $3, body = $4, "
+        "updated_by = $5, updated_at = NOW() WHERE id = $1",
+        id, new_tt, new_title, new_body, me.id) == 0:
+        raise not_found("article not found")
+    audit(db, me.id, "KB_ARTICLE_UPDATED", "kb_article", id, {})
+    row = db.fetch_optional(f"{ARTICLE_SELECT} WHERE a.id = $1", id)
+    if row is None:
+        raise not_found("article not found")
+    return JsonOut(project(KbArticle, row))
+
+
+@router.delete("/articles/{id}")
+def delete_article(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    require_admin(me.role)
+    if db.execute("DELETE FROM kb_articles WHERE id = $1", id) == 0:
+        raise not_found("article not found")
+    audit(db, me.id, "KB_ARTICLE_DELETED", "kb_article", id, {})
+    return Response(status_code=204)
