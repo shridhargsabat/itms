@@ -191,21 +191,34 @@ jobs:
       - name: Backend (Python) - install dependencies
         run: uv sync --frozen --dev --python 3.12
 
+      - name: Backend (Python) - install pdftotext (invoice text-layer tests)
+        # backend_py/Dockerfile installs poppler-utils for exactly this
+        # binary; the GitHub-hosted runner does not ship it.
+        run: sudo apt-get update && sudo apt-get install -y poppler-utils
+
       - name: Backend (Python) - pytest
         run: |
           export TEST_DATABASE_URL="postgres://itms:${PGPASS}@localhost:5432/itms_test"
           uv run pytest -q
 
+      # The remaining steps are independent gates: run them even when an
+      # earlier one failed (if: always) so one red step never hides the
+      # others' verdicts. The job conclusion still fails if any step fails,
+      # so deploy stays gated on all of them.
       - name: Backend (Python) - dependency audit
+        if: always()
         run: uv run pip-audit
 
       - name: Parity - route coverage
+        if: always()
         run: uv run python -m parity.coverage
 
       - name: Parity - test map
+        if: always()
         run: uv run python -m parity.testmap
 
       - name: Parity - dual run against the Rust oracle image
+        if: always()
         # GHCR package is public, so the login is belt-and-braces only;
         # a login failure must not mask the dual run itself.
         run: |
