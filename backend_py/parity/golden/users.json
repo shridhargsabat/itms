@@ -1,0 +1,502 @@
+{
+ "cookie no origin": {
+  "body": {
+   "error": "cross-origin request blocked"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create bad email": {
+  "body": {
+   "error": "valid email and name required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create bad role": {
+  "body": {
+   "error": "role must be an active role from the role master"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create blank name": {
+  "body": {
+   "error": "valid email and name required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create duplicate": {
+  "body": {
+   "error": "email already exists"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "create emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create missing field": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create ok": {
+  "body": {
+   "active": true,
+   "created_at": "<ts>",
+   "department": "IT",
+   "email": "zed@parity.example",
+   "id": "<uuid:7>",
+   "name": "Zed New",
+   "role": "EMPLOYEE"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create ok explicit": {
+  "body": {
+   "active": true,
+   "created_at": "<ts>",
+   "department": "HR",
+   "email": "yara@parity.example",
+   "id": "<uuid:8>",
+   "name": "Yara New",
+   "role": "AGENT"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create seed admin user": {
+  "body": {
+   "active": true,
+   "created_at": "<ts>",
+   "department": "IT",
+   "email": "admin@itms.local",
+   "id": "<uuid:9>",
+   "name": "Seed Admin",
+   "role": "EMPLOYEE"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create short password": {
+  "body": {
+   "error": "password must be at least 12 characters"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "list bad limit": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "list emp": {
+  "body": [
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "department": "IT",
+    "email": "admin@parity.example",
+    "id": "<uuid:1>",
+    "name": "Ada Admin",
+    "role": "ADMIN"
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "department": "IT",
+    "email": "demo@itms.local",
+    "id": "<uuid:2>",
+    "name": "Demo User",
+    "role": "EMPLOYEE"
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "department": "IT",
+    "email": "emp@parity.example",
+    "id": "<uuid:3>",
+    "name": "Eve Employee",
+    "role": "EMPLOYEE"
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "department": "IT",
+    "email": "agent@parity.example",
+    "id": "<uuid:4>",
+    "name": "Gus Agent",
+    "role": "AGENT"
+   },
+   {
+    "active": false,
+    "created_at": "<ts>",
+    "department": "IT",
+    "email": "inactive@parity.example",
+    "id": "<uuid:5>",
+    "name": "Ina Inactive",
+    "role": "EMPLOYEE"
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "department": "IT",
+    "email": "other@parity.example",
+    "id": "<uuid:6>",
+    "name": "Oli Other",
+    "role": "EMPLOYEE"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "6"
+  },
+  "status": 200
+ },
+ "list pagination": {
+  "body": [
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "department": "IT",
+    "email": "demo@itms.local",
+    "id": "<uuid:2>",
+    "name": "Demo User",
+    "role": "EMPLOYEE"
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "department": "IT",
+    "email": "emp@parity.example",
+    "id": "<uuid:3>",
+    "name": "Eve Employee",
+    "role": "EMPLOYEE"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "6"
+  },
+  "status": 200
+ },
+ "list search": {
+  "body": [
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "department": "IT",
+    "email": "admin@parity.example",
+    "id": "<uuid:1>",
+    "name": "Ada Admin",
+    "role": "ADMIN"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list sort desc": {
+  "body": [
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "department": "IT",
+    "email": "other@parity.example",
+    "id": "<uuid:6>",
+    "name": "Oli Other",
+    "role": "EMPLOYEE"
+   },
+   {
+    "active": false,
+    "created_at": "<ts>",
+    "department": "IT",
+    "email": "inactive@parity.example",
+    "id": "<uuid:5>",
+    "name": "Ina Inactive",
+    "role": "EMPLOYEE"
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "department": "IT",
+    "email": "emp@parity.example",
+    "id": "<uuid:3>",
+    "name": "Eve Employee",
+    "role": "EMPLOYEE"
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "department": "IT",
+    "email": "agent@parity.example",
+    "id": "<uuid:4>",
+    "name": "Gus Agent",
+    "role": "AGENT"
+   },
+   {
+    "active": true,
+    "created_at": "<ts>",
+    "department": "IT",
+    "email": "admin@parity.example",
+    "id": "<uuid:1>",
+    "name": "Ada Admin",
+    "role": "ADMIN"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "5"
+  },
+  "status": 200
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "patch bad email": {
+  "body": {
+   "error": "valid email required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "patch bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "patch bad role": {
+  "body": {
+   "error": "role must be an active role from the role master"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "patch duplicate email": {
+  "body": {
+   "error": "email already exists"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "patch emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "patch malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "patch not found": {
+  "body": {
+   "error": "user not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "patch ok deactivate": {
+  "body": {
+   "active": false,
+   "created_at": "<ts>",
+   "department": "HR",
+   "email": "yara@parity.example",
+   "id": "<uuid:8>",
+   "name": "Yara New",
+   "role": "AGENT"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch ok name": {
+  "body": {
+   "active": true,
+   "created_at": "<ts>",
+   "department": "IT",
+   "email": "zed@parity.example",
+   "id": "<uuid:7>",
+   "name": "Zed Renamed",
+   "role": "EMPLOYEE"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch ok password": {
+  "body": {
+   "active": true,
+   "created_at": "<ts>",
+   "department": "HR",
+   "email": "yara@parity.example",
+   "id": "<uuid:8>",
+   "name": "Yara New",
+   "role": "AGENT"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch ok reactivate": {
+  "body": {
+   "active": true,
+   "created_at": "<ts>",
+   "department": "HR",
+   "email": "yara@parity.example",
+   "id": "<uuid:8>",
+   "name": "Yara New",
+   "role": "AGENT"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch ok role": {
+  "body": {
+   "active": true,
+   "created_at": "<ts>",
+   "department": "IT",
+   "email": "zed@parity.example",
+   "id": "<uuid:7>",
+   "name": "Zed Renamed",
+   "role": "AGENT"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch own deactivate": {
+  "body": {
+   "error": "cannot deactivate your own account"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "patch own role": {
+  "body": {
+   "error": "cannot change your own role"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "patch seed admin deactivate": {
+  "body": {
+   "error": "cannot disable the seed admin"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "patch short password": {
+  "body": {
+   "error": "password must be at least 12 characters"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "patch unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}

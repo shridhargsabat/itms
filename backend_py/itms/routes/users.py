@@ -10,7 +10,7 @@ from itms.errors import AppError, not_found
 from itms.models.rows import User
 from itms.security import MIN_PASSWORD_LENGTH, hash_password, password_too_short
 from itms.util import audit, escape_like, page_params, push_pagination, total_header
-from itms.wire import I64, In, JsonOut, QInt, json_body, plain_uuid_path, project, query
+from itms.wire import In, JsonOut, QInt, json_body, plain_uuid_path, project, query
 
 router = APIRouter()
 MOUNTS = [Mount("/users", router)]
@@ -106,7 +106,7 @@ class CreateUser(In):
 def _hash_or_500(password: str) -> str:
     try:
         return hash_password(password)
-    except Exception:
+    except Exception:  # noqa: BLE001 - Rust maps any hashing failure to this 500
         raise AppError(500, "password hashing failed") from None
 
 
@@ -222,6 +222,6 @@ def role_of(db, id) -> str | None:
     """Small helper so tests can fetch a user's role without a session roundtrip."""
     try:
         row = db.fetch_optional("SELECT role FROM users WHERE id = $1", id)
-    except Exception:  # Rust: .ok().flatten()
+    except Exception:  # noqa: BLE001 - Rust: .ok().flatten()
         return None
     return None if row is None else row["role"]
