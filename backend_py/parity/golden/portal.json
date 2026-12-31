@@ -1,0 +1,1299 @@
+{
+ "apps blank q": {
+  "body": [
+   {
+    "name": "PorAppNew",
+    "reason": "Nobody has checked it yet.",
+    "verdict": "NOT_YET",
+    "what": "purpose new"
+   },
+   {
+    "name": "PorAppNo",
+    "reason": "Please stop using it.",
+    "verdict": "NO",
+    "what": "purpose no"
+   },
+   {
+    "name": "PorAppOk",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "purpose ok"
+   },
+   {
+    "name": "PorAppRev",
+    "reason": "IT is checking it now.",
+    "verdict": "NOT_YET",
+    "what": "purpose rev"
+   },
+   {
+    "name": "PorLicence",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "Subscription"
+   },
+   {
+    "name": "PorToday",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "Perpetual"
+   },
+   {
+    "name": "VLC Media Player",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "Open source"
+   },
+   {
+    "name": "Windows 11 Pro OEM",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "Perpetual"
+   },
+   {
+    "name": "Zoho One",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "Subscription"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "apps browse all emp": {
+  "body": [
+   {
+    "name": "PorAppNew",
+    "reason": "Nobody has checked it yet.",
+    "verdict": "NOT_YET",
+    "what": "purpose new"
+   },
+   {
+    "name": "PorAppNo",
+    "reason": "Please stop using it.",
+    "verdict": "NO",
+    "what": "purpose no"
+   },
+   {
+    "name": "PorAppOk",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "purpose ok"
+   },
+   {
+    "name": "PorAppRev",
+    "reason": "IT is checking it now.",
+    "verdict": "NOT_YET",
+    "what": "purpose rev"
+   },
+   {
+    "name": "PorLicence",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "Subscription"
+   },
+   {
+    "name": "PorToday",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "Perpetual"
+   },
+   {
+    "name": "VLC Media Player",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "Open source"
+   },
+   {
+    "name": "Windows 11 Pro OEM",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "Perpetual"
+   },
+   {
+    "name": "Zoho One",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "Subscription"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "apps search expired none": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "apps search licence": {
+  "body": [
+   {
+    "name": "PorLicence",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "Subscription"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "apps search miss": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "apps search porapp": {
+  "body": [
+   {
+    "name": "PorAppNew",
+    "reason": "Nobody has checked it yet.",
+    "verdict": "NOT_YET",
+    "what": "purpose new"
+   },
+   {
+    "name": "PorAppNo",
+    "reason": "Please stop using it.",
+    "verdict": "NO",
+    "what": "purpose no"
+   },
+   {
+    "name": "PorAppOk",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "purpose ok"
+   },
+   {
+    "name": "PorAppRev",
+    "reason": "IT is checking it now.",
+    "verdict": "NOT_YET",
+    "what": "purpose rev"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "apps unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "apps wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "assets emp": {
+  "body": [
+   {
+    "asset_tag": "POR-AST-1",
+    "assigned_to_user_id": "<uuid:1>",
+    "assigned_user_name": "Eve Employee",
+    "category": "LAPTOP",
+    "created_at": "<ts>",
+    "currency": "INR",
+    "current_value": null,
+    "expected_eol": null,
+    "id": "<uuid:2>",
+    "location_id": null,
+    "location_name": null,
+    "name": "Portal Laptop",
+    "purchase_date": null,
+    "serial_number": "PORSN1",
+    "specs": {},
+    "status": "ASSIGNED",
+    "unit_cost": null,
+    "updated_at": "<ts>",
+    "vendor_id": null,
+    "vendor_name": null,
+    "warranty_expiry": null
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "assets other empty": {
+  "body": [
+   {
+    "asset_tag": "POR-AST-3",
+    "assigned_to_user_id": "<uuid:10>",
+    "assigned_user_name": "Oli Other",
+    "category": "LAPTOP",
+    "created_at": "<ts>",
+    "currency": "INR",
+    "current_value": null,
+    "expected_eol": null,
+    "id": "<uuid:11>",
+    "location_id": null,
+    "location_name": null,
+    "name": "Other Laptop",
+    "purchase_date": null,
+    "serial_number": "PORSN3",
+    "specs": {},
+    "status": "ASSIGNED",
+    "unit_cost": null,
+    "updated_at": "<ts>",
+    "vendor_id": null,
+    "vendor_name": null,
+    "warranty_expiry": null
+   },
+   {
+    "asset_tag": "POR-AST-4",
+    "assigned_to_user_id": "<uuid:10>",
+    "assigned_user_name": "Oli Other",
+    "category": "LAPTOP",
+    "created_at": "<ts>",
+    "currency": "INR",
+    "current_value": null,
+    "expected_eol": null,
+    "id": "<uuid:12>",
+    "location_id": "<uuid:13>",
+    "location_name": "PorSite / B1",
+    "name": "Other Located",
+    "purchase_date": null,
+    "serial_number": "PORSN4",
+    "specs": {},
+    "status": "ASSIGNED",
+    "unit_cost": null,
+    "updated_at": "<ts>",
+    "vendor_id": null,
+    "vendor_name": null,
+    "warranty_expiry": null
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "assets unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "create ticket blank title": {
+  "body": {
+   "error": "title is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create ticket bogus license": {
+  "body": {
+   "error": "license not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create ticket malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create ticket missing title": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create ticket ok forged requester": {
+  "body": {
+   "asset_id": "<uuid:2>",
+   "asset_name": "Portal Laptop",
+   "asset_tag": "POR-AST-1",
+   "assignee_id": null,
+   "assignee_name": null,
+   "created_at": "<ts>",
+   "description": "help",
+   "id": "<uuid:20>",
+   "license_id": "<uuid:9>",
+   "priority": "MEDIUM",
+   "requester_id": "<uuid:1>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-910005",
+   "ticket_type": "INCIDENT",
+   "title": "Por help me",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create ticket other asset": {
+  "body": {
+   "error": "asset not found or not assigned to you"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create ticket unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "licenses emp": {
+  "body": {
+   "catalogue": [
+    {
+     "cost_per_seat": 10.5,
+     "currency": "INR",
+     "free_seats": 3,
+     "id": "<uuid:9>",
+     "license_type": "SUBSCRIPTION",
+     "name": "PorLicence",
+     "pending_request_ticket_id": "<uuid:6>",
+     "seats_total": 5,
+     "seats_used": 2,
+     "vendor": "PorVendor"
+    },
+    {
+     "cost_per_seat": null,
+     "currency": "INR",
+     "free_seats": 5,
+     "id": "<uuid:15>",
+     "license_type": "PERPETUAL",
+     "name": "PorToday",
+     "pending_request_ticket_id": null,
+     "seats_total": 5,
+     "seats_used": 0,
+     "vendor": "PorVendor"
+    },
+    {
+     "cost_per_seat": null,
+     "currency": "INR",
+     "free_seats": 999,
+     "id": "<uuid:16>",
+     "license_type": "OPEN_SOURCE",
+     "name": "VLC Media Player",
+     "pending_request_ticket_id": null,
+     "seats_total": 999,
+     "seats_used": 0,
+     "vendor": "Videolan"
+    },
+    {
+     "cost_per_seat": 14500.0,
+     "currency": "INR",
+     "free_seats": 12,
+     "id": "<uuid:17>",
+     "license_type": "PERPETUAL",
+     "name": "Windows 11 Pro OEM",
+     "pending_request_ticket_id": null,
+     "seats_total": 12,
+     "seats_used": 0,
+     "vendor": "Microsoft"
+    },
+    {
+     "cost_per_seat": 14760.0,
+     "currency": "INR",
+     "free_seats": 15,
+     "id": "<uuid:18>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Zoho One",
+     "pending_request_ticket_id": null,
+     "seats_total": 15,
+     "seats_used": 0,
+     "vendor": "Zoho"
+    }
+   ],
+   "mine": [
+    {
+     "assigned_at": "<ts>",
+     "cost_per_seat": null,
+     "currency": "INR",
+     "last_used_at": null,
+     "license_id": "<uuid:8>",
+     "license_type": "SUBSCRIPTION",
+     "name": "PorExpired",
+     "vendor": "PorVendor"
+    },
+    {
+     "assigned_at": "<ts>",
+     "cost_per_seat": 10.5,
+     "currency": "INR",
+     "last_used_at": null,
+     "license_id": "<uuid:9>",
+     "license_type": "SUBSCRIPTION",
+     "name": "PorLicence",
+     "vendor": "PorVendor"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "licenses emp after release": {
+  "body": {
+   "catalogue": [
+    {
+     "cost_per_seat": 10.5,
+     "currency": "INR",
+     "free_seats": 4,
+     "id": "<uuid:9>",
+     "license_type": "SUBSCRIPTION",
+     "name": "PorLicence",
+     "pending_request_ticket_id": "<uuid:6>",
+     "seats_total": 5,
+     "seats_used": 1,
+     "vendor": "PorVendor"
+    },
+    {
+     "cost_per_seat": null,
+     "currency": "INR",
+     "free_seats": 5,
+     "id": "<uuid:15>",
+     "license_type": "PERPETUAL",
+     "name": "PorToday",
+     "pending_request_ticket_id": null,
+     "seats_total": 5,
+     "seats_used": 0,
+     "vendor": "PorVendor"
+    },
+    {
+     "cost_per_seat": null,
+     "currency": "INR",
+     "free_seats": 999,
+     "id": "<uuid:16>",
+     "license_type": "OPEN_SOURCE",
+     "name": "VLC Media Player",
+     "pending_request_ticket_id": null,
+     "seats_total": 999,
+     "seats_used": 0,
+     "vendor": "Videolan"
+    },
+    {
+     "cost_per_seat": 14500.0,
+     "currency": "INR",
+     "free_seats": 12,
+     "id": "<uuid:17>",
+     "license_type": "PERPETUAL",
+     "name": "Windows 11 Pro OEM",
+     "pending_request_ticket_id": null,
+     "seats_total": 12,
+     "seats_used": 0,
+     "vendor": "Microsoft"
+    },
+    {
+     "cost_per_seat": 14760.0,
+     "currency": "INR",
+     "free_seats": 15,
+     "id": "<uuid:18>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Zoho One",
+     "pending_request_ticket_id": null,
+     "seats_total": 15,
+     "seats_used": 0,
+     "vendor": "Zoho"
+    }
+   ],
+   "mine": [
+    {
+     "assigned_at": "<ts>",
+     "cost_per_seat": null,
+     "currency": "INR",
+     "last_used_at": null,
+     "license_id": "<uuid:8>",
+     "license_type": "SUBSCRIPTION",
+     "name": "PorExpired",
+     "vendor": "PorVendor"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "licenses emp final": {
+  "body": {
+   "catalogue": [
+    {
+     "cost_per_seat": 10.5,
+     "currency": "INR",
+     "free_seats": 4,
+     "id": "<uuid:9>",
+     "license_type": "SUBSCRIPTION",
+     "name": "PorLicence",
+     "pending_request_ticket_id": "<uuid:20>",
+     "seats_total": 5,
+     "seats_used": 1,
+     "vendor": "PorVendor"
+    },
+    {
+     "cost_per_seat": null,
+     "currency": "INR",
+     "free_seats": 5,
+     "id": "<uuid:15>",
+     "license_type": "PERPETUAL",
+     "name": "PorToday",
+     "pending_request_ticket_id": null,
+     "seats_total": 5,
+     "seats_used": 0,
+     "vendor": "PorVendor"
+    },
+    {
+     "cost_per_seat": null,
+     "currency": "INR",
+     "free_seats": 999,
+     "id": "<uuid:16>",
+     "license_type": "OPEN_SOURCE",
+     "name": "VLC Media Player",
+     "pending_request_ticket_id": null,
+     "seats_total": 999,
+     "seats_used": 0,
+     "vendor": "Videolan"
+    },
+    {
+     "cost_per_seat": 14500.0,
+     "currency": "INR",
+     "free_seats": 12,
+     "id": "<uuid:17>",
+     "license_type": "PERPETUAL",
+     "name": "Windows 11 Pro OEM",
+     "pending_request_ticket_id": null,
+     "seats_total": 12,
+     "seats_used": 0,
+     "vendor": "Microsoft"
+    },
+    {
+     "cost_per_seat": 14760.0,
+     "currency": "INR",
+     "free_seats": 15,
+     "id": "<uuid:18>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Zoho One",
+     "pending_request_ticket_id": null,
+     "seats_total": 15,
+     "seats_used": 0,
+     "vendor": "Zoho"
+    }
+   ],
+   "mine": [
+    {
+     "assigned_at": "<ts>",
+     "cost_per_seat": null,
+     "currency": "INR",
+     "last_used_at": null,
+     "license_id": "<uuid:8>",
+     "license_type": "SUBSCRIPTION",
+     "name": "PorExpired",
+     "vendor": "PorVendor"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "licenses other": {
+  "body": {
+   "catalogue": [
+    {
+     "cost_per_seat": 10.5,
+     "currency": "INR",
+     "free_seats": 3,
+     "id": "<uuid:9>",
+     "license_type": "SUBSCRIPTION",
+     "name": "PorLicence",
+     "pending_request_ticket_id": null,
+     "seats_total": 5,
+     "seats_used": 2,
+     "vendor": "PorVendor"
+    },
+    {
+     "cost_per_seat": null,
+     "currency": "INR",
+     "free_seats": 5,
+     "id": "<uuid:15>",
+     "license_type": "PERPETUAL",
+     "name": "PorToday",
+     "pending_request_ticket_id": null,
+     "seats_total": 5,
+     "seats_used": 0,
+     "vendor": "PorVendor"
+    },
+    {
+     "cost_per_seat": null,
+     "currency": "INR",
+     "free_seats": 999,
+     "id": "<uuid:16>",
+     "license_type": "OPEN_SOURCE",
+     "name": "VLC Media Player",
+     "pending_request_ticket_id": null,
+     "seats_total": 999,
+     "seats_used": 0,
+     "vendor": "Videolan"
+    },
+    {
+     "cost_per_seat": 14500.0,
+     "currency": "INR",
+     "free_seats": 12,
+     "id": "<uuid:17>",
+     "license_type": "PERPETUAL",
+     "name": "Windows 11 Pro OEM",
+     "pending_request_ticket_id": null,
+     "seats_total": 12,
+     "seats_used": 0,
+     "vendor": "Microsoft"
+    },
+    {
+     "cost_per_seat": 14760.0,
+     "currency": "INR",
+     "free_seats": 15,
+     "id": "<uuid:18>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Zoho One",
+     "pending_request_ticket_id": null,
+     "seats_total": 15,
+     "seats_used": 0,
+     "vendor": "Zoho"
+    }
+   ],
+   "mine": [
+    {
+     "assigned_at": "<ts>",
+     "cost_per_seat": 10.5,
+     "currency": "INR",
+     "last_used_at": null,
+     "license_id": "<uuid:9>",
+     "license_type": "SUBSCRIPTION",
+     "name": "PorLicence",
+     "vendor": "PorVendor"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "licenses unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "release again 404": {
+  "body": {
+   "error": "no active seat on this license"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "release bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "release emp ok": {
+  "body": {
+   "assigned_at": "<ts>",
+   "id": "<uuid:19>",
+   "license_id": "<uuid:9>",
+   "revoked_at": "<ts>",
+   "user_email": "emp@parity.example",
+   "user_id": "<uuid:1>",
+   "user_name": "Eve Employee"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "release missing seat": {
+  "body": {
+   "error": "no active seat on this license"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "release unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "status already open": {
+  "body": {
+   "error": "ticket is already OPEN"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "status bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "status created open illegal": {
+  "body": {
+   "error": "illegal status transition: OPEN -> RESOLVED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "status cross user": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "status invalid value": {
+  "body": {
+   "error": "invalid status: BOGUS (expected one of: OPEN, IN_PROGRESS, RESOLVED, CLOSED)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "status malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "status missing field": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "status missing ticket": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "status open to resolved illegal": {
+  "body": {
+   "error": "illegal status transition: OPEN -> RESOLVED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "status portal target only": {
+  "body": {
+   "error": "portal status actions support RESOLVED (solved) or OPEN (reopen) only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "status reopen ok": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": "<uuid:21>",
+   "assignee_name": "Gus Agent",
+   "created_at": "<ts>",
+   "description": "d",
+   "id": "<uuid:5>",
+   "license_id": null,
+   "priority": "MEDIUM",
+   "requester_id": "<uuid:1>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-910003",
+   "ticket_type": "INCIDENT",
+   "title": "Portal in progress",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "status resolved ok": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": "<uuid:21>",
+   "assignee_name": "Gus Agent",
+   "created_at": "<ts>",
+   "description": "d",
+   "id": "<uuid:5>",
+   "license_id": null,
+   "priority": "MEDIUM",
+   "requester_id": "<uuid:1>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": null,
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "RESOLVED",
+   "ticket_number": "INC-910003",
+   "ticket_type": "INCIDENT",
+   "title": "Portal in progress",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "status unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "summary emp": {
+  "body": {
+   "devices": [
+    {
+     "asset_tag": "POR-AST-1",
+     "assigned_to_user_id": "<uuid:1>",
+     "assigned_user_name": "Eve Employee",
+     "category": "LAPTOP",
+     "created_at": "<ts>",
+     "currency": "INR",
+     "current_value": null,
+     "expected_eol": null,
+     "id": "<uuid:2>",
+     "location_id": null,
+     "location_name": null,
+     "name": "Portal Laptop",
+     "purchase_date": null,
+     "serial_number": "PORSN1",
+     "specs": {},
+     "status": "ASSIGNED",
+     "unit_cost": null,
+     "updated_at": "<ts>",
+     "vendor_id": null,
+     "vendor_name": null,
+     "warranty_expiry": null
+    }
+   ],
+   "onboarding": {
+    "event_type": "ONBOARDING",
+    "start_date": "2026-12-31",
+    "tasks": [
+     {
+      "asset_id": null,
+      "asset_tag": null,
+      "category": "ACCESS",
+      "completed_at": null,
+      "completed_by": null,
+      "created_at": "<ts>",
+      "due_date": null,
+      "event_id": "<uuid:3>",
+      "id": "<uuid:4>",
+      "license_id": null,
+      "note": null,
+      "status": "PENDING",
+      "title": "Portal setup task"
+     }
+    ]
+   },
+   "open_requests": 3,
+   "recent_tickets": [
+    {
+     "id": "<uuid:5>",
+     "priority": "MEDIUM",
+     "status": "IN_PROGRESS",
+     "ticket_number": "INC-910003",
+     "title": "Portal in progress",
+     "updated_at": "<ts>"
+    },
+    {
+     "id": "<uuid:6>",
+     "priority": "MEDIUM",
+     "status": "OPEN",
+     "ticket_number": "INC-910002",
+     "title": "Seat request",
+     "updated_at": "<ts>"
+    },
+    {
+     "id": "<uuid:7>",
+     "priority": "MEDIUM",
+     "status": "OPEN",
+     "ticket_number": "INC-910001",
+     "title": "Portal recent open",
+     "updated_at": "<ts>"
+    }
+   ],
+   "seats": [
+    {
+     "assigned_at": "<ts>",
+     "cost_per_seat": null,
+     "currency": "INR",
+     "last_used_at": null,
+     "license_id": "<uuid:8>",
+     "license_type": "SUBSCRIPTION",
+     "name": "PorExpired",
+     "vendor": "PorVendor"
+    },
+    {
+     "assigned_at": "<ts>",
+     "cost_per_seat": 10.5,
+     "currency": "INR",
+     "last_used_at": null,
+     "license_id": "<uuid:9>",
+     "license_type": "SUBSCRIPTION",
+     "name": "PorLicence",
+     "vendor": "PorVendor"
+    }
+   ],
+   "user": {
+    "department": "IT",
+    "email": "emp@parity.example",
+    "id": "<uuid:1>",
+    "name": "Eve Employee"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "summary other empty": {
+  "body": {
+   "devices": [
+    {
+     "asset_tag": "POR-AST-3",
+     "assigned_to_user_id": "<uuid:10>",
+     "assigned_user_name": "Oli Other",
+     "category": "LAPTOP",
+     "created_at": "<ts>",
+     "currency": "INR",
+     "current_value": null,
+     "expected_eol": null,
+     "id": "<uuid:11>",
+     "location_id": null,
+     "location_name": null,
+     "name": "Other Laptop",
+     "purchase_date": null,
+     "serial_number": "PORSN3",
+     "specs": {},
+     "status": "ASSIGNED",
+     "unit_cost": null,
+     "updated_at": "<ts>",
+     "vendor_id": null,
+     "vendor_name": null,
+     "warranty_expiry": null
+    },
+    {
+     "asset_tag": "POR-AST-4",
+     "assigned_to_user_id": "<uuid:10>",
+     "assigned_user_name": "Oli Other",
+     "category": "LAPTOP",
+     "created_at": "<ts>",
+     "currency": "INR",
+     "current_value": null,
+     "expected_eol": null,
+     "id": "<uuid:12>",
+     "location_id": "<uuid:13>",
+     "location_name": "PorSite / B1",
+     "name": "Other Located",
+     "purchase_date": null,
+     "serial_number": "PORSN4",
+     "specs": {},
+     "status": "ASSIGNED",
+     "unit_cost": null,
+     "updated_at": "<ts>",
+     "vendor_id": null,
+     "vendor_name": null,
+     "warranty_expiry": null
+    }
+   ],
+   "onboarding": {
+    "event_type": "OFFBOARDING",
+    "start_date": "2099-01-01",
+    "tasks": []
+   },
+   "open_requests": 1,
+   "recent_tickets": [
+    {
+     "id": "<uuid:14>",
+     "priority": "MEDIUM",
+     "status": "OPEN",
+     "ticket_number": "INC-910004",
+     "title": "Portal open other",
+     "updated_at": "<ts>"
+    }
+   ],
+   "seats": [
+    {
+     "assigned_at": "<ts>",
+     "cost_per_seat": 10.5,
+     "currency": "INR",
+     "last_used_at": null,
+     "license_id": "<uuid:9>",
+     "license_type": "SUBSCRIPTION",
+     "name": "PorLicence",
+     "vendor": "PorVendor"
+    }
+   ],
+   "user": {
+    "department": "IT",
+    "email": "other@parity.example",
+    "id": "<uuid:10>",
+    "name": "Oli Other"
+   }
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "summary unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "summary wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "team admin": {
+  "body": {
+   "colleagues": [
+    {
+     "department": "IT",
+     "email": "demo@itms.local",
+     "id": "<uuid:23>",
+     "name": "Demo User",
+     "next_move": null,
+     "role": "Employee",
+     "role_code": "EMPLOYEE",
+     "site": null
+    },
+    {
+     "department": "IT",
+     "email": "emp@parity.example",
+     "id": "<uuid:1>",
+     "name": "Eve Employee",
+     "next_move": {
+      "date": "2026-12-31",
+      "kind": "ONBOARDING"
+     },
+     "role": "Employee",
+     "role_code": "EMPLOYEE",
+     "site": null
+    },
+    {
+     "department": "IT",
+     "email": "agent@parity.example",
+     "id": "<uuid:21>",
+     "name": "Gus Agent",
+     "next_move": null,
+     "role": "IT Support Engineer",
+     "role_code": "AGENT",
+     "site": null
+    },
+    {
+     "department": "IT",
+     "email": "other@parity.example",
+     "id": "<uuid:10>",
+     "name": "Oli Other",
+     "next_move": {
+      "date": "2099-01-01",
+      "kind": "OFFBOARDING"
+     },
+     "role": "Employee",
+     "role_code": "EMPLOYEE",
+     "site": "PorSite / B1"
+    }
+   ],
+   "department": "IT",
+   "it_contacts": [
+    {
+     "email": "admin@parity.example",
+     "id": "<uuid:22>",
+     "name": "Ada Admin",
+     "next_move": null,
+     "role": "Administrator",
+     "role_code": "ADMIN",
+     "site": null
+    },
+    {
+     "email": "agent@parity.example",
+     "id": "<uuid:21>",
+     "name": "Gus Agent",
+     "next_move": null,
+     "role": "IT Support Engineer",
+     "role_code": "AGENT",
+     "site": null
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "team emp": {
+  "body": {
+   "colleagues": [
+    {
+     "department": "IT",
+     "email": "admin@parity.example",
+     "id": "<uuid:22>",
+     "name": "Ada Admin",
+     "next_move": null,
+     "role": "Administrator",
+     "role_code": "ADMIN",
+     "site": null
+    },
+    {
+     "department": "IT",
+     "email": "demo@itms.local",
+     "id": "<uuid:23>",
+     "name": "Demo User",
+     "next_move": null,
+     "role": "Employee",
+     "role_code": "EMPLOYEE",
+     "site": null
+    },
+    {
+     "department": "IT",
+     "email": "agent@parity.example",
+     "id": "<uuid:21>",
+     "name": "Gus Agent",
+     "next_move": null,
+     "role": "IT Support Engineer",
+     "role_code": "AGENT",
+     "site": null
+    },
+    {
+     "department": "IT",
+     "email": "other@parity.example",
+     "id": "<uuid:10>",
+     "name": "Oli Other",
+     "next_move": {
+      "date": "2099-01-01",
+      "kind": "OFFBOARDING"
+     },
+     "role": "Employee",
+     "role_code": "EMPLOYEE",
+     "site": "PorSite / B1"
+    }
+   ],
+   "department": "IT",
+   "it_contacts": [
+    {
+     "email": "admin@parity.example",
+     "id": "<uuid:22>",
+     "name": "Ada Admin",
+     "next_move": null,
+     "role": "Administrator",
+     "role_code": "ADMIN",
+     "site": null
+    },
+    {
+     "email": "agent@parity.example",
+     "id": "<uuid:21>",
+     "name": "Gus Agent",
+     "next_move": null,
+     "role": "IT Support Engineer",
+     "role_code": "AGENT",
+     "site": null
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "team unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "team wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
