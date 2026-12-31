@@ -12,7 +12,7 @@ import secrets
 from dataclasses import dataclass
 
 import httpx
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from pydantic import ValidationError
 from starlette.responses import Response
 
@@ -144,3 +144,63 @@ def generate_state() -> str:
 def require_admin(role: str) -> None:
     if not role_tiers.is_admin(role):
         raise AppError(403, "admin only")
+
+
+# ---- slice 208-293: status / start ----
+
+
+def oauth_status_payload(cfg: OAuthConfigRow, demo_enabled: bool) -> dict:
+    return {
+        "enabled": cfg.enabled,
+        "provider": "google",
+        "client_id_set": bool(cfg.client_id.strip()),
+        "demo_enabled": demo_enabled,
+    }
+
+
+@public_router.get("/oauth/status")
+def status(request: Request, db: Db = DB):  # noqa: B008
+    cfg = load_config(db)
+    # Settings.demo_login_enabled is the same exact-"true" predicate
+    # demo_enabled_value applies to DEMO_LOGIN_ENABLED (auth.py).
+    return JsonOut(oauth_status_payload(cfg, request.app.state.settings.demo_login_enabled))
+
+
+def base_url(request: Request) -> str:
+    scheme = request.headers.get("x-forwarded-proto")
+    if scheme is None:
+        scheme = "http"
+    host = request.headers.get("host")
+    if host is None:
+        host = "localhost"
+    return f"{scheme}://{host}"
+
+
+@public_router.get("/oauth/start")
+def start(request: Request, db: Db = DB):  # noqa: B008
+    cfg = load_config(db)
+    if not cfg.enabled or not cfg.client_id.strip():
+        raise AppError(409, "Google SSO is not enabled — ask an administrator to configure it in Settings")
+    state_nonce = generate_state()
+    db.execute("INSERT INTO oauth_states (state) VALUES ($1)", state_nonce)
+    db.execute("DELETE FROM oauth_states WHERE created_at < NOW() - make_interval(mins => $1::int)",
+               STATE_TTL_MINUTES)
+    redirect_uri = f"{base_url(request)}/api/v1/auth/oauth/callback"
+    auth_url = request.app.state.settings.google_auth_url
+    url = (f"{auth_url}?client_id={urlencode(cfg.client_id)}"
+           f"&redirect_uri={urlencode(redirect_uri)}&response_type=code"
+           f"&scope=openid%20email%20profile&state={urlencode(state_nonce)}"
+           f"&prompt=select_account")
+    return Response(status_code=307, headers={
+        "location": url, "set-cookie": oauth_state_set_cookie(state_nonce)})
+
+
+def urlencode(s: str) -> str:
+    out = []
+    for b in s.encode():
+        c = chr(b)
+        if c.isascii() and (c.isalnum() or c in "-_.~"):
+            out.append(c)
+        else:
+            out.append(f"%{b:02X}")
+    return "".join(out)

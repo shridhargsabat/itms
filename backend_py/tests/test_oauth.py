@@ -1,16 +1,20 @@
 import secrets
+from contextlib import contextmanager
 
 import pytest
 
+from itms.routes.auth import demo_enabled_value
 from itms.routes.oauth import (
     OAUTH_CODE_TTL_MINUTES,
     OAUTH_STATE_COOKIE_MAX_AGE_SECS,
+    OAuthConfigRow,
     SSO_DEFAULT_ROLE,
     STATE_TTL_MINUTES,
     auto_provision_sso_user,
     generate_state,
     oauth_state_clear_cookie,
     oauth_state_set_cookie,
+    oauth_status_payload,
     provision_sso_user,
     sanitized_oauth_error,
     sso_failed_redirect,
@@ -127,3 +131,63 @@ def test_auto_provision_creates_employee_once_and_audits(db):
 
     db.execute("DELETE FROM audit_logs WHERE target_id IN ($1, $2)", uid, off_id)
     db.execute("DELETE FROM users WHERE id IN ($1, $2)", uid, off_id)
+
+
+# ---- slice 208-293: status / start ----
+
+@contextmanager
+def _config(db, *, enabled, client_id, client_secret, allowed_domains):
+    orig = db.fetch_one("SELECT enabled, client_id, client_secret, allowed_domains FROM oauth_config WHERE id = true")
+    db.execute("UPDATE oauth_config SET enabled=$1, client_id=$2, client_secret=$3, allowed_domains=$4 WHERE id=true",
+               enabled, client_id, client_secret, allowed_domains)
+    try:
+        yield
+    finally:
+        db.execute("UPDATE oauth_config SET enabled=$1, client_id=$2, client_secret=$3, allowed_domains=$4 WHERE id=true",
+                   orig["enabled"], orig["client_id"], orig["client_secret"], orig["allowed_domains"])
+
+
+def test_oauth_status_serializes_demo_enabled_from_gate_predicate():
+    for value, expected in [(None, False), ("", False), ("false", False)]:
+        assert demo_enabled_value(value) is expected
+    assert demo_enabled_value("true") is True
+    for demo_enabled in [False, True]:
+        cfg = OAuthConfigRow(enabled=True, client_id="cid", client_secret="", allowed_domains=[])
+        v = oauth_status_payload(cfg, demo_enabled)
+        assert v["demo_enabled"] is demo_enabled
+        assert v["enabled"] is True
+        assert v["client_id_set"] is True
+        assert v["provider"] == "google"
+
+
+def test_status_http_reflects_config_and_demo_flag(client, db):
+    with _config(db, enabled=True, client_id=" cid ", client_secret="s", allowed_domains=[]):
+        r = client.get("/api/v1/auth/oauth/status")
+        assert r.status_code == 200, r.text
+        assert r.json() == {"enabled": True, "provider": "google", "client_id_set": True,
+                            "demo_enabled": True}
+
+
+def test_start_disabled_is_409(client, db):
+    with _config(db, enabled=False, client_id="", client_secret="", allowed_domains=[]):
+        r = client.get("/api/v1/auth/oauth/start")
+        assert r.status_code == 409
+        assert r.json() == {"error": "Google SSO is not enabled — ask an administrator to configure it in Settings"}
+
+
+def test_start_enabled_redirects_and_sets_state_cookie(client, db):
+    with _config(db, enabled=True, client_id="cid", client_secret="s", allowed_domains=[]):
+        r = client.get("/api/v1/auth/oauth/start", follow_redirects=False,
+                       headers={"host": "itms.example.com", "x-forwarded-proto": "https"})
+        assert r.status_code == 307, r.text
+        loc = r.headers["location"]
+        assert loc.startswith("https://accounts.google.com/o/oauth2/v2/auth?client_id=cid&")
+        assert "redirect_uri=https%3A%2F%2Fitms.example.com%2Fapi%2Fv1%2Fauth%2Foauth%2Fcallback" in loc
+        assert "response_type=code&scope=openid%20email%20profile&state=" in loc
+        assert loc.endswith("&prompt=select_account")
+        cookie = r.headers["set-cookie"]
+        state = cookie.split(";")[0].split("=", 1)[1]
+        assert len(state) == 48
+        assert f"itms_oauth_state={state}" in cookie and "Max-Age=600" in cookie
+        assert db.scalar("SELECT EXISTS(SELECT 1 FROM oauth_states WHERE state=$1)", state) is True
+        db.execute("DELETE FROM oauth_states WHERE state=$1", state)
