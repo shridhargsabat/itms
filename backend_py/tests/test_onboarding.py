@@ -24,7 +24,7 @@ def test_search_injection_never_reaches_sql_text():
 
 
 def test_invalid_event_filters_are_422():
-    for q in (EventQuery(event_type="BOGUS"), EventQuery(status="BOGUS")):
+    for q in (EventQuery(type="BOGUS"), EventQuery(status="BOGUS")):
         with pytest.raises(AppError) as exc:
             push_event_filters(Sql("SELECT 1 FROM onboarding_events e"), q)
         assert exc.value.status == 422
@@ -58,6 +58,10 @@ def test_list_filters_pagination_and_unauth(client, db, as_):
 
     r = client.get(URL, params={"search": f"pg {uniq}", "type": "ONBOARDING"}, headers=as_("emp"))
     assert r.headers["x-total-count"] == "1" and r.json()[0]["event_type"] == "ONBOARDING"
+
+    # Rust serde renames to `type` only: `event_type=` is ignored, unfiltered.
+    r = client.get(URL, params={"search": f"pg {uniq}", "event_type": "BOGUS"}, headers=as_("emp"))
+    assert r.status_code == 200 and r.headers["x-total-count"] == "2"
 
     r = client.get(URL, params={"search": f"pg {uniq}", "limit": 1, "offset": 0}, headers=as_("emp"))
     assert r.headers["x-total-count"] == "2" and len(r.json()) == 1

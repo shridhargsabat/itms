@@ -2,7 +2,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, Field
 from starlette.responses import Response
 
 from itms.app import Mount
@@ -29,9 +29,9 @@ TASK_COLS = ("t.id, t.event_id, t.title, t.category, t.due_date, t.status, t.ass
 
 
 class EventQuery(BaseModel):
-    # serde renames `event_type` to the `type` query param.
-    model_config = ConfigDict(populate_by_name=True)
-    event_type: Annotated[str | None, Field(validation_alias=AliasChoices("type", "event_type"))] = None
+    # serde renames `event_type` to `type` only (rename = "type"); no
+    # populate_by_name, or `?event_type=` would also populate (Rust ignores it).
+    event_type: Annotated[str | None, Field(validation_alias=AliasChoices("type"))] = None
     status: str | None = None
     search: str | None = None
     limit: Annotated[int, QInt] | None = None
