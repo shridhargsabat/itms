@@ -173,7 +173,7 @@ def base_url(request: Request) -> str:
     host = request.headers.get("host")
     if host is None:
         host = "localhost"
-    return f"{scheme}://{host}"
+    return f"{scheme}://{host}"  # nosemgrep: python.flask.security.audit.directly-returned-format-string.directly-returned-format-string -- FastAPI helper, not a Flask route; builds the redirect Location base from Host/X-Forwarded-Proto exactly like Rust base_url
 
 
 @public_router.get("/oauth/start")
