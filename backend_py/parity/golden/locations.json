@@ -1,0 +1,384 @@
+{
+ "assets bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "assets ok": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "assets unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "assets unknown": {
+  "body": {
+   "error": "location not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "create blank": {
+  "body": {
+   "error": "location needs at least one level (site/building/floor/room)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create duplicate": {
+  "body": {
+   "error": "location already exists"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "create emp": {
+  "body": {
+   "error": "admin only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create emp malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create empty": {
+  "body": {
+   "error": "location needs at least one level (site/building/floor/room)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create ok": {
+  "body": {
+   "building": "B1",
+   "created_at": "<ts>",
+   "floor": "",
+   "id": "<uuid:2>",
+   "room": "",
+   "site": "PARITY-HQ"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create second": {
+  "body": {
+   "building": "",
+   "created_at": "<ts>",
+   "floor": "",
+   "id": "<uuid:4>",
+   "room": "",
+   "site": "PARITY-ANNEX"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "create wrong type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "delete again": {
+  "body": {
+   "error": "location not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "delete blocked": {
+  "body": {
+   "error": "location still has assets — move them first"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "delete emp": {
+  "body": {
+   "error": "admin only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "delete unknown": {
+  "body": {
+   "error": "location not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "list emp": {
+  "body": [
+   {
+    "asset_count": 1,
+    "building": "SB",
+    "created_at": "<ts>",
+    "floor": "",
+    "id": "<uuid:1>",
+    "room": "",
+    "site": "PARITY-SEED"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list search": {
+  "body": [
+   {
+    "asset_count": 0,
+    "building": "B1",
+    "created_at": "<ts>",
+    "floor": "",
+    "id": "<uuid:2>",
+    "room": "",
+    "site": "PARITY-HQ"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list search blank": {
+  "body": [
+   {
+    "asset_count": 0,
+    "building": "B1",
+    "created_at": "<ts>",
+    "floor": "",
+    "id": "<uuid:2>",
+    "room": "",
+    "site": "PARITY-HQ"
+   },
+   {
+    "asset_count": 1,
+    "building": "SB",
+    "created_at": "<ts>",
+    "floor": "",
+    "id": "<uuid:1>",
+    "room": "",
+    "site": "PARITY-SEED"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list search wildcard": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "seed assets": {
+  "body": [
+   {
+    "asset_tag": "PARITY-AST-1",
+    "assigned_to_user_id": null,
+    "assigned_user_name": null,
+    "category": "LAPTOP",
+    "created_at": "<ts>",
+    "currency": "INR",
+    "current_value": null,
+    "expected_eol": null,
+    "id": "<uuid:3>",
+    "location_id": "<uuid:1>",
+    "location_name": "PARITY-SEED / SB",
+    "name": "Seed asset",
+    "purchase_date": null,
+    "serial_number": "PARITY-SN-1",
+    "specs": {},
+    "status": "IN_STOCK",
+    "unit_cost": null,
+    "updated_at": "<ts>",
+    "vendor_id": null,
+    "vendor_name": null,
+    "warranty_expiry": null
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "update bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "update blank": {
+  "body": {
+   "error": "location needs at least one level (site/building/floor/room)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "update duplicate": {
+  "body": {
+   "error": "location already exists"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "update emp": {
+  "body": {
+   "error": "admin only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "update malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "update no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "update ok": {
+  "body": {
+   "building": "B1",
+   "created_at": "<ts>",
+   "floor": "",
+   "id": "<uuid:2>",
+   "room": "R2",
+   "site": "PARITY-HQ"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "update unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "update unknown": {
+  "body": {
+   "error": "location not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
