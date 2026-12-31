@@ -5,15 +5,20 @@ from datetime import datetime
 import psycopg
 from fastapi import APIRouter
 from pydantic import BaseModel
+from starlette.responses import Response
 
 from itms import role_tiers
 from itms.app import Mount
 from itms.auth_ctx import ME, Principal
 from itms.db import DB, Db
-from itms.errors import AppError
-from itms.shared.ticket_rules import validate_priority, validate_ticket_type
+from itms.errors import AppError, not_found
+from itms.shared.ticket_rules import (
+    validate_priority,
+    validate_ticket_type,
+    validate_ticket_type_update,
+)
 from itms.util import audit
-from itms.wire import In, JsonOut, json_body, project
+from itms.wire import In, JsonOut, json_body, plain_uuid_path, project
 
 router = APIRouter()
 MOUNTS = [Mount("/templates", router)]
@@ -102,3 +107,63 @@ def create_template(me: Principal = ME, body: CreateTemplateRequest = json_body(
             raise map_template_write_error(e) from None
         audit(tx, me.id, "TEMPLATE_CREATED", "ticket_template", tid, {"name": name})
     return JsonOut(project(TicketTemplate, _fetch_one(db, tid)), 201)
+
+
+class UpdateTemplateRequest(In):
+    name: str | None = None
+    ticket_type: str | None = None
+    priority: str | None = None
+    description: str | None = None
+    active: bool | None = None
+
+
+@router.put("/{id}")
+def update_template(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+                    body: UpdateTemplateRequest = json_body(UpdateTemplateRequest),  # noqa: B008 - FastAPI Depends-in-default pattern
+                    db: Db = DB):
+    require_staff(me.role)
+    if body.name is not None and not body.name.strip():
+        raise AppError(422, "name is required")
+    new_name = None if body.name is None else body.name.strip()
+    new_type = validate_ticket_type_update(body.ticket_type)
+    new_priority = None if body.priority is None else validate_priority(body.priority)
+    new_desc = None if body.description is None else body.description.strip()
+    with db.begin() as tx:
+        # SELECT ... FOR UPDATE serializes against a concurrent DELETE (R4-BE-07).
+        current = tx.fetch_optional(
+            "SELECT name, ticket_type, priority, description, active FROM ticket_templates WHERE id = $1 FOR UPDATE",
+            id,
+        )
+        if current is None:
+            raise not_found("template not found")
+        try:
+            affected = tx.execute(
+                "UPDATE ticket_templates SET name = $2, ticket_type = $3, priority = $4, "
+                "description = $5, active = $6, updated_by = $7, updated_at = NOW() WHERE id = $1",
+                id,
+                current["name"] if new_name is None else new_name,
+                current["ticket_type"] if new_type is None else new_type,
+                current["priority"] if new_priority is None else new_priority,
+                current["description"] if new_desc is None else new_desc,
+                current["active"] if body.active is None else body.active,
+                me.id,
+            )
+        except psycopg.errors.IntegrityError as e:
+            raise map_template_write_error(e) from None
+        if affected == 0:
+            raise not_found("template not found")
+        audit(tx, me.id, "TEMPLATE_UPDATED", "ticket_template", id, {})
+        # Fetch inside the tx (still holding the row lock) like Rust.
+        updated = project(TicketTemplate, _fetch_one(tx, id))
+    return JsonOut(updated)
+
+
+@router.delete("/{id}")
+def delete_template(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    if not role_tiers.is_admin(me.role):
+        raise AppError(403, "admins only")
+    with db.begin() as tx:
+        if tx.execute("DELETE FROM ticket_templates WHERE id = $1", id) == 0:
+            raise not_found("template not found")
+        audit(tx, me.id, "TEMPLATE_DELETED", "ticket_template", id, {})
+    return Response(status_code=204)
