@@ -1,0 +1,6 @@
+{
+  "steps": [
+    {"name": "healthz ok", "method": "GET", "path": "/api/v1/healthz", "expect": 200},
+    {"name": "readyz ok", "method": "GET", "path": "/api/v1/readyz", "expect": 200}
+  ]
+}

@@ -2,6 +2,19 @@ _LEGACY = {"ADMIN": "admin", "AGENT": "staff", "EMPLOYEE": "requester"}
 _cache: dict[str, str] = {}
 
 
+def legacy_tier(code: str) -> str | None:
+    """Built-in tiers, used only when the cache has no entry (Rust roles.rs legacy_tier)."""
+    return _LEGACY.get(code)
+
+
+def tier_allows_admin(tier: str | None) -> bool:
+    return tier == "admin"
+
+
+def tier_allows_staff(tier: str | None) -> bool:
+    return tier in ("admin", "staff")
+
+
 def refresh(db) -> None:
     """Call at boot and after every role mutation. On failure, drop custom tiers (fail closed) and re-raise."""
     global _cache
@@ -13,12 +26,12 @@ def refresh(db) -> None:
 
 
 def tier_of(code: str) -> str | None:
-    return _cache.get(code) or _LEGACY.get(code)
+    return _cache.get(code) or legacy_tier(code)
 
 
 def is_admin(role: str) -> bool:
-    return tier_of(role) == "admin"
+    return tier_allows_admin(tier_of(role))
 
 
 def is_staff(role: str) -> bool:
-    return tier_of(role) in ("admin", "staff")
+    return tier_allows_staff(tier_of(role))

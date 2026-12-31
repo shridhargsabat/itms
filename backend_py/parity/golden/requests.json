@@ -2266,5 +2266,14 @@
    "content-type": "application/json"
   },
   "status": 200
+ },
+ "reject unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
  }
 }

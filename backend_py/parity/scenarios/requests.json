@@ -85,6 +85,7 @@
     {"name": "patch agent back to submitted", "as": "agent", "method": "PATCH", "path": "/api/v1/requests/{{req1}}", "json": {"status": "SUBMITTED"}, "expect": 200},
     {"name": "approve ok", "as": "agent", "method": "POST", "path": "/api/v1/requests/{{req1}}/approve", "expect": 200},
     {"name": "approve already approved", "as": "agent", "method": "POST", "path": "/api/v1/requests/{{req1}}/approve", "expect": 400},
+    {"name": "reject unauth", "method": "POST", "path": "/api/v1/requests/{{req_other}}/reject", "expect": 401},
     {"name": "reject emp forbidden", "as": "emp", "method": "POST", "path": "/api/v1/requests/{{req_other}}/reject", "expect": 403},
     {"name": "reject bad id", "as": "agent", "method": "POST", "path": "/api/v1/requests/nope/reject", "expect": 400},
     {"name": "reject missing", "as": "agent", "method": "POST", "path": "/api/v1/requests/00000000-0000-0000-0000-000000000099/reject", "expect": 404},

@@ -96,6 +96,45 @@ def mock_idp_port():
     return _mock_idp_port
 
 
+# Mock LLM provider for the ai module (never the real OpenCode endpoint): a
+# chat-completions request whose messages carry the parity-llm-ok sentinel
+# gets a fixed completion; anything else is rejected with a provider 400,
+# which both stacks map to the same 502. The sentinel is selected by the
+# scenario step text, so one service env serves both the 200 success shape
+# and the provider-failure steps; the not-configured 503 path stays covered
+# by the ported unit tests (tests/test_ai.py).
+class _MockLlm(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def _json(self, status, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(status)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("content-length", 0)))
+        if b"parity-llm-ok" in raw:
+            return self._json(200, {"choices": [{"message": {"content": "Please fix INC-1001."}}]})
+        return self._json(400, {"error": {"message": "mock provider rejects (parity harness)"}})
+
+
+_mock_llm_port = None
+
+
+def mock_llm_port():
+    global _mock_llm_port
+    if _mock_llm_port is None:
+        # Fixed port (not ephemeral): deterministic across record/replay runs.
+        server = ThreadingHTTPServer(("127.0.0.1", 18766), _MockLlm)
+        _mock_llm_port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    return _mock_llm_port
+
+
 class Norm:
     """Volatile values -> placeholders. UUIDs are numbered by first sight, so a wrong link still differs."""
 
@@ -150,6 +189,9 @@ class Service:
         env = {**SERVICE_ENV, "DATABASE_URL": _db_url(db), "PORT": str(port),
                "GOOGLE_OAUTH_AUTH_URL": f"{idp}/auth", "GOOGLE_OAUTH_TOKEN_URL": f"{idp}/token",
                "GOOGLE_OAUTH_USERINFO_URL": f"{idp}/userinfo"}
+        if module == "ai":  # mock LLM provider; other modules keep the unset-key 503 gate
+            env["OPENCODE_GO_API_KEY"] = "parity-mock-key"
+            env["LLM_ENDPOINT"] = f"http://127.0.0.1:{mock_llm_port()}/v1/chat/completions"
         if kind == "rust":
             subprocess.run(["docker", "rm", "-f", self.name], check=False, capture_output=True)
             args = [x for k, v in env.items() for x in ("-e", f"{k}={v}")]

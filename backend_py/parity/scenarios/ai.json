@@ -94,7 +94,7 @@
       "expect": 422
     },
     {
-      "name": "valid reaches key gate",
+      "name": "valid reaches provider mock rejects",
       "as": "emp",
       "method": "POST",
       "path": "/api/v1/ai/text-assist",
@@ -103,11 +103,11 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503,
-      "note": "Parity SERVICE_ENV pins OPENCODE_GO_API_KEY='' and the Rust oracle container receives no LLM_ENDPOINT, so a provider-backed 200 is unreachable in dual; the success path is proven in tests/test_ai.py via httpx.MockTransport (the Rust spawn_mock equivalent). Every other branch is compared here."
+      "expect": 502,
+      "note": "The ai module runs against the harness mock LLM (parity/run.py): a non-blank key plus LLM_ENDPOINT are set only for this module. Requests without the parity-llm-ok sentinel get a provider 400, which both stacks map to the same 502; the sentinel step below proves the 200 success shape. The not-configured 503 path is covered by the ported unit tests (test_ai.py / Rust ai.rs missing-key tests), not here."
     },
     {
-      "name": "valid agent reaches key gate",
+      "name": "valid agent reaches provider mock rejects",
       "as": "agent",
       "method": "POST",
       "path": "/api/v1/ai/text-assist",
@@ -116,7 +116,20 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
+    },
+    {
+      "name": "valid reaches provider mock success",
+      "as": "emp",
+      "method": "POST",
+      "path": "/api/v1/ai/text-assist",
+      "json": {
+        "mode": "proofread",
+        "text": "pleas fix INC-1001 parity-llm-ok",
+        "field": "ticket_description"
+      },
+      "expect": 200,
+      "note": "Sentinel text selects the mock LLM's fixed completion in parity/run.py, proving the provider-backed 200 shape ({suggestion, mode, model}) in dual."
     },
     {
       "name": "cookie no origin",
@@ -139,7 +152,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 02",
@@ -151,7 +164,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 03",
@@ -163,7 +176,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 04",
@@ -175,7 +188,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 05",
@@ -187,7 +200,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 06",
@@ -199,7 +212,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 07",
@@ -211,7 +224,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 08",
@@ -223,7 +236,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 09",
@@ -235,7 +248,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 10",
@@ -247,7 +260,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 11",
@@ -259,7 +272,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 12",
@@ -271,7 +284,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 13",
@@ -283,7 +296,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 14",
@@ -295,7 +308,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 15",
@@ -307,7 +320,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 16",
@@ -319,7 +332,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 17",
@@ -331,7 +344,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 18",
@@ -343,7 +356,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 19",
@@ -355,7 +368,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter warm 20",
@@ -367,7 +380,7 @@
         "text": "pleas fix INC-1001",
         "field": "ticket_description"
       },
-      "expect": 503
+      "expect": 502
     },
     {
       "name": "limiter hit",

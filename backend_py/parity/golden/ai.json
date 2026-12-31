@@ -46,183 +46,183 @@
  },
  "limiter warm 01": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 02": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 03": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 04": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 05": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 06": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 07": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 08": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 09": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 10": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 11": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 12": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 13": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 14": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 15": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 16": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 17": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 18": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 19": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "limiter warm 20": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
  "malformed body": {
   "body": "<axum rejection>",
@@ -277,23 +277,34 @@
   "headers": {},
   "status": 404
  },
- "valid agent reaches key gate": {
+ "valid agent reaches provider mock rejects": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
  },
- "valid reaches key gate": {
+ "valid reaches provider mock rejects": {
   "body": {
-   "error": "AI text assist not configured: OPENCODE_GO_API_KEY is not set"
+   "error": "AI provider request failed — please try again"
   },
   "headers": {
    "content-type": "application/json"
   },
-  "status": 503
+  "status": 502
+ },
+ "valid reaches provider mock success": {
+  "body": {
+   "mode": "proofread",
+   "model": "mimo-v2.6-flash",
+   "suggestion": "Please fix INC-1001."
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
  },
  "validation beats limiter": {
   "body": {

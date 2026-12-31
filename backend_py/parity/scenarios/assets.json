@@ -1393,6 +1393,13 @@
    "as": "emp"
   },
   {
+   "name": "bulk assign unauth",
+   "method": "PATCH",
+   "path": "/api/v1/assets/bulk/assign",
+   "expect": 401,
+   "json": {}
+  },
+  {
    "name": "bulk assign emp",
    "method": "PATCH",
    "path": "/api/v1/assets/bulk/assign",
