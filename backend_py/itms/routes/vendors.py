@@ -1,4 +1,5 @@
 """Port of backend/src/routes/vendors.rs (17-524)."""
+
 import uuid
 from datetime import date, datetime
 
@@ -13,7 +14,7 @@ from itms.auth_ctx import ME, Principal
 from itms.db import DB, Db, Sql
 from itms.errors import AppError, not_found
 from itms.util import audit, page_params, total_header
-from itms.wire import BlankUuid, I64, In, JsonOut, QInt, json_body, plain_uuid_path, project, query
+from itms.wire import I64, BlankUuid, In, JsonOut, QInt, json_body, plain_uuid_path, project, query
 
 
 class Vendor(BaseModel):
@@ -75,13 +76,17 @@ class VendorCoverage(BaseModel):
     active_tickets: I64
 
 
-VENDOR_SELECT = ("SELECT id, name, contact_name, contact_email, contact_phone, "
-                 "support_link, amc_expiry, created_at, updated_at FROM vendors")
-CLAIM_SELECT = ("SELECT c.id, c.vendor_id, c.asset_id, c.ticket_id, c.issue, c.outcome, "
-                "c.replacement, c.created_at, a.asset_tag, a.name AS asset_name, "
-                "t.ticket_number, v.name AS vendor_name "
-                "FROM vendor_claims c LEFT JOIN assets a ON a.id = c.asset_id "
-                "LEFT JOIN tickets t ON t.id = c.ticket_id LEFT JOIN vendors v ON v.id = c.vendor_id")
+VENDOR_SELECT = (
+    "SELECT id, name, contact_name, contact_email, contact_phone, "
+    "support_link, amc_expiry, created_at, updated_at FROM vendors"
+)
+CLAIM_SELECT = (
+    "SELECT c.id, c.vendor_id, c.asset_id, c.ticket_id, c.issue, c.outcome, "
+    "c.replacement, c.created_at, a.asset_tag, a.name AS asset_name, "
+    "t.ticket_number, v.name AS vendor_name "
+    "FROM vendor_claims c LEFT JOIN assets a ON a.id = c.asset_id "
+    "LEFT JOIN tickets t ON t.id = c.ticket_id LEFT JOIN vendors v ON v.id = c.vendor_id"
+)
 
 vendors_router = APIRouter()
 claims_router = APIRouter()
@@ -134,8 +139,14 @@ def create_vendor(me: Principal = ME, body: VendorInput = json_body(VendorInput)
         vid = db.scalar(
             "INSERT INTO vendors (name, contact_name, contact_email, contact_phone, "
             "support_link, amc_expiry, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
-            body.name.strip(), body.contact_name, body.contact_email, body.contact_phone,
-            body.support_link, body.amc_expiry, me.id)
+            body.name.strip(),
+            body.contact_name,
+            body.contact_email,
+            body.contact_phone,
+            body.support_link,
+            body.amc_expiry,
+            me.id,
+        )
     except psycopg.errors.IntegrityError as e:
         raise _name_conflict(e) from None
     row = db.fetch_one(f"{VENDOR_SELECT} WHERE id = $1", vid)
@@ -144,8 +155,12 @@ def create_vendor(me: Principal = ME, body: VendorInput = json_body(VendorInput)
 
 
 @vendors_router.put("/{id}")
-def update_vendor(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
-                  body: VendorInput = json_body(VendorInput), db: Db = DB):  # noqa: B008
+def update_vendor(
+    me: Principal = ME,
+    id=plain_uuid_path("id"),  # noqa: B008
+    body: VendorInput = json_body(VendorInput),  # noqa: B008
+    db: Db = DB,
+):
     require_staff(me.role)
     validate_vendor(body)
     try:
@@ -153,8 +168,14 @@ def update_vendor(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
             "UPDATE vendors SET name = $1, contact_name = $2, contact_email = $3, "
             "contact_phone = $4, support_link = $5, amc_expiry = $6, updated_at = NOW() "
             "WHERE id = $7 RETURNING id",
-            body.name.strip(), body.contact_name, body.contact_email, body.contact_phone,
-            body.support_link, body.amc_expiry, id)
+            body.name.strip(),
+            body.contact_name,
+            body.contact_email,
+            body.contact_phone,
+            body.support_link,
+            body.amc_expiry,
+            id,
+        )
     except psycopg.errors.IntegrityError as e:
         raise _name_conflict(e) from None
     if updated is None:
@@ -176,7 +197,6 @@ def delete_vendor(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  #
     return Response(status_code=204)
 
 
-
 @vendors_router.get("/{id}/coverage")
 def vendor_coverage(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
     vendor = db.fetch_optional("SELECT name, amc_expiry FROM vendors WHERE id = $1", id)
@@ -188,41 +208,56 @@ def vendor_coverage(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
         "SELECT a.category, COALESCE(lo.label, a.category) AS label, COUNT(*)::int8 AS count "
         "FROM assets a LEFT JOIN lookup_options lo ON lo.family = 'asset_category' "
         "AND lo.code = a.category AND lo.active = TRUE "
-        "WHERE a.vendor_id = $1 GROUP BY a.category, lo.label ORDER BY count DESC, label ASC", id)
+        "WHERE a.vendor_id = $1 GROUP BY a.category, lo.label ORDER BY count DESC, label ASC",
+        id,
+    )
     by_location = db.fetch_all(
         "SELECT a.location_id, concat_ws(' / ', NULLIF(l.site, ''), NULLIF(l.building, ''), "
         "NULLIF(l.floor, ''), NULLIF(l.room, '')) AS label, COUNT(*)::int8 AS count "
         "FROM assets a JOIN locations l ON l.id = a.location_id "
         "WHERE a.vendor_id = $1 GROUP BY a.location_id, l.site, l.building, l.floor, l.room "
-        "ORDER BY count DESC, label ASC", id)
+        "ORDER BY count DESC, label ASC",
+        id,
+    )
     unassigned_location = db.scalar(
-        "SELECT COUNT(*)::int8 FROM assets WHERE vendor_id = $1 AND location_id IS NULL", id)
+        "SELECT COUNT(*)::int8 FROM assets WHERE vendor_id = $1 AND location_id IS NULL", id
+    )
     # Department via the assignee; blank/whitespace-only groups under '—'.
     by_department = db.fetch_all(
         "SELECT COALESCE(NULLIF(TRIM(u.department), ''), '—') AS department, COUNT(*)::int8 AS count "
         "FROM assets a JOIN users u ON u.id = a.assigned_to_user_id "
         "WHERE a.vendor_id = $1 "
         "GROUP BY COALESCE(NULLIF(TRIM(u.department), ''), '—') "
-        "ORDER BY count DESC, department ASC", id)
+        "ORDER BY count DESC, department ASC",
+        id,
+    )
     unassigned_department = db.scalar(
-        "SELECT COUNT(*)::int8 FROM assets WHERE vendor_id = $1 AND assigned_to_user_id IS NULL", id)
+        "SELECT COUNT(*)::int8 FROM assets WHERE vendor_id = $1 AND assigned_to_user_id IS NULL", id
+    )
     agg = db.fetch_one(
         "SELECT COUNT(*)::int8 AS claims_total, "
         "COUNT(*) FILTER (WHERE replacement)::int8 AS claims_replacement "
-        "FROM vendor_claims WHERE vendor_id = $1", id)
+        "FROM vendor_claims WHERE vendor_id = $1",
+        id,
+    )
     active_tickets = db.scalar(
         "SELECT COUNT(DISTINCT t.id)::int8 FROM vendor_claims c "
         "JOIN tickets t ON t.id = c.ticket_id "
-        "WHERE c.vendor_id = $1 AND t.status NOT IN ('RESOLVED', 'CLOSED')", id)
+        "WHERE c.vendor_id = $1 AND t.status NOT IN ('RESOLVED', 'CLOSED')",
+        id,
+    )
     row = {
-        "vendor_id": id, "vendor_name": vendor["name"], "amc_expiry": vendor["amc_expiry"],
+        "vendor_id": id,
+        "vendor_name": vendor["name"],
+        "amc_expiry": vendor["amc_expiry"],
         "total_assets": total_assets,
         "by_category": [project(CategoryBucket, r) for r in by_category],
         "by_location": [project(LocationBucket, r) for r in by_location],
         "unassigned_location": unassigned_location,
         "by_department": [project(DepartmentBucket, r) for r in by_department],
         "unassigned_department": unassigned_department,
-        "claims_total": agg["claims_total"], "claims_replacement": agg["claims_replacement"],
+        "claims_total": agg["claims_total"],
+        "claims_replacement": agg["claims_replacement"],
         "active_tickets": active_tickets,
     }
     return JsonOut(project(VendorCoverage, row))
@@ -246,9 +281,11 @@ class ClaimInput(In):
 
 @claims_router.get("")
 def list_claims(params: ClaimListParams = query(ClaimListParams), db: Db = DB):  # noqa: B008
-    cqb = Sql("SELECT COUNT(*) FROM vendor_claims c "
-              "LEFT JOIN assets a ON a.id = c.asset_id "
-              "LEFT JOIN tickets t ON t.id = c.ticket_id LEFT JOIN vendors v ON v.id = c.vendor_id")
+    cqb = Sql(
+        "SELECT COUNT(*) FROM vendor_claims c "
+        "LEFT JOIN assets a ON a.id = c.asset_id "
+        "LEFT JOIN tickets t ON t.id = c.ticket_id LEFT JOIN vendors v ON v.id = c.vendor_id"
+    )
     qb = Sql(CLAIM_SELECT)
     any_filter = False
     if params.vendor_id is not None:
@@ -277,19 +314,33 @@ def create_claim(me: Principal = ME, body: ClaimInput = json_body(ClaimInput), d
         raise AppError(400, "vendor not found")
     # R3-OPS-13 (#242): unchecked asset_id/ticket_id were 500 FK violations.
     if body.asset_id is not None and not db.scalar(
-            "SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)", body.asset_id):
+        "SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)", body.asset_id
+    ):
         raise AppError(422, "asset not found")
     if body.ticket_id is not None and not db.scalar(
-            "SELECT EXISTS(SELECT 1 FROM tickets WHERE id = $1)", body.ticket_id):
+        "SELECT EXISTS(SELECT 1 FROM tickets WHERE id = $1)", body.ticket_id
+    ):
         raise AppError(422, "ticket not found")
     cid = db.scalar(
         "INSERT INTO vendor_claims (vendor_id, asset_id, ticket_id, issue, outcome, replacement, "
         "created_by) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
-        body.vendor_id, body.asset_id, body.ticket_id, body.issue.strip(), body.outcome,
-        body.replacement, me.id)
+        body.vendor_id,
+        body.asset_id,
+        body.ticket_id,
+        body.issue.strip(),
+        body.outcome,
+        body.replacement,
+        me.id,
+    )
     row = db.fetch_one(f"{CLAIM_SELECT} WHERE c.id = $1", cid)
-    audit(db, me.id, "CLAIM_CREATED", "vendor_claim", row["id"],
-          {"vendor": row["vendor_name"], "issue": row["issue"]})
+    audit(
+        db,
+        me.id,
+        "CLAIM_CREATED",
+        "vendor_claim",
+        row["id"],
+        {"vendor": row["vendor_name"], "issue": row["issue"]},
+    )
     return JsonOut(project(Claim, row), 201)
 
 
