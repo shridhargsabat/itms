@@ -99,14 +99,21 @@ fi
 echo "$REG_TOKEN" | docker login "$REGISTRY" -u "$PUSH_USER" --password-stdin >/dev/null 2>&1
 echo "==> Registry login OK (${PUSH_USER}@${REGISTRY})"
 
-# ── 3. Build + push backend ─────────────────────────────────────────────
-echo "==> Building backend..."
-docker build --build-arg BUILD_SHA="$TAG" \
-  -t "${BACKEND_IMG}:${TAG}" -t "${BACKEND_IMG}:${LATEST_TAG}" \
+# ── 3. Build + push backend (Rust and Python; deploy/backend-impl picks the live one)
+BACKEND_IMPL="$(tr -d '[:space:]' < deploy/backend-impl 2>/dev/null || echo rust)"
+case "$BACKEND_IMPL" in rust|py) ;; *) echo "FATAL: bad deploy/backend-impl '$BACKEND_IMPL'" >&2; exit 1 ;; esac
+echo "==> Building backend images (live: ${BACKEND_IMPL})..."
+docker build -t "${BACKEND_IMG}:itms-rust-${SHA}" -t "${BACKEND_IMG}:itms-rust-latest" \
   -f backend/Dockerfile backend
-docker push "${BACKEND_IMG}:${TAG}" >/dev/null
-docker push "${BACKEND_IMG}:${LATEST_TAG}" >/dev/null
-echo "==> Pushed ${BACKEND_IMG}:${TAG} + ${LATEST_TAG}"
+docker build --build-context migrations=backend/migrations \
+  -t "${BACKEND_IMG}:itms-py-${SHA}" -t "${BACKEND_IMG}:itms-py-latest" \
+  -f backend_py/Dockerfile backend_py
+docker tag "${BACKEND_IMG}:itms-${BACKEND_IMPL}-${SHA}" "${BACKEND_IMG}:${TAG}"
+docker tag "${BACKEND_IMG}:itms-${BACKEND_IMPL}-${SHA}" "${BACKEND_IMG}:${LATEST_TAG}"
+for t in "itms-rust-${SHA}" itms-rust-latest "itms-py-${SHA}" itms-py-latest "$TAG" "$LATEST_TAG"; do
+  docker push "${BACKEND_IMG}:${t}" >/dev/null
+done
+echo "==> Pushed ${BACKEND_IMG}:${TAG} (${BACKEND_IMPL})"
 
 # ── 4. Build + push frontend ────────────────────────────────────────────
 echo "==> Building frontend..."
