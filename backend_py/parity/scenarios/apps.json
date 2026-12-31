@@ -1,4 +1,13 @@
 {
+  "setup_sql": [
+    "INSERT INTO discovered_apps (id, name, purpose, status) VALUES ('00000000-0000-0000-0000-0000000000b1', 'ChkParityApproved', 'docs', 'APPROVED')",
+    "INSERT INTO discovered_apps (id, name, purpose, status) VALUES ('00000000-0000-0000-0000-0000000000b2', 'ChkParityBlocked', 'bad app', 'BLOCKED')",
+    "INSERT INTO discovered_apps (id, name, purpose, status) VALUES ('00000000-0000-0000-0000-0000000000b3', 'ChkParityReview', 'notes', 'IN_REVIEW')",
+    "INSERT INTO discovered_apps (id, name, purpose, status) VALUES ('00000000-0000-0000-0000-0000000000b4', 'ChkParityNew', 'chat', 'NEW')",
+    "INSERT INTO licenses (id, name, license_type, active, expiry_date) VALUES ('00000000-0000-0000-0000-0000000000b5', 'ChkParityLicense', 'SUBSCRIPTION', TRUE, NULL)",
+    "INSERT INTO licenses (id, name, license_type, active, expiry_date) VALUES ('00000000-0000-0000-0000-0000000000b6', 'ChkParityExpired', 'PERPETUAL', TRUE, CURRENT_DATE - 1)",
+    "INSERT INTO licenses (id, name, license_type, active, expiry_date) VALUES ('00000000-0000-0000-0000-0000000000b7', 'ChkParityInactive', 'OPEN_SOURCE', FALSE, NULL)"
+  ],
   "steps": [
     {"name": "list unauth", "method": "GET", "path": "/api/v1/apps", "expect": 401},
     {"name": "list emp", "as": "emp", "method": "GET", "path": "/api/v1/apps", "expect": 403},
@@ -49,6 +58,12 @@
     {"name": "delete missing", "as": "admin", "method": "DELETE", "path": "/api/v1/apps/00000000-0000-0000-0000-0000000000ff", "expect": 404},
     {"name": "delete ok", "as": "admin", "method": "DELETE", "path": "/api/v1/apps/{{aid2}}", "expect": 204},
     {"name": "delete again", "as": "admin", "method": "DELETE", "path": "/api/v1/apps/{{aid2}}", "expect": 404},
-    {"name": "wrong method", "as": "admin", "method": "PUT", "path": "/api/v1/apps/{{aid}}", "json": {}, "expect": 405}
+    {"name": "wrong method", "as": "admin", "method": "PUT", "path": "/api/v1/apps/{{aid}}", "json": {}, "expect": 405},
+    {"name": "check unauth", "method": "GET", "path": "/api/v1/apps/check?q=ChkParity", "expect": 401},
+    {"name": "check no q", "as": "emp", "method": "GET", "path": "/api/v1/apps/check", "expect": 200},
+    {"name": "check blank q", "as": "emp", "method": "GET", "path": "/api/v1/apps/check?q=%20%20", "expect": 200},
+    {"name": "check emp ok", "as": "emp", "method": "GET", "path": "/api/v1/apps/check?q=chkparity", "expect": 200},
+    {"name": "check agent ok", "as": "agent", "method": "GET", "path": "/api/v1/apps/check?q=ChkParityLicense", "expect": 200},
+    {"name": "check no match", "as": "emp", "method": "GET", "path": "/api/v1/apps/check?q=NoSuchAppZzz", "expect": 200}
   ]
 }

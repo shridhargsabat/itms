@@ -217,6 +217,36 @@ def test_apps_crud_list_and_check_cycle(client, db, as_):
     r = client.patch(f"{URL}/{uuid.uuid4()}", headers=as_("agent"), json={})
     assert (r.status_code, r.json()) == (404, {"error": "app not found"})
 
+    # /check: one row per app status + one license row, sorted by name.
+    for suffix, purpose, status in [("InReview", "notes", "IN_REVIEW"),
+                                    ("New", "chat", "NEW"),
+                                    ("Approved", "docs", "APPROVED")]:
+        db.execute("INSERT INTO discovered_apps (name, purpose, status) VALUES ($1, $2, $3)",
+                   f"B1Chk{suffix}-{marker}", purpose, status)
+    lic = db.scalar(
+        "INSERT INTO licenses (name, license_type, active) "
+        "VALUES ($1, 'SUBSCRIPTION', TRUE) RETURNING id", f"B1ChkLicense-{marker}")
+
+    r = client.get(f"{URL}/check", params={"q": marker}, headers=as_("emp"))
+    assert r.status_code == 200
+    rows = r.json()
+    by_name = {row["name"]: row for row in rows}
+
+    def expect(needle, verdict, reason, what):
+        row = next((v for k, v in by_name.items() if needle in k.lower()), None)
+        assert row is not None, f"missing check row for {needle}: {rows!r}"
+        assert row["verdict"] == verdict, f"verdict for {needle}"
+        assert row["reason"] == reason, f"reason for {needle}"
+        assert row["what"] == what, f"what for {needle}"
+
+    expect("approved", "YES", "Approved for work.", "docs")
+    expect("inreview", "NOT_YET", "IT is checking it now.", "notes")
+    expect("new", "NOT_YET", "Nobody has checked it yet.", "chat")
+    expect("b1app", "NO", "Please stop using it.", "team chat")
+    expect("license", "YES", "Approved for work.", "Subscription")
+    names = [row["name"] for row in rows]
+    assert names == sorted(names), "check rows sorted by name ascending"
+
     # Delete: 204 + row gone; second delete -> 404.
     r = client.delete(f"{URL}/{aid}", headers=as_("admin"))
     assert r.status_code == 204
@@ -225,8 +255,74 @@ def test_apps_crud_list_and_check_cycle(client, db, as_):
     r = client.delete(f"{URL}/{aid}", headers=as_("admin"))
     assert (r.status_code, r.json()) == (404, {"error": "app not found"})
 
-    # Cleanup audit rows for the app.
+    # Cleanup (apps are deleted by the flow above except check seeds).
+    db.execute("DELETE FROM discovered_apps WHERE name LIKE $1", f"%{marker}%")
+    db.execute("DELETE FROM licenses WHERE id = $1", lic)
     db.execute("DELETE FROM audit_logs WHERE target_id = $1", uuid.UUID(aid))
+
+
+def test_verdict_mapping_covers_every_status():
+    from itms.routes.apps import app_verdict
+
+    assert app_verdict("APPROVED") == ("YES", "Approved for work.")
+    assert app_verdict("BLOCKED") == ("NO", "Please stop using it.")
+    assert app_verdict("IN_REVIEW") == ("NOT_YET", "IT is checking it now.")
+    assert app_verdict("NEW") == ("NOT_YET", "Nobody has checked it yet.")
+    # Unknown status never claims YES.
+    assert app_verdict("BOGUS")[0] == "NOT_YET"
+
+
+def test_license_type_label_matches_frontend_mapping():
+    from itms.routes.apps import license_type_label
+
+    # N9: mirrors frontend `licenseTypeLabel` (opus/ui.tsx) exactly.
+    assert license_type_label("SUBSCRIPTION") == "Subscription"
+    assert license_type_label("PERPETUAL") == "Perpetual"
+    assert license_type_label("OPEN_SOURCE") == "Open source"
+    assert license_type_label("PER_USER") == "Per user"
+    assert license_type_label("  SUBSCRIPTION  ") == "Subscription"
+    assert license_type_label("file sharing") == "file sharing"
+
+
+def test_check_empty_q_returns_empty_without_db(client, as_):
+    for params in ({}, {"q": ""}, {"q": "   "}):
+        r = client.get(f"{URL}/check", params=params, headers=as_("emp"))
+        assert r.status_code == 200 and r.json() == []
+
+
+def test_router_gates_401_403_and_check_open_to_employee(client, db, as_):
+    marker = uuid.uuid4().hex
+    probe = db.scalar(
+        "INSERT INTO discovered_apps (name, status) VALUES ($1, 'NEW') RETURNING id",
+        f"GateProbe-{marker}")
+
+    # Unauthenticated: 401 on staff routes AND on /check.
+    assert client.get(URL).status_code == 401
+    assert client.get(f"{URL}/check", params={"q": "x"}).status_code == 401
+    assert client.post(URL, json={"name": "x"}).status_code == 401
+
+    # Employee: 403 on list/create/patch/delete, 200 on /check.
+    assert client.get(URL, headers=as_("emp")).status_code == 403
+    r = client.post(URL, headers=as_("emp"), json={"name": f"GateEmp-{marker}"})
+    assert r.status_code == 403
+    r = client.patch(f"{URL}/{probe}", headers=as_("emp"), json={"status": "APPROVED"})
+    assert r.status_code == 403
+    assert client.delete(f"{URL}/{probe}", headers=as_("emp")).status_code == 403
+    r = client.get(f"{URL}/check", params={"q": f"GateProbe-{marker}"}, headers=as_("emp"))
+    assert r.status_code == 200
+    rows = r.json()
+    assert len(rows) == 1 and rows[0]["verdict"] == "NOT_YET"
+
+    # Staff (AGENT): list ok, delete still 403 (admin-only layer).
+    r = client.get(URL, params={"search": marker}, headers=as_("agent"))
+    assert r.status_code == 200
+    assert client.delete(f"{URL}/{probe}", headers=as_("agent")).status_code == 403
+
+    # Admin: delete lands (204).
+    assert client.delete(f"{URL}/{probe}", headers=as_("admin")).status_code == 204
+
+    db.execute("DELETE FROM audit_logs WHERE target_id = $1", probe)
+    db.execute("DELETE FROM discovered_apps WHERE id = $1", probe)
 
 
 def test_app_serializes_snake_case():

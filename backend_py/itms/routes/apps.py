@@ -262,3 +262,71 @@ def delete_app(me: Principal = ME, id=uuid_path("id"), db: Db = DB):  # noqa: B0
     db.execute("DELETE FROM discovered_apps WHERE id = $1", id)
     audit(db, me.id, "APP_DELETED", "discovered_app", id, {"name": name})
     return Response(status_code=204)
+
+
+def app_verdict(status: str):
+    """Status -> (verdict, reason). Unknown statuses fall to the NEW branch."""
+    return {
+        "APPROVED": ("YES", "Approved for work."),
+        "BLOCKED": ("NO", "Please stop using it."),
+        "IN_REVIEW": ("NOT_YET", "IT is checking it now."),
+    }.get(status, ("NOT_YET", "Nobody has checked it yet."))
+
+
+def license_type_label(t: str) -> str:
+    """Mirrors the frontend `licenseTypeLabel` exactly (display-only `what`)."""
+    raw = t.strip()
+    match raw.upper():
+        case "SUBSCRIPTION":
+            return "Subscription"
+        case "PERPETUAL":
+            return "Perpetual"
+        case "OPEN_SOURCE" | "OPEN SOURCE" | "OPENSOURCE":
+            return "Open source"
+    is_code = (bool(raw) and "A" <= raw[0] <= "Z"
+               and all("A" <= c <= "Z" or "0" <= c <= "9" or c == "_" for c in raw)
+               and "_" in raw)
+    if is_code:
+        words = [w for w in raw.lower().split("_") if w]
+        if words:
+            first = words[0]
+            return " ".join([first[:1].upper() + first[1:], *words[1:]])
+    return raw
+
+
+def fetch_app_checks(db, needle: str, limit: int):
+    """Shared catalogue read (C1 portal reuses): licences verdict YES
+    (expired licences excluded), discovered apps verdict by status."""
+    pat = f"%{escape_like(needle)}%"
+    rows = db.fetch_all(
+        "SELECT name, what, status, is_license FROM ( "
+        "SELECT name, license_type AS what, 'APPROVED' AS status, TRUE AS is_license "
+        "FROM licenses "
+        "WHERE active = TRUE AND name ILIKE $1 ESCAPE '\\' "
+        "AND (expiry_date IS NULL OR expiry_date >= CURRENT_DATE) "
+        "UNION ALL "
+        "SELECT name, purpose AS what, status, FALSE AS is_license "
+        "FROM discovered_apps "
+        "WHERE name ILIKE $1 ESCAPE '\\' "
+        ") matched "
+        "ORDER BY name ASC, status ASC "
+        "LIMIT $2",
+        pat, limit)
+    out = []
+    for r in rows:
+        verdict, reason = app_verdict(r["status"])
+        out.append({
+            "name": r["name"],
+            "what": license_type_label(r["what"]) if r["is_license"] else r["what"],
+            "verdict": verdict,
+            "reason": reason,
+        })
+    return out
+
+
+@router.get("/check")
+def check_app(q: str | None = None, db: Db = DB):
+    needle = (q or "").strip()
+    if not needle:
+        return JsonOut([])
+    return JsonOut(fetch_app_checks(db, needle, 50))
