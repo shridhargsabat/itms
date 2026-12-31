@@ -1,0 +1,384 @@
+{
+ "create agent": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create bad relationship_type": {
+  "body": {
+   "error": "invalid relationship_type"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create chain ok": {
+  "body": {
+   "child_asset_id": "<uuid:3>",
+   "created_at": "<ts>",
+   "id": "<uuid:5>",
+   "parent_asset_id": "<uuid:2>",
+   "relationship_type": "CONNECTS_TO"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create cycle three": {
+  "body": {
+   "error": "relationship would create a cycle"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create cycle two": {
+  "body": {
+   "error": "relationship would create a cycle"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create duplicate": {
+  "body": {
+   "error": "relationship already exists"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "create emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create missing field": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create ok": {
+  "body": {
+   "child_asset_id": "<uuid:2>",
+   "created_at": "<ts>",
+   "id": "<uuid:4>",
+   "parent_asset_id": "<uuid:1>",
+   "relationship_type": "RUNS_ON"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create self link": {
+  "body": {
+   "error": "parent and child must differ"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "create unknown asset": {
+  "body": {
+   "error": "asset not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "create wrong type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "delete again": {
+  "body": {
+   "error": "relationship not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "delete emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "delete unknown": {
+  "body": {
+   "error": "relationship not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "impact bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "impact chain": {
+  "body": {
+   "impact_count": 2,
+   "impacted": [
+    {
+     "asset_id": "<uuid:2>",
+     "asset_tag": "PARITY-CMDB-B",
+     "category": "SERVER",
+     "depth": 1,
+     "name": "Beta"
+    },
+    {
+     "asset_id": "<uuid:3>",
+     "asset_tag": "PARITY-CMDB-C",
+     "category": "WORKSTATION",
+     "depth": 2,
+     "name": "Gamma"
+    }
+   ],
+   "root_asset_id": "<uuid:1>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "impact leaf empty": {
+  "body": {
+   "impact_count": 0,
+   "impacted": [],
+   "root_asset_id": "<uuid:3>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "impact unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "impact unknown": {
+  "body": {
+   "error": "asset not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "relationships wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "topology after creates": {
+  "body": {
+   "edges": [
+    {
+     "child_asset_id": "<uuid:2>",
+     "id": "<uuid:4>",
+     "parent_asset_id": "<uuid:1>",
+     "relationship_type": "RUNS_ON"
+    },
+    {
+     "child_asset_id": "<uuid:3>",
+     "id": "<uuid:5>",
+     "parent_asset_id": "<uuid:2>",
+     "relationship_type": "CONNECTS_TO"
+    }
+   ],
+   "nodes": [
+    {
+     "asset_tag": "PARITY-CMDB-A",
+     "category": "SERVER",
+     "id": "<uuid:1>",
+     "name": "Alpha",
+     "status": "IN_STOCK"
+    },
+    {
+     "asset_tag": "PARITY-CMDB-B",
+     "category": "SERVER",
+     "id": "<uuid:2>",
+     "name": "Beta",
+     "status": "ASSIGNED"
+    },
+    {
+     "asset_tag": "PARITY-CMDB-C",
+     "category": "WORKSTATION",
+     "id": "<uuid:3>",
+     "name": "Gamma",
+     "status": "IN_STOCK"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "topology after delete": {
+  "body": {
+   "edges": [
+    {
+     "child_asset_id": "<uuid:3>",
+     "id": "<uuid:5>",
+     "parent_asset_id": "<uuid:2>",
+     "relationship_type": "CONNECTS_TO"
+    }
+   ],
+   "nodes": [
+    {
+     "asset_tag": "PARITY-CMDB-A",
+     "category": "SERVER",
+     "id": "<uuid:1>",
+     "name": "Alpha",
+     "status": "IN_STOCK"
+    },
+    {
+     "asset_tag": "PARITY-CMDB-B",
+     "category": "SERVER",
+     "id": "<uuid:2>",
+     "name": "Beta",
+     "status": "ASSIGNED"
+    },
+    {
+     "asset_tag": "PARITY-CMDB-C",
+     "category": "WORKSTATION",
+     "id": "<uuid:3>",
+     "name": "Gamma",
+     "status": "IN_STOCK"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "topology emp": {
+  "body": {
+   "edges": [],
+   "nodes": [
+    {
+     "asset_tag": "PARITY-CMDB-A",
+     "category": "SERVER",
+     "id": "<uuid:1>",
+     "name": "Alpha",
+     "status": "IN_STOCK"
+    },
+    {
+     "asset_tag": "PARITY-CMDB-B",
+     "category": "SERVER",
+     "id": "<uuid:2>",
+     "name": "Beta",
+     "status": "ASSIGNED"
+    },
+    {
+     "asset_tag": "PARITY-CMDB-C",
+     "category": "WORKSTATION",
+     "id": "<uuid:3>",
+     "name": "Gamma",
+     "status": "IN_STOCK"
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "topology unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "topology wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
