@@ -11,7 +11,10 @@
     "INSERT INTO licenses (id, name, vendor, license_type, seats_total, active, expiry_date) VALUES ('00000000-0000-0000-0000-0000000000c7', 'PorToday', 'PorVendor', 'PERPETUAL', 5, TRUE, CURRENT_DATE)",
     "INSERT INTO license_allocations (license_id, user_id) VALUES ('00000000-0000-0000-0000-0000000000c6', '00000000-0000-0000-0000-0000000000a3')",
     "INSERT INTO tickets (id, ticket_number, title, description, ticket_type, priority, status, source, requester_id, license_id) VALUES ('00000000-0000-0000-0000-0000000000c8', 'INC-910002', 'Seat request', 'd', 'INCIDENT', 'MEDIUM', 'OPEN', 'PORTAL', '00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000c3')",
-    "INSERT INTO license_allocations (license_id, user_id) VALUES ('00000000-0000-0000-0000-0000000000c3', '00000000-0000-0000-0000-0000000000a4')"
+    "INSERT INTO license_allocations (license_id, user_id) VALUES ('00000000-0000-0000-0000-0000000000c3', '00000000-0000-0000-0000-0000000000a4')",
+    "INSERT INTO assets (id, asset_tag, name, category, serial_number, status, assigned_to_user_id) VALUES ('00000000-0000-0000-0000-0000000000c9', 'POR-AST-3', 'Other Laptop', 'LAPTOP', 'PORSN3', 'ASSIGNED', '00000000-0000-0000-0000-0000000000a4')",
+    "INSERT INTO tickets (id, ticket_number, title, description, ticket_type, priority, status, source, requester_id, assignee_id) VALUES ('00000000-0000-0000-0000-0000000000ca', 'INC-910003', 'Portal in progress', 'd', 'INCIDENT', 'MEDIUM', 'IN_PROGRESS', 'PORTAL', '00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000a2')",
+    "INSERT INTO tickets (id, ticket_number, title, description, ticket_type, priority, status, source, requester_id) VALUES ('00000000-0000-0000-0000-0000000000cb', 'INC-910004', 'Portal open other', 'd', 'INCIDENT', 'MEDIUM', 'OPEN', 'PORTAL', '00000000-0000-0000-0000-0000000000a4')"
   ],
   "steps": [
     {"name": "summary unauth", "method": "GET", "path": "/api/v1/portal/summary", "expect": 401},
@@ -29,6 +32,26 @@
     {"name": "release missing seat", "as": "emp", "method": "POST", "path": "/api/v1/portal/licenses/00000000-0000-0000-0000-0000000000ff/release", "expect": 404},
     {"name": "release emp ok", "as": "emp", "method": "POST", "path": "/api/v1/portal/licenses/00000000-0000-0000-0000-0000000000c3/release", "expect": 200},
     {"name": "release again 404", "as": "emp", "method": "POST", "path": "/api/v1/portal/licenses/00000000-0000-0000-0000-0000000000c3/release", "expect": 404},
-    {"name": "licenses emp after release", "as": "emp", "method": "GET", "path": "/api/v1/portal/licenses", "expect": 200}
+    {"name": "licenses emp after release", "as": "emp", "method": "GET", "path": "/api/v1/portal/licenses", "expect": 200},
+    {"name": "create ticket unauth", "method": "POST", "path": "/api/v1/portal/tickets", "json": {"title": "X"}, "expect": 401},
+    {"name": "create ticket malformed", "as": "emp", "method": "POST", "path": "/api/v1/portal/tickets", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 400},
+    {"name": "create ticket missing title", "as": "emp", "method": "POST", "path": "/api/v1/portal/tickets", "json": {}, "expect": 422},
+    {"name": "create ticket blank title", "as": "emp", "method": "POST", "path": "/api/v1/portal/tickets", "json": {"title": "  "}, "expect": 422},
+    {"name": "create ticket other asset", "as": "emp", "method": "POST", "path": "/api/v1/portal/tickets", "json": {"title": "Por help", "asset_id": "00000000-0000-0000-0000-0000000000c9"}, "expect": 422},
+    {"name": "create ticket bogus license", "as": "emp", "method": "POST", "path": "/api/v1/portal/tickets", "json": {"title": "Por help", "license_id": "00000000-0000-0000-0000-0000000000ff"}, "expect": 422},
+    {"name": "create ticket ok forged requester", "as": "emp", "method": "POST", "path": "/api/v1/portal/tickets", "json": {"title": "Por help me", "description": "help", "requester_id": "00000000-0000-0000-0000-0000000000a4", "asset_id": "00000000-0000-0000-0000-0000000000c1", "license_id": "00000000-0000-0000-0000-0000000000c3"}, "save": {"ctid": "id"}, "expect": 201},
+    {"name": "status unauth", "method": "PATCH", "path": "/api/v1/portal/tickets/00000000-0000-0000-0000-0000000000ca/status", "json": {"status": "RESOLVED"}, "expect": 401},
+    {"name": "status bad id", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/nope/status", "json": {"status": "RESOLVED"}, "expect": 422},
+    {"name": "status malformed", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/00000000-0000-0000-0000-0000000000ca/status", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 400},
+    {"name": "status missing field", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/00000000-0000-0000-0000-0000000000ca/status", "json": {}, "expect": 422},
+    {"name": "status invalid value", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/00000000-0000-0000-0000-0000000000ca/status", "json": {"status": "BOGUS"}, "expect": 422},
+    {"name": "status portal target only", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/00000000-0000-0000-0000-0000000000ca/status", "json": {"status": "IN_PROGRESS"}, "expect": 422},
+    {"name": "status cross user", "as": "other", "method": "PATCH", "path": "/api/v1/portal/tickets/00000000-0000-0000-0000-0000000000ca/status", "json": {"status": "RESOLVED"}, "expect": 404},
+    {"name": "status missing ticket", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/00000000-0000-0000-0000-0000000000ff/status", "json": {"status": "RESOLVED"}, "expect": 404},
+    {"name": "status open to resolved illegal", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/00000000-0000-0000-0000-0000000000c4/status", "json": {"status": "RESOLVED"}, "expect": 422},
+    {"name": "status resolved ok", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/00000000-0000-0000-0000-0000000000ca/status", "json": {"status": "RESOLVED"}, "expect": 200},
+    {"name": "status reopen ok", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/00000000-0000-0000-0000-0000000000ca/status", "json": {"status": "OPEN"}, "expect": 200},
+    {"name": "status already open", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/00000000-0000-0000-0000-0000000000ca/status", "json": {"status": "OPEN"}, "expect": 422},
+    {"name": "status created open illegal", "as": "emp", "method": "PATCH", "path": "/api/v1/portal/tickets/{{ctid}}/status", "json": {"status": "RESOLVED"}, "expect": 422}
   ]
 }

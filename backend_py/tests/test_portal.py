@@ -183,3 +183,89 @@ def test_portal_licenses_catalogue_expiry_boundary(client, db):
         assert any(s["license_id"] == str(expired) for s in v["mine"]), "held seat stays in mine"
     finally:
         cleanup(db, marker, [expired, today, future, no_expiry, inactive])
+
+
+def test_portal_create_ticket_ignores_forged_requester_and_validates(client, db):
+    marker = uuid.uuid4().hex
+    a = mk_user(db, marker, "a")
+    b = mk_user(db, marker, "b")
+    ha = mk_session(db, a, marker, "a")
+    asset_a = mk_asset(db, marker, "ca", a, "ASSIGNED")
+    asset_b = mk_asset(db, marker, "cb", b, "ASSIGNED")
+    lic = mk_license(db, marker, "cl")
+    body = {"title": f"b5 portal ticket {marker}", "description": "help",
+            "requester_id": str(b)}
+    try:
+        r = client.post(f"{URL}/tickets", headers=ha,
+                        json={**body, "asset_id": str(asset_a), "license_id": str(lic)})
+        assert r.status_code == 201, r.text
+        created = r.json()
+        assert created["requester_id"] == str(a), "forged requester ignored"
+        assert created["asset_id"] == str(asset_a) and created["license_id"] == str(lic)
+        assert created["status"] == "OPEN"
+        err = client.post(f"{URL}/tickets", headers=ha, json={**body, "asset_id": str(asset_b)})
+        assert err.status_code == 422 and "not assigned to you" in err.json()["error"]
+        err = client.post(f"{URL}/tickets", headers=ha, json={**body, "license_id": str(uuid.uuid4())})
+        assert err.status_code == 422 and "license not found" in err.json()["error"]
+    finally:
+        cleanup(db, marker, [lic])
+
+
+def test_portal_status_actions_scope_and_whitelist(client, db):
+    marker = uuid.uuid4().hex
+    a = mk_user(db, marker, "a")
+    b = mk_user(db, marker, "b")
+    ha = mk_session(db, a, marker, "a")
+    t_prog = mk_ticket(db, marker, "prog", a, "IN_PROGRESS")
+    t_open = mk_ticket(db, marker, "open", a, "OPEN")
+    t_b = mk_ticket(db, marker, "bt", b, "IN_PROGRESS")
+    try:
+        r = client.patch(f"{URL}/tickets/{t_prog}/status", headers=ha, json={"status": "RESOLVED"})
+        assert r.status_code == 200 and r.json()["status"] == "RESOLVED", r.text
+        assert db.scalar("SELECT COUNT(*) FROM audit_logs WHERE action = 'TICKET_STATUS' "
+                         "AND actor_id = $1 AND target_id = $2", a, t_prog) == 1
+        r = client.patch(f"{URL}/tickets/{t_prog}/status", headers=ha, json={"status": "OPEN"})
+        assert r.status_code == 200 and r.json()["status"] == "OPEN"
+        err = client.patch(f"{URL}/tickets/{t_open}/status", headers=ha, json={"status": "RESOLVED"})
+        assert err.status_code == 422 and "illegal status transition" in err.json()["error"]
+        err = client.patch(f"{URL}/tickets/{t_b}/status", headers=ha, json={"status": "RESOLVED"})
+        assert err.status_code == 404
+        err = client.patch(f"{URL}/tickets/{t_open}/status", headers=ha, json={"status": "IN_PROGRESS"})
+        assert err.status_code == 422 and "RESOLVED (solved) or OPEN" in err.json()["error"]
+    finally:
+        cleanup(db, marker, [])
+
+
+def test_grant_seat_allocates_resolves_comments_idempotent(client, db):
+    marker = uuid.uuid4().hex
+    staff = mk_user(db, marker, "staff", role="AGENT", department="IT")
+    a = mk_user(db, marker, "a")
+    hs = mk_session(db, staff, marker, "staff")
+    ha = mk_session(db, a, marker, "a")
+    lic = mk_license(db, marker, "grant")
+    lic_name = db.scalar("SELECT name FROM licenses WHERE id = $1", lic)
+    ticket = mk_ticket(db, marker, "gt", a, "OPEN", lic)
+    ticket_no_lic = mk_ticket(db, marker, "gn", a, "OPEN", None)
+    try:
+        err = client.post(f"/api/v1/tickets/{ticket}/grant-seat", headers=ha)
+        assert err.status_code == 403
+        err = client.post(f"/api/v1/tickets/{ticket_no_lic}/grant-seat", headers=hs)
+        assert err.status_code == 422 and "no license_id" in err.json()["error"]
+        r = client.post(f"/api/v1/tickets/{ticket}/grant-seat", headers=hs)
+        assert r.status_code == 200 and r.json()["status"] == "RESOLVED", r.text
+        assert r.json()["license_id"] == str(lic)
+        assert db.scalar("SELECT COUNT(*) FROM license_allocations WHERE license_id = $1 "
+                         "AND user_id = $2 AND revoked_at IS NULL", lic, a) == 1
+        comment = db.scalar("SELECT body FROM ticket_comments WHERE ticket_id = $1 "
+                            "AND author_id = $2 ORDER BY created_at DESC LIMIT 1", ticket, staff)
+        assert comment == f"You now have a {lic_name} seat. Sign in with your work account."
+        assert db.scalar("SELECT COUNT(*) FROM audit_logs WHERE action = 'TICKET_SEAT_GRANTED' "
+                         "AND actor_id = $1 AND target_id = $2", staff, ticket) == 1
+        r2 = client.post(f"/api/v1/tickets/{ticket}/grant-seat", headers=hs)
+        assert r2.status_code == 200 and r2.json()["status"] == "RESOLVED"
+        assert db.scalar("SELECT COUNT(*) FROM license_allocations WHERE license_id = $1 "
+                         "AND user_id = $2 AND revoked_at IS NULL", lic, a) == 1
+        assert db.scalar("SELECT COUNT(*) FROM ticket_comments WHERE ticket_id = $1 "
+                         "AND author_id = $2", ticket, staff) == 1
+    finally:
+        cleanup(db, marker, [lic])

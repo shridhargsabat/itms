@@ -6,16 +6,22 @@ any-authenticated catalogue and takes no actor.
 """
 
 
+import uuid
+
 from fastapi import APIRouter
 
 from itms.app import Mount
 from itms.auth_ctx import ME, Principal
 from itms.db import DB, Db
-from itms.errors import not_found
+from itms.errors import AppError, not_found
+from itms.models.requests import CreateTicketRequest
 from itms.models.rows import Asset, LicenseAllocation, OnboardingTask
+from itms.routes.tickets import apply_status_transition, create_ticket_core
 from itms.shared.asset_sql import ASSET_SELECT
+from itms.shared.notify import notify
+from itms.shared.ticket_rules import validate_status_value
 from itms.util import audit
-from itms.wire import JsonOut, project, uuid_path
+from itms.wire import BlankUuid, In, JsonOut, json_body, project, uuid_path
 
 router = APIRouter()
 MOUNTS = [Mount("/portal", router)]
@@ -134,6 +140,54 @@ def release_seat(me: Principal = ME, id=uuid_path("id"), db: Db = DB):  # noqa: 
               {"license_id": id, "license_name": license_name,
                "allocation_id": alloc["id"]})
     return JsonOut(alloc)
+
+
+class PortalCreateTicketRequest(In):
+    title: str
+    description: str = ""
+    priority: str | None = None
+    ticket_type: str | None = None
+    # Parsed only to be discarded: requester is ALWAYS the session user.
+    # Plain uuid (Rust Option<Uuid>): "" is a 422 here, unlike asset/license.
+    requester_id: uuid.UUID | None = None
+    asset_id: BlankUuid = None
+    license_id: BlankUuid = None
+
+
+@router.post("/tickets")
+def create_portal_ticket(me: Principal = ME, body: PortalCreateTicketRequest = json_body(PortalCreateTicketRequest), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    if body.asset_id is not None and not db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1 AND assigned_to_user_id = $2)",
+            body.asset_id, me.id):
+        raise AppError(422, "asset not found or not assigned to you")
+    create_body = CreateTicketRequest(
+        title=body.title, description=body.description, ticket_type=body.ticket_type,
+        priority=body.priority, requester_id=me.id, assignee_id=None,
+        asset_id=body.asset_id, license_id=body.license_id)
+    return JsonOut(create_ticket_core(db, me.id, me.role, create_body), 201)
+
+
+class PortalTicketStatusRequest(In):
+    status: str
+
+
+@router.patch("/tickets/{id}/status")
+def portal_ticket_status(me: Principal = ME, id=uuid_path("id"), body: PortalTicketStatusRequest = json_body(PortalTicketStatusRequest), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    new_status = validate_status_value(body.status)
+    if new_status not in ("RESOLVED", "OPEN"):
+        raise AppError(422, "portal status actions support RESOLVED (solved) or OPEN (reopen) only")
+    requester = db.scalar_optional("SELECT requester_id FROM tickets WHERE id = $1", id)
+    if requester != me.id:
+        raise not_found("ticket not found")
+    updated, old_status = apply_status_transition(db, me.id, id, new_status)
+    assignee = updated["assignee_id"]
+    if assignee is not None and assignee != me.id:
+        notify(db, assignee, "TICKET_STATUS",
+               f"{updated['ticket_number']} → {new_status.replace('_', ' ')}",
+               f"Status of {updated['title']} changed from "
+               f"{old_status.replace('_', ' ')} to {new_status.replace('_', ' ')}",
+               "ticket", id)
+    return JsonOut(updated)
 
 
 @router.get("/assets")
