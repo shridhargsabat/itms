@@ -1,0 +1,20 @@
+{
+  "setup_sql": [
+    "INSERT INTO assets (id, asset_tag, name, category, serial_number, status, assigned_to_user_id) VALUES ('00000000-0000-0000-0000-0000000000c1', 'POR-AST-1', 'Portal Laptop', 'LAPTOP', 'PORSN1', 'ASSIGNED', '00000000-0000-0000-0000-0000000000a3')",
+    "INSERT INTO assets (id, asset_tag, name, category, serial_number, status, assigned_to_user_id) VALUES ('00000000-0000-0000-0000-0000000000c2', 'POR-AST-2', 'Retired Laptop', 'LAPTOP', 'PORSN2', 'RETIRED', '00000000-0000-0000-0000-0000000000a3')",
+    "INSERT INTO licenses (id, name, vendor, license_type, seats_total, cost_per_seat, currency, active) VALUES ('00000000-0000-0000-0000-0000000000c3', 'PorLicence', 'PorVendor', 'SUBSCRIPTION', 5, 10.5, 'INR', TRUE)",
+    "INSERT INTO license_allocations (license_id, user_id) VALUES ('00000000-0000-0000-0000-0000000000c3', '00000000-0000-0000-0000-0000000000a3')",
+    "INSERT INTO tickets (id, ticket_number, title, description, ticket_type, priority, status, source, requester_id) VALUES ('00000000-0000-0000-0000-0000000000c4', 'INC-910001', 'Portal recent open', 'd', 'INCIDENT', 'MEDIUM', 'OPEN', 'PORTAL', '00000000-0000-0000-0000-0000000000a3')",
+    "INSERT INTO onboarding_events (id, event_type, person_name, person_email, start_date, status) VALUES ('00000000-0000-0000-0000-0000000000c5', 'ONBOARDING', 'Eve Employee', 'emp@parity.example', CURRENT_DATE, 'OPEN')",
+    "INSERT INTO onboarding_tasks (event_id, title, category) VALUES ('00000000-0000-0000-0000-0000000000c5', 'Portal setup task', 'ACCESS')"
+  ],
+  "steps": [
+    {"name": "summary unauth", "method": "GET", "path": "/api/v1/portal/summary", "expect": 401},
+    {"name": "summary emp", "as": "emp", "method": "GET", "path": "/api/v1/portal/summary", "expect": 200},
+    {"name": "summary other empty", "as": "other", "method": "GET", "path": "/api/v1/portal/summary", "expect": 200},
+    {"name": "assets unauth", "method": "GET", "path": "/api/v1/portal/assets", "expect": 401},
+    {"name": "assets emp", "as": "emp", "method": "GET", "path": "/api/v1/portal/assets", "expect": 200},
+    {"name": "assets other empty", "as": "other", "method": "GET", "path": "/api/v1/portal/assets", "expect": 200},
+    {"name": "summary wrong method", "as": "emp", "method": "POST", "path": "/api/v1/portal/summary", "json": {}, "expect": 405}
+  ]
+}
