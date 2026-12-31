@@ -135,3 +135,18 @@ def test_seed_with_allow_truncate_inserts_rust_rows(seed_url):
             " GROUP BY relationship_type ORDER BY relationship_type"
         ).fetchall()
         assert rels == [("CONNECTS_TO", 2), ("RUNS_ON", 2)]
+
+        # Pin parent -> child direction, not just counts by type.
+        directed = c.execute(
+            "SELECT p.asset_tag, ch.asset_tag, r.relationship_type"
+            " FROM ci_relationships r"
+            " JOIN assets p ON p.id = r.parent_asset_id"
+            " JOIN assets ch ON ch.id = r.child_asset_id"
+            " ORDER BY p.asset_tag, ch.asset_tag"
+        ).fetchall()
+        assert directed == [
+            ("AST-0006", "AST-0004", "CONNECTS_TO"),
+            ("AST-0006", "AST-0005", "CONNECTS_TO"),
+            ("AST-0009", "AST-0004", "RUNS_ON"),
+            ("AST-0010", "AST-0005", "RUNS_ON"),
+        ]

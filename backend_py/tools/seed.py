@@ -216,9 +216,17 @@ def run(conn: psycopg.Connection) -> None:
 
     # ------------------------------------------------------------------ report
     print("Seeding complete. Row counts:")
-    for table in ("users", "assets", "tickets", "ci_relationships", "audit_logs"):
-        count = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-        print(f"  {table}: {count}")
+    print(f"  users: {conn.execute('SELECT COUNT(*) FROM users').fetchone()[0]}")
+    print(f"  assets: {conn.execute('SELECT COUNT(*) FROM assets').fetchone()[0]}")
+    print(f"  tickets: {conn.execute('SELECT COUNT(*) FROM tickets').fetchone()[0]}")
+    print(
+        "  ci_relationships:"
+        f" {conn.execute('SELECT COUNT(*) FROM ci_relationships').fetchone()[0]}"
+    )
+    print(f"  audit_logs: {conn.execute('SELECT COUNT(*) FROM audit_logs').fetchone()[0]}")
+    # Intentional public demo credential printed for Rust parity (seed.rs:284):
+    # the seeded demo accounts are public by design, so this is not a secret leak.
+    # codeql[py/clear-text-logging-sensitive-data]
     print(f"Login credentials (all users): {DEMO_PASSWORD}")
 
 
