@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"name": "list unauth", "method": "GET", "path": "/api/v1/notifications", "expect": 401},
+    {"name": "list emp empty", "as": "emp", "method": "GET", "path": "/api/v1/notifications", "expect": 200},
+    {"name": "list bad limit", "as": "emp", "method": "GET", "path": "/api/v1/notifications?limit=abc", "expect": 400},
+    {"name": "list bad unread", "as": "emp", "method": "GET", "path": "/api/v1/notifications?unread=maybe", "expect": 400},
+    {"name": "create seed ticket", "as": "admin", "method": "POST", "path": "/api/v1/tickets", "json": {"title": "Notif seed", "requester_id": "00000000-0000-0000-0000-0000000000a3", "assignee_id": "00000000-0000-0000-0000-0000000000a2"}, "save": {"tid": "id"}, "expect": 201},
+    {"name": "list agent seeded", "as": "agent", "method": "GET", "path": "/api/v1/notifications", "save": {"nid": "0.id"}, "expect": 200},
+    {"name": "list agent unread", "as": "agent", "method": "GET", "path": "/api/v1/notifications?unread=true", "expect": 200},
+    {"name": "list agent page beyond", "as": "agent", "method": "GET", "path": "/api/v1/notifications?limit=1&offset=1", "expect": 200},
+    {"name": "wrong method put list", "as": "emp", "method": "PUT", "path": "/api/v1/notifications", "json": {}, "expect": 405}
+  ]
+}
