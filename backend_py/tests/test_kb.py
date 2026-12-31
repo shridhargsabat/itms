@@ -241,3 +241,92 @@ def test_canned_list_create_delete(client, db, as_):
     assert (r.status_code, r.json()) == (404, {"error": "canned response not found"})
     assert client.delete(f"{CANNED}/{zed['id']}", headers=as_("admin")).status_code == 204
     assert [r["id"] for r in client.get(CANNED, headers=as_("emp")).json()] == [made["id"]]
+
+
+def _ticket(db, status, title="Printer cleared", description="fixed it", ticket_type="SERVICE_REQUEST"):
+    number = "INC-KB" + uuid.uuid4().hex[:9].upper()
+    return db.scalar(
+        "INSERT INTO tickets (ticket_number, title, description, ticket_type, requester_id, status) "
+        "VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+        number, title, description, ticket_type, uuid.UUID(ADMIN_ID), status)
+
+
+def test_convert_to_article_defaults_gates_and_reconvert(client, db, as_):
+    tid = _ticket(db, "RESOLVED")
+    url = f"/api/v1/tickets/{tid}/convert-to-article"
+    assert client.post(url, json={}).status_code == 401
+    r = client.post(url, headers=as_("emp"), json={})
+    assert (r.status_code, r.json()) == (403, {"error": "IT support engineers and admins only"})
+    # UuidPath: bad id is the 422 envelope, even ahead of the staff gate.
+    r = client.post("/api/v1/tickets/nope/convert-to-article", headers=as_("agent"), json={})
+    assert (r.status_code, r.json()) == (422, {"error": "invalid id in path"})
+    r = client.post("/api/v1/tickets/nope/convert-to-article", headers=as_("emp"), json={})
+    assert r.status_code == 422
+    assert client.post(url, content="{",
+                       headers={**as_("agent"), "content-type": "application/json"}).status_code == 400
+    r = client.post(f"/api/v1/tickets/{uuid.uuid4()}/convert-to-article", headers=as_("agent"), json={})
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
+
+    open_tid = _ticket(db, "OPEN", title="Still open")
+    r = client.post(f"/api/v1/tickets/{open_tid}/convert-to-article", headers=as_("agent"), json={})
+    assert (r.status_code, r.json()) == (422, {"error": "only resolved or closed tickets can become articles"})
+
+    r = client.post(url, headers=as_("agent"), json={})
+    assert r.status_code == 201
+    art = r.json()
+    assert art["ticket_type"] == "SERVICE_REQUEST"
+    assert art["title"] == "Printer cleared (how it was fixed)"
+    assert art["body"] == ("Resolution for Printer cleared.\n\nTicket description:\n"
+                           "fixed it\n\n---\nConverted from ticket (capture-at-close).")
+    assert str(art["source_ticket_id"]) == str(tid)
+    assert art["created_by"] == AGENT_ID
+    audits = db.fetch_all(
+        "SELECT action, target_type, target_id, diff FROM audit_logs WHERE target_id IN ($1, $2) "
+        "ORDER BY action", uuid.UUID(art["id"]), tid)
+    by_action = {}
+    for a in audits:
+        by_action.setdefault(a["action"], []).append(a)
+    assert by_action["KB_ARTICLE_FROM_TICKET"][0]["diff"] == {"ticket_id": str(tid), "title": art["title"]}
+    assert by_action["TICKET_CONVERT"][0]["target_type"] == "ticket"
+    assert by_action["TICKET_CONVERT"][0]["diff"] == {"article_id": art["id"], "title": art["title"]}
+
+    # Re-convert with custom title/body: same row updated, 200, reconvert audit.
+    r = client.post(url, headers=as_("admin"), json={"title": " Custom ", "body": " custom body "})
+    assert r.status_code == 200
+    assert r.json()["id"] == art["id"]
+    assert r.json()["title"] == "Custom" and r.json()["body"] == "custom body"
+    assert r.json()["updated_by"] == ADMIN_ID
+    n = db.scalar("SELECT COUNT(*) FROM kb_articles WHERE source_ticket_id = $1", tid)
+    assert n == 1
+    reconv = db.fetch_one(
+        "SELECT diff FROM audit_logs WHERE action = 'TICKET_CONVERT' AND target_id = $1 "
+        "ORDER BY created_at DESC LIMIT 1", tid)
+    assert reconv["diff"] == {"article_id": art["id"], "reconvert": True}
+
+    # Re-convert with blanks: unchanged.
+    r = client.post(url, headers=as_("agent"), json={"title": "  ", "body": ""})
+    assert r.status_code == 200 and r.json()["title"] == "Custom"
+
+    # CLOSED tickets convert too.
+    closed = _ticket(db, "CLOSED", title="Done thing")
+    r = client.post(f"/api/v1/tickets/{closed}/convert-to-article", headers=as_("agent"),
+                    json={"title": "Given", "body": "Given body"})
+    assert r.status_code == 201 and r.json()["title"] == "Given"
+
+
+def test_r4_concurrent_convert_creates_one_article(client, db, as_):
+    from concurrent.futures import ThreadPoolExecutor
+
+    tid = _ticket(db, "RESOLVED", ticket_type="INCIDENT")
+    url = f"/api/v1/tickets/{tid}/convert-to-article"
+
+    def convert():
+        return client.post(url, headers=as_("agent"), json={})
+
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        results = list(ex.map(lambda _: convert(), range(2)))
+    statuses = sorted(r.status_code for r in results)
+    assert statuses == [200, 201], statuses
+    assert results[0].json()["id"] == results[1].json()["id"]
+    n = db.scalar("SELECT COUNT(*) FROM kb_articles WHERE source_ticket_id = $1", tid)
+    assert n == 1

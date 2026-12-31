@@ -19,7 +19,7 @@ from itms.auth_ctx import ME, Principal
 from itms.db import DB, Db
 from itms.errors import AppError, not_found
 from itms.util import audit, escape_like, page_params, total_header
-from itms.wire import In, JsonOut, QInt, json_body, plain_uuid_path, project, query
+from itms.wire import In, JsonOut, QInt, json_body, plain_uuid_path, project, query, uuid_path
 
 router = APIRouter()
 tickets_router = APIRouter()
@@ -243,3 +243,73 @@ def delete_canned(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  #
     if db.execute("DELETE FROM canned_responses WHERE id = $1", id) == 0:
         raise not_found("canned response not found")
     return Response(status_code=204)
+
+
+class ConvertRequest(In):
+    title: str | None = None
+    body: str | None = None
+
+
+def _trimmed_or_none(value: str | None) -> str | None:
+    trimmed = value.strip() if value is not None else ""
+    return trimmed or None
+
+
+@tickets_router.post("/{id}/convert-to-article")
+def convert_to_article(me: Principal = ME, id=uuid_path("id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+                       body: ConvertRequest = json_body(ConvertRequest), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    require_staff(me.role)
+    # R4-BE-04 (#318): one tx + per-ticket advisory xact lock makes
+    # check-then-insert atomic — a concurrent convert for the same ticket
+    # blocks here, then sees the committed article and returns it instead of
+    # inserting a duplicate (kb_articles.source_ticket_id has no UNIQUE).
+    with db.begin() as tx:
+        tx.execute("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))", str(id))
+        ticket = tx.fetch_optional(
+            "SELECT ticket_type, status, title, description FROM tickets WHERE id = $1", id)
+        if ticket is None:
+            raise not_found("ticket not found")
+        if ticket["status"] not in ("RESOLVED", "CLOSED"):
+            raise AppError(422, "only resolved or closed tickets can become articles")
+        # Idempotent on source_ticket_id: re-converting returns the existing
+        # article instead of inserting a duplicate row.
+        existing_id = tx.scalar_optional(
+            "SELECT id FROM kb_articles WHERE source_ticket_id = $1 ORDER BY updated_at DESC LIMIT 1", id)
+        if existing_id is not None:
+            custom_title = _trimmed_or_none(body.title)
+            custom_body = _trimmed_or_none(body.body)
+            if custom_title is not None or custom_body is not None:
+                current = tx.fetch_optional(
+                    "SELECT title, body FROM kb_articles WHERE id = $1", existing_id)
+                if current is not None:
+                    tx.execute(
+                        "UPDATE kb_articles SET title = $2, body = $3, "
+                        "updated_by = $4, updated_at = NOW() WHERE id = $1",
+                        existing_id,
+                        custom_title if custom_title is not None else current["title"],
+                        custom_body if custom_body is not None else current["body"],
+                        me.id)
+            # TBE-08: ticket-side row so the conversion shows in the timeline.
+            audit(tx, me.id, "TICKET_CONVERT", "ticket", id,
+                  {"article_id": existing_id, "reconvert": True})
+            article_id, status = existing_id, 200
+        else:
+            tt = normalize_type(ticket["ticket_type"])
+            title = _trimmed_or_none(body.title) or f"{ticket['title']} (how it was fixed)"
+            body_text = _trimmed_or_none(body.body) or (
+                f"Resolution for {ticket['title']}.\n\n"
+                f"Ticket description:\n{ticket['description']}\n\n---\n"
+                "Converted from ticket (capture-at-close).")
+            article_id = tx.scalar(
+                "INSERT INTO kb_articles (ticket_type, title, body, source_ticket_id, created_by, updated_by) "
+                "VALUES ($1, $2, $3, $4, $5, $5) RETURNING id",
+                tt, title, body_text, id, me.id)
+            audit(tx, me.id, "KB_ARTICLE_FROM_TICKET", "kb_article", article_id,
+                  {"ticket_id": id, "title": title})
+            # TBE-08: ticket-side row so the conversion shows in the timeline
+            # (previously only the kb_article-side row existed — invisible there).
+            audit(tx, me.id, "TICKET_CONVERT", "ticket", id,
+                  {"article_id": article_id, "title": title})
+            status = 201
+    row = db.fetch_one(f"{ARTICLE_SELECT} WHERE a.id = $1", article_id)
+    return JsonOut(project(KbArticle, row), status)
