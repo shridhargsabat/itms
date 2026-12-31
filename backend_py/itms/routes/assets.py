@@ -1,10 +1,16 @@
 """Port of backend/src/routes/assets.rs."""
+import csv
+import io
+import json
 import math
+import os
 import uuid
+from datetime import UTC
 
 import psycopg
 from fastapi import APIRouter
 from pydantic import BaseModel
+from starlette.responses import Response
 
 from itms.app import Mount
 from itms.auth_ctx import ADMIN, ME, Principal
@@ -16,9 +22,9 @@ from itms.models.requests import (
     UpdateAssetRequest,
     normalize_currency_code,
 )
-from itms.models.rows import Asset
+from itms.models.rows import Asset, AssetMove, LifecycleEvent, WarrantyAlert
 from itms.shared.asset_sql import ASSET_SELECT
-from itms.util import audit, escape_like, page_params, total_header
+from itms.util import audit, csv_safe, escape_like, page_params, total_header
 from itms.wire import In, JsonOut, QInt, dumps, json_body, plain_uuid_path, project, query, raw_body
 
 router = APIRouter()
@@ -156,9 +162,10 @@ def _asset_filters(params):
 
     if params.search and params.search.strip():
         pattern = search_pattern(params.search.strip())
+        n = len(args) + 1
         clauses.append(
-            "(a.name ILIKE $%d ESCAPE '\\' OR a.asset_tag ILIKE $%d ESCAPE '\\' "
-            "OR a.serial_number ILIKE $%d ESCAPE '\\')" % (len(args) + 1, len(args) + 2, len(args) + 3))
+            f"(a.name ILIKE ${n} ESCAPE '\\' OR a.asset_tag ILIKE ${n + 1} ESCAPE '\\' "
+            f"OR a.serial_number ILIKE ${n + 2} ESCAPE '\\')")
         args.extend([pattern, pattern, pattern])
     if params.category and params.category.strip():
         clauses.append(f"a.category = ${len(args) + 1}")
@@ -188,12 +195,12 @@ def insert_asset_with_tag_retry(q, body: CreateAssetRequest, actor_id):
             raise AppError(422, "assigned_to_user_id does not reference an existing active user")
     for attempt in range(3):
         asset_tag = allocate_next_asset_tag(q)
-        if body.location_id is not None:
-            if not q.scalar("SELECT EXISTS(SELECT 1 FROM locations WHERE id = $1)", body.location_id):
-                raise AppError(422, "invalid location_id")
-        if body.vendor_id is not None:
-            if not q.scalar("SELECT EXISTS(SELECT 1 FROM vendors WHERE id = $1)", body.vendor_id):
-                raise AppError(422, "invalid vendor_id")
+        if body.location_id is not None and not q.scalar(
+                "SELECT EXISTS(SELECT 1 FROM locations WHERE id = $1)", body.location_id):
+            raise AppError(422, "invalid location_id")
+        if body.vendor_id is not None and not q.scalar(
+                "SELECT EXISTS(SELECT 1 FROM vendors WHERE id = $1)", body.vendor_id):
+            raise AppError(422, "invalid vendor_id")
         try:
             row = q.fetch_one(
                 "INSERT INTO assets (asset_tag, name, category, serial_number, status, specs, purchase_date, "
@@ -281,10 +288,10 @@ def assign_asset(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
     current = db.fetch_optional(f"{ASSET_SELECT} WHERE a.id = $1", id)
     if current is None:
         raise not_found("asset not found")
-    if body.assigned_to_user_id is not None:
-        if not db.scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND active = TRUE)",
-                         body.assigned_to_user_id):
-            raise AppError(422, "assigned_to_user_id does not reference an existing active user")
+    if body.assigned_to_user_id is not None and not db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND active = TRUE)",
+            body.assigned_to_user_id):
+        raise AppError(422, "assigned_to_user_id does not reference an existing active user")
     target_status = assign_target_status(current["status"], body.assigned_to_user_id is not None)
     if not can_transition(current["status"], target_status):
         raise transition_error(current["status"], target_status)
@@ -333,12 +340,12 @@ def _validate_update(db, body, current):
             body.category)
         if not valid:
             raise AppError(422, f"invalid category '{body.category}'")
-    if body.given("vendor_id") and body.vendor_id is not None:
-        if not db.scalar("SELECT EXISTS(SELECT 1 FROM vendors WHERE id = $1)", body.vendor_id):
-            raise AppError(422, "invalid vendor_id")
-    if body.given("location_id") and body.location_id is not None:
-        if not db.scalar("SELECT EXISTS(SELECT 1 FROM locations WHERE id = $1)", body.location_id):
-            raise AppError(422, "invalid location_id")
+    if body.given("vendor_id") and body.vendor_id is not None and not db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM vendors WHERE id = $1)", body.vendor_id):
+        raise AppError(422, "invalid vendor_id")
+    if body.given("location_id") and body.location_id is not None and not db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM locations WHERE id = $1)", body.location_id):
+        raise AppError(422, "invalid location_id")
     new_status = body.status.strip().upper() if body.status is not None else None
     if new_status is not None and not can_transition(current["status"], new_status):
         raise transition_error(current["status"], new_status)
@@ -420,8 +427,6 @@ def asset_lifecycle(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
         "SELECT e.id, e.asset_id, e.from_status, e.to_status, e.actor_id, e.note, e.created_at, "
         "u.name AS actor_name FROM asset_lifecycle_events e LEFT JOIN users u ON u.id = e.actor_id "
         "WHERE e.asset_id = $1 ORDER BY e.created_at DESC", id)
-    # LifecycleEvent imported lazily to keep slice boundaries clear
-    from itms.models.rows import LifecycleEvent
     return JsonOut([project(LifecycleEvent, r) for r in rows])
 
 
@@ -439,7 +444,6 @@ def asset_moves(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
         "FROM asset_moves m LEFT JOIN locations fl ON fl.id = m.from_location_id "
         "LEFT JOIN locations tl ON tl.id = m.to_location_id LEFT JOIN users u ON u.id = m.actor_id "
         "WHERE m.asset_id = $1 ORDER BY m.created_at DESC", id)
-    from itms.models.rows import AssetMove
     return JsonOut([project(AssetMove, r) for r in rows])
 
 
@@ -467,7 +471,6 @@ def warranty_alerts(params: AlertParams = query(AlertParams), db: Db = DB):  # n
         "SELECT id, asset_tag, name, status, warranty_expiry, "
         f"(warranty_expiry - CURRENT_DATE)::bigint AS days_left FROM assets {where_sql} "
         f"ORDER BY warranty_expiry ASC LIMIT {limit} OFFSET {offset}")
-    from itms.models.rows import WarrantyAlert
     return JsonOut([project(WarrantyAlert, r) for r in rows], headers=total_header(total))
 
 
@@ -532,20 +535,16 @@ def _parse_import_date(v, field, errs):
 
 
 @router.post("/import", dependencies=[ADMIN])
-def import_assets(me: Principal = ME, body: bytes = raw_body(IMPORT_BODY_LIMIT), db: Db = DB):  # noqa: B008
-    import csv as _csv
-    import io as _io
-    from datetime import datetime as _dt
-
+def import_assets(me: Principal = ME, body: bytes = raw_body(IMPORT_BODY_LIMIT), db: Db = DB):
     text = body.decode("utf-8", "replace")
-    reader = _csv.reader(_io.StringIO(text), strict=True)
+    reader = csv.reader(io.StringIO(text), strict=True)
     raw_rows = []
     while True:
         try:
             raw_rows.append(next(reader))
         except StopIteration:
             break
-        except _csv.Error as e:  # keep position-per-row like Rust's collected Results
+        except csv.Error as e:  # keep position-per-row like Rust's collected Results
             raw_rows.append(e)
     if not raw_rows:
         headers = []
@@ -647,10 +646,8 @@ def import_assets(me: Principal = ME, body: bytes = raw_body(IMPORT_BODY_LIMIT),
         if raw_specs is None:
             specs = {}
         else:
-            import json as _json
-
             try:
-                v = _json.loads(raw_specs, parse_constant=_bad_constant)
+                v = json.loads(raw_specs, parse_constant=_bad_constant)
             except ValueError:
                 errs.append("specs is not valid JSON")
                 specs = {}
@@ -725,8 +722,6 @@ def validate_bulk_ids(ids):
 
 
 def _rfc3339_plus(dt) -> str:
-    from datetime import UTC
-
     dt = dt.astimezone(UTC)
     base, us = dt.strftime("%Y-%m-%dT%H:%M:%S"), dt.microsecond
     if us == 0:
@@ -736,13 +731,6 @@ def _rfc3339_plus(dt) -> str:
 
 @router.get("/export")
 def export_assets(params: AssetListParams = query(AssetListParams), db: Db = DB):  # noqa: B008
-    import csv as _csv
-    import io as _io
-
-    from starlette.responses import Response as _Response
-
-    from itms.util import csv_safe
-
     where, args = _asset_filters(params)
     if params.ids and params.ids.strip():
         ids = []
@@ -767,8 +755,8 @@ def export_assets(params: AssetListParams = query(AssetListParams), db: Db = DB)
            f"{order_dir} LIMIT 10000")
     rows = db.fetch_all(sql, *args)
 
-    buf = _io.StringIO(newline="")
-    w = _csv.writer(buf, lineterminator="\n")
+    buf = io.StringIO(newline="")
+    w = csv.writer(buf, lineterminator="\n")
     w.writerow(["asset_tag", "name", "category", "serial_number", "status", "assigned_to",
                 "purchase_date", "warranty_expiry", "unit_cost", "currency", "expected_eol",
                 "current_value", "specs", "created_at"])
@@ -786,7 +774,7 @@ def export_assets(params: AssetListParams = query(AssetListParams), db: Db = DB)
             csv_safe(dumps(a["specs"])),
             _rfc3339_plus(a["created_at"]),
         ])
-    return _Response(
+    return Response(
         content=buf.getvalue().encode(),
         media_type="text/csv; charset=utf-8",
         headers={"content-disposition": 'attachment; filename="assets.csv"'},
@@ -809,7 +797,7 @@ def scan_audit(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # no
 
 @router.patch("/bulk/status", dependencies=[ADMIN])
 def bulk_update_status(me: Principal = ME, body: BulkStatusRequest = json_body(BulkStatusRequest),  # noqa: B008
-                       db: Db = DB):  # noqa: B008
+                       db: Db = DB):
     validate_bulk_ids(body.ids)
     status = body.status.strip().upper()
     if status not in KNOWN_STATUSES:
@@ -832,12 +820,12 @@ def bulk_update_status(me: Principal = ME, body: BulkStatusRequest = json_body(B
 
 @router.patch("/bulk/assign", dependencies=[ADMIN])
 def bulk_assign(me: Principal = ME, body: BulkAssignRequest = json_body(BulkAssignRequest),  # noqa: B008
-                db: Db = DB):  # noqa: B008
+                db: Db = DB):
     validate_bulk_ids(body.ids)
-    if body.assigned_to_user_id is not None:
-        if not db.scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND active = TRUE)",
-                         body.assigned_to_user_id):
-            raise AppError(422, "assigned_to_user_id does not reference an existing active user")
+    if body.assigned_to_user_id is not None and not db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND active = TRUE)",
+            body.assigned_to_user_id):
+        raise AppError(422, "assigned_to_user_id does not reference an existing active user")
     target = "ASSIGNED" if body.assigned_to_user_id is not None else "IN_STOCK"
     with db.begin() as tx:
         current_statuses = [r["status"] for r in tx.fetch_all(
@@ -859,15 +847,13 @@ def bulk_assign(me: Principal = ME, body: BulkAssignRequest = json_body(BulkAssi
 
 @router.delete("/bulk", dependencies=[ADMIN])
 def bulk_delete(me: Principal = ME, body: BulkIds = json_body(BulkIds), db: Db = DB):  # noqa: B008
-    import os as _os
-
     validate_bulk_ids(body.ids)
     doc_paths = [r["storage_path"] for r in db.fetch_all(
         "SELECT storage_path FROM asset_documents WHERE asset_id = ANY($1)", body.ids)]
     deleted = db.execute("DELETE FROM assets WHERE id = ANY($1)", body.ids)
     for p in doc_paths:
         try:
-            _os.remove(p)
+            os.remove(p)
         except OSError:
             pass
     audit(db, me.id, "ASSET_BULK_DELETE", "asset", uuid.uuid4(), {"count": deleted})

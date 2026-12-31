@@ -620,7 +620,7 @@ def test_bulk_delete_removes_document_files(client, db, as_, tmp_path):
 
 def test_failed_bulk_status_leaves_no_phantom_history_or_partial_update(client, db, as_):
     marker = _marker()
-    actor = _seed_user(db, marker, "actor", True)
+    _seed_user(db, marker, "actor", True)
     target = _seed_user(db, marker, "target", True)
     a1 = _seed_asset(db, marker, 21, "IN_STOCK")
     a2 = _seed_asset(db, marker, 22, "IN_STOCK")
