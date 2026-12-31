@@ -1,0 +1,25 @@
+{
+  "steps": [
+    {"name": "list unauth", "method": "GET", "path": "/api/v1/masters", "expect": 401},
+    {"name": "list emp", "as": "emp", "method": "GET", "path": "/api/v1/masters", "expect": 200},
+    {"name": "create unauth", "method": "POST", "path": "/api/v1/masters", "json": {}, "expect": 401},
+    {"name": "create emp", "as": "emp", "method": "POST", "path": "/api/v1/masters", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 403},
+    {"name": "create malformed", "as": "admin", "method": "POST", "path": "/api/v1/masters", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 400},
+    {"name": "create no content-type", "as": "admin", "method": "POST", "path": "/api/v1/masters", "raw": "{}", "expect": 415},
+    {"name": "create missing field", "as": "admin", "method": "POST", "path": "/api/v1/masters", "json": {"family": "department"}, "expect": 422},
+    {"name": "create bad family", "as": "admin", "method": "POST", "path": "/api/v1/masters", "json": {"family": "x", "code": "A", "label": "A"}, "expect": 400},
+    {"name": "create blank", "as": "admin", "method": "POST", "path": "/api/v1/masters", "json": {"family": "department", "code": " ", "label": "A"}, "expect": 400},
+    {"name": "create non-canonical", "as": "admin", "method": "POST", "path": "/api/v1/masters", "json": {"family": "ticket_priority", "code": "critical", "label": "C"}, "expect": 400},
+    {"name": "create ok", "as": "admin", "method": "POST", "path": "/api/v1/masters", "json": {"family": "department", "code": " legal ", "label": " Legal "}, "save": {"id": "id"}, "expect": 201},
+    {"name": "create duplicate", "as": "admin", "method": "POST", "path": "/api/v1/masters", "json": {"family": "department", "code": "LEGAL", "label": "L"}, "expect": 409},
+    {"name": "cookie no origin", "cookie_as": "admin", "method": "PATCH", "path": "/api/v1/masters/{{id}}", "json": {}, "expect": 403},
+    {"name": "patch unauth", "method": "PATCH", "path": "/api/v1/masters/{{id}}", "json": {}, "expect": 401},
+    {"name": "patch bad id", "as": "admin", "method": "PATCH", "path": "/api/v1/masters/nope", "json": {}, "expect": 400},
+    {"name": "patch blank label", "as": "admin", "method": "PATCH", "path": "/api/v1/masters/{{id}}", "json": {"label": "  "}, "expect": 400},
+    {"name": "patch ok", "as": "admin", "method": "PATCH", "path": "/api/v1/masters/{{id}}", "json": {"label": " Law ", "active": false}, "expect": 200},
+    {"name": "delete unauth", "method": "DELETE", "path": "/api/v1/masters/{{id}}", "expect": 401},
+    {"name": "delete ok", "as": "admin", "method": "DELETE", "path": "/api/v1/masters/{{id}}", "expect": 204},
+    {"name": "delete again", "as": "admin", "method": "DELETE", "path": "/api/v1/masters/{{id}}", "expect": 404},
+    {"name": "wrong method", "as": "admin", "method": "PUT", "path": "/api/v1/masters", "json": {}, "expect": 405}
+  ]
+}

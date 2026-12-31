@@ -1,0 +1,403 @@
+{
+ "cookie no origin": {
+  "body": {
+   "error": "cross-origin request blocked"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create bad family": {
+  "body": {
+   "error": "unknown family"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create blank": {
+  "body": {
+   "error": "code and label required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create duplicate": {
+  "body": {
+   "error": "code already exists in this family"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "create emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create missing field": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create non-canonical": {
+  "body": {
+   "error": "code must be one of: LOW, MEDIUM, HIGH, URGENT for this family"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "create ok": {
+  "body": {
+   "active": true,
+   "code": "LEGAL",
+   "created_at": "<ts>",
+   "family": "department",
+   "id": "<uuid:24>",
+   "label": "Legal",
+   "sort_order": 0
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "delete again": {
+  "body": {
+   "error": "option not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "list emp": {
+  "body": {
+   "asset_category": [
+    {
+     "active": true,
+     "code": "LAPTOP",
+     "created_at": "<ts>",
+     "family": "asset_category",
+     "id": "<uuid:1>",
+     "label": "Laptop",
+     "sort_order": 1
+    },
+    {
+     "active": true,
+     "code": "DESKTOP",
+     "created_at": "<ts>",
+     "family": "asset_category",
+     "id": "<uuid:2>",
+     "label": "Desktop",
+     "sort_order": 2
+    },
+    {
+     "active": true,
+     "code": "SERVER",
+     "created_at": "<ts>",
+     "family": "asset_category",
+     "id": "<uuid:3>",
+     "label": "Server",
+     "sort_order": 3
+    },
+    {
+     "active": true,
+     "code": "NETWORK_DEVICE",
+     "created_at": "<ts>",
+     "family": "asset_category",
+     "id": "<uuid:4>",
+     "label": "Network Device",
+     "sort_order": 4
+    },
+    {
+     "active": true,
+     "code": "MONITOR",
+     "created_at": "<ts>",
+     "family": "asset_category",
+     "id": "<uuid:5>",
+     "label": "Monitor",
+     "sort_order": 5
+    },
+    {
+     "active": true,
+     "code": "LICENSE",
+     "created_at": "<ts>",
+     "family": "asset_category",
+     "id": "<uuid:6>",
+     "label": "License",
+     "sort_order": 6
+    }
+   ],
+   "department": [
+    {
+     "active": true,
+     "code": "IT",
+     "created_at": "<ts>",
+     "family": "department",
+     "id": "<uuid:7>",
+     "label": "IT",
+     "sort_order": 1
+    },
+    {
+     "active": true,
+     "code": "HR",
+     "created_at": "<ts>",
+     "family": "department",
+     "id": "<uuid:8>",
+     "label": "HR",
+     "sort_order": 2
+    },
+    {
+     "active": true,
+     "code": "FINANCE",
+     "created_at": "<ts>",
+     "family": "department",
+     "id": "<uuid:9>",
+     "label": "Finance",
+     "sort_order": 3
+    },
+    {
+     "active": true,
+     "code": "OPERATIONS",
+     "created_at": "<ts>",
+     "family": "department",
+     "id": "<uuid:10>",
+     "label": "Operations",
+     "sort_order": 4
+    },
+    {
+     "active": true,
+     "code": "DESIGN",
+     "created_at": "<ts>",
+     "family": "department",
+     "id": "<uuid:11>",
+     "label": "Design",
+     "sort_order": 5
+    },
+    {
+     "active": true,
+     "code": "MANAGEMENT",
+     "created_at": "<ts>",
+     "family": "department",
+     "id": "<uuid:12>",
+     "label": "Management",
+     "sort_order": 6
+    }
+   ],
+   "ticket_priority": [
+    {
+     "active": true,
+     "code": "LOW",
+     "created_at": "<ts>",
+     "family": "ticket_priority",
+     "id": "<uuid:13>",
+     "label": "Low",
+     "sort_order": 1
+    },
+    {
+     "active": true,
+     "code": "MEDIUM",
+     "created_at": "<ts>",
+     "family": "ticket_priority",
+     "id": "<uuid:14>",
+     "label": "Medium",
+     "sort_order": 2
+    },
+    {
+     "active": true,
+     "code": "HIGH",
+     "created_at": "<ts>",
+     "family": "ticket_priority",
+     "id": "<uuid:15>",
+     "label": "High",
+     "sort_order": 3
+    },
+    {
+     "active": true,
+     "code": "URGENT",
+     "created_at": "<ts>",
+     "family": "ticket_priority",
+     "id": "<uuid:16>",
+     "label": "Urgent",
+     "sort_order": 4
+    }
+   ],
+   "ticket_status": [
+    {
+     "active": true,
+     "code": "OPEN",
+     "created_at": "<ts>",
+     "family": "ticket_status",
+     "id": "<uuid:17>",
+     "label": "Open",
+     "sort_order": 1
+    },
+    {
+     "active": true,
+     "code": "IN_PROGRESS",
+     "created_at": "<ts>",
+     "family": "ticket_status",
+     "id": "<uuid:18>",
+     "label": "In Progress",
+     "sort_order": 2
+    },
+    {
+     "active": true,
+     "code": "RESOLVED",
+     "created_at": "<ts>",
+     "family": "ticket_status",
+     "id": "<uuid:19>",
+     "label": "Resolved",
+     "sort_order": 3
+    },
+    {
+     "active": true,
+     "code": "CLOSED",
+     "created_at": "<ts>",
+     "family": "ticket_status",
+     "id": "<uuid:20>",
+     "label": "Closed",
+     "sort_order": 4
+    }
+   ],
+   "ticket_type": [
+    {
+     "active": true,
+     "code": "INCIDENT",
+     "created_at": "<ts>",
+     "family": "ticket_type",
+     "id": "<uuid:21>",
+     "label": "Incident",
+     "sort_order": 1
+    },
+    {
+     "active": true,
+     "code": "SERVICE_REQUEST",
+     "created_at": "<ts>",
+     "family": "ticket_type",
+     "id": "<uuid:22>",
+     "label": "Service Request",
+     "sort_order": 2
+    },
+    {
+     "active": true,
+     "code": "CHANGE",
+     "created_at": "<ts>",
+     "family": "ticket_type",
+     "id": "<uuid:23>",
+     "label": "Change",
+     "sort_order": 3
+    }
+   ]
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "patch bad id": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "patch blank label": {
+  "body": {
+   "error": "label must not be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 400
+ },
+ "patch ok": {
+  "body": {
+   "active": false,
+   "code": "LEGAL",
+   "created_at": "<ts>",
+   "family": "department",
+   "id": "<uuid:24>",
+   "label": "Law",
+   "sort_order": 0
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
