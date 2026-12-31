@@ -14,11 +14,15 @@ subject citation -> thread-key fallback (uncited only) -> branches.
 """
 
 import logging
+import uuid
 
 from fastapi import APIRouter
 
 from itms.app import Mount
+from itms.db import Db, Tx
 from itms.errors import AppError
+from itms.security import hash_password
+from itms.util import audit
 from itms.wire import In
 
 log = logging.getLogger("itms")
@@ -155,3 +159,74 @@ def validate_intake_lengths(body: EmailIntakeInput) -> None:
     if body.from_name is not None:
         check("from_name", len(body.from_name), MAX_FROM_NAME_CHARS)
     check("subject", len(body.subject), MAX_SUBJECT_CHARS)
+
+
+def resolve_or_create_sender(tx: Tx, from_email: str, from_name: str | None) -> uuid.UUID:
+    """Resolve the sender to a user id, auto-creating an EMPLOYEE when
+    unknown. Auto-created users get a USER_CREATE audit row (TBE-08) and a
+    real masters department (TBE-32). Runs inside the caller's transaction.
+    R2-BE-01: an existing but INACTIVE sender is rejected (403) — never
+    reused, never auto-reactivated. All call sites (new ticket, ticket
+    reply, request reply, quarantine) route through here, so all are gated.
+    """
+    row = tx.fetch_optional("SELECT id, active FROM users WHERE LOWER(email) = $1", from_email)
+    if row is not None:
+        if not row["active"]:
+            raise AppError(403, "sender account is inactive")
+        return row["id"]
+    if from_name is not None and from_name.strip():
+        name = from_name.strip()
+    else:
+        name = from_email.split("@")[0]
+    password = f"ep-{uuid.uuid4().hex}"
+    try:
+        pw_hash = hash_password(password)
+    except Exception as e:
+        raise AppError(500, "password hash failed") from e
+    created = tx.scalar_optional(
+        "INSERT INTO users (name, email, role, department, password_hash) "
+        "VALUES ($1, $2, 'EMPLOYEE', $3, $4) "
+        "ON CONFLICT (email) DO NOTHING RETURNING id",
+        name, from_email, AUTO_USER_DEPARTMENT, pw_hash)
+    # R2-BE-06 (#139): ON CONFLICT keeps a concurrent same-sender delivery
+    # from 500ing on 23505 (and never poisons this tx) — reselect the winner.
+    if created is None:
+        winner = tx.fetch_optional("SELECT id, active FROM users WHERE LOWER(email) = $1", from_email)
+        if winner is not None and winner["active"]:
+            return winner["id"]
+        if winner is not None:
+            raise AppError(403, "sender account is inactive")
+        raise AppError(500, "sender creation raced")
+    audit(tx, None, "USER_CREATE", "user", created,
+          {"email": from_email, "name": name, "role": "EMPLOYEE",
+           "department": AUTO_USER_DEPARTMENT, "source": "email_intake"})
+    log.info("intake: auto-created user %s (id %s)", from_email, created)
+    return created
+
+
+def try_insert_ingest(tx: Tx, body: EmailIntakeInput, ticket_id: uuid.UUID | None,
+                      from_email: str, kind: str) -> bool:
+    """R2-BE-06 (#139): claim the Message-ID idempotently. True = this
+    delivery owns the message; False = a concurrent delivery won the race
+    (ON CONFLICT DO NOTHING raises no 23505 and leaves the tx usable — the
+    caller rolls back and reports duplicate:true)."""
+    claimed = tx.scalar_optional(
+        "INSERT INTO email_ingest (message_id, thread_key, ticket_id, from_email, from_name, subject, kind, body) "
+        "VALUES ($1, $2, $3, $4, $5, $6, $7, $8) "
+        "ON CONFLICT (message_id) DO NOTHING RETURNING kind",
+        body.message_id, body.thread_key, ticket_id, from_email,
+        body.from_name, body.subject, kind, body.body)
+    return claimed is not None
+
+
+def duplicate_response(db: Db, message_id: str) -> dict:
+    """Duplicate receipt for a lost Message-ID race: same shape as the
+    pre-check fast path ({duplicate:true, kind}) so a raced redelivery is
+    indistinguishable from an idempotent retry."""
+    try:
+        kind = db.scalar_optional("SELECT kind FROM email_ingest WHERE message_id = $1", message_id)
+    except Exception:  # noqa: BLE001 - Rust .unwrap_or(None): lookup errors swallowed
+        kind = None
+    if kind is not None:
+        return {"duplicate": True, "kind": kind}
+    return {"duplicate": True}

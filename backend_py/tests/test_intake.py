@@ -6,6 +6,7 @@ allowlist="@parity.example") or the plain ``intake_email_core`` the route
 delegates to (for the concurrency tests, mirroring the Rust handler calls).
 The token/allowlist predicate tests live in test_intake_gate.py (F16).
 """
+import uuid
 
 import pytest
 
@@ -14,9 +15,12 @@ from itms.limits import Attempts
 from itms.routes.intake import (
     EmailIntakeInput,
     clean_subject,
+    duplicate_response,
     extract_ticket_number,
     normalize_thread_key,
+    resolve_or_create_sender,
     truncate_with_marker,
+    try_insert_ingest,
     validate_intake_lengths,
 )
 
@@ -136,3 +140,65 @@ def test_token_throttle_caps_at_max_then_window_expires():
     assert attempts.hit("intake:10.0.0.9", 60, window, now=now)
     # After the window slides past, the original bucket accepts again.
     assert attempts.hit("intake:127.0.0.1", 60, window, now=now + window + 1)
+
+
+# ---- slice 321-445: sender resolution + ingest claim (DB) ----
+
+
+def _unique_email(tag: str) -> str:
+    return f"{tag}-{uuid.uuid4().hex}@parity.example"
+
+
+def _create_user(db, email: str, active: bool) -> uuid.UUID:
+    return db.scalar(
+        "INSERT INTO users (name, email, role, department, password_hash, active) "
+        "VALUES ('Intake Tester', $1, 'EMPLOYEE', 'IT', 'test-hash', $2) RETURNING id",
+        email, active)
+
+
+class _Rollback(Exception):
+    pass
+
+
+def test_ingest_claim_is_idempotent_under_conflict(db):
+    # Deterministic ON CONFLICT unit coverage (no threads): the second
+    # claim of the same Message-ID reports false instead of erroring.
+    email = _unique_email("claim")
+    body = _input(from_email=email, message_id=f"claim-{uuid.uuid4().hex}",
+                  subject="s", body="b")
+    with pytest.raises(_Rollback), db.begin() as tx:
+        assert try_insert_ingest(tx, body, None, email, "TICKET")
+        assert not try_insert_ingest(tx, body, None, email, "TICKET")
+        raise _Rollback  # mirror Rust tx.rollback()
+
+
+def test_resolve_or_create_sender_autocreates_and_rejects_inactive(db):
+    email = _unique_email("resolve")
+    with db.begin() as tx:
+        uid = resolve_or_create_sender(tx, email, "  Resol Ver  ")
+        assert resolve_or_create_sender(tx, email, None) == uid
+    row = db.fetch_one("SELECT name, role, department, active FROM users WHERE id = $1", uid)
+    assert row == {"name": "Resol Ver", "role": "EMPLOYEE", "department": "IT", "active": True}
+    assert db.scalar(
+        "SELECT COUNT(*) FROM audit_logs WHERE action = 'USER_CREATE' AND actor_id IS NULL "
+        "AND target_id = $1 AND diff->>'source' = 'email_intake'", uid) == 1
+    # name falls back to the local part when from_name is blank
+    email2 = _unique_email("resolve2")
+    with db.begin() as tx:
+        uid2 = resolve_or_create_sender(tx, email2, "   ")
+    assert db.scalar("SELECT name FROM users WHERE id = $1", uid2) == email2.split("@")[0]
+    # inactive existing sender -> 403, never reused/reactivated
+    inactive = _create_user(db, _unique_email("resolveinactive"), False)
+    with pytest.raises(AppError) as excinfo, db.begin() as tx:
+        resolve_or_create_sender(tx, db.scalar("SELECT email FROM users WHERE id = $1", inactive), None)
+    assert excinfo.value.status == 403 and "inactive" in excinfo.value.message
+
+
+def test_duplicate_response_shape(db):
+    email = _unique_email("dupresp")
+    mid = f"dupresp-{uuid.uuid4().hex}"
+    body = _input(from_email=email, message_id=mid, subject="s", body="b")
+    with db.begin() as tx:
+        assert try_insert_ingest(tx, body, None, email, "TICKET")
+    assert duplicate_response(db, mid) == {"duplicate": True, "kind": "TICKET"}
+    assert duplicate_response(db, f"missing-{uuid.uuid4().hex}") == {"duplicate": True}
