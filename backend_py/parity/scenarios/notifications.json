@@ -1,0 +1,33 @@
+{
+  "steps": [
+    {"name": "list unauth", "method": "GET", "path": "/api/v1/notifications", "expect": 401},
+    {"name": "list emp empty", "as": "emp", "method": "GET", "path": "/api/v1/notifications", "expect": 200},
+    {"name": "list bad limit", "as": "emp", "method": "GET", "path": "/api/v1/notifications?limit=abc", "expect": 400},
+    {"name": "list bad unread", "as": "emp", "method": "GET", "path": "/api/v1/notifications?unread=maybe", "expect": 400},
+    {"name": "unread unauth", "method": "GET", "path": "/api/v1/notifications/unread-count", "expect": 401},
+    {"name": "create seed ticket", "as": "admin", "method": "POST", "path": "/api/v1/tickets", "json": {"title": "Notif seed", "requester_id": "00000000-0000-0000-0000-0000000000a3", "assignee_id": "00000000-0000-0000-0000-0000000000a2"}, "save": {"tid": "id"}, "expect": 201},
+    {"name": "list agent seeded", "as": "agent", "method": "GET", "path": "/api/v1/notifications", "save": {"nid": "0.id"}, "expect": 200},
+    {"name": "list agent unread", "as": "agent", "method": "GET", "path": "/api/v1/notifications?unread=true", "expect": 200},
+    {"name": "list agent page beyond", "as": "agent", "method": "GET", "path": "/api/v1/notifications?limit=1&offset=1", "expect": 200},
+    {"name": "unread agent one", "as": "agent", "method": "GET", "path": "/api/v1/notifications/unread-count", "expect": 200},
+    {"name": "cookie no origin read-all", "cookie_as": "agent", "method": "POST", "path": "/api/v1/notifications/read-all", "expect": 403},
+    {"name": "get read is 405", "as": "agent", "method": "GET", "path": "/api/v1/notifications/{{nid}}/read", "expect": 405},
+    {"name": "post read bad id", "as": "agent", "method": "POST", "path": "/api/v1/notifications/nope/read", "expect": 400},
+    {"name": "post read other user", "as": "emp", "method": "POST", "path": "/api/v1/notifications/{{nid}}/read", "expect": 404},
+    {"name": "post read unknown", "as": "agent", "method": "POST", "path": "/api/v1/notifications/00000000-0000-0000-0000-0000000000e8/read", "expect": 404},
+    {"name": "post read unauth", "method": "POST", "path": "/api/v1/notifications/{{nid}}/read", "expect": 401},
+    {"name": "post read-all unauth", "method": "POST", "path": "/api/v1/notifications/read-all", "expect": 401},
+    {"name": "post read ok", "as": "agent", "method": "POST", "path": "/api/v1/notifications/{{nid}}/read", "expect": 204},
+    {"name": "unread agent zero after read", "as": "agent", "method": "GET", "path": "/api/v1/notifications/unread-count", "expect": 200},
+    {"name": "post read again", "as": "agent", "method": "POST", "path": "/api/v1/notifications/{{nid}}/read", "expect": 204},
+    {"name": "create second seed ticket", "as": "admin", "method": "POST", "path": "/api/v1/tickets", "json": {"title": "Notif seed two", "requester_id": "00000000-0000-0000-0000-0000000000a3", "assignee_id": "00000000-0000-0000-0000-0000000000a2"}, "expect": 201},
+    {"name": "unread agent one again", "as": "agent", "method": "GET", "path": "/api/v1/notifications/unread-count", "expect": 200},
+    {"name": "get read-all is 405", "as": "agent", "method": "GET", "path": "/api/v1/notifications/read-all", "expect": 405},
+    {"name": "unread agent still one", "as": "agent", "method": "GET", "path": "/api/v1/notifications/unread-count", "expect": 200},
+    {"name": "post read-all malformed body ignored", "as": "agent", "method": "POST", "path": "/api/v1/notifications/read-all", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 204},
+    {"name": "unread agent zero after all", "as": "agent", "method": "GET", "path": "/api/v1/notifications/unread-count", "expect": 200},
+    {"name": "list agent unread empty", "as": "agent", "method": "GET", "path": "/api/v1/notifications?unread=true", "expect": 200},
+    {"name": "list agent all two", "as": "agent", "method": "GET", "path": "/api/v1/notifications", "expect": 200},
+    {"name": "wrong method put list", "as": "emp", "method": "PUT", "path": "/api/v1/notifications", "json": {}, "expect": 405}
+  ]
+}
