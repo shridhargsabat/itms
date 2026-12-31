@@ -7,7 +7,7 @@ are staff-tier. The licenses honesty note (savings basis) is mirrored in
 `_licenses` below.
 """
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime
 
 from fastapi import APIRouter
 from pydantic import BaseModel
@@ -17,7 +17,7 @@ from itms.auth_ctx import STAFF
 from itms.db import DB, Db
 from itms.errors import AppError
 from itms.util import format_money, normalize_currency, rround
-from itms.wire import JsonOut
+from itms.wire import JsonOut, query
 
 router = APIRouter()
 MOUNTS = [Mount("/insights", router)]
@@ -388,3 +388,143 @@ def parse_days(raw: str | None) -> int:
     if raw == "28":
         return 28
     raise AppError(422, "days must be one of: 7, 28")
+
+
+@router.get("/overview", dependencies=[STAFF])
+def overview(
+    params: OverviewParams = query(OverviewParams),  # noqa: B008 - FastAPI Depends-in-default pattern
+    db: Db = DB,
+):
+    """GET /api/v1/insights/overview?days=7|28 — staff tier (route_layer).
+
+    `solved` reuses the dashboard velocity derivation verbatim: an
+    audit-log TICKET_STATUS row to RESOLVED, or to CLOSED directly from
+    a non-RESOLVED status — a RESOLVED→CLOSED lifecycle counts once, at
+    resolution. Staff-only here, so no agent visibility scope applies.
+    Null warranty_expiry is excluded from every warranty_cover bucket.
+
+    Window definition (shared with the Reports suite): the last `days`
+    CALENDAR days including today, weekends included. `tickets_daily`
+    therefore carries one row per calendar day and its opened/solved
+    sums equal the Reports totals for the same window.
+    """
+    days = parse_days(params.days)
+
+    # Every calendar day in the window (weekends included).
+    tickets_daily = [
+        {"date": r["date"], "opened": r["opened"], "solved": r["solved"]}
+        for r in db.fetch_all(
+            "SELECT d::date AS date, COALESCE(o.cnt, 0)::int8 AS opened, "
+            "COALESCE(s.cnt, 0)::int8 AS solved "
+            "FROM generate_series(CURRENT_DATE - ($1 - 1), CURRENT_DATE, INTERVAL '1 day') AS d "
+            "LEFT JOIN ( "
+            "    SELECT t.created_at::date AS day, COUNT(*) AS cnt FROM tickets t "
+            "    WHERE t.created_at::date >= CURRENT_DATE - ($1 - 1) "
+            "    GROUP BY 1 "
+            ") o ON o.day = d::date "
+            "LEFT JOIN ( "
+            "    SELECT a.created_at::date AS day, COUNT(*) AS cnt FROM audit_logs a "
+            "    WHERE a.action = 'TICKET_STATUS' AND a.target_type = 'ticket' "
+            "      AND (a.diff->>'to' = 'RESOLVED' "
+            "           OR (a.diff->>'to' = 'CLOSED' AND a.diff->>'from' IS DISTINCT FROM 'RESOLVED')) "
+            "      AND a.created_at::date >= CURRENT_DATE - ($1 - 1) "
+            "    GROUP BY 1 "
+            ") s ON s.day = d::date "
+            "ORDER BY d ASC",
+            days)
+    ]
+
+    # Non-RETIRED only; NULL expiry excluded from all three buckets.
+    cover = db.fetch_one(
+        "SELECT COUNT(*) FILTER (WHERE a.warranty_expiry > CURRENT_DATE + 90)::int8 AS covered, "
+        "COUNT(*) FILTER (WHERE a.warranty_expiry >= CURRENT_DATE "
+        "                   AND a.warranty_expiry <= CURRENT_DATE + 90)::int8 AS ending_soon, "
+        "COUNT(*) FILTER (WHERE a.warranty_expiry < CURRENT_DATE)::int8 AS expired "
+        "FROM assets a WHERE a.status <> 'RETIRED'")
+    warranty_cover = {
+        "covered": cover["covered"],
+        "ending_soon": cover["ending_soon"],
+        "expired": cover["expired"],
+    }
+
+    tickets_by_type = [
+        {"key": r["key"], "count": r["count"]}
+        for r in db.fetch_all(
+            "SELECT t.ticket_type AS key, COUNT(*)::int8 AS count FROM tickets t "
+            "WHERE t.created_at::date >= CURRENT_DATE - ($1 - 1) "
+            "GROUP BY t.ticket_type ORDER BY COUNT(*) DESC, t.ticket_type ASC",
+            days)
+    ]
+
+    open_by_agent = [
+        {"agent_id": r["agent_id"], "name": r["name"], "count": r["count"]}
+        for r in db.fetch_all(
+            "SELECT t.assignee_id AS agent_id, u.name AS name, COUNT(*)::int8 AS count "
+            "FROM tickets t JOIN users u ON u.id = t.assignee_id "
+            "WHERE t.status NOT IN ('RESOLVED', 'CLOSED') AND t.assignee_id IS NOT NULL "
+            "GROUP BY t.assignee_id, u.name "
+            "ORDER BY COUNT(*) DESC, u.name ASC")
+    ]
+
+    # Active allocations only (revoked_at IS NULL) on active licenses,
+    # at cost_per_seat. Grouped per department × currency so amounts in
+    # different currencies are never summed together; empty currency
+    # (pre-default rows) normalises to INR, matching the column default.
+    software_by_department = [
+        {
+            "department": r["department"],
+            "currency": normalize_currency(r["currency"]),
+            "yearly_cost": r["yearly_cost"],
+        }
+        for r in db.fetch_all(
+            "SELECT u.department AS department, "
+            "UPPER(COALESCE(NULLIF(TRIM(l.currency), ''), 'INR')) AS currency, "
+            "COALESCE(SUM(COALESCE(l.cost_per_seat, 0)), 0)::double precision AS yearly_cost "
+            "FROM license_allocations a "
+            "JOIN licenses l ON l.id = a.license_id "
+            "JOIN users u ON u.id = a.user_id "
+            "WHERE a.revoked_at IS NULL AND l.active = TRUE "
+            "GROUP BY u.department, currency "
+            "ORDER BY yearly_cost DESC, u.department ASC, currency ASC")
+    ]
+
+    # Next 12 calendar months from the current month. Devices: non-RETIRED
+    # assets whose expected_eol falls in the month at unit_cost (null = 0).
+    # Software: active licenses expiring in the month at renewal_cost, or
+    # seats_total × cost_per_seat when no renewal_cost is stored.
+    commitments = [
+        {
+            "month": r["month"],
+            "devices": r["devices"],
+            "software": r["software"],
+            "total": r["devices"] + r["software"],
+            # Documented INR assumption (see Rust struct field) — not a conversion.
+            "currency": "INR",
+        }
+        for r in db.fetch_all(
+            "SELECT to_char(m, 'YYYY-MM') AS month, "
+            "COALESCE((SELECT SUM(COALESCE(a.unit_cost, 0)) FROM assets a "
+            "           WHERE a.status <> 'RETIRED' "
+            "             AND a.expected_eol >= m "
+            "             AND a.expected_eol < m + INTERVAL '1 month'), 0)::double precision AS devices, "
+            "COALESCE((SELECT SUM(COALESCE(l.renewal_cost, "
+            "                            COALESCE(l.cost_per_seat, 0) * l.seats_total)) "
+            "           FROM licenses l "
+            "           WHERE l.active = TRUE "
+            "             AND l.expiry_date >= m "
+            "             AND l.expiry_date < m + INTERVAL '1 month'), 0)::double precision AS software "
+            "FROM generate_series(date_trunc('month', CURRENT_DATE), "
+            "                     date_trunc('month', CURRENT_DATE) + INTERVAL '11 months', "
+            "                     INTERVAL '1 month') AS m "
+            "ORDER BY m ASC")
+    ]
+
+    return JsonOut({
+        "tickets_daily": tickets_daily,
+        "warranty_cover": warranty_cover,
+        "tickets_by_type": tickets_by_type,
+        "open_by_agent": open_by_agent,
+        "software_by_department": software_by_department,
+        "commitments": commitments,
+        "generated_at": datetime.now(UTC),
+    })

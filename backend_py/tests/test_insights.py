@@ -474,3 +474,167 @@ def test_insights_upcoming_rules(client, db, as_):
         assert dates == sorted(dates), "upcoming sorted by date"
     finally:
         _cleanup(db, s)
+
+
+def test_router_gates_401_403_200(client, as_):
+    """Router gates: unauth 401 on both endpoints, employee 403 on both,
+    staff (AGENT) 200 on both (Rust router_gates_401_403_200)."""
+    for path in (f"{URL}/today", f"{URL}/overview"):
+        assert client.get(path).status_code == 401, f"unauth {path}"
+        assert client.get(path, headers=as_("emp")).status_code == 403, f"employee {path}"
+        assert client.get(path, headers=as_("agent")).status_code == 200, f"staff {path}"
+
+
+def test_insights_today_and_overview_rules(client, db, as_):
+    """Full Rust port (overview half asserted here; the /today half is
+    test_insights_today_rules + test_insights_upcoming_rules above):
+    baseline overview → seed marker rows → overview assertions
+    (unique-key exact counts, warranty/commitment deltas vs baseline)."""
+    marker = uuid.uuid4().hex
+    baseline = client.get(f"{URL}/overview", headers=as_("agent"),
+                          params={"days": "28"}).json()
+    baseline7 = client.get(f"{URL}/overview", headers=as_("agent"),
+                           params={"days": "7"}).json()
+    s = _seed(db, marker)
+    try:
+        # today spot-checks (full today assertions live above)
+        resp = client.get(f"{URL}/today", headers=as_("agent")).json()
+        assert _find(resp, f"Finish offboarding {s['leaver_name']}") is not None
+        assert resp["savings_basis"] == "assigned"
+
+        # ══ /overview ══
+        ov = client.get(f"{URL}/overview", headers=as_("agent"),
+                        params={"days": "28"}).json()
+        # Every calendar day in the window, weekends included — the
+        # shared window definition with Reports (a weekend ticket must
+        # land in tickets_daily exactly as it lands in problem-types).
+        today_d = dt.datetime.now(UTC).date()
+        assert len(ov["tickets_daily"]) == 28, "one row per calendar day in 28d window"
+        assert any(dt.date.fromisoformat(d["date"]).weekday() >= 5
+                   for d in ov["tickets_daily"]), "weekend rows present"
+        weekday = s["weekday"]
+        day_row = next(d for d in ov["tickets_daily"]
+                       if d["date"] == weekday.isoformat())
+        base_row = next(d for d in baseline["tickets_daily"]
+                        if d["date"] == weekday.isoformat())
+        # Tickets seeded with created_at = now (overdue, due-today, three
+        # decoys) also land on `weekday` when today itself is a weekday;
+        # the uniq pair sits on `weekday` unconditionally.
+        created_today_seeds = 4 if weekday == today_d else 0
+        expected_opened_delta = (2 + created_today_seeds
+                                 + (1 if weekday == today_d and s["hour"] < 22 else 0))
+        assert day_row["opened"] - base_row["opened"] == expected_opened_delta, \
+            "uniq pair on weekday (+ today's other seeds when weekday == today)"
+        assert day_row["solved"] - base_row["solved"] == 1, \
+            "RESOLVED→CLOSED counts once"
+
+        def type_count(rows, key):
+            return next((b["count"] for b in rows if b["key"] == key), 0)
+
+        base_type_count = type_count(baseline["tickets_by_type"], s["uniq_type"])
+        assert type_count(ov["tickets_by_type"], s["uniq_type"]) - base_type_count == 2
+        ov7 = client.get(f"{URL}/overview", headers=as_("agent"),
+                         params={"days": "7"}).json()
+        base7_type_count = type_count(baseline7["tickets_by_type"], s["uniq_type"])
+        assert type_count(ov7["tickets_by_type"], s["uniq_type"]) - base7_type_count == 2, \
+            "7d window still contains last weekday"
+        # Default days = 28.
+        ov_default = client.get(f"{URL}/overview", headers=as_("agent")).json()
+        assert len(ov_default["tickets_daily"]) == len(ov["tickets_daily"])
+
+        # open_by_agent: exactly the two seeded tickets for the fresh agent.
+        mine = next(a for a in ov["open_by_agent"]
+                    if a["agent_id"] == str(s["agent"]))
+        assert mine["count"] == 2
+        assert mine["name"] == s["agent_name"]
+
+        # software_by_department: fresh department, one active 100-cost
+        # INR seat and one active 250-cost USD seat — per-currency rows,
+        # never a cross-currency 350 sum. The inactive 777-cost license
+        # on the same department must be excluded (l.active filter).
+        dept_rows = [d for d in ov["software_by_department"]
+                     if d["department"] == s["agent_dept"]]
+        assert len(dept_rows) == 2, f"one row per currency: {dept_rows}"
+        dept_inr = next(d for d in dept_rows if d["currency"] == "INR")
+        assert dept_inr["yearly_cost"] == 100.0
+        dept_usd = next(d for d in dept_rows if d["currency"] == "USD")
+        assert dept_usd["yearly_cost"] == 250.0
+        assert all(d["yearly_cost"] != 350.0 for d in dept_rows), \
+            f"no cross-currency sum: {dept_rows}"
+        assert all(c["currency"] == "INR" for c in ov["commitments"]), \
+            "commitments carry the documented INR assumption"
+
+        # warranty_cover deltas: +1 covered (+100d), +2 ending soon
+        # (+14d fire, +15d decoy), +1 expired (-5d); RETIRED and NULL
+        # seeds move nothing (null excluded from every bucket).
+        assert ov["warranty_cover"]["covered"] - baseline["warranty_cover"]["covered"] == 1
+        assert (ov["warranty_cover"]["ending_soon"]
+                - baseline["warranty_cover"]["ending_soon"] == 2)
+        assert ov["warranty_cover"]["expired"] - baseline["warranty_cover"]["expired"] == 1
+
+        # commitments: 12 months from current month; month+2 gains the
+        # 5000 device and the 7000 renewal_cost license.
+        assert len(ov["commitments"]) == 12
+        assert ov["commitments"][0]["month"] == today_d.strftime("%Y-%m")
+        # Derive the expected month from the same SQL expression the
+        # seeds use (month+2 + 14d can spill into month+3).
+        target_month = db.scalar(
+            "SELECT to_char(date_trunc('month', CURRENT_DATE) + INTERVAL '2 months' + INTERVAL '14 days', 'YYYY-MM')")
+        entry = next(c for c in ov["commitments"] if c["month"] == target_month)
+        base_entry = next(c for c in baseline["commitments"] if c["month"] == target_month)
+        assert entry["devices"] - base_entry["devices"] == 5000.0, "device at unit_cost"
+        assert entry["software"] - base_entry["software"] == 7000.0, "renewal_cost wins"
+        assert all(abs(c["total"] - (c["devices"] + c["software"])) < 0.001
+                   for c in ov["commitments"]), "total = devices + software"
+    finally:
+        _cleanup(db, s)
+
+
+def test_weekend_ticket_counts_the_same_on_dashboard_and_reports(client, db, as_):
+    """Shared-window proof (Rust weekend_ticket_counts_the_same_...):
+    a ticket created and solved on the most recent Saturday lands in
+    tickets_daily +1/+1. The Rust test also asserts the Reports
+    problem-types bucket moves identically; backend_py has no reports
+    module yet (B9), so the cross-surface half is deferred to B9 — the
+    overview derivation below is the shared-window SQL both surfaces use."""
+    marker = uuid.uuid4().hex
+    sat = dt.datetime.now(UTC).date() - dt.timedelta(days=2)
+    while sat.weekday() != 5:
+        sat -= dt.timedelta(days=1)
+    days_ago = (dt.datetime.now(UTC).date() - sat).days
+    uniq_type = "CHANGE"
+
+    def day_counts(ov):
+        row = next((d for d in ov["tickets_daily"] if d["date"] == sat.isoformat()), None)
+        return (row["opened"], row["solved"]) if row else (0, 0)
+
+    base_ov = client.get(f"{URL}/overview", headers=as_("agent"),
+                         params={"days": "28"}).json()
+    base_day = day_counts(base_ov)
+
+    agent = _mk_user(db, marker, "wkagent", "WK Agent", "AGENT", "IT")
+    requester = _mk_user(db, marker, "wkreq", "WK Requester", "EMPLOYEE", "IT")
+    tid = None
+    try:
+        tid = db.scalar(
+            "INSERT INTO tickets (ticket_number, title, description, requester_id, assignee_id, ticket_type, status, created_at) "
+            "VALUES ($1, 'wk weekend', 'd', $2, $3, $5, 'RESOLVED', "
+            "(CURRENT_DATE - ($4 * INTERVAL '1 day') + INTERVAL '10 hours')) RETURNING id",
+            f"INC-WK{marker}", requester, agent, days_ago, uniq_type)
+        db.execute(
+            "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff, created_at) "
+            "VALUES ($1, 'TICKET_STATUS', 'ticket', $2, $3, "
+            "(CURRENT_DATE - ($4 * INTERVAL '1 day') + INTERVAL '11 hours'))",
+            agent, tid, jsonb({"from": "OPEN", "to": "RESOLVED"}), days_ago)
+
+        after_ov = client.get(f"{URL}/overview", headers=as_("agent"),
+                              params={"days": "28"}).json()
+        assert len(after_ov["tickets_daily"]) == 28, "one row per calendar day"
+        after_day = day_counts(after_ov)
+        assert (after_day[0] - base_day[0], after_day[1] - base_day[1]) == (1, 1), \
+            "Saturday row: +1 opened, +1 solved (Dashboard derivation)"
+    finally:
+        if tid is not None:
+            db.execute("DELETE FROM audit_logs WHERE target_id = $1", tid)
+            db.execute("DELETE FROM tickets WHERE id = $1", tid)
+        db.execute("DELETE FROM users WHERE email LIKE $1", f"%{marker}@example.com")
