@@ -226,7 +226,7 @@ def run_report(db: Db, id: str, days: int):
     if id == "replacement-plan":
         return replacement_plan(db)
     if id == "license-usage":
-        return license_usage(db)  # noqa: F821
+        return license_usage(db)
     if id == "leaver-check":
         return leaver_check(db)  # noqa: F821
     if id == "app-risk":
@@ -451,5 +451,75 @@ def replacement_plan(db: Db):
             col("Price when bought", "money"),
         ],
         rows,
+        summary,
+    )
+
+
+def license_usage(db: Db):
+    # Active licenses only (insights.rs license derivations); aging =
+    # COALESCE(last_used_at, assigned_at) < NOW() - 60 days on active
+    # allocations. Could save mirrors prototype seatsOf(): 0 when over
+    # the limit, else (free + aging) × cost_per_seat.
+    rows_data = db.fetch_all(
+        "SELECT l.name AS name, l.seats_total AS seats_total, "
+        "(SELECT COUNT(*) FROM license_allocations a "
+        "  WHERE a.license_id = l.id AND a.revoked_at IS NULL)::int8 AS assigned, "
+        "(SELECT COUNT(*) FROM license_allocations a "
+        "  WHERE a.license_id = l.id AND a.revoked_at IS NULL "
+        "    AND COALESCE(a.last_used_at, a.assigned_at) < NOW() - INTERVAL '60 days')::int8 AS aging, "
+        "l.expiry_date AS expiry_date, "
+        "(COALESCE(l.cost_per_seat, 0) * l.seats_total)::double precision AS yearly "
+        "FROM licenses l WHERE l.active = TRUE "
+        "ORDER BY l.name ASC")
+
+    built = []  # (row, yearly, could_save, over)
+    for r in rows_data:
+        total = r["seats_total"]
+        assigned = r["assigned"]
+        aging = r["aging"]
+        yearly_raw = r["yearly"]
+        free = max(total - assigned, 0)
+        over = max(assigned - total, 0)
+        cost_per_seat = yearly_raw / total if total > 0 else 0.0
+        could_save = 0.0 if over > 0 else (free + aging) * cost_per_seat
+        built.append((
+            [
+                r["name"],
+                total,
+                assigned,
+                aging,
+                free,
+                over,
+                date_cell(r["expiry_date"]),
+                yearly_raw,
+                could_save,
+            ],
+            yearly_raw,
+            could_save,
+            over,
+        ))
+    built.sort(key=lambda b: (-b[2], b[0][0]))
+    total_yearly = sum(b[1] for b in built)
+    total_saving = sum(b[2] for b in built)
+    over_count = sum(1 for b in built if b[3] > 0)
+    if over_count > 0:
+        over_phrase = f" {plural(over_count, 'license is', 'licenses are')} over the paid limit."
+    else:
+        over_phrase = " None are over the paid limit."
+    summary = (f"{money_str(total_yearly)} a year, of which {money_str(total_saving)} "
+               f"could be saved on free or aging (60+ days) seats.{over_phrase}")
+    return (
+        [
+            col("License", "text"),
+            col("Paid seats", "number"),
+            col("Assigned", "number"),
+            col("Aging 60d+", "number"),
+            col("Free", "number"),
+            col("Over limit", "number"),
+            col("Renews", "date"),
+            col("Yearly cost", "money"),
+            col("Could save", "money"),
+        ],
+        [b[0] for b in built],
         summary,
     )

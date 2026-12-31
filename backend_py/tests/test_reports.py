@@ -320,6 +320,33 @@ def test_b3_reports_suite_rules(client, db, as_):
         f"to replace. They cost {money_str(base_replace_cost + 1200.0)} when bought.")
     assert rp["summary"] == expected_summary
 
+    # ── license: 4 seats @100, 2 assigned (1 aging), 1 revoked decoy.
+    lic_name = f"B3Lic {marker}"
+    lic_id = db.scalar(
+        "INSERT INTO licenses (name, seats_total, cost_per_seat, expiry_date) "
+        "VALUES ($1, 4, 100, CURRENT_DATE + 30) RETURNING id", lic_name)
+    lic_expiry = db.scalar("SELECT expiry_date::text FROM licenses WHERE id = $1", lic_id)
+    for user, assigned_expr, revoked_expr in [
+        (employee, "NOW() - INTERVAL '70 days'", "NULL"),
+        (agent, "NOW()", "NULL"),
+        (agent, "NOW() - INTERVAL '70 days'", "NOW() - INTERVAL '1 day'"),
+    ]:
+        db.execute(
+            "INSERT INTO license_allocations (license_id, user_id, assigned_at, revoked_at) "
+            f"VALUES ($1, $2, {assigned_expr}, {revoked_expr})", lic_id, user)
+
+    # ══ license-usage ══
+    lu = _b3_call(client, as_, "license-usage")
+    assert lu["group"] == "Software"
+    lrow = _b3_find(lu, 0, lic_name)
+    assert lrow == [lic_name, 4, 2, 1, 2, 0, lic_expiry, 400.0, 300.0], \
+        "assigned 2 (revoked excluded), aging 1 (assigned 70d ago), free 2, yearly 400, could save (2+1)*100"
+    assert "could be saved on free or aging (60+ days) seats." in lu["summary"], lu["summary"]
+    assert "unused" not in lu["summary"], f"honesty: summary must not claim unused: {lu['summary']}"
+    assert any(c["name"] == "Aging 60d+" for c in lu["columns"])
+    saves = [r[8] for r in lu["rows"]]
+    assert all(a >= b for a, b in itertools.pairwise(saves)), "could-save desc"
+
     # ── cleanup (marker-scoped)
     db.execute("DELETE FROM audit_logs WHERE target_id IN "
                "(SELECT id FROM tickets WHERE ticket_number LIKE $1)", f"%{marker}%")
