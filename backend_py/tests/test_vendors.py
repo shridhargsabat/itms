@@ -4,7 +4,16 @@ from datetime import UTC, date, datetime
 import pytest
 
 from itms.errors import AppError
-from itms.routes.vendors import Claim, Vendor, require_admin, require_staff, validate_vendor
+from itms.routes.vendors import (
+    CategoryBucket,
+    Claim,
+    DepartmentBucket,
+    Vendor,
+    VendorCoverage,
+    require_admin,
+    require_staff,
+    validate_vendor,
+)
 from itms.wire import dumps, project
 
 URL = "/api/v1/vendors"
@@ -165,3 +174,90 @@ def test_update_and_delete_vendor(client, db, as_):
     assert (r.status_code, r.json()) == (404, {"error": "vendor not found"})
     assert client.get(URL).status_code == 401
 
+
+
+def test_vendor_coverage_serializes_snake_case():
+    cov = VendorCoverage(
+        vendor_id=uuid.UUID(int=1), vendor_name="Dell India", amc_expiry=date(2027, 3, 31),
+        total_assets=1,
+        by_category=[{"category": "LAPTOP", "label": "Laptop", "count": 1}],
+        by_location=[], unassigned_location=0,
+        by_department=[{"department": "DESIGN", "count": 1}],
+        unassigned_department=0, claims_total=0, claims_replacement=0, active_tickets=0)
+    val = project(VendorCoverage, cov.model_dump())
+    for key in ("vendor_id", "vendor_name", "amc_expiry", "total_assets", "by_category",
+                "by_location", "unassigned_location", "by_department", "unassigned_department",
+                "claims_total", "claims_replacement", "active_tickets"):
+        assert key in val, f"missing snake_case key {key}"
+    for key in ("vendorId", "vendorName", "totalAssets", "byCategory"):
+        assert key not in val, f"unexpected camelCase key {key}"
+    assert val["by_category"][0]["label"] == "Laptop"
+    # Bucket models carry the Rust field names too.
+    assert set(project(CategoryBucket, {"category": "LAPTOP", "label": "Laptop", "count": 1})) == {
+        "category", "label", "count"}
+    assert set(project(DepartmentBucket, {"department": "DESIGN", "count": 1})) == {"department", "count"}
+
+
+def test_vendor_coverage_derives_breakdowns(client, db, as_):
+    marker = uuid.uuid4().hex[:12]
+    vendor_id = db.scalar(
+        "INSERT INTO vendors (name, amc_expiry) VALUES ($1, '2027-03-31') RETURNING id",
+        f"CovVendor-{marker}")
+    empty_id = db.scalar("INSERT INTO vendors (name) VALUES ($1) RETURNING id", f"CovEmpty-{marker}")
+    design_id = db.scalar(
+        "INSERT INTO users (name, email, role, department, password_hash, active) "
+        "VALUES ('Cov User', $1, 'EMPLOYEE', 'DESIGN', 'test-hash', TRUE) RETURNING id",
+        f"cov-design-{marker}@example.com")
+    hr_id = db.scalar(
+        "INSERT INTO users (name, email, role, department, password_hash, active) "
+        "VALUES ('Cov User', $1, 'EMPLOYEE', 'HR', 'test-hash', TRUE) RETURNING id",
+        f"cov-hr-{marker}@example.com")
+    location_id = db.scalar(
+        "INSERT INTO locations (site, building, floor, room) VALUES ($1, 'HQ', '', 'Rack Room') RETURNING id",
+        f"Mumbai-{marker}")
+    assets = [("LAPTOP", design_id, location_id), ("LAPTOP", design_id, location_id),
+              ("CUSTOM_X", hr_id, None), ("MONITOR", None, None)]
+    for i, (category, assignee, location) in enumerate(assets):
+        db.execute(
+            "INSERT INTO assets (asset_tag, name, category, serial_number, vendor_id, "
+            "assigned_to_user_id, location_id) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            f"ASTCOV-{marker}-{i}", f"cov asset {i}", category, f"SNCOV-{marker}-{i}",
+            vendor_id, assignee, location)
+    open_id = db.scalar(
+        "INSERT INTO tickets (ticket_number, title, description, requester_id, status) "
+        "VALUES ($1, 'cov ticket', 'cov', $2, 'OPEN') RETURNING id", f"INCCOV-{marker}-A", hr_id)
+    resolved_id = db.scalar(
+        "INSERT INTO tickets (ticket_number, title, description, requester_id, status) "
+        "VALUES ($1, 'cov ticket', 'cov', $2, 'RESOLVED') RETURNING id", f"INCCOV-{marker}-B", hr_id)
+    for ticket, replacement in ((open_id, True), (resolved_id, False), (None, False)):
+        db.execute(
+            "INSERT INTO vendor_claims (vendor_id, ticket_id, issue, replacement) "
+            "VALUES ($1, $2, 'cov issue', $3)", vendor_id, ticket, replacement)
+
+    assert client.get(f"{URL}/{vendor_id}/coverage").status_code == 401
+    r = client.get(f"{URL}/{vendor_id}/coverage", headers=as_("emp"))
+    assert r.status_code == 200, r.text
+    cov = r.json()
+    assert cov["vendor_id"] == str(vendor_id)
+    assert cov["vendor_name"] == f"CovVendor-{marker}"
+    assert cov["amc_expiry"] == "2027-03-31"
+    assert cov["total_assets"] == 4
+    assert [(b["category"], b["label"], b["count"]) for b in cov["by_category"]] == [
+        ("LAPTOP", "Laptop", 2), ("CUSTOM_X", "CUSTOM_X", 1), ("MONITOR", "Monitor", 1)]
+    assert cov["by_location"] == [
+        {"location_id": str(location_id), "label": f"Mumbai-{marker} / HQ / Rack Room", "count": 2}]
+    assert cov["unassigned_location"] == 2
+    assert [(b["department"], b["count"]) for b in cov["by_department"]] == [("DESIGN", 2), ("HR", 1)]
+    assert cov["unassigned_department"] == 1
+    assert cov["claims_total"] == 3 and cov["claims_replacement"] == 1
+    assert cov["active_tickets"] == 1, "OPEN counts, RESOLVED does not"
+
+    empty = client.get(f"{URL}/{empty_id}/coverage", headers=as_("emp")).json()
+    assert empty["total_assets"] == 0 and empty["by_category"] == [] and empty["by_location"] == []
+    assert empty["by_department"] == [] and empty["unassigned_location"] == 0
+    assert empty["unassigned_department"] == 0 and empty["claims_total"] == 0
+    assert empty["active_tickets"] == 0
+
+    r = client.get(f"{URL}/{uuid.uuid4()}/coverage", headers=as_("emp"))
+    assert (r.status_code, r.json()) == (404, {"error": "vendor not found"})
+    assert client.get(f"{URL}/nope/coverage", headers=as_("emp")).status_code == 400

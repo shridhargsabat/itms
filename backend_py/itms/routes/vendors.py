@@ -13,7 +13,7 @@ from itms.auth_ctx import ME, Principal
 from itms.db import DB, Db
 from itms.errors import AppError, not_found
 from itms.util import audit
-from itms.wire import In, JsonOut, json_body, plain_uuid_path, project
+from itms.wire import I64, In, JsonOut, json_body, plain_uuid_path, project
 
 
 class Vendor(BaseModel):
@@ -41,6 +41,38 @@ class Claim(BaseModel):
     asset_name: str | None
     ticket_number: str | None
     vendor_name: str | None
+
+
+class CategoryBucket(BaseModel):
+    category: str
+    label: str
+    count: I64
+
+
+class LocationBucket(BaseModel):
+    location_id: uuid.UUID
+    label: str
+    count: I64
+
+
+class DepartmentBucket(BaseModel):
+    department: str
+    count: I64
+
+
+class VendorCoverage(BaseModel):
+    vendor_id: uuid.UUID
+    vendor_name: str
+    amc_expiry: date | None
+    total_assets: I64
+    by_category: list[CategoryBucket]
+    by_location: list[LocationBucket]
+    unassigned_location: I64
+    by_department: list[DepartmentBucket]
+    unassigned_department: I64
+    claims_total: I64
+    claims_replacement: I64
+    active_tickets: I64
 
 
 VENDOR_SELECT = ("SELECT id, name, contact_name, contact_email, contact_phone, "
@@ -143,3 +175,54 @@ def delete_vendor(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  #
     audit(db, me.id, "VENDOR_DELETED", "vendor", id, {"name": name})
     return Response(status_code=204)
 
+
+
+@vendors_router.get("/{id}/coverage")
+def vendor_coverage(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
+    vendor = db.fetch_optional("SELECT name, amc_expiry FROM vendors WHERE id = $1", id)
+    if vendor is None:
+        raise not_found("vendor not found")
+    total_assets = db.scalar("SELECT COUNT(*)::int8 FROM assets WHERE vendor_id = $1", id)
+    # Label from the asset_category lookup (active rows only); fallback = raw code.
+    by_category = db.fetch_all(
+        "SELECT a.category, COALESCE(lo.label, a.category) AS label, COUNT(*)::int8 AS count "
+        "FROM assets a LEFT JOIN lookup_options lo ON lo.family = 'asset_category' "
+        "AND lo.code = a.category AND lo.active = TRUE "
+        "WHERE a.vendor_id = $1 GROUP BY a.category, lo.label ORDER BY count DESC, label ASC", id)
+    by_location = db.fetch_all(
+        "SELECT a.location_id, concat_ws(' / ', NULLIF(l.site, ''), NULLIF(l.building, ''), "
+        "NULLIF(l.floor, ''), NULLIF(l.room, '')) AS label, COUNT(*)::int8 AS count "
+        "FROM assets a JOIN locations l ON l.id = a.location_id "
+        "WHERE a.vendor_id = $1 GROUP BY a.location_id, l.site, l.building, l.floor, l.room "
+        "ORDER BY count DESC, label ASC", id)
+    unassigned_location = db.scalar(
+        "SELECT COUNT(*)::int8 FROM assets WHERE vendor_id = $1 AND location_id IS NULL", id)
+    # Department via the assignee; blank/whitespace-only groups under '—'.
+    by_department = db.fetch_all(
+        "SELECT COALESCE(NULLIF(TRIM(u.department), ''), '—') AS department, COUNT(*)::int8 AS count "
+        "FROM assets a JOIN users u ON u.id = a.assigned_to_user_id "
+        "WHERE a.vendor_id = $1 "
+        "GROUP BY COALESCE(NULLIF(TRIM(u.department), ''), '—') "
+        "ORDER BY count DESC, department ASC", id)
+    unassigned_department = db.scalar(
+        "SELECT COUNT(*)::int8 FROM assets WHERE vendor_id = $1 AND assigned_to_user_id IS NULL", id)
+    agg = db.fetch_one(
+        "SELECT COUNT(*)::int8 AS claims_total, "
+        "COUNT(*) FILTER (WHERE replacement)::int8 AS claims_replacement "
+        "FROM vendor_claims WHERE vendor_id = $1", id)
+    active_tickets = db.scalar(
+        "SELECT COUNT(DISTINCT t.id)::int8 FROM vendor_claims c "
+        "JOIN tickets t ON t.id = c.ticket_id "
+        "WHERE c.vendor_id = $1 AND t.status NOT IN ('RESOLVED', 'CLOSED')", id)
+    row = {
+        "vendor_id": id, "vendor_name": vendor["name"], "amc_expiry": vendor["amc_expiry"],
+        "total_assets": total_assets,
+        "by_category": [project(CategoryBucket, r) for r in by_category],
+        "by_location": [project(LocationBucket, r) for r in by_location],
+        "unassigned_location": unassigned_location,
+        "by_department": [project(DepartmentBucket, r) for r in by_department],
+        "unassigned_department": unassigned_department,
+        "claims_total": agg["claims_total"], "claims_replacement": agg["claims_replacement"],
+        "active_tickets": active_tickets,
+    }
+    return JsonOut(project(VendorCoverage, row))
