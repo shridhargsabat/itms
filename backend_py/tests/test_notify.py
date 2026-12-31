@@ -49,7 +49,7 @@ def test_notify_truncates_255_char_ticket_title_and_long_name(db):
         tid = db.scalar(
             "INSERT INTO tickets (ticket_number, title, description, requester_id) "
             "VALUES ($1, $2, 'truncate test', $3) RETURNING id",
-            f"INC-8{uniq}",
+            f"INC-8{uniq}Z",
             title255,
             uid,
         )

@@ -55,8 +55,8 @@ def test_r4_repeat_incidents_scoped_for_employee(client, db):
     title_a = f"shared-a-{uniq}"
     title_b = f"shared-b-{uniq}"
     for i in range(2):
-        make_ticket(db, f"INC-R4A{uniq}{i}", title_a, owner_a)
-        make_ticket(db, f"INC-R4B{uniq}{i}", title_b, owner_b)
+        make_ticket(db, f"INC-R4A{uniq}{i}Z", title_a, owner_a)
+        make_ticket(db, f"INC-R4B{uniq}{i}Z", title_b, owner_b)
 
     for_a = _repeat(client, owner_a_h)
     assert any(r["title"] == title_a and r["count"] == 2 for r in for_a), "owner sees own group"

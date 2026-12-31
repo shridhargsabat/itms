@@ -620,7 +620,7 @@ def test_weekend_ticket_counts_the_same_on_dashboard_and_reports(client, db, as_
             "INSERT INTO tickets (ticket_number, title, description, requester_id, assignee_id, ticket_type, status, created_at) "
             "VALUES ($1, 'wk weekend', 'd', $2, $3, $5, 'RESOLVED', "
             "(CURRENT_DATE - ($4 * INTERVAL '1 day') + INTERVAL '10 hours')) RETURNING id",
-            f"INC-WK{marker}", requester, agent, days_ago, uniq_type)
+            f"INC-WK{marker}Z", requester, agent, days_ago, uniq_type)
         db.execute(
             "INSERT INTO audit_logs (actor_id, action, target_type, target_id, diff, created_at) "
             "VALUES ($1, 'TICKET_STATUS', 'ticket', $2, $3, "

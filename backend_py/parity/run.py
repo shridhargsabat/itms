@@ -99,6 +99,23 @@ class Service:
                                          env={**os.environ, **env, "UPLOAD_DIR": updir, "MIGRATIONS_DIR": MIGRATIONS})
         self.base = f"http://127.0.0.1:{port}"
 
+    def _dump_logs(self, tail=80):
+        """Last log lines for a failed leg, captured before the evidence is deleted."""
+        try:
+            if self.kind == "rust":
+                r = subprocess.run(["docker", "logs", "--tail", str(tail), self.name],
+                                   capture_output=True, text=True, timeout=30, check=False)
+                text = (r.stderr or "") + (r.stdout or "")
+            else:
+                self.log.flush()
+                text = Path(self.log.name).read_text(errors="replace")
+                text = "\n".join(text.splitlines()[-tail:])
+        except Exception as e:  # noqa: BLE001 - diagnostics must never mask the real failure
+            print(f"  {self.name}: could not capture logs ({e!r})", file=sys.stderr)
+            return
+        if text.strip():
+            print(f"--- {self.name} log (tail) ---\n{text}--- end {self.name} log ---", file=sys.stderr)
+
     def __enter__(self):
         for _ in range(120):
             try:
@@ -107,15 +124,23 @@ class Service:
             except httpx.TransportError:
                 pass
             time.sleep(0.25)
+        self._dump_logs()
         self.__exit__()
         raise SystemExit(f"{self.name} never became ready")
 
-    def __exit__(self, *_):
+    def __exit__(self, exc_type=None, *_):
+        if exc_type is not None:
+            self._dump_logs()
         if self.kind == "rust":
             subprocess.run(["docker", "rm", "-f", self.name], check=False, capture_output=True)
         else:
             self.proc.terminate()
-            self.proc.wait(15)
+            try:
+                self.proc.wait(15)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(15)
+            self.log.close()
 
 
 def template(boot):
@@ -156,7 +181,13 @@ def _dig(v, path):
 
 def play(base, steps):
     norm, vars_, out = Norm(), {}, {}
-    with httpx.Client(base_url=base, timeout=60, follow_redirects=False) as c:
+    # No keep-alive reuse: hyper closes the pooled connection after responses whose
+    # request body was never consumed (auth/malformed rejections), and reusing that
+    # half-closed connection races the server's FIN -> RemoteProtocolError mid-scenario.
+    # A fresh connection per step is deterministic and changes nothing on the wire
+    # that the diff compares (status/selected headers/body only).
+    limits = httpx.Limits(max_keepalive_connections=0)
+    with httpx.Client(base_url=base, timeout=60, follow_redirects=False, limits=limits) as c:
         for s in steps:
             headers = {k: str(_sub(v, vars_)) for k, v in s.get("headers", {}).items()}
             if "as" in s:
@@ -172,7 +203,12 @@ def play(base, steps):
                 f = s["file"]
                 data = base64.b64decode(f["base64"]) if "base64" in f else f["text"].encode()
                 kw["files"] = {f.get("field", "file"): (f["name"], data, f["type"])}
-            r = c.request(s["method"], _sub(s["path"], vars_), headers=headers, **kw)
+            path = _sub(s["path"], vars_)
+            try:
+                r = c.request(s["method"], path, headers=headers, **kw)
+            except httpx.TransportError as e:
+                raise RuntimeError(
+                    f"step {s['name']!r} ({s['method']} {path}) failed against {base}: {e!r}") from e
             ct = r.headers.get("content-type", "")
             if ct.startswith("application/json"):
                 body = r.json()
@@ -201,17 +237,28 @@ def run_module(module, mode, index, tpl):
     names = [s["name"] for s in sc["steps"]]
     assert len(names) == len(set(names)), "step names must be unique"
     golden = HERE / "golden" / f"{module}.json"
-    results = {}
+    results, errors = {}, {}
     for off, kind in enumerate({"dual": ("rust", "python"), "record": ("rust",), "replay": ("python",)}[mode]):
         db = f"itms_p_{kind}_{module}"
-        _admin(f"DROP DATABASE IF EXISTS {db} WITH (FORCE)", f"CREATE DATABASE {db} TEMPLATE {tpl}",
-               f"ALTER DATABASE {db} SET timezone TO '{_hostile_tz()}'")
-        with psycopg.connect(_db_url(db), autocommit=True, options="-c TimeZone=UTC") as c:
-            for stmt in sc.get("setup_sql", []):
-                c.execute(stmt)
-        with Service(kind, db, 18100 + index * 2 + off, module) as svc:
-            results[kind] = play(svc.base, sc["steps"])
-        _admin(f"DROP DATABASE {db} WITH (FORCE)")
+        try:
+            _admin(f"DROP DATABASE IF EXISTS {db} WITH (FORCE)", f"CREATE DATABASE {db} TEMPLATE {tpl}",
+                   f"ALTER DATABASE {db} SET timezone TO '{_hostile_tz()}'")
+            with psycopg.connect(_db_url(db), autocommit=True, options="-c TimeZone=UTC") as c:
+                for stmt in sc.get("setup_sql", []):
+                    c.execute(stmt)
+            with Service(kind, db, 18100 + index * 2 + off, module) as svc:
+                results[kind] = play(svc.base, sc["steps"])
+        except (Exception, SystemExit) as e:  # noqa: BLE001 - isolate this leg; the other leg/modules still run
+            errors[kind] = f"{type(e).__name__}: {e}"
+            print(f"  {module}/{kind} ERROR {errors[kind]}", file=sys.stderr)
+        finally:
+            try:
+                _admin(f"DROP DATABASE IF EXISTS {db} WITH (FORCE)")
+            except Exception as e:  # noqa: BLE001 - cleanup failure is reported, never fatal
+                print(f"  {module}/{kind} cleanup DROP DATABASE failed: {e!r}", file=sys.stderr)
+    if errors:
+        print(f"{module}: ERROR ({', '.join(f'{k} leg: {v}' for k, v in errors.items())})", flush=True)
+        return 1
     if mode == "record":
         live = {s["name"] for s in sc["steps"] if s.get("live_only")}
         golden.parent.mkdir(exist_ok=True)
@@ -225,7 +272,7 @@ def run_module(module, mode, index, tpl):
         for d in diff(w, results["python"][name]):
             bad += 1
             print(f"  {module}/{name} {d}")
-    print(f"{module}: {len(want)} steps, {bad} diffs")
+    print(f"{module}: {len(want)} steps, {bad} diffs", flush=True)
     return bad
 
 
@@ -236,4 +283,11 @@ if __name__ == "__main__":
     a = ap.parse_args()
     every = sorted(p.stem for p in (HERE / "scenarios").glob("*.json"))
     tpl = template("python" if a.mode == "replay" else "rust")
-    sys.exit(1 if sum(run_module(m, a.mode, every.index(m), tpl) for m in a.modules or every) else 0)
+    bad = 0
+    for m in a.modules or every:
+        try:
+            bad += run_module(m, a.mode, every.index(m), tpl)
+        except Exception as e:  # noqa: BLE001 - one bad module must not abort the rest of the set
+            bad += 1
+            print(f"{m}: ERROR {type(e).__name__}: {e}", file=sys.stderr)
+    sys.exit(1 if bad else 0)
