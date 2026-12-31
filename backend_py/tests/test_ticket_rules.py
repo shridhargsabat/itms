@@ -419,13 +419,21 @@ def test_visibility_scope_list_includes_mentioned_excludes_outsider(db):
 
 def test_next_ticket_number_uses_max_suffix_not_count(db):
     with pytest.raises(_Rollback), db.begin() as tx:
-        for n in ("INC-9001", "INC-9003"):
+        # Shared session DB: earlier tests may have committed tickets with
+        # arbitrarily large numeric suffixes, so seed relative to the
+        # current table max instead of assuming a fresh table. The gap
+        # (base+2, base+4) still distinguishes MAX+1 from COUNT+1.
+        base = tx.scalar(
+            "SELECT COALESCE(MAX((substring(ticket_number FROM '([0-9]+)$'))::bigint), COUNT(*)) "
+            "FROM tickets",
+        )
+        for n in (base + 2, base + 4):
             tx.execute(
                 "INSERT INTO tickets (ticket_number, title, description, requester_id) "
                 "VALUES ($1, 'f12 numbering', 'd', $2)",
-                n, EMP,
+                f"INC-{n:04d}", EMP,
             )
-        assert next_ticket_number(tx) == "INC-9004"
+        assert next_ticket_number(tx) == f"INC-{base + 5:04d}"
         raise _Rollback
 
 
