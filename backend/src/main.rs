@@ -31,7 +31,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pool = db::create_pool(&database_url).await?;
 
     // Apply any pending migrations at boot (idempotent).
-    sqlx::migrate!("./migrations").run(&pool).await?;
+    let mut migrator = sqlx::migrate!("./migrations");
+    // Rollback safety: Python may have applied newer migrations.
+    migrator.set_ignore_missing(true);
+    migrator.run(&pool).await?;
     tracing::info!("database migrations applied");
 
     // Load the role tier cache (role code -> tier) for the synchronous
