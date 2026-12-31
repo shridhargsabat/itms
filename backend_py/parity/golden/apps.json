@@ -1,0 +1,654 @@
+{
+ "check agent ok": {
+  "body": [
+   {
+    "name": "ChkParityLicense",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "Subscription"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "check blank q": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "check emp ok": {
+  "body": [
+   {
+    "name": "ChkParityApproved",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "docs"
+   },
+   {
+    "name": "ChkParityBlocked",
+    "reason": "Please stop using it.",
+    "verdict": "NO",
+    "what": "bad app"
+   },
+   {
+    "name": "ChkParityLicense",
+    "reason": "Approved for work.",
+    "verdict": "YES",
+    "what": "Subscription"
+   },
+   {
+    "name": "ChkParityNew",
+    "reason": "Nobody has checked it yet.",
+    "verdict": "NOT_YET",
+    "what": "chat"
+   },
+   {
+    "name": "ChkParityReview",
+    "reason": "IT is checking it now.",
+    "verdict": "NOT_YET",
+    "what": "notes"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "check no match": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "check no q": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "check unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "create bad currency": {
+  "body": {
+   "error": "currency must be a 3-letter code"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create bad monthly_cost": {
+  "body": {
+   "error": "monthly_cost must be >= 0"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create bad risk": {
+  "body": {
+   "error": "risk must be one of HIGH, MEDIUM, LOW"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create bad status": {
+  "body": {
+   "error": "status must be one of NEW, IN_REVIEW, APPROVED, BLOCKED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create bad users_count": {
+  "body": {
+   "error": "users_count must be >= 0"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create blank name": {
+  "body": {
+   "error": "name is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create bogus owner": {
+  "body": {
+   "error": "owner not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create emp": {
+  "body": {
+   "error": "staff role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create missing field": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create ok": {
+  "body": {
+   "created_at": "<ts>",
+   "currency": "INR",
+   "id": "<uuid:3>",
+   "monthly_cost": 12.5,
+   "name": "ParityApp",
+   "owner_id": "<uuid:4>",
+   "purpose": "team chat",
+   "risk": "HIGH",
+   "risk_note": "stores prompts",
+   "source": "Manual",
+   "status": "NEW",
+   "updated_at": "<ts>",
+   "users_count": 7,
+   "uses_ai": true
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create ok empty owner": {
+  "body": {
+   "created_at": "<ts>",
+   "currency": "USD",
+   "id": "<uuid:5>",
+   "monthly_cost": 0.0,
+   "name": "ParityApp2",
+   "owner_id": null,
+   "purpose": "",
+   "risk": "MEDIUM",
+   "risk_note": "",
+   "source": "Manual",
+   "status": "NEW",
+   "updated_at": "<ts>",
+   "users_count": 0,
+   "uses_ai": false
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "delete again": {
+  "body": {
+   "error": "app not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete agent": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "delete emp": {
+  "body": {
+   "error": "admin role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "delete missing": {
+  "body": {
+   "error": "app not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "delete ok": {
+  "body": null,
+  "headers": {},
+  "status": 204
+ },
+ "delete unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "get after patch": {
+  "body": {
+   "created_at": "<ts>",
+   "currency": "USD",
+   "id": "<uuid:3>",
+   "monthly_cost": 12.5,
+   "name": "ParityApp",
+   "owner_id": null,
+   "purpose": "",
+   "risk": "HIGH",
+   "risk_note": "stores prompts",
+   "source": "Manual",
+   "status": "BLOCKED",
+   "updated_at": "<ts>",
+   "users_count": 7,
+   "uses_ai": true
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "get created": {
+  "body": {
+   "created_at": "<ts>",
+   "currency": "INR",
+   "id": "<uuid:3>",
+   "monthly_cost": 12.5,
+   "name": "ParityApp",
+   "owner_id": "<uuid:4>",
+   "purpose": "team chat",
+   "risk": "HIGH",
+   "risk_note": "stores prompts",
+   "source": "Manual",
+   "status": "NEW",
+   "updated_at": "<ts>",
+   "users_count": 7,
+   "uses_ai": true
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get emp": {
+  "body": {
+   "error": "staff role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "get missing": {
+  "body": {
+   "error": "app not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "get unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "list bad limit": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "list bad status": {
+  "body": {
+   "error": "status must be one of NEW, IN_REVIEW, APPROVED, BLOCKED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list emp": {
+  "body": {
+   "error": "staff role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "list empty": {
+  "body": [
+   {
+    "created_at": "<ts>",
+    "currency": "INR",
+    "id": "<uuid:1>",
+    "monthly_cost": 0.0,
+    "name": "ChkParityApproved",
+    "owner_id": null,
+    "purpose": "docs",
+    "risk": "MEDIUM",
+    "risk_note": "",
+    "source": "Manual",
+    "status": "APPROVED",
+    "updated_at": "<ts>",
+    "users_count": 0,
+    "uses_ai": false
+   },
+   {
+    "created_at": "<ts>",
+    "currency": "INR",
+    "id": "<uuid:2>",
+    "monthly_cost": 0.0,
+    "name": "ChkParityBlocked",
+    "owner_id": null,
+    "purpose": "bad app",
+    "risk": "MEDIUM",
+    "risk_note": "",
+    "source": "Manual",
+    "status": "BLOCKED",
+    "updated_at": "<ts>",
+    "users_count": 0,
+    "uses_ai": false
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "4"
+  },
+  "status": 200
+ },
+ "list search": {
+  "body": [
+   {
+    "created_at": "<ts>",
+    "currency": "INR",
+    "id": "<uuid:1>",
+    "monthly_cost": 0.0,
+    "name": "ChkParityApproved",
+    "owner_id": null,
+    "purpose": "docs",
+    "risk": "MEDIUM",
+    "risk_note": "",
+    "source": "Manual",
+    "status": "APPROVED",
+    "updated_at": "<ts>",
+    "users_count": 0,
+    "uses_ai": false
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "3"
+  },
+  "status": 200
+ },
+ "list search filtered out": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "0"
+  },
+  "status": 200
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "patch bad currency": {
+  "body": {
+   "error": "currency must be a 3-letter code"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch bad monthly_cost": {
+  "body": {
+   "error": "monthly_cost must be >= 0"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch bad risk": {
+  "body": {
+   "error": "risk must be one of HIGH, MEDIUM, LOW"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch bad status": {
+  "body": {
+   "error": "status must be one of NEW, IN_REVIEW, APPROVED, BLOCKED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch bad users_count": {
+  "body": {
+   "error": "users_count must be >= 0"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch blank name": {
+  "body": {
+   "error": "name is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch blank purpose source": {
+  "body": {
+   "created_at": "<ts>",
+   "currency": "USD",
+   "id": "<uuid:3>",
+   "monthly_cost": 12.5,
+   "name": "ParityApp",
+   "owner_id": null,
+   "purpose": "",
+   "risk": "HIGH",
+   "risk_note": "stores prompts",
+   "source": "Manual",
+   "status": "BLOCKED",
+   "updated_at": "<ts>",
+   "users_count": 7,
+   "uses_ai": true
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch bogus owner": {
+  "body": {
+   "error": "owner not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch emp": {
+  "body": {
+   "error": "staff role required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "patch empty currency keeps": {
+  "body": {
+   "created_at": "<ts>",
+   "currency": "USD",
+   "id": "<uuid:3>",
+   "monthly_cost": 12.5,
+   "name": "ParityApp",
+   "owner_id": null,
+   "purpose": "team chat",
+   "risk": "HIGH",
+   "risk_note": "stores prompts",
+   "source": "Manual",
+   "status": "BLOCKED",
+   "updated_at": "<ts>",
+   "users_count": 7,
+   "uses_ai": true
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "patch missing": {
+  "body": {
+   "error": "app not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "patch ok": {
+  "body": {
+   "created_at": "<ts>",
+   "currency": "USD",
+   "id": "<uuid:3>",
+   "monthly_cost": 12.5,
+   "name": "ParityApp",
+   "owner_id": null,
+   "purpose": "team chat",
+   "risk": "HIGH",
+   "risk_note": "stores prompts",
+   "source": "Manual",
+   "status": "BLOCKED",
+   "updated_at": "<ts>",
+   "users_count": 7,
+   "uses_ai": true
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
