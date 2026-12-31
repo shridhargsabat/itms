@@ -15,14 +15,7 @@ jobs:
           # --baseline-commit needs the PR base SHA in the local history.
           fetch-depth: 0
       - name: Setup Python + Semgrep
-        run: |
-          # Bullseye is EOL: deb.debian.org 404s. Repoint ALL sources at the
-          # archive (proven in-image 2026-10-21) and skip the expired Release check.
-          sed -i 's|deb.debian.org|archive.debian.org|g; s|security.debian.org|archive.debian.org|g' /etc/apt/sources.list
-          apt-get update -o Acquire::Check-Valid-Until=false -qq
-          apt-get install -y -qq -o Acquire::Check-Valid-Until=false python3-pip > /dev/null
-          python3 -m pip install --upgrade pip > /dev/null 2>&1
-          python3 -m pip install semgrep
+        run: python3 -m pip install semgrep
       - name: Run Semgrep
         env:
           SEMGREP_RULES: >-
@@ -31,15 +24,16 @@ jobs:
             p/owasp-top-ten
             p/security-audit
             p/secrets
-        # --error makes semgrep exit non-zero on blocking findings, and
-        # --baseline-commit (PRs only) scopes it to findings this PR introduces,
-        # so legacy findings elsewhere in the tree do not block every PR.
-        # workflow_dispatch has no PR base SHA and falls back to a full scan.
+        # --baseline-commit (PRs only) scopes the scan to findings this PR
+        # introduces, so legacy findings elsewhere in the tree do not block
+        # every PR. semgrep ci has no --error flag; it exits 1 itself on
+        # blocking findings. workflow_dispatch has no PR base SHA and falls
+        # back to a full scan.
         run: |
           if [ -n "${{ github.event.pull_request.base.sha }}" ]; then
-            semgrep ci --sarif --output semgrep-results.sarif --error --baseline-commit "${{ github.event.pull_request.base.sha }}"
+            semgrep ci --sarif --output semgrep-results.sarif --baseline-commit "${{ github.event.pull_request.base.sha }}"
           else
-            semgrep ci --sarif --output semgrep-results.sarif --error
+            semgrep ci --sarif --output semgrep-results.sarif
           fi
       - name: Fail on high-severity
         if: always()
