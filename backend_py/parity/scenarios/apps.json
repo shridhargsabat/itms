@@ -1,0 +1,13 @@
+{
+  "steps": [
+    {"name": "list unauth", "method": "GET", "path": "/api/v1/apps", "expect": 401},
+    {"name": "list emp", "as": "emp", "method": "GET", "path": "/api/v1/apps", "expect": 403},
+    {"name": "list bad limit", "as": "agent", "method": "GET", "path": "/api/v1/apps?limit=abc", "expect": 400},
+    {"name": "list bad status", "as": "agent", "method": "GET", "path": "/api/v1/apps?status=bogus", "expect": 422},
+    {"name": "list empty", "as": "agent", "method": "GET", "path": "/api/v1/apps?limit=2&offset=0", "expect": 200},
+    {"name": "get unauth", "method": "GET", "path": "/api/v1/apps/00000000-0000-0000-0000-0000000000ff", "expect": 401},
+    {"name": "get emp", "as": "emp", "method": "GET", "path": "/api/v1/apps/00000000-0000-0000-0000-0000000000ff", "expect": 403},
+    {"name": "get bad id", "as": "agent", "method": "GET", "path": "/api/v1/apps/nope", "expect": 422},
+    {"name": "get missing", "as": "agent", "method": "GET", "path": "/api/v1/apps/00000000-0000-0000-0000-0000000000ff", "expect": 404}
+  ]
+}
