@@ -12,7 +12,10 @@ from datetime import date
 from fastapi import APIRouter
 
 from itms.app import Mount
-from itms.util import format_money, rround
+from itms.auth_ctx import STAFF
+from itms.db import DB, Db
+from itms.util import format_money, normalize_currency, rround
+from itms.wire import JsonOut
 
 router = APIRouter()
 MOUNTS = [Mount("/insights", router)]
@@ -104,3 +107,214 @@ def item(key, topic: str, title: str, why: str, action: str, link: str,
 #   LicenseRow  = (Uuid, String, i32, f64, Option<NaiveDate>, String,
 #                  i64, i64, i64, Option<i32>)
 #   WarrantyRow = (Uuid, String, String, String, Option<String>, NaiveDate, i32)
+
+
+def _people(db: Db) -> list[Scored]:
+    # PEOPLE — prototype: Leaver with daysUntil <= 3 and open steps.
+    # ITMS spelling: event_type 'OFFBOARDING', start_date is the last day.
+    rows = db.fetch_all(
+        "SELECT e.id, e.person_name, e.start_date, "
+        "(e.start_date - CURRENT_DATE)::int AS days_until, "
+        "(SELECT COUNT(*) FROM onboarding_tasks t "
+        "  WHERE t.event_id = e.id AND t.status <> 'DONE') AS steps_left "
+        "FROM onboarding_events e "
+        "WHERE e.event_type = 'OFFBOARDING' AND e.status = 'OPEN' "
+        "  AND e.start_date IS NOT NULL AND e.start_date <= CURRENT_DATE + 3 "
+        "ORDER BY e.start_date ASC")
+    out = []
+    for r in rows:
+        if not r["steps_left"] > 0:
+            continue
+        was = "was " if r["days_until"] < 0 else ""
+        out.append(item(
+            r["id"], "PEOPLE",
+            f"Finish offboarding {r['person_name']}",
+            f"Last day {was}{relative_days(r['days_until'])}, "
+            f"{plural(r['steps_left'], 'step', 'steps')} left",
+            "Open checklist",
+            f"/onboarding?tab=OFFBOARDING&open={r['id']}",
+            r["start_date"]))
+    return out
+
+
+def _tickets(db: Db) -> list[Scored]:
+    # TICKETS — prototype slaOf(): Overdue, or Due today && Urgent. The
+    # card spec narrows the due-today arm to HIGH priority. Overdue reuses
+    # the existing definition (dashboard.rs tickets overdue count /
+    # tickets.rs ?overdue= filter): sla_due_at < NOW() — never recompute
+    # SLA policy here.
+    rows = db.fetch_all(
+        "SELECT t.id, t.title, COALESCE(u.name, 'Requester') AS requester_name, "
+        "(t.sla_due_at < NOW()) AS overdue, t.sla_due_at "
+        "FROM tickets t LEFT JOIN users u ON u.id = t.requester_id "
+        "WHERE t.status NOT IN ('RESOLVED', 'CLOSED') AND t.sla_due_at IS NOT NULL "
+        "  AND (t.sla_due_at < NOW() "
+        "       OR (t.priority = 'HIGH' AND t.sla_due_at::date = CURRENT_DATE)) "
+        "ORDER BY t.sla_due_at ASC")
+    out = []
+    for r in rows:
+        due_at = r["sla_due_at"]
+        due = due_at.date() if due_at is not None else None
+        out.append(item(
+            r["id"], "TICKETS", r["title"],
+            f"{r['requester_name']}, {'reply overdue' if r['overdue'] else 'due today'}",
+            "Reply",
+            f"/tickets?open={r['id']}",
+            due))
+    return out
+
+
+def _licenses(db: Db) -> tuple[list[Scored], bool, bool]:
+    # LICENSES — prototype seatsOf(): over-limit wins; otherwise a renewal
+    # within 30 days with (free + inactive) savings fires the trim item.
+    # Inactive = COALESCE(last_used_at, assigned_at) older than 60 days.
+    # Returns (items, trim_any, trim_all_unused) for the top-level basis:
+    # "unused" only if ≥1 trim item fired and every trim item is "unused".
+    rows = db.fetch_all(
+        "SELECT l.id, l.name, l.seats_total, "
+        "COALESCE(l.cost_per_seat, 0)::double precision AS cost_per_seat, "
+        "l.expiry_date, COALESCE(l.currency, '') AS currency, "
+        "(SELECT COUNT(*) FROM license_allocations a "
+        "  WHERE a.license_id = l.id AND a.revoked_at IS NULL) AS used, "
+        "(SELECT COUNT(*) FROM license_allocations a "
+        "  WHERE a.license_id = l.id AND a.revoked_at IS NULL "
+        "    AND COALESCE(a.last_used_at, a.assigned_at) < NOW() - INTERVAL '60 days') AS inactive, "
+        "(SELECT COUNT(*) FROM license_allocations a "
+        "  WHERE a.license_id = l.id AND a.revoked_at IS NULL "
+        "    AND a.last_used_at IS NOT NULL "
+        "    AND a.last_used_at < NOW() - INTERVAL '60 days') AS inactive_unused, "
+        "(l.expiry_date - CURRENT_DATE)::int AS days_until_expiry "
+        "FROM licenses l WHERE l.active = TRUE "
+        "ORDER BY l.expiry_date ASC NULLS LAST, l.name ASC")
+    trim_any = False
+    trim_all_unused = True
+    out = []
+    for r in rows:
+        total = r["seats_total"]
+        used = r["used"]
+        inactive = r["inactive"]
+        inactive_unused = r["inactive_unused"]
+        expiry = r["expiry_date"]
+        currency = r["currency"]
+        over = max(used - total, 0)
+        if over > 0:
+            out.append(item(
+                r["id"], "LICENSES",
+                f"{r['name']} is {plural(over, 'seat', 'seats')} over",
+                f"{used} people assigned to {total} paid seats",
+                "Fix seats",
+                f"/licenses?open={r['id']}",
+                expiry))
+            continue
+        free = max(total - used, 0)
+        saving = (free + inactive) * r["cost_per_seat"]
+        # Prototype: renewal today..today+30 (daysUntil >= 0 && <= 30),
+        # delta computed in SQL against CURRENT_DATE like every other rule.
+        days_until_expiry = r["days_until_expiry"]
+        renews_soon = days_until_expiry is not None and 0 <= days_until_expiry <= 30
+        if saving > 0.0 and renews_soon:
+            # The saving counts free + ALL inactive seats, so "unused"
+            # is honest only when every inactive seat has last_used_at
+            # evidence. Free-only (inactive == inactive_unused == 0)
+            # satisfies that vacuously; a mixed license does not.
+            basis = "unused" if inactive_unused == inactive else "assigned"
+            trim_any = True
+            if basis != "unused":
+                trim_all_unused = False
+            renews = fmt_short(expiry) if expiry is not None else ""
+            if basis == "unused":
+                why = (f"Renews {renews}, {fmt_money_currency(saving, currency)} "
+                       "a year on unused seats")
+            else:
+                why = (f"Renews {renews}, {fmt_money_currency(saving, currency)} "
+                       "a year on seats assigned over 60 days ago")
+            s = item(
+                r["id"], "LICENSES",
+                f"Trim {r['name']} before it renews",
+                why, "Review seats",
+                f"/licenses?open={r['id']}",
+                expiry)
+            s.item["savings"] = saving
+            s.item["savings_currency"] = normalize_currency(currency)
+            s.item["savings_basis"] = basis
+            out.append(s)
+    return out, trim_any, trim_all_unused
+
+
+def _warranty(db: Db) -> list[Scored]:
+    # WARRANTY — prototype: active assets with 0 <= daysUntil <= 14.
+    rows = db.fetch_all(
+        "SELECT a.id, a.name, a.asset_tag, a.status, u.name AS owner_name, "
+        "a.warranty_expiry, "
+        "(a.warranty_expiry - CURRENT_DATE)::int AS days_until "
+        "FROM assets a LEFT JOIN users u ON u.id = a.assigned_to_user_id "
+        "WHERE a.status <> 'RETIRED' AND a.warranty_expiry IS NOT NULL "
+        "  AND a.warranty_expiry >= CURRENT_DATE "
+        "  AND a.warranty_expiry <= CURRENT_DATE + 14 "
+        "ORDER BY a.warranty_expiry ASC, a.asset_tag ASC")
+    out = []
+    for r in rows:
+        owner = r["owner_name"]
+        why = f"{r['asset_tag']}, used by {owner}" if owner is not None else r["asset_tag"]
+        out.append(item(
+            r["id"], "WARRANTY",
+            f"{r['name']} loses cover {relative_days(r['days_until'])}",
+            why, "Extend or replace",
+            f"/assets?search={encode_query_value(r['asset_tag'])}",
+            r["warranty_expiry"]))
+    return out
+
+
+def _apps(db: Db) -> list[Scored]:
+    # APPS — prototype: status New && risk High.
+    rows = db.fetch_all(
+        "SELECT id, name, users_count, risk_note FROM discovered_apps "
+        "WHERE status = 'NEW' AND risk = 'HIGH' "
+        "ORDER BY created_at ASC, name ASC")
+    out = []
+    for r in rows:
+        users_phrase = plural(r["users_count"], "person", "people")
+        note = r["risk_note"].strip()
+        if not note:
+            why = f"{users_phrase} using it"
+        else:
+            why = f"{users_phrase} using it, {lower_first(note)}"
+        out.append(item(
+            r["id"], "APPS",
+            f"Decide on {r['name']}",
+            why, "Review app",
+            # The Opus apps page (F6) owns /apps; the open= deep link
+            # mirrors /tickets?open= for that slice to consume.
+            f"/apps?open={r['id']}",
+            None))
+    return out
+
+
+def _upcoming(db: Db) -> list[dict]:
+    # Slice 459-524 (next commit).
+    return []
+
+
+@router.get("/today", dependencies=[STAFF])
+def today(db: Db = DB):
+    """GET /api/v1/insights/today — staff tier (route_layer)."""
+    people = _people(db)
+    tickets = _tickets(db)
+    licenses, trim_any, trim_all_unused = _licenses(db)
+    warranty = _warranty(db)
+    apps = _apps(db)
+
+    # Deterministic topic order: PEOPLE, TICKETS, LICENSES, WARRANTY, APPS,
+    # then by due date ascending within each topic.
+    items = []
+    for block in (people, tickets, licenses, warranty, apps):
+        items.extend(sort_scored(block))
+
+    upcoming = _upcoming(db)
+
+    # Basis behind every LICENSES saving in `items` (see module note):
+    # "unused" only when there is ≥1 trim item and every trim item is
+    # "unused", else "assigned".
+    savings_basis = "unused" if trim_any and trim_all_unused else "assigned"
+    return JsonOut({"items": items, "upcoming": upcoming,
+                    "savings_basis": savings_basis})
