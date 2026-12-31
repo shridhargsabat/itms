@@ -499,3 +499,103 @@ def test_upload_closed_ticket_and_quota(client, db, as_, tmp_path):
     make_attachment_row(db, tid2, AGENT, 100 * 1024 * 1024)
     r = _upload(client, as_, tid2)
     assert (r.status_code, r.json()) == (413, {"error": "attachment quota exceeded: ticket already stores 100 MB"})
+
+
+# ---- slice 580-682 delete_attachment + download_attachment ----
+
+
+def test_closed_ticket_rejects_attachment_delete(client, db, as_):
+    tid = make_ticket(db, EMP, status="CLOSED")
+    aid = make_attachment_row(db, tid, ADMIN, 128)
+    r = client.delete(f"{_att_url(tid)}/{aid}", headers=as_("admin"))
+    assert r.status_code == 422 and "closed" in r.json()["error"]
+    assert db.scalar("SELECT COUNT(*) FROM ticket_attachments WHERE id = $1", aid) == 1
+
+
+def test_delete_attachment_success_permissions_and_404s(client, db, as_, tmp_path):
+    tid = make_ticket(db, EMP, title="att del subject")
+    att = _upload(client, as_, tid, who="emp").json()
+    aid, key = att["id"], att["storage_key"]
+    stored = tmp_path / key
+    assert stored.exists()
+    # Requester is the uploader here; a different participant (agent) is neither -> 403.
+    r = client.delete(f"{_att_url(tid)}/{aid}", headers=as_("agent"))
+    assert (r.status_code, r.json()) == (403, {"error": "only the uploader or an admin can delete an attachment"})
+    assert stored.exists()
+    # Admin can delete; file removed after commit; audit written.
+    r = client.delete(f"{_att_url(tid)}/{aid}", headers=as_("admin"))
+    assert (r.status_code, r.content) == (204, b"")
+    assert not stored.exists()
+    assert db.scalar("SELECT COUNT(*) FROM ticket_attachments WHERE id = $1", uuid.UUID(aid)) == 0
+    audit = db.fetch_one("SELECT diff FROM audit_logs WHERE action = 'TICKET_ATTACH_DELETE' AND target_id = $1", tid)
+    assert audit["diff"] == {"subject": "att del subject", "file": "note.txt"}
+    # Missing / wrong-ticket / bad ids / unauth / outsider.
+    r = client.delete(f"{_att_url(tid)}/{uuid.uuid4()}", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "attachment not found"})
+    att2 = _upload(client, as_, tid, who="emp").json()
+    tid2 = make_ticket(db, EMP)
+    r = client.delete(f"{_att_url(tid2)}/{att2['id']}", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "attachment not found"})
+    assert client.delete(f"{_att_url(tid)}/nope", headers=as_("admin")).status_code == 422
+    assert client.delete(f"{_att_url(tid)}/{att2['id']}").status_code == 401
+    r = client.delete(f"{_att_url(tid)}/{att2['id']}", headers=as_("other"))
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
+
+
+def _download_url(aid):
+    return f"/api/v1/attachments/{aid}/download"
+
+
+def test_download_attachment_success_and_headers(client, db, as_, tmp_path):
+    tid = make_ticket(db, EMP)
+    att = _upload(client, as_, tid, who="emp").json()
+    r = client.get(_download_url(att["id"]), headers=as_("emp"))
+    assert r.status_code == 200
+    assert r.content == b"hello"
+    assert r.headers["content-type"] == "text/plain"
+    assert r.headers["content-disposition"] == 'attachment; filename="note.txt"'
+    assert r.headers["content-length"] == "5"
+    # Staff can download too.
+    assert client.get(_download_url(att["id"]), headers=as_("agent")).status_code == 200
+    # Outsider employee: ticket visibility 404.
+    r = client.get(_download_url(att["id"]), headers=as_("other"))
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
+    # Missing attachment, bad id, unauth.
+    r = client.get(_download_url(uuid.uuid4()), headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "attachment not found"})
+    assert client.get(_download_url("nope"), headers=as_("admin")).status_code == 422
+    assert client.get(_download_url(att["id"])).status_code == 401
+
+
+def test_download_resanitizes_stored_values(client, db, as_, tmp_path):
+    tid = make_ticket(db, EMP)
+    # Pre-hardening row: dangerous stored MIME is re-sanitized on download.
+    key = f"{tid}/seed-html.bin"
+    (tmp_path / f"{tid}").mkdir(parents=True, exist_ok=True)
+    (tmp_path / key).write_bytes(b"<script>x</script>")
+    aid = db.scalar(
+        "INSERT INTO ticket_attachments (ticket_id, uploader_id, file_name, content_type, size_bytes, storage_key) "
+        "VALUES ($1, $2, 'evil\"quote.html', 'text/html', 18, $3) RETURNING id", tid, AGENT, key)
+    r = client.get(_download_url(aid), headers=as_("agent"))
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/octet-stream"
+    assert r.headers["content-disposition"] == 'attachment; filename="evil_quote.html"'
+    # Non-visible-ASCII name -> bare 'attachment' disposition (HeaderValue parse fallback).
+    key2 = f"{tid}/seed-pdf.bin"
+    (tmp_path / key2).write_bytes(b"<script>x</script>")
+    aid2 = db.scalar(
+        "INSERT INTO ticket_attachments (ticket_id, uploader_id, file_name, content_type, size_bytes, storage_key) "
+        "VALUES ($1, $2, 'प.pdf', 'application/pdf', 18, $3) RETURNING id", tid, AGENT, key2)
+    r = client.get(_download_url(aid2), headers=as_("agent"))
+    assert r.headers["content-disposition"] == "attachment"
+    assert r.headers["content-type"] == "application/pdf"
+
+
+def test_download_missing_file_on_disk_500(client, db, as_):
+    tid = make_ticket(db, EMP)
+    aid = db.scalar(
+        "INSERT INTO ticket_attachments (ticket_id, uploader_id, file_name, content_type, size_bytes, storage_key) "
+        "VALUES ($1, $2, 'gone.bin', 'application/octet-stream', 3, $3) RETURNING id",
+        tid, AGENT, f"{tid}/does-not-exist.bin")
+    r = client.get(_download_url(aid), headers=as_("agent"))
+    assert (r.status_code, r.json()) == (500, {"error": "stored file missing on disk"})

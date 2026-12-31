@@ -18,7 +18,7 @@ from itms.models.requests import CreateCommentRequest
 from itms.models.rows import TicketAttachment, TicketComment
 from itms.shared.notify import notify
 from itms.shared.ticket_rules import ensure_ticket_visible
-from itms.util import audit
+from itms.util import audit, content_disposition
 from itms.wire import JsonOut, Upload, json_body, multipart_file, parse_i64, project, uuid_path
 
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024  # 10 MB
@@ -246,9 +246,9 @@ def _visible_upload():
     inner = multipart_file(
         MAX_ATTACHMENT_BYTES + 1024 * 1024, AppError(413, "file exceeds 10 MB limit"))
 
-    async def dep(request: Request, me: Principal = ME,  # noqa: B008 - FastAPI Depends-in-default pattern
+    async def dep(request: Request, me: Principal = ME,
                   ticket_id=uuid_path("ticket_id"),  # noqa: B008 - FastAPI Depends-in-default pattern
-                  db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+                  db: Db = DB):
         ensure_ticket_visible(db, ticket_id, me.id, me.role)
         upload: Upload | None = await inner.dependency(request)
         return ticket_id, upload
@@ -262,9 +262,9 @@ def _clean_file_name(file_name: str) -> str:
 
 
 @router.post("/{ticket_id}/attachments")
-def upload_attachment(request: Request,  # noqa: B008 - FastAPI Depends-in-default pattern
+def upload_attachment(request: Request,
                       up=_visible_upload(),  # noqa: B008 - FastAPI Depends-in-default pattern
-                      me: Principal = ME, db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+                      me: Principal = ME, db: Db = DB):
     ticket_id, upload = up
     dir_path = Path(request.app.state.settings.upload_dir)
     try:
@@ -313,7 +313,7 @@ def upload_attachment(request: Request,  # noqa: B008 - FastAPI Depends-in-defau
             try:
                 audit(tx, me.id, "TICKET_ATTACH", "ticket", ticket_id,
                       {"subject": subject, "file": clean, "bytes": len(data)})
-            except Exception:
+            except Exception:  # noqa: BLE001 - any audit failure removes the file and 500s (Rust AppError::from)
                 abs_path.unlink(missing_ok=True)
                 raise AppError(500, "internal server error") from None
     except AppError:
@@ -324,3 +324,57 @@ def upload_attachment(request: Request,  # noqa: B008 - FastAPI Depends-in-defau
             abs_path.unlink(missing_ok=True)
         raise AppError(500, "internal server error") from None
     return JsonOut(project(TicketAttachment, row), 201)
+
+
+@router.delete("/{ticket_id}/attachments/{attachment_id}")
+def delete_attachment(request: Request, me: Principal = ME,
+                      ticket_id=uuid_path("ticket_id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+                      attachment_id=uuid_path("attachment_id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+                      db: Db = DB):
+    ensure_ticket_visible(db, ticket_id, me.id, me.role)
+    storage_key = None
+    with db.begin() as tx:
+        row = tx.fetch_optional(
+            "SELECT file_name, storage_key, uploader_id FROM ticket_attachments WHERE id = $1 AND ticket_id = $2",
+            attachment_id, ticket_id)
+        if row is None:
+            raise not_found("attachment not found")
+        storage_key = row["storage_key"]
+        subject, status = lock_ticket_for_mutation(tx, ticket_id)
+        reject_when_closed(status)
+        user_role = tx.scalar("SELECT role FROM users WHERE id = $1", me.id)
+        if row["uploader_id"] != me.id and not role_tiers.is_admin(user_role):
+            raise AppError(403, "only the uploader or an admin can delete an attachment")
+        tx.execute("DELETE FROM ticket_attachments WHERE id = $1", attachment_id)
+        audit(tx, me.id, "TICKET_ATTACH_DELETE", "ticket", ticket_id,
+              {"subject": subject, "file": row["file_name"]})
+    if storage_key:
+        abs_path = Path(request.app.state.settings.upload_dir) / storage_key
+        if abs_path.exists():
+            abs_path.unlink(missing_ok=True)
+    return Response(status_code=204)
+
+
+@attachments_router.get("/{attachment_id}/download")
+def download_attachment(request: Request, me: Principal = ME,
+                        attachment_id=uuid_path("attachment_id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+                        db: Db = DB):
+    row = db.fetch_optional(
+        "SELECT file_name, storage_key, content_type, size_bytes, ticket_id FROM ticket_attachments WHERE id = $1",
+        attachment_id)
+    if row is None:
+        raise not_found("attachment not found")
+    ensure_ticket_visible(db, row["ticket_id"], me.id, me.role)
+    abs_path = Path(request.app.state.settings.upload_dir) / row["storage_key"]
+    try:
+        data = abs_path.read_bytes()
+    except OSError:
+        raise AppError(500, "stored file missing on disk") from None
+    return Response(
+        content=data,
+        headers={
+            "content-type": sanitize_content_type(row["content_type"]),
+            "content-disposition": content_disposition(row["file_name"]),
+            "content-length": str(row["size_bytes"]),
+        },
+    )
