@@ -147,7 +147,7 @@ jobs:
       - name: Backend - cargo test
         run: |
           cd backend
-          cargo test
+          cargo test -- --test-threads=1
 
   # ── Backend: clippy lints (warn-level only — warnings never fail) ───────
   # Deliberately NO `-D warnings`: the tree has pre-existing warnings and the
