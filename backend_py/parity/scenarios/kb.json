@@ -1,0 +1,24 @@
+{
+  "setup_sql": [
+    "INSERT INTO kb_articles (id, ticket_type, title, body, created_by, updated_by, created_at, updated_at) VALUES ('00000000-0000-0000-0000-0000000000b1', 'INCIDENT', 'Printer jam fix', 'Clear the tray', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+    "INSERT INTO kb_articles (id, ticket_type, title, body, created_by, updated_by, created_at, updated_at) VALUES ('00000000-0000-0000-0000-0000000000b2', 'REQUEST', 'Legacy request article', 'old body', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z')",
+    "INSERT INTO kb_articles (id, ticket_type, title, body, created_by, updated_by, created_at, updated_at) VALUES ('00000000-0000-0000-0000-0000000000b3', 'SERVICE_REQUEST', 'New request article', '100% coverage', '00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000a1', '2026-01-03T00:00:00Z', '2026-01-03T00:00:00Z')"
+  ],
+  "steps": [
+    {"name": "list unauth", "method": "GET", "path": "/api/v1/kb/articles", "expect": 401},
+    {"name": "list emp", "as": "emp", "method": "GET", "path": "/api/v1/kb/articles", "expect": 200},
+    {"name": "list pagination", "as": "emp", "method": "GET", "path": "/api/v1/kb/articles?limit=1&offset=1", "expect": 200},
+    {"name": "list type request legacy", "as": "emp", "method": "GET", "path": "/api/v1/kb/articles?ticket_type=REQUEST", "expect": 200},
+    {"name": "list type all", "as": "emp", "method": "GET", "path": "/api/v1/kb/articles?ticket_type=ALL", "expect": 200},
+    {"name": "list type empty", "as": "emp", "method": "GET", "path": "/api/v1/kb/articles?ticket_type=", "expect": 200},
+    {"name": "list type incident", "as": "agent", "method": "GET", "path": "/api/v1/kb/articles?ticket_type=incident", "expect": 200},
+    {"name": "list search", "as": "emp", "method": "GET", "path": "/api/v1/kb/articles?search=printer", "expect": 200},
+    {"name": "list search wildcard literal", "as": "emp", "method": "GET", "path": "/api/v1/kb/articles?search=100%25", "expect": 200},
+    {"name": "list search blank", "as": "emp", "method": "GET", "path": "/api/v1/kb/articles?search=%20%20", "expect": 200},
+    {"name": "list bad limit", "as": "emp", "method": "GET", "path": "/api/v1/kb/articles?limit=abc", "expect": 400},
+    {"name": "get unauth", "method": "GET", "path": "/api/v1/kb/articles/00000000-0000-0000-0000-0000000000b1", "expect": 401},
+    {"name": "get ok", "as": "emp", "method": "GET", "path": "/api/v1/kb/articles/00000000-0000-0000-0000-0000000000b1", "expect": 200},
+    {"name": "get bad id", "as": "emp", "method": "GET", "path": "/api/v1/kb/articles/nope", "expect": 400},
+    {"name": "get unknown", "as": "emp", "method": "GET", "path": "/api/v1/kb/articles/11111111-1111-1111-1111-111111111111", "expect": 404}
+  ]
+}
