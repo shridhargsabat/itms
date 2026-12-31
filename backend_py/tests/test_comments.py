@@ -345,3 +345,58 @@ def test_r4_inactive_assignee_and_prior_commenter_get_no_notification_or_email(c
         tid, requester) == 1
     # Author (seeded agent) never notifies themselves.
     assert db.scalar("SELECT COUNT(*) FROM notifications WHERE user_id = $1 AND ref_id = $2", AGENT, tid) == 0
+
+
+# ---- slice 388-434 delete_comment ----
+
+
+def _make_comment(db, tid, author=AGENT, body="seed"):
+    return db.scalar(
+        "INSERT INTO ticket_comments (ticket_id, author_id, body) VALUES ($1, $2, $3) RETURNING id",
+        tid, author, body,
+    )
+
+
+def test_closed_ticket_rejects_comment_delete(client, db, as_):
+    tid = make_ticket(db, EMP, status="CLOSED")
+    cid = _make_comment(db, tid, author=ADMIN)
+    r = client.delete(f"{_comments_url(tid)}/{cid}", headers=as_("admin"))
+    assert r.status_code == 422 and "closed" in r.json()["error"]
+    assert db.scalar("SELECT COUNT(*) FROM ticket_comments WHERE id = $1", cid) == 1
+
+
+def test_open_ticket_accepts_comment_delete_with_audit(client, db, as_):
+    tid = make_ticket(db, EMP, title="del subject")
+    cid = _make_comment(db, tid, author=ADMIN, body="x" * 100)
+    r = client.delete(f"{_comments_url(tid)}/{cid}", headers=as_("admin"))
+    assert (r.status_code, r.content) == (204, b"")
+    assert db.scalar("SELECT COUNT(*) FROM ticket_comments WHERE id = $1", cid) == 0
+    audit = db.fetch_one(
+        "SELECT diff FROM audit_logs WHERE action = 'TICKET_COMMENT_DELETE' AND target_id = $1", tid)
+    # Audit stores only the first 80 chars (chars, not bytes).
+    assert audit["diff"] == {"subject": "del subject", "body": "x" * 80}
+
+
+def test_delete_comment_permissions_and_404s(client, db, as_):
+    tid = make_ticket(db, EMP)
+    cid = _make_comment(db, tid, author=AGENT)
+    # Other employee who can see the ticket (requester) is neither author nor admin -> 403.
+    r = client.delete(f"{_comments_url(tid)}/{cid}", headers=as_("emp"))
+    assert (r.status_code, r.json()) == (403, {"error": "only the author or an admin can delete a comment"})
+    # Author (agent) can delete.
+    r = client.delete(f"{_comments_url(tid)}/{cid}", headers=as_("agent"))
+    assert r.status_code == 204
+    # Missing comment -> 404; comment on another ticket -> 404.
+    r = client.delete(f"{_comments_url(tid)}/{uuid.uuid4()}", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "comment not found"})
+    tid2 = make_ticket(db, EMP)
+    cid2 = _make_comment(db, tid2, author=AGENT)
+    r = client.delete(f"{_comments_url(tid)}/{cid2}", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "comment not found"})
+    # Bad ids + unauth + outsider visibility (404 before lookup).
+    assert client.delete(
+        f"{_comments_url(tid)}/nope", headers=as_("admin")).status_code == 422
+    assert client.delete(f"{_comments_url('nope')}/{cid2}", headers=as_("admin")).status_code == 422
+    assert client.delete(f"{_comments_url(tid)}/{cid2}").status_code == 401
+    r = client.delete(f"{_comments_url(tid2)}/{cid2}", headers=as_("other"))
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})

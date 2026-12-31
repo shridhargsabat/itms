@@ -5,7 +5,9 @@ import uuid
 import psycopg
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
+from starlette.responses import Response
 
+from itms import role_tiers
 from itms.app import Mount
 from itms.auth_ctx import ME, Principal
 from itms.db import DB, Db, Tx, jsonb
@@ -152,10 +154,10 @@ def list_comments(request: Request, me: Principal = ME,
 
 
 @router.post("/{ticket_id}/comments")
-def create_comment(me: Principal = ME,  # noqa: B008 - FastAPI Depends-in-default pattern
+def create_comment(me: Principal = ME,
                    ticket_id=uuid_path("ticket_id"),  # noqa: B008 - FastAPI Depends-in-default pattern
                    body: CreateCommentRequest = json_body(CreateCommentRequest),  # noqa: B008 - FastAPI Depends-in-default pattern
-                   db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+                   db: Db = DB):
     ensure_ticket_visible(db, ticket_id, me.id, me.role)
     body_text = body.body.strip()
     if not body_text:
@@ -211,3 +213,26 @@ def create_comment(me: Principal = ME,  # noqa: B008 - FastAPI Depends-in-defaul
     for uid in recipients:
         notify(db, uid, "TICKET_COMMENT", f"New comment on {subject}", body_text, "ticket", ticket_id)
     return JsonOut(project(TicketComment, row), 201)
+
+
+@router.delete("/{ticket_id}/comments/{comment_id}")
+def delete_comment(me: Principal = ME,
+                   ticket_id=uuid_path("ticket_id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+                   comment_id=uuid_path("comment_id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+                   db: Db = DB):
+    ensure_ticket_visible(db, ticket_id, me.id, me.role)
+    with db.begin() as tx:
+        row = tx.fetch_optional(
+            "SELECT body, author_id FROM ticket_comments WHERE id = $1 AND ticket_id = $2",
+            comment_id, ticket_id)
+        if row is None:
+            raise not_found("comment not found")
+        subject, status = lock_ticket_for_mutation(tx, ticket_id)
+        reject_when_closed(status)
+        user_role = tx.scalar("SELECT role FROM users WHERE id = $1", me.id)
+        if row["author_id"] != me.id and not role_tiers.is_admin(user_role):
+            raise AppError(403, "only the author or an admin can delete a comment")
+        tx.execute("DELETE FROM ticket_comments WHERE id = $1", comment_id)
+        audit(tx, me.id, "TICKET_COMMENT_DELETE", "ticket", ticket_id,
+              {"subject": subject, "body": row["body"][:80]})
+    return Response(status_code=204)
