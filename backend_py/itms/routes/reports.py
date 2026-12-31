@@ -220,9 +220,9 @@ def run_report(db: Db, id: str, days: int):
     if id == "team-performance":
         return team_performance(db, days)
     if id == "problem-types":
-        return problem_types(db, days)  # noqa: F821
+        return problem_types(db, days)
     if id == "asset-register":
-        return asset_register(db)  # noqa: F821
+        return asset_register(db)
     if id == "replacement-plan":
         return replacement_plan(db)  # noqa: F821
     if id == "license-usage":
@@ -315,6 +315,97 @@ def team_performance(db: Db, days: int):
             col("Typical hours to solve (median)", "number"),
             col("Solved on time", "percent"),
             col("Open now", "number"),
+        ],
+        rows,
+        summary,
+    )
+
+
+def problem_types(db: Db, days: int):
+    NORM = "CASE WHEN ticket_type = 'REQUEST' THEN 'SERVICE_REQUEST' ELSE ticket_type END"
+    norm_t = NORM.replace("ticket_type", "t.ticket_type")
+    agg = db.fetch_all(
+        f"{SOLVED_CTE} "
+        f", types AS (SELECT DISTINCT {NORM} AS tt FROM tickets), "
+        "solved_by_type AS ( "
+        f"  SELECT {NORM} AS tt, COUNT(*)::int8 AS cnt, "
+        "         percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (resolved_at - ticket_created)) / 3600.0) AS median_hours, "
+        "         (COUNT(*) FILTER (WHERE sla_due_at IS NOT NULL))::int8 AS with_sla, "
+        "         (COUNT(*) FILTER (WHERE sla_due_at IS NOT NULL AND resolved_at <= sla_due_at))::int8 AS on_time "
+        "FROM solved GROUP BY 1 "
+        ") "
+        "SELECT types.tt AS tt, "
+        f"       (SELECT COUNT(*)::int8 FROM tickets t WHERE {norm_t} = types.tt "
+        "          AND t.created_at::date >= CURRENT_DATE - ($1 - 1)) AS opened, "
+        "COALESCE(s.cnt, 0)::int8 AS solved, s.median_hours AS median_hours, "
+        "COALESCE(s.with_sla, 0)::int8 AS with_sla, COALESCE(s.on_time, 0)::int8 AS on_time, "
+        f"       (SELECT COUNT(*)::int8 FROM tickets t WHERE {norm_t} = types.tt "
+        "          AND t.status NOT IN ('RESOLVED', 'CLOSED')) AS open_now, "
+        f"       (SELECT COUNT(*)::int8 FROM tickets t WHERE {norm_t} = types.tt "
+        "          AND t.sla_due_at IS NOT NULL AND t.sla_due_at < NOW() "
+        "          AND t.status IN ('OPEN', 'IN_PROGRESS')) AS overdue_now "
+        "FROM types LEFT JOIN solved_by_type s ON s.tt = types.tt "
+        "ORDER BY opened DESC, types.tt ASC",
+        days)
+
+    rows = [
+        [r["tt"], r["opened"], r["solved"], median_cell(r["median_hours"]), r["open_now"], r["overdue_now"]]
+        for r in agg
+    ]
+    total_opened = sum(r["opened"] for r in agg)
+    if total_opened == 0:
+        summary = "No tickets were opened in this period."
+    else:
+        summary = f"{agg[0]['tt']} is the most common, with {agg[0]['opened']} of {total_opened} new tickets."
+    return (
+        [
+            col("Type", "text"),
+            col("Opened", "number"),
+            col("Solved", "number"),
+            col("Typical hours to solve (median)", "number"),
+            col("Open now", "number"),
+            col("Overdue now", "number"),
+        ],
+        rows,
+        summary,
+    )
+
+
+def asset_register(db: Db):
+    rows_data = db.fetch_all(
+        "SELECT a.asset_tag AS asset_tag, a.category AS category, a.name AS name, "
+        "a.serial_number AS serial_number, u.name AS owner, a.status AS status, "
+        "a.purchase_date AS purchase_date, a.unit_cost::double precision AS unit_cost, "
+        "a.warranty_expiry AS warranty_expiry "
+        "FROM assets a LEFT JOIN users u ON u.id = a.assigned_to_user_id "
+        "ORDER BY a.asset_tag ASC")
+    total_cost = sum(r["unit_cost"] for r in rows_data if r["unit_cost"] is not None)
+    rows = [
+        [
+            r["asset_tag"],
+            r["category"],
+            r["name"],
+            r["serial_number"],
+            r["owner"],
+            r["status"],
+            date_cell(r["purchase_date"]),
+            opt_money(r["unit_cost"]),
+            date_cell(r["warranty_expiry"]),
+        ]
+        for r in rows_data
+    ]
+    summary = f"{plural(len(rows), 'device', 'devices')} bought for {money_str(total_cost)}, including retired ones."
+    return (
+        [
+            col("Tag", "text"),
+            col("Category", "text"),
+            col("Name", "text"),
+            col("Serial", "text"),
+            col("Assigned to", "text"),
+            col("Status", "text"),
+            col("Bought", "date"),
+            col("Price", "money"),
+            col("Cover ends", "date"),
         ],
         rows,
         summary,

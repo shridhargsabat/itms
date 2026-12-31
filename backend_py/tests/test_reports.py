@@ -6,6 +6,7 @@ fresh identities keep the assertions absolute).
 """
 
 import hashlib
+import itertools
 import uuid
 
 from itms.db import jsonb
@@ -159,6 +160,23 @@ def test_b3_reports_suite_rules(client, db, as_):
     emp_name = f"B3 Emp {marker}"
     employee = mk_user(emp_name, f"b3-emp-{marker}@example.com", "EMPLOYEE")
 
+    # ── baselines for global-count reports measured before seeding.
+    base_problems = _b3_call(client, as_, "problem-types", "28")
+    base_change = next(
+        (r for r in base_problems["rows"] if r[0] == "CHANGE"),
+        ["CHANGE", 0, 0, None, 0, 0])
+    # Baseline CHANGE solved-event hours (shared scratch DB carries
+    # other suites' rows): the seeded 8h/16h median assertion merges
+    # these with the seed hours instead of assuming an empty bucket.
+    base_change_hours = [r["h"] for r in db.fetch_all(
+        "SELECT (EXTRACT(EPOCH FROM (a.created_at - t.created_at)) / 3600.0)::double precision AS h "
+        "FROM audit_logs a JOIN tickets t ON t.id = a.target_id "
+        "WHERE a.action = 'TICKET_STATUS' AND a.target_type = 'ticket' "
+        "  AND (a.diff->>'to' = 'RESOLVED' "
+        "       OR (a.diff->>'to' = 'CLOSED' AND a.diff->>'from' IS DISTINCT FROM 'RESOLVED')) "
+        "  AND a.created_at::date >= CURRENT_DATE - 27 "
+        "  AND CASE WHEN t.ticket_type = 'REQUEST' THEN 'SERVICE_REQUEST' ELSE t.ticket_type END = 'CHANGE'")]
+
     # ── tickets (CHANGE): t1 on-time 8h, t2 late 16h (+RESOLVED→CLOSED
     # decoy audit), t3 open+overdue, t4 old solved decoy (40d out).
     ticket_ids = []
@@ -214,6 +232,69 @@ def test_b3_reports_suite_rules(client, db, as_):
     assert tp7["generated_for"] in (
         f"Last 7 days, up to {_day_first(0)}", f"Last 7 days, up to {_day_first(1)}"), tp7["generated_for"]
 
+    # ══ problem-types ══
+    pt = _b3_call(client, as_, "problem-types", "28")
+    assert pt["group"] == "Tickets"
+    assert pt["dated"] is True
+    change = _b3_find(pt, 0, "CHANGE")
+    assert change[1] - (base_change[1] or 0) == 3, "opened +3"
+    assert change[2] - (base_change[2] or 0) == 2, "solved +2"
+    # Expected median = median(baseline CHANGE hours + seeded ~8h/~16h);
+    # seed hours are NOW()-relative so allow ±1h slack on the rounding.
+    merged_hours = sorted([*base_change_hours, 8.0, 16.0])
+    n = len(merged_hours)
+    expected_median = (merged_hours[n // 2] if n % 2 == 1
+                       else (merged_hours[n // 2 - 1] + merged_hours[n // 2]) / 2.0)
+    got_median = change[3]
+    assert got_median is not None and abs(got_median - expected_median) <= 1.0, \
+        f"median {got_median} vs expected {expected_median} (baseline {len(base_change_hours)}h + seeds 8h/16h)"
+    assert change[4] - (base_change[4] or 0) == 1, "open now +1"
+    assert change[5] - (base_change[5] or 0) == 1, "overdue now +1"
+    assert "new tickets." in pt["summary"], pt["summary"]
+    # Dated reports sort by Opened desc (first row has max opened).
+    opened_vals = [r[1] for r in pt["rows"]]
+    assert all(a >= b for a, b in itertools.pairwise(opened_vals)), f"opened desc: {opened_vals}"
+
+    # ── assets
+    tag1 = f"B3REG{marker}A"
+    tag2 = f"B3REG{marker}B"
+    tag3 = f"B3REG{marker}C"
+    asset_name = f"B3 Reg Asset {marker}"
+    db.execute(
+        "INSERT INTO assets (asset_tag, name, category, serial_number, status, assigned_to_user_id, "
+        "purchase_date, unit_cost, warranty_expiry, expected_eol) "
+        "VALUES ($1, $2, 'LAPTOP', $3, 'ASSIGNED', $4, '2024-01-15', 1200, CURRENT_DATE + 200, "
+        "CURRENT_DATE + INTERVAL '6 months')",
+        tag1, asset_name, f"B3SN{marker}A", employee)
+    db.execute(
+        "INSERT INTO assets (asset_tag, name, category, serial_number, status, expected_eol) "
+        "VALUES ($1, $2, 'MONITOR', $3, 'RETIRED', CURRENT_DATE + INTERVAL '1 month')",
+        tag2, f"B3 Ret Asset {marker}", f"B3SN{marker}B")
+    db.execute(
+        "INSERT INTO assets (asset_tag, name, category, serial_number, status, warranty_expiry, expected_eol) "
+        "VALUES ($1, $2, 'LAPTOP', $3, 'IN_STOCK', CURRENT_DATE - 10, CURRENT_DATE + INTERVAL '13 months')",
+        tag3, f"B3 Far Asset {marker}", f"B3SN{marker}C")
+
+    # ══ asset-register ══
+    ar = _b3_call(client, as_, "asset-register")
+    assert ar["group"] == "Devices"
+    assert ar["dated"] is False
+    assert ar["generated_for"] in (f"As of {_day_first(0)}", f"As of {_day_first(1)}"), ar["generated_for"]
+    a1 = _b3_find(ar, 0, tag1)
+    assert a1[1] == "LAPTOP"
+    assert a1[2] == asset_name
+    assert a1[4] == emp_name
+    assert a1[5] == "ASSIGNED"
+    assert a1[6] == "2024-01-15"
+    assert a1[7] == 1200.0
+    assert isinstance(a1[8], str) and len(a1[8]) == 10, f"cover ends date: {a1!r}"
+    a2 = _b3_find(ar, 0, tag2)
+    assert a2[4] is None, "unassigned stays null"
+    assert a2[6] is None, "bought null stays null"
+    assert a2[7] is None, "price null stays null"
+    assert a2[8] is None, "cover null stays null"
+    assert "including retired ones." in ar["summary"], ar["summary"]
+
     # ── cleanup (marker-scoped)
     db.execute("DELETE FROM audit_logs WHERE target_id IN "
                "(SELECT id FROM tickets WHERE ticket_number LIKE $1)", f"%{marker}%")
@@ -223,3 +304,24 @@ def test_b3_reports_suite_rules(client, db, as_):
     db.execute("DELETE FROM assets WHERE asset_tag LIKE $1", f"%{marker}%")
     db.execute("DELETE FROM discovered_apps WHERE name LIKE $1", f"%{marker}%")
     db.execute("DELETE FROM users WHERE email LIKE $1", f"%{marker}%")
+
+
+def test_b3_router_gates_401_403_200_404_422(client, db, as_):
+    # Router gates through HTTP: unauth 401, employee 403, staff 200 on a
+    # suite report; staff unknown id 404; staff bad days 422.
+    path = f"{URL}/asset-register"
+    r = client.get(path)
+    assert r.status_code == 401, "unauth"
+    r = client.get(path, headers=as_("emp"))
+    assert r.status_code == 403, "employee"
+    r = client.get(path, headers=as_("agent"))
+    assert r.status_code == 200, "staff"
+    body = r.json()
+    assert body["id"] == "asset-register"
+    assert body["group"] == "Devices"
+    assert body["dated"] is False
+    assert isinstance(body["columns"], list) and isinstance(body["rows"], list)
+    r = client.get(f"{URL}/nope", headers=as_("agent"))
+    assert r.status_code == 404, "staff unknown id"
+    r = client.get(f"{URL}/team-performance", headers=as_("agent"), params={"days": "99"})
+    assert r.status_code == 422, "staff bad days"
