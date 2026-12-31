@@ -57,3 +57,49 @@ def test_location_assets_not_found_and_bad_id(client, as_):
     r = client.get(f"{URL}/{uuid.uuid4()}/assets", headers=as_("emp"))
     assert (r.status_code, r.json()) == (404, {"error": "location not found"})
     assert client.get(f"{URL}/nope/assets", headers=as_("emp")).status_code == 400
+
+
+def test_location_mutations_write_attributed_audit_rows(client, db, as_):
+    admin_id = db.scalar("SELECT id FROM users WHERE email = 'admin@parity.example'")
+    site = _site()
+    created = client.post(URL, headers=as_("admin"), json={"site": site, "building": "B1"}).json()
+    r = client.put(f"{URL}/{created['id']}", headers=as_("admin"), json={"site": site, "building": "B1", "room": "R2"})
+    assert r.status_code == 200 and r.json()["room"] == "R2"
+    assert client.delete(f"{URL}/{created['id']}", headers=as_("admin")).status_code == 204
+    for action in ("LOCATION_CREATED", "LOCATION_UPDATED", "LOCATION_DELETED"):
+        row = db.fetch_one(
+            "SELECT actor_id FROM audit_logs WHERE target_id = $1 AND action = $2 ORDER BY created_at DESC LIMIT 1",
+            uuid.UUID(created["id"]), action)
+        assert row["actor_id"] == admin_id, action
+
+
+def test_update_gates_and_conflicts(client, as_):
+    site = _site()
+    made = client.post(URL, headers=as_("admin"), json={"site": site}).json()
+    other = client.post(URL, headers=as_("admin"), json={"site": _site()}).json()
+    r = client.put(f"{URL}/{made['id']}", headers=as_("emp"), json={"site": "Z"})
+    assert (r.status_code, r.json()) == (403, {"error": "admin only"})
+    assert client.put(f"{URL}/nope", headers=as_("admin"), json={"site": "Z"}).status_code == 400
+    r = client.put(f"{URL}/{uuid.uuid4()}", headers=as_("admin"), json={"site": "Z"})
+    assert (r.status_code, r.json()) == (404, {"error": "location not found"})
+    r = client.put(f"{URL}/{made['id']}", headers=as_("admin"), json={})
+    assert r.status_code == 422
+    r = client.put(f"{URL}/{other['id']}", headers=as_("admin"), json={"site": site})
+    assert (r.status_code, r.json()) == (409, {"error": "location already exists"})
+
+
+def test_delete_blocked_while_assets_reference_it(client, db, as_):
+    site = _site()
+    made = client.post(URL, headers=as_("admin"), json={"site": site}).json()
+    db.execute(
+        "INSERT INTO assets (asset_tag, name, category, serial_number, location_id) VALUES ($1, $2, 'LAPTOP', $3, $4)",
+        f"AST-{site}", "Thing", f"SN-{site}", uuid.UUID(made["id"]))
+    r = client.delete(f"{URL}/{made['id']}", headers=as_("emp"))
+    assert (r.status_code, r.json()) == (403, {"error": "admin only"})
+    r = client.delete(f"{URL}/{made['id']}", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (409, {"error": "location still has assets — move them first"})
+    db.execute("DELETE FROM assets WHERE location_id = $1", uuid.UUID(made["id"]))
+    assert client.delete(f"{URL}/{made['id']}", headers=as_("admin")).status_code == 204
+    r = client.delete(f"{URL}/{made['id']}", headers=as_("admin"))
+    assert (r.status_code, r.json()) == (404, {"error": "location not found"})
+    assert client.delete(f"{URL}/nope", headers=as_("admin")).status_code == 400

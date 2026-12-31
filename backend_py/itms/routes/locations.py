@@ -1,6 +1,7 @@
-"""Port of backend/src/routes/locations.rs (slices 17-146)."""
+"""Port of backend/src/routes/locations.rs (slices 17-146, 148-240)."""
 import psycopg
 from fastapi import APIRouter
+from starlette.responses import Response
 
 from itms import role_tiers
 from itms.app import Mount
@@ -10,7 +11,7 @@ from itms.errors import AppError, not_found
 from itms.models.rows import Asset, Location, LocationWithCount
 from itms.shared.asset_sql import ASSET_SELECT
 from itms.util import audit, escape_like
-from itms.wire import In, JsonOut, plain_uuid_path, project, json_body
+from itms.wire import In, JsonOut, json_body, plain_uuid_path, project
 
 router = APIRouter()
 MOUNTS = [Mount("/locations", router)]
@@ -83,3 +84,35 @@ def create_location(me: Principal = ME, body: LocationInput = json_body(Location
         raise
     audit(db, me.id, "LOCATION_CREATED", "location", row["id"], _audit_diff(row))
     return JsonOut(project(Location, row), 201)
+
+
+@router.put("/{id}")
+def update_location(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008 - FastAPI Depends-in-default pattern
+                    body: LocationInput = json_body(LocationInput), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    require_admin(me.role)
+    site, building, floor, room = normalize_input(body)
+    try:
+        row = db.fetch_optional(
+            f"UPDATE locations SET site = $2, building = $3, floor = $4, room = $5 WHERE id = $1 RETURNING {LOC_COLS}",
+            id, site, building, floor, room)
+    except psycopg.errors.IntegrityError as e:
+        if e.diag.constraint_name:
+            raise AppError(409, "location already exists") from None
+        raise
+    if row is None:
+        raise not_found("location not found")
+    audit(db, me.id, "LOCATION_UPDATED", "location", row["id"], _audit_diff(row))
+    return JsonOut(project(Location, row))
+
+
+@router.delete("/{id}")
+def delete_location(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    require_admin(me.role)
+    if db.scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE location_id = $1)", id):
+        raise AppError(409, "location still has assets — move them first")
+    existing = db.fetch_optional(f"SELECT {LOC_COLS} FROM locations WHERE id = $1", id)
+    if db.execute("DELETE FROM locations WHERE id = $1", id) == 0:
+        raise not_found("location not found")
+    audit(db, me.id, "LOCATION_DELETED", "location", id,
+          _audit_diff(existing) if existing is not None else {})
+    return Response(status_code=204)

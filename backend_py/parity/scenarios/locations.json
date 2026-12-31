@@ -1,4 +1,8 @@
 {
+  "setup_sql": [
+    "INSERT INTO locations (id, site, building, floor, room) VALUES ('22222222-2222-2222-2222-222222222222', 'PARITY-SEED', 'SB', '', '')",
+    "INSERT INTO assets (asset_tag, name, category, serial_number, location_id) VALUES ('PARITY-AST-1', 'Seed asset', 'LAPTOP', 'PARITY-SN-1', '22222222-2222-2222-2222-222222222222')"
+  ],
   "steps": [
     {"name": "list unauth", "method": "GET", "path": "/api/v1/locations", "expect": 401},
     {"name": "list emp", "as": "emp", "method": "GET", "path": "/api/v1/locations", "expect": 200},
@@ -19,6 +23,24 @@
     {"name": "assets ok", "as": "emp", "method": "GET", "path": "/api/v1/locations/{{id}}/assets", "expect": 200},
     {"name": "assets bad id", "as": "emp", "method": "GET", "path": "/api/v1/locations/nope/assets", "expect": 400},
     {"name": "assets unknown", "as": "emp", "method": "GET", "path": "/api/v1/locations/11111111-1111-1111-1111-111111111111/assets", "expect": 404},
+    {"name": "seed assets", "as": "emp", "method": "GET", "path": "/api/v1/locations/22222222-2222-2222-2222-222222222222/assets", "expect": 200},
+    {"name": "update unauth", "method": "PUT", "path": "/api/v1/locations/{{id}}", "json": {"site": "X"}, "expect": 401},
+    {"name": "update emp", "as": "emp", "method": "PUT", "path": "/api/v1/locations/{{id}}", "json": {"site": "X"}, "expect": 403},
+    {"name": "update malformed", "as": "admin", "method": "PUT", "path": "/api/v1/locations/{{id}}", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 400},
+    {"name": "update no content-type", "as": "admin", "method": "PUT", "path": "/api/v1/locations/{{id}}", "raw": "{}", "expect": 415},
+    {"name": "update bad id", "as": "admin", "method": "PUT", "path": "/api/v1/locations/nope", "json": {"site": "X"}, "expect": 400},
+    {"name": "update unknown", "as": "admin", "method": "PUT", "path": "/api/v1/locations/11111111-1111-1111-1111-111111111111", "json": {"site": "X"}, "expect": 404},
+    {"name": "update blank", "as": "admin", "method": "PUT", "path": "/api/v1/locations/{{id}}", "json": {}, "expect": 422},
+    {"name": "update ok", "as": "admin", "method": "PUT", "path": "/api/v1/locations/{{id}}", "json": {"site": "PARITY-HQ", "building": "B1", "room": "R2"}, "expect": 200},
+    {"name": "create second", "as": "admin", "method": "POST", "path": "/api/v1/locations", "json": {"site": "PARITY-ANNEX"}, "save": {"id2": "id"}, "expect": 201},
+    {"name": "update duplicate", "as": "admin", "method": "PUT", "path": "/api/v1/locations/{{id2}}", "json": {"site": "PARITY-HQ", "building": "B1", "room": "R2"}, "expect": 409},
+    {"name": "delete unauth", "method": "DELETE", "path": "/api/v1/locations/{{id}}", "expect": 401},
+    {"name": "delete emp", "as": "emp", "method": "DELETE", "path": "/api/v1/locations/{{id}}", "expect": 403},
+    {"name": "delete bad id", "as": "admin", "method": "DELETE", "path": "/api/v1/locations/nope", "expect": 400},
+    {"name": "delete unknown", "as": "admin", "method": "DELETE", "path": "/api/v1/locations/11111111-1111-1111-1111-111111111111", "expect": 404},
+    {"name": "delete blocked", "as": "admin", "method": "DELETE", "path": "/api/v1/locations/22222222-2222-2222-2222-222222222222", "expect": 409},
+    {"name": "delete ok", "as": "admin", "method": "DELETE", "path": "/api/v1/locations/{{id}}", "expect": 204},
+    {"name": "delete again", "as": "admin", "method": "DELETE", "path": "/api/v1/locations/{{id}}", "expect": 404},
     {"name": "wrong method", "as": "admin", "method": "PUT", "path": "/api/v1/locations", "json": {}, "expect": 405}
   ]
 }
