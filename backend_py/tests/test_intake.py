@@ -10,13 +10,16 @@ import uuid
 
 import pytest
 
+from itms.db import jsonb
 from itms.errors import AppError
 from itms.limits import Attempts
 from itms.routes.intake import (
     EmailIntakeInput,
     clean_subject,
+    create_intake_ticket,
     duplicate_response,
     extract_ticket_number,
+    is_ticket_participant,
     normalize_thread_key,
     resolve_or_create_sender,
     truncate_with_marker,
@@ -202,3 +205,80 @@ def test_duplicate_response_shape(db):
         assert try_insert_ingest(tx, body, None, email, "TICKET")
     assert duplicate_response(db, mid) == {"duplicate": True, "kind": "TICKET"}
     assert duplicate_response(db, f"missing-{uuid.uuid4().hex}") == {"duplicate": True}
+
+
+# ---- slice 447-545: shared new-ticket insert + participant scope (DB) ----
+
+
+def _make_ticket(db, requester, number=None, **cols):
+    number = number or f"INC-9{uuid.uuid4().int % 10**9:09d}"
+    cols.setdefault("title", "t")
+    cols.setdefault("description", "d")
+    sql_cols = ["ticket_number", *cols.keys(), "requester_id"]
+    sql_vals = [number, *cols.values(), requester]
+    placeholders = ", ".join(f"${i + 1}" for i in range(len(sql_cols)))
+    tid = db.scalar(
+        f"INSERT INTO tickets ({', '.join(sql_cols)}) VALUES ({placeholders}) RETURNING id",
+        *sql_vals)
+    return tid, number
+
+
+def test_create_intake_ticket_allocates_claims_and_audits(db):
+    email = _unique_email("createticket")
+    requester = _create_user(db, email, True)
+    mid = f"create-{uuid.uuid4().hex}"
+    body = _input(from_email=email, message_id=mid, subject="printer down", body="help")
+    with db.begin() as tx:
+        claimed = create_intake_ticket(tx, requester, "printer down", "help", body, email, None)
+    assert claimed is not None
+    tid, number = claimed
+    assert number.startswith("INC-") and len(number) >= 8
+    row = db.fetch_one(
+        "SELECT ticket_type, priority, status, source, sla_due_at FROM tickets WHERE id = $1", tid)
+    assert row["ticket_type"] == "INCIDENT" and row["priority"] == "MEDIUM"
+    assert row["status"] == "OPEN" and row["source"] == "EMAIL" and row["sla_due_at"] is not None
+    ingest = db.fetch_one(
+        "SELECT kind, ticket_id, body FROM email_ingest WHERE message_id = $1", mid)
+    assert ingest == {"kind": "TICKET", "ticket_id": tid, "body": "help"}
+    diff = db.scalar(
+        "SELECT diff FROM audit_logs WHERE action = 'TICKET_EMAIL_INTAKE' AND target_id = $1", tid)
+    assert diff == {"message_id": mid, "from": email, "number": number}
+    # quarantined variant carries the quarantine diff keys
+    mid2 = f"createq-{uuid.uuid4().hex}"
+    body2 = _input(from_email=email, message_id=mid2, subject="s", body="b")
+    with db.begin() as tx:
+        claimed2 = create_intake_ticket(tx, requester, "q title", "b", body2, email, "INC-0042")
+    diff2 = db.scalar(
+        "SELECT diff FROM audit_logs WHERE action = 'TICKET_EMAIL_INTAKE' AND target_id = $1",
+        claimed2[0])
+    assert diff2["quarantined_from"] == "INC-0042"
+    assert diff2["quarantine_reason"] == "sender is not a participant of the cited ticket/request"
+
+
+def test_create_intake_ticket_lost_claim_returns_none(db):
+    email = _unique_email("createlost")
+    requester = _create_user(db, email, True)
+    mid = f"lost-{uuid.uuid4().hex}"
+    body = _input(from_email=email, message_id=mid, subject="s", body="b")
+    with pytest.raises(_Rollback), db.begin() as tx:
+        assert try_insert_ingest(tx, body, None, email, "TICKET")  # concurrent winner
+        assert create_intake_ticket(tx, requester, "t", "b", body, email, None) is None
+        raise _Rollback
+
+
+def test_is_ticket_participant_scope(db):
+    requester = _create_user(db, _unique_email("partreq"), True)
+    assignee = _create_user(db, _unique_email("partasg"), True)
+    commenter = _create_user(db, _unique_email("partcom"), True)
+    mentioned = _create_user(db, _unique_email("partmen"), True)
+    outsider = _create_user(db, _unique_email("partout"), True)
+    tid, _ = _make_ticket(db, requester, assignee_id=assignee)
+    db.execute(
+        "INSERT INTO ticket_comments (ticket_id, author_id, body, mentions) VALUES ($1, $2, $3, $4)",
+        tid, commenter, "seed", jsonb([str(mentioned)]))
+    with db.begin() as tx:
+        assert is_ticket_participant(tx, tid, requester)
+        assert is_ticket_participant(tx, tid, assignee)
+        assert is_ticket_participant(tx, tid, commenter)
+        assert is_ticket_participant(tx, tid, mentioned)
+        assert not is_ticket_participant(tx, tid, outsider)

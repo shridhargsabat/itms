@@ -19,9 +19,11 @@ import uuid
 from fastapi import APIRouter
 
 from itms.app import Mount
-from itms.db import Db, Tx
+from itms.db import Db, Sql, Tx
 from itms.errors import AppError
 from itms.security import hash_password
+from itms.shared import sla_rules
+from itms.shared.ticket_rules import push_ticket_visibility_scope
 from itms.util import audit
 from itms.wire import In
 
@@ -230,3 +232,60 @@ def duplicate_response(db: Db, message_id: str) -> dict:
     if kind is not None:
         return {"duplicate": True, "kind": kind}
     return {"duplicate": True}
+
+
+def create_intake_ticket(tx: Tx, requester: uuid.UUID, title: str, description: str,
+                         body: EmailIntakeInput, from_email: str,
+                         quarantined_from: str | None) -> tuple[uuid.UUID, str] | None:
+    """Shared new-ticket insert for the intake paths (genuinely-new mail AND
+    quarantined replies): number alloc + ticket + SLA + ingest row + audit.
+    ``quarantined_from`` carries the cited reference when this ticket is a
+    TBE-15 quarantine (else None). Runs inside the caller's transaction.
+    Returns None when a concurrent delivery claimed the Message-ID first
+    (R2-BE-06) — the caller rolls back and reports duplicate:true."""
+    # NOTE: inside the tx, number races use ON CONFLICT DO NOTHING + retry (a
+    # unique-violation *error* would poison the whole tx).
+    for attempt in range(10):
+        next_num = tx.scalar(
+            "SELECT COALESCE(MAX((substring(ticket_number FROM '([0-9]+)$'))::bigint), COUNT(*)) + 1 FROM tickets")
+        ticket_number = f"INC-{next_num + attempt:04d}"
+        row = tx.fetch_optional(
+            "INSERT INTO tickets (ticket_number, title, description, ticket_type, priority, status, "
+            "source, requester_id, assignee_id, asset_id) "
+            "VALUES ($1, $2, $3, 'INCIDENT', 'MEDIUM', 'OPEN', 'EMAIL', $4, NULL, NULL) "
+            "ON CONFLICT (ticket_number) DO NOTHING "
+            "RETURNING id, ticket_number, title, description, ticket_type, priority, status, source, "
+            "requester_id, assignee_id, asset_id, created_at, updated_at, "
+            "NULL::timestamptz AS sla_due_at, NULL::timestamptz AS sla_escalated_at, "
+            "NULL::text AS requester_name, NULL::text AS assignee_name, "
+            "NULL::text AS asset_tag, NULL::text AS asset_name",
+            ticket_number, title, description, requester)
+        if row is None:
+            log.warning("intake: ticket number %s collided, retrying", ticket_number)
+            continue
+        sla_rules.set_sla_due(tx, row["id"], row["priority"], "OPEN", row["created_at"], False)
+        # R2-BE-06 (#139): Message-ID claim — a lost race returns None and the
+        # caller rolls back (no 23505, tx stays usable).
+        if not try_insert_ingest(tx, body, row["id"], from_email, "TICKET"):
+            return None
+        diff = {"message_id": body.message_id, "from": from_email, "number": ticket_number}
+        if quarantined_from is not None:
+            diff["quarantined_from"] = quarantined_from
+            diff["quarantine_reason"] = "sender is not a participant of the cited ticket/request"
+        audit(tx, requester, "TICKET_EMAIL_INTAKE", "ticket", row["id"], diff)
+        return row["id"], ticket_number
+    raise AppError(500, "could not allocate a unique ticket number")
+
+
+def is_ticket_participant(tx: Tx, ticket_id: uuid.UUID, sender: uuid.UUID) -> bool:
+    """TBE-15: is the sender allowed to append to this ticket? Requester,
+    assignee, a prior commenter, or a user mentioned in a comment — the same
+    visibility scope as the portal (R4-BE-01 #315, GL-TKT-BE-02 #336) via the
+    shared ``push_ticket_visibility_scope`` helper, so the two predicates
+    can't drift. Anyone else is quarantined."""
+    q = Sql("SELECT EXISTS(SELECT 1 FROM tickets t WHERE t.id = ")
+    q.bind(ticket_id)
+    q.push(" AND ")
+    push_ticket_visibility_scope(q, "t", sender)
+    q.push(")")
+    return tx.scalar(q.text, *q.args)
