@@ -5,11 +5,13 @@ from fastapi import APIRouter
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from itms.app import Mount
+from itms.auth_ctx import ADMIN, ME, Principal
 from itms.db import DB, Db, Sql
 from itms.errors import AppError, not_found
+from itms.models.requests import CreateOnboardingRequest, CreateTaskInput
 from itms.models.rows import OnboardingEvent, OnboardingTask
-from itms.util import escape_like, page_params, push_pagination, total_header
-from itms.wire import JsonOut, QInt, plain_uuid_path, project, query
+from itms.util import audit, escape_like, page_params, push_pagination, total_header
+from itms.wire import JsonOut, QInt, json_body, plain_uuid_path, project, query
 
 router = APIRouter()
 MOUNTS = [Mount("/onboarding", router)]
@@ -95,3 +97,59 @@ def get_event(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008 - FastAPI De
         " WHERE t.event_id = $1 ORDER BY t.created_at ASC", id)
     return JsonOut({"event": project(OnboardingEvent, row),
                     "tasks": [project(OnboardingTask, t) for t in tasks]})
+
+
+TASK_CATEGORIES = ("ASSET", "LICENSE", "ACCESS", "RETURN", "DATA_WIPE", "OTHER")
+
+
+def default_checklist(event_type: str, due):
+    items = ([("Assign laptop/desktop from stock", "ASSET"),
+              ("Create / verify email account", "ACCESS"),
+              ("Grant shared drive & app access", "ACCESS"),
+              ("Issue ID card & desk setup", "OTHER")]
+             if event_type == "ONBOARDING" else
+             [("Collect company assets", "RETURN"),
+              ("Revoke email & app access", "ACCESS"),
+              ("Data wipe on returned devices", "DATA_WIPE"),
+              ("Exit clearance sign-off", "OTHER")])
+    return [CreateTaskInput(title=t, category=c, due_date=due) for t, c in items]
+
+
+@router.post("", dependencies=[ADMIN])
+def create_event(me: Principal = ME, body: CreateOnboardingRequest = json_body(CreateOnboardingRequest),
+                 db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    if body.event_type not in ("ONBOARDING", "OFFBOARDING"):
+        raise AppError(400, "event_type must be ONBOARDING or OFFBOARDING")
+    name, email = body.person_name.strip(), body.person_email.strip()
+    if not name or not email:
+        raise AppError(400, "person_name and person_email are required")
+    tasks = body.tasks if body.tasks else default_checklist(body.event_type, body.start_date)
+    # Validate every task BEFORE any write (B4 FK-existence parity -> 422).
+    for t in tasks:
+        if not t.title.strip():
+            raise AppError(400, "task titles cannot be empty")
+        if t.category.strip().upper() not in TASK_CATEGORIES:
+            raise AppError(400, "invalid task category")
+        if t.asset_id is not None and not db.scalar(
+                "SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)", t.asset_id):
+            raise AppError(422, "invalid asset_id")
+        if t.license_id is not None and not db.scalar(
+                "SELECT EXISTS(SELECT 1 FROM licenses WHERE id = $1)", t.license_id):
+            raise AppError(422, "invalid license_id")
+    with db.begin() as tx:
+        row = tx.fetch_one(
+            f"INSERT INTO onboarding_events (event_type, person_name, person_email, start_date, notes, created_by)"
+            f" VALUES ($1, $2, $3, $4, $5, $6) RETURNING {EVENT_COLS},"
+            " 0::bigint AS total_tasks, 0::bigint AS done_tasks, 0::bigint AS overdue_tasks",
+            body.event_type, name, email, body.start_date, body.notes, me.id)
+        for t in tasks:
+            tx.execute(
+                "INSERT INTO onboarding_tasks (event_id, title, category, due_date, asset_id, license_id, note)"
+                " VALUES ($1, $2, $3, $4, $5, $6, $7)",
+                row["id"], t.title.strip(), t.category.strip().upper(),
+                t.due_date, t.asset_id, t.license_id, t.note)
+        row["total_tasks"], row["done_tasks"], row["overdue_tasks"] = task_counts(tx, row["id"])
+        audit(tx, me.id, "ONBOARDING_CREATE", "onboarding_event", row["id"],
+              {"event_type": body.event_type, "person": f"{name} <{email}>", "tasks": len(tasks)})
+    return JsonOut(project(OnboardingEvent, row), 201)
+

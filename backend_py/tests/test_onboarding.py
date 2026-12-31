@@ -81,3 +81,86 @@ def test_get_event_returns_event_and_tasks(client, db, as_):
     assert body["event"]["id"] == str(ev) and body["event"]["total_tasks"] == 1
     assert [t["title"] for t in body["tasks"]] == ["first task"]
     assert body["tasks"][0]["asset_tag"] is None
+
+
+# ── create ────────────────────────────────────────────────────────────────
+
+
+def _create(client, as_, **kw):
+    body = {"event_type": "ONBOARDING", "person_name": "New Joiner",
+            "person_email": "joiner@parity.example"}
+    body.update(kw)
+    return client.post(URL, headers=as_("admin"), json=body)
+
+
+def test_create_validations_and_gates(client, db, as_):
+    assert client.post(URL, json={}).status_code == 401
+    r = client.post(URL, headers=as_("emp"), json={"event_type": "ONBOARDING",
+                                                   "person_name": "A", "person_email": "a@b.c"})
+    assert r.status_code == 403  # ADMIN-only
+    r = client.post(URL, content="{",
+                    headers={**as_("emp"), "content-type": "application/json"})
+    assert r.status_code == 403  # gate before body parse
+
+    r = _create(client, as_, event_type="X")
+    assert (r.status_code, r.json()) == (400, {"error": "event_type must be ONBOARDING or OFFBOARDING"})
+    r = _create(client, as_, person_name="  ")
+    assert (r.status_code, r.json()) == (400, {"error": "person_name and person_email are required"})
+    r = _create(client, as_, person_email="")
+    assert (r.status_code, r.json()) == (400, {"error": "person_name and person_email are required"})
+    r = _create(client, as_, tasks=[{"title": "  ", "category": "ACCESS"}])
+    assert (r.status_code, r.json()) == (400, {"error": "task titles cannot be empty"})
+    r = _create(client, as_, tasks=[{"title": "T", "category": "NOPE"}])
+    assert (r.status_code, r.json()) == (400, {"error": "invalid task category"})
+    r = _create(client, as_, tasks=[{"title": "T", "category": "ACCESS", "asset_id": str(uuid.uuid4())}])
+    assert (r.status_code, r.json()) == (422, {"error": "invalid asset_id"})
+    r = _create(client, as_, tasks=[{"title": "T", "category": "LICENSE", "license_id": str(uuid.uuid4())}])
+    assert (r.status_code, r.json()) == (422, {"error": "invalid license_id"})
+    # malformed JSON + missing field + no content-type (axum Json rejections)
+    r = client.post(URL, headers={**as_("admin"), "content-type": "application/json"},
+                    content="{")
+    assert r.status_code == 400
+    r = client.post(URL, headers=as_("admin"), json={"event_type": "ONBOARDING"})
+    assert r.status_code == 422
+    r = client.post(URL, headers=as_("admin"), content="{}")
+    assert r.status_code == 415
+
+
+def test_create_event_default_checklists_and_counts(client, db, as_):
+    uniq = uuid.uuid4().hex[:10]
+    r = _create(client, as_, person_name=f"def on {uniq}",
+                person_email=f"defon-{uniq}@example.com", start_date="2026-01-05")
+    assert r.status_code == 201
+    ev = r.json()
+    assert ev["total_tasks"] == 4 and ev["done_tasks"] == 0 and ev["status"] == "OPEN"
+    assert ev["created_by"] == "00000000-0000-0000-0000-0000000000a1"
+    detail = client.get(f"{URL}/{ev['id']}", headers=as_("emp")).json()
+    assert [(t["title"], t["category"], t["due_date"]) for t in detail["tasks"]] == [
+        ("Assign laptop/desktop from stock", "ASSET", "2026-01-05"),
+        ("Create / verify email account", "ACCESS", "2026-01-05"),
+        ("Grant shared drive & app access", "ACCESS", "2026-01-05"),
+        ("Issue ID card & desk setup", "OTHER", "2026-01-05"),
+    ]
+    assert db.scalar("SELECT action FROM audit_logs WHERE target_id = $1 AND action = 'ONBOARDING_CREATE'",
+                     uuid.UUID(ev["id"])) == "ONBOARDING_CREATE"
+
+    r = _create(client, as_, event_type="OFFBOARDING", person_name=f"def off {uniq}",
+                person_email=f"defoff-{uniq}@example.com", tasks=[])
+    assert r.status_code == 201  # empty list -> default checklist
+    detail = client.get(f"{URL}/{r.json()['id']}", headers=as_("emp")).json()
+    assert [(t["title"], t["category"]) for t in detail["tasks"]] == [
+        ("Collect company assets", "RETURN"),
+        ("Revoke email & app access", "ACCESS"),
+        ("Data wipe on returned devices", "DATA_WIPE"),
+        ("Exit clearance sign-off", "OTHER"),
+    ]
+
+    # custom tasks are trimmed/uppercased, past-due counts as overdue on create
+    r = _create(client, as_, person_name=f"cust {uniq}", person_email=f"cust-{uniq}@example.com",
+                tasks=[{"title": "  overdue task  ", "category": " access ", "due_date": "2000-01-01"}])
+    ev = r.json()
+    assert (ev["total_tasks"], ev["done_tasks"], ev["overdue_tasks"]) == (1, 0, 1)
+    detail = client.get(f"{URL}/{ev['id']}", headers=as_("emp")).json()
+    assert detail["tasks"][0]["title"] == "overdue task"
+    assert detail["tasks"][0]["category"] == "ACCESS"
+
