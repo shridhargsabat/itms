@@ -63,13 +63,13 @@ def mk_license_expiry(db, marker, label, seats_total=5, expiry_offset_days=None,
 def cleanup(db, marker, license_ids=()):
     pat = f"%{marker}%"
     db.execute("DELETE FROM ticket_comments WHERE ticket_id IN "
-               "(SELECT id FROM tickets WHERE ticket_number LIKE $1)", pat)
+               "(SELECT id FROM tickets WHERE ticket_number LIKE $1 OR title LIKE $1)", pat)
     db.execute("DELETE FROM notifications WHERE ref_id IN "
-               "(SELECT id FROM tickets WHERE ticket_number LIKE $1)", pat)
+               "(SELECT id FROM tickets WHERE ticket_number LIKE $1 OR title LIKE $1)", pat)
     db.execute("DELETE FROM audit_logs WHERE target_id = ANY($1::uuid[]) OR actor_id IN "
                "(SELECT id FROM users WHERE email LIKE $2)",
                list(license_ids), f"b5-%-{marker}@example.com")
-    db.execute("DELETE FROM tickets WHERE ticket_number LIKE $1", pat)
+    db.execute("DELETE FROM tickets WHERE ticket_number LIKE $1 OR title LIKE $1", pat)
     db.execute("DELETE FROM license_allocations WHERE license_id = ANY($1::uuid[])", list(license_ids))
     db.execute("DELETE FROM licenses WHERE id = ANY($1::uuid[])", list(license_ids))
     db.execute("DELETE FROM onboarding_events WHERE person_email LIKE $1", f"%{marker}@example.com")
