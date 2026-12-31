@@ -1,0 +1,180 @@
+{
+ "closed ticket reply quarantines": {
+  "body": {
+   "kind": "ticket",
+   "quarantined_from": "INC-9002",
+   "ticket_id": "<uuid:7>",
+   "ticket_number": "INC-9005"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "duplicate redelivery": {
+  "body": {
+   "duplicate": true,
+   "kind": "TICKET"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "empty subject new ticket": {
+  "body": {
+   "kind": "ticket",
+   "ticket_id": "<uuid:8>",
+   "ticket_number": "INC-9006"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "from_email required before token": {
+  "body": {
+   "error": "from_email is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "inactive sender": {
+  "body": {
+   "error": "sender account is inactive"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "malformed body": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "message_id required": {
+  "body": {
+   "error": "message_id is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "missing fields": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "missing token": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "new ticket ok": {
+  "body": {
+   "kind": "ticket",
+   "ticket_id": "<uuid:1>",
+   "ticket_number": "INC-9003"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "non-allowlisted sender": {
+  "body": {
+   "error": "sender not allowed"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "outsider reply quarantines": {
+  "body": {
+   "kind": "ticket",
+   "quarantined_from": "INC-9001",
+   "ticket_id": "<uuid:6>",
+   "ticket_number": "INC-9004"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "request reply ok": {
+  "body": {
+   "kind": "request_reply",
+   "request_id": "<uuid:4>",
+   "request_number": "REQ-2026-0001"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "subject too long": {
+  "body": {
+   "error": "subject exceeds 255 characters"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "thread key reply ok": {
+  "body": {
+   "comment_id": "<uuid:5>",
+   "kind": "reply",
+   "ticket_id": "<uuid:3>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "ticket reply ok": {
+  "body": {
+   "comment_id": "<uuid:2>",
+   "kind": "reply",
+   "ticket_id": "<uuid:3>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ },
+ "wrong token": {
+  "body": {
+   "error": "invalid intake token"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ }
+}
