@@ -1,0 +1,1096 @@
+{
+ "cookie no origin patch": {
+  "body": {
+   "error": "cross-origin request blocked"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "create asset not found": {
+  "body": {
+   "error": "asset not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create bad priority": {
+  "body": {
+   "error": "invalid priority: BOGUS (expected one of: LOW, MEDIUM, HIGH, URGENT)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create bad type": {
+  "body": {
+   "error": "invalid ticket_type: BOGUS (expected one of: INCIDENT, SERVICE_REQUEST, CHANGE, PROBLEM, ACCESS, OTHER)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create blank title": {
+  "body": {
+   "error": "title is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create emp spoof": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": null,
+   "assignee_name": null,
+   "created_at": "<ts>",
+   "description": "",
+   "id": "<uuid:7>",
+   "license_id": null,
+   "priority": "MEDIUM",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-9004",
+   "ticket_type": "INCIDENT",
+   "title": "spoof ticket",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create employee assignee": {
+  "body": {
+   "error": "assignee must be an IT support engineer or admin"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create full seat ticket": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": null,
+   "assignee_name": null,
+   "created_at": "<ts>",
+   "description": "",
+   "id": "<uuid:10>",
+   "license_id": "<uuid:11>",
+   "priority": "MEDIUM",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-9006",
+   "ticket_type": "INCIDENT",
+   "title": "full seat",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create inactive requester": {
+  "body": {
+   "error": "requester is inactive"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create license not found": {
+  "body": {
+   "error": "license not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create long title": {
+  "body": {
+   "error": "title exceeds 255 characters"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "create missing assignee": {
+  "body": {
+   "error": "assignee not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create missing requester": {
+  "body": {
+   "error": "requester not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "create missing title": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "create no content-type": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 415
+ },
+ "create ok emp": {
+  "body": {
+   "asset_id": "<uuid:3>",
+   "asset_name": "Parity Laptop",
+   "asset_tag": "AST-PAR01",
+   "assignee_id": null,
+   "assignee_name": null,
+   "created_at": "<ts>",
+   "description": "paper stuck",
+   "id": "<uuid:4>",
+   "license_id": null,
+   "priority": "HIGH",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-9002",
+   "ticket_type": "SERVICE_REQUEST",
+   "title": "Printer jam",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create seat ticket": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": null,
+   "assignee_name": null,
+   "created_at": "<ts>",
+   "description": "",
+   "id": "<uuid:8>",
+   "license_id": "<uuid:9>",
+   "priority": "MEDIUM",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-9005",
+   "ticket_type": "INCIDENT",
+   "title": "seat please",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create staff behalf": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": "<uuid:5>",
+   "assignee_name": "Gus Agent",
+   "created_at": "<ts>",
+   "description": "",
+   "id": "<uuid:6>",
+   "license_id": null,
+   "priority": "MEDIUM",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-9003",
+   "ticket_type": "INCIDENT",
+   "title": "behalf ticket",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 201
+ },
+ "create unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "export bad sort": {
+  "body": {
+   "error": "invalid sort: sla (expected one of: ticket_number, title, status, ticket_type, updated_at, priority, created_at, sla_due_at)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "export emp gate": {
+  "body": {
+   "error": "IT support engineers and admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "export ok": {
+  "body": "ticket_number,title,description,ticket_type,priority,status,requester,assignee,asset_tag,asset_name,created_at,updated_at\nINC-9001,\"'=probe,export\",\"export,body\",INCIDENT,MEDIUM,OPEN,Eve Employee,,,,2026-01-02T03:04:05+00:00,2026-01-02T03:04:05+00:00\n",
+  "headers": {
+   "content-disposition": "attachment; filename=\"tickets.csv\"",
+   "content-type": "text/csv; charset=utf-8"
+  },
+  "status": 200
+ },
+ "export unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "get after status": {
+  "body": {
+   "asset_id": "<uuid:3>",
+   "asset_name": "Parity Laptop",
+   "asset_tag": "AST-PAR01",
+   "assignee_id": null,
+   "assignee_name": null,
+   "created_at": "<ts>",
+   "description": "paper stuck",
+   "id": "<uuid:4>",
+   "license_id": null,
+   "priority": "HIGH",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-9002",
+   "ticket_type": "SERVICE_REQUEST",
+   "title": "Printer jam",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "get missing": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "get setup emp": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": null,
+   "assignee_name": null,
+   "created_at": "<ts>",
+   "description": "export,body",
+   "id": "<uuid:1>",
+   "license_id": null,
+   "priority": "MEDIUM",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": null,
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-9001",
+   "ticket_type": "INCIDENT",
+   "title": "=probe,export",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "get setup outsider": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "get unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "grant again idempotent": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": null,
+   "assignee_name": null,
+   "created_at": "<ts>",
+   "description": "",
+   "id": "<uuid:8>",
+   "license_id": "<uuid:9>",
+   "priority": "MEDIUM",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": null,
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "RESOLVED",
+   "ticket_number": "INC-9005",
+   "ticket_type": "INCIDENT",
+   "title": "seat please",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "grant bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "grant closed": {
+  "body": {
+   "error": "ticket is closed — reopen it before granting a seat"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "grant emp gate": {
+  "body": {
+   "error": "IT support engineers and admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "grant full license": {
+  "body": {
+   "error": "no seats left on Parity FullApp (0/0 used)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 409
+ },
+ "grant missing": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "grant no license": {
+  "body": {
+   "error": "ticket has no license_id — link a license before granting a seat"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "grant ok": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": null,
+   "assignee_name": null,
+   "created_at": "<ts>",
+   "description": "",
+   "id": "<uuid:8>",
+   "license_id": "<uuid:9>",
+   "priority": "MEDIUM",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": null,
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "RESOLVED",
+   "ticket_number": "INC-9005",
+   "ticket_type": "INCIDENT",
+   "title": "seat please",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "grant unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "list bad limit": {
+  "body": {
+   "error": "invalid limit: abc (expected a positive integer or 'all')"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list bad order": {
+  "body": {
+   "error": "invalid order: sideways (expected asc or desc)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list bad overdue": {
+  "body": {
+   "error": "invalid overdue: maybe (expected true, false, 1 or 0)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list bad priority": {
+  "body": {
+   "error": "invalid priority: BOGUS (expected one of: LOW, MEDIUM, HIGH, URGENT)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list bad sort": {
+  "body": {
+   "error": "invalid sort: sla (expected one of: ticket_number, title, status, ticket_type, updated_at, priority, created_at, sla_due_at)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list bad status": {
+  "body": {
+   "error": "invalid status: BOGUS (expected one of: OPEN, IN_PROGRESS, RESOLVED, CLOSED)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list bad type": {
+  "body": {
+   "error": "invalid ticket_type: BOGUS (expected one of: INCIDENT, SERVICE_REQUEST, CHANGE, PROBLEM, ACCESS, OTHER)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "list emp": {
+  "body": [
+   {
+    "asset_id": null,
+    "asset_name": null,
+    "asset_tag": null,
+    "assignee_id": null,
+    "assignee_name": null,
+    "created_at": "<ts>",
+    "description": "export,body",
+    "id": "<uuid:1>",
+    "license_id": null,
+    "priority": "MEDIUM",
+    "requester_id": "<uuid:2>",
+    "requester_name": "Eve Employee",
+    "sla_due_at": null,
+    "sla_escalated_at": null,
+    "source": "PORTAL",
+    "status": "OPEN",
+    "ticket_number": "INC-9001",
+    "ticket_type": "INCIDENT",
+    "title": "=probe,export",
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list pagination beyond": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list pagination first": {
+  "body": [
+   {
+    "asset_id": null,
+    "asset_name": null,
+    "asset_tag": null,
+    "assignee_id": null,
+    "assignee_name": null,
+    "created_at": "<ts>",
+    "description": "export,body",
+    "id": "<uuid:1>",
+    "license_id": null,
+    "priority": "MEDIUM",
+    "requester_id": "<uuid:2>",
+    "requester_name": "Eve Employee",
+    "sla_due_at": null,
+    "sla_escalated_at": null,
+    "source": "PORTAL",
+    "status": "OPEN",
+    "ticket_number": "INC-9001",
+    "ticket_type": "INCIDENT",
+    "title": "=probe,export",
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list search created": {
+  "body": [
+   {
+    "asset_id": "<uuid:3>",
+    "asset_name": "Parity Laptop",
+    "asset_tag": "AST-PAR01",
+    "assignee_id": null,
+    "assignee_name": null,
+    "created_at": "<ts>",
+    "description": "paper stuck",
+    "id": "<uuid:4>",
+    "license_id": null,
+    "priority": "HIGH",
+    "requester_id": "<uuid:2>",
+    "requester_name": "Eve Employee",
+    "sla_due_at": "<ts>",
+    "sla_escalated_at": null,
+    "source": "PORTAL",
+    "status": "OPEN",
+    "ticket_number": "INC-9002",
+    "ticket_type": "SERVICE_REQUEST",
+    "title": "Printer jam",
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list status filter": {
+  "body": [
+   {
+    "asset_id": null,
+    "asset_name": null,
+    "asset_tag": null,
+    "assignee_id": "<uuid:5>",
+    "assignee_name": "Gus Agent",
+    "created_at": "<ts>",
+    "description": "",
+    "id": "<uuid:6>",
+    "license_id": null,
+    "priority": "MEDIUM",
+    "requester_id": "<uuid:2>",
+    "requester_name": "Eve Employee",
+    "sla_due_at": "<ts>",
+    "sla_escalated_at": null,
+    "source": "PORTAL",
+    "status": "OPEN",
+    "ticket_number": "INC-9003",
+    "ticket_type": "INCIDENT",
+    "title": "behalf ticket",
+    "updated_at": "<ts>"
+   }
+  ],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "1"
+  },
+  "status": 200
+ },
+ "list unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "patch bad asset": {
+  "body": {
+   "error": "asset not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch bad assignee": {
+  "body": {
+   "error": "assignee must be an IT support engineer or admin"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch blank title": {
+  "body": {
+   "error": "title is required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch blank type": {
+  "body": {
+   "error": "ticket_type must not be empty"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch closed ticket": {
+  "body": {
+   "error": "ticket is closed — reopen it before editing"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "patch emp gate": {
+  "body": {
+   "error": "IT support engineers and admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "patch long description": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": "<uuid:5>",
+   "assignee_name": "Gus Agent",
+   "created_at": "<ts>",
+   "description": "",
+   "id": "<uuid:6>",
+   "license_id": null,
+   "priority": "MEDIUM",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-9003",
+   "ticket_type": "INCIDENT",
+   "title": "behalf ticket",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "patch missing": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "patch noop": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": "<uuid:5>",
+   "assignee_name": "Gus Agent",
+   "created_at": "<ts>",
+   "description": "",
+   "id": "<uuid:6>",
+   "license_id": null,
+   "priority": "URGENT",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-9003",
+   "ticket_type": "INCIDENT",
+   "title": "renamed",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch ok": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": "<uuid:5>",
+   "assignee_name": "Gus Agent",
+   "created_at": "<ts>",
+   "description": "",
+   "id": "<uuid:6>",
+   "license_id": null,
+   "priority": "URGENT",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-9003",
+   "ticket_type": "INCIDENT",
+   "title": "renamed",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "patch unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "seat ticket close": {
+  "body": {
+   "asset_id": null,
+   "asset_name": null,
+   "asset_tag": null,
+   "assignee_id": null,
+   "assignee_name": null,
+   "created_at": "<ts>",
+   "description": "",
+   "id": "<uuid:8>",
+   "license_id": "<uuid:9>",
+   "priority": "MEDIUM",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": null,
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "CLOSED",
+   "ticket_number": "INC-9005",
+   "ticket_type": "INCIDENT",
+   "title": "seat please",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "status bad id": {
+  "body": {
+   "error": "invalid id in path"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "status emp gate": {
+  "body": {
+   "error": "IT support engineers and admins only"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 403
+ },
+ "status garbage": {
+  "body": {
+   "error": "invalid status: BOGUS (expected one of: OPEN, IN_PROGRESS, RESOLVED, CLOSED)"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "status illegal": {
+  "body": {
+   "error": "illegal status transition: OPEN -> RESOLVED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "status illegal inprogress closed": {
+  "body": {
+   "error": "illegal status transition: IN_PROGRESS -> CLOSED"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "status malformed": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 400
+ },
+ "status missing body field": {
+  "body": "<axum rejection>",
+  "headers": {
+   "content-type": "text/plain; charset=utf-8"
+  },
+  "status": 422
+ },
+ "status missing ticket": {
+  "body": {
+   "error": "ticket not found"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 404
+ },
+ "status reopen": {
+  "body": {
+   "asset_id": "<uuid:3>",
+   "asset_name": "Parity Laptop",
+   "asset_tag": "AST-PAR01",
+   "assignee_id": null,
+   "assignee_name": null,
+   "created_at": "<ts>",
+   "description": "paper stuck",
+   "id": "<uuid:4>",
+   "license_id": null,
+   "priority": "HIGH",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "OPEN",
+   "ticket_number": "INC-9002",
+   "ticket_type": "SERVICE_REQUEST",
+   "title": "Printer jam",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "status same": {
+  "body": {
+   "error": "ticket is already OPEN"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 422
+ },
+ "status to in progress": {
+  "body": {
+   "asset_id": "<uuid:3>",
+   "asset_name": "Parity Laptop",
+   "asset_tag": "AST-PAR01",
+   "assignee_id": null,
+   "assignee_name": null,
+   "created_at": "<ts>",
+   "description": "paper stuck",
+   "id": "<uuid:4>",
+   "license_id": null,
+   "priority": "HIGH",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": "<ts>",
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "IN_PROGRESS",
+   "ticket_number": "INC-9002",
+   "ticket_type": "SERVICE_REQUEST",
+   "title": "Printer jam",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "status to resolved": {
+  "body": {
+   "asset_id": "<uuid:3>",
+   "asset_name": "Parity Laptop",
+   "asset_tag": "AST-PAR01",
+   "assignee_id": null,
+   "assignee_name": null,
+   "created_at": "<ts>",
+   "description": "paper stuck",
+   "id": "<uuid:4>",
+   "license_id": null,
+   "priority": "HIGH",
+   "requester_id": "<uuid:2>",
+   "requester_name": "Eve Employee",
+   "sla_due_at": null,
+   "sla_escalated_at": null,
+   "source": "PORTAL",
+   "status": "RESOLVED",
+   "ticket_number": "INC-9002",
+   "ticket_type": "SERVICE_REQUEST",
+   "title": "Printer jam",
+   "updated_at": "<ts>"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 200
+ },
+ "status unauth": {
+  "body": {
+   "error": "authentication required"
+  },
+  "headers": {
+   "content-type": "application/json"
+  },
+  "status": 401
+ },
+ "wrong method": {
+  "body": null,
+  "headers": {},
+  "status": 405
+ }
+}
