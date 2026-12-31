@@ -86,3 +86,54 @@ def list_users(params: ListParams = query(ListParams), db: Db = DB):  # noqa: B0
     else:
         total = len(rows)
     return JsonOut([project(User, r) for r in rows], headers=total_header(total))
+
+
+def _constraint_conflict(e) -> bool:
+    return bool(e.diag and e.diag.constraint_name)
+
+
+# Slice 172-241: create
+
+
+class CreateUser(In):
+    email: str
+    name: str
+    role: str | None = None
+    department: str | None = None
+    password: str
+
+
+def _hash_or_500(password: str) -> str:
+    try:
+        return hash_password(password)
+    except Exception:
+        raise AppError(500, "password hashing failed") from None
+
+
+@router.post("", dependencies=[ADMIN])
+def create_user(me: Principal = ME, body: CreateUser = json_body(CreateUser), db: Db = DB):  # noqa: B008
+    email = normalize_email(body.email)
+    if email is None:
+        raise AppError(400, "valid email and name required")
+    if not body.name.strip():
+        raise AppError(400, "valid email and name required")
+    role = body.role if body.role is not None else "EMPLOYEE"
+    if not role_is_active(db, role):
+        raise bad_role()
+    if password_too_short(body.password):
+        raise AppError(400, f"password must be at least {MIN_PASSWORD_LENGTH} characters")
+    department = body.department if body.department is not None else "IT"
+    password_hash = _hash_or_500(body.password)
+    try:
+        row = db.fetch_one(
+            f"INSERT INTO users (email, name, role, department, password_hash) "
+            f"VALUES ($1, $2, $3, $4, $5) RETURNING {COLS}",
+            email, body.name.strip(), role, department, password_hash)
+    except psycopg.errors.IntegrityError as e:
+        if _constraint_conflict(e):
+            raise AppError(409, "email already exists") from None
+        raise
+    audit(db, me.id, "USER_CREATE", "user", row["id"],
+          {"old": {}, "new": {"email": row["email"], "name": row["name"],
+                              "role": row["role"], "department": row["department"]}})
+    return JsonOut(project(User, row), 201)

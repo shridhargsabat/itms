@@ -80,3 +80,54 @@ def test_list_users_filters_sort_and_pagination(client, db, as_):
         assert client.get(URL, headers=as_("emp"), params={"limit": "abc"}).status_code == 400
     finally:
         db.execute("DELETE FROM users WHERE email LIKE $1", f"zz{marker}%")
+
+
+def test_create_user_defaults_and_normalization(client, db, as_):
+    marker = _marker()
+    r = client.post(URL, headers=as_("admin"), json={
+        "email": f"  New{marker}@Example.COM ", "name": "  New Person  ", "password": PW})
+    assert r.status_code == 201
+    body = r.json()
+    assert body["email"] == f"new{marker}@example.com"
+    assert body["name"] == "New Person"
+    assert body["role"] == "EMPLOYEE" and body["department"] == "IT" and body["active"] is True
+    uid = body["id"]
+    try:
+        row = db.fetch_one("SELECT actor_id, action, diff FROM audit_logs WHERE target_id = $1", uuid.UUID(uid))
+        assert row["action"] == "USER_CREATE" and str(row["actor_id"]).endswith("a1")
+        assert row["diff"] == {"old": {}, "new": {"email": body["email"], "name": "New Person",
+                                                   "role": "EMPLOYEE", "department": "IT"}}
+        # duplicate (normalized) email -> 409
+        r = client.post(URL, headers=as_("admin"), json={
+            "email": body["email"].upper(), "name": "Dup", "password": PW})
+        assert (r.status_code, r.json()) == (409, {"error": "email already exists"})
+    finally:
+        db.execute("DELETE FROM audit_logs WHERE target_id = $1", uuid.UUID(uid))
+        db.execute("DELETE FROM sessions WHERE user_id = $1", uuid.UUID(uid))
+        db.execute("DELETE FROM users WHERE id = $1", uuid.UUID(uid))
+
+
+def test_create_user_validation_and_gates(client, as_):
+    marker = _marker()
+    good = {"email": f"v{marker}@example.com", "name": "V", "password": PW}
+    assert client.post(URL, json=good).status_code == 401
+    assert client.post(URL, headers=as_("emp"), json=good).status_code == 403
+    assert client.post(URL, headers=as_("agent"), json=good).status_code == 403
+    r = client.post(URL, headers=as_("admin"), json={**good, "email": "nope"})
+    assert (r.status_code, r.json()) == (400, {"error": "valid email and name required"})
+    r = client.post(URL, headers=as_("admin"), json={**good, "name": "   "})
+    assert (r.status_code, r.json()) == (400, {"error": "valid email and name required"})
+    r = client.post(URL, headers=as_("admin"), json={**good, "role": "SUPERADMIN"})
+    assert (r.status_code, r.json()) == (400, {"error": "role must be an active role from the role master"})
+    r = client.post(URL, headers=as_("admin"), json={**good, "role": "admin"})
+    assert r.status_code == 400
+    r = client.post(URL, headers=as_("admin"), json={**good, "password": "short"})
+    assert (r.status_code, r.json()) == (400, {"error": "password must be at least 12 characters"})
+    # malformed JSON / missing field / wrong content-type (axum extractor parity)
+    r = client.post(URL, headers={**as_("admin"), "content-type": "application/json"},
+                    content="{")
+    assert r.status_code == 400
+    r = client.post(URL, headers=as_("admin"), json={"email": "x@y.z"})
+    assert r.status_code == 422
+    r = client.post(URL, headers=as_("admin"), content="{}")
+    assert r.status_code == 415
