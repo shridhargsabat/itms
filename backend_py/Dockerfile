@@ -18,7 +18,12 @@ COPY --from=deps /app/.venv ./.venv
 COPY --from=migrations . ./migrations
 COPY itms ./itms
 RUN .venv/bin/python -m compileall -q itms && mkdir -p uploads && chown itms:itms /app uploads
-ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 MIGRATIONS_DIR=/app/migrations
+# MALLOC_ARENA_MAX=1: sync handlers run on a 40-thread pool; without it glibc
+# gives each thread its own arena and Argon2's 19 MiB work buffers stay stranded
+# in every arena that ever ran a verify (measured +228 MiB retained for 12
+# threads, never trimmed because the holes sit mid-heap). One shared arena makes
+# the freed blocks reusable by any thread: measured +19 MiB (one buffer) retained.
+ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 MIGRATIONS_DIR=/app/migrations MALLOC_ARENA_MAX=1
 USER 10001:10001
 EXPOSE 8080
 CMD ["python", "-m", "itms"]

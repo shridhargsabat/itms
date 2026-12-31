@@ -21,8 +21,24 @@ EMP = uuid.UUID("00000000-0000-0000-0000-0000000000a3")
 OTHER = uuid.UUID("00000000-0000-0000-0000-0000000000a4")
 
 
+def _fresh_ticket_number(db) -> str:
+    # Start above the current MAX suffix: test_comments.py allocates from
+    # count(7000) with no existence check, so this file must never take
+    # INC-7000.. (review #652: UniqueViolation in that order).
+    n = int(
+        db.scalar(
+            "SELECT COALESCE(MAX((substring(ticket_number FROM '([0-9]+)$'))::bigint), 0) FROM tickets"
+        )
+    ) + 1
+    while True:
+        cand = f"INC-{n}"
+        if not db.scalar("SELECT EXISTS(SELECT 1 FROM tickets WHERE ticket_number = $1)", cand):
+            return cand
+        n += 1
+
+
 def make_ticket(db, requester=ADMIN, ticket_type="INCIDENT", number=None, **cols):
-    number = number or f"INC-9{uuid.uuid4().int % 10**9:09d}"
+    number = number or _fresh_ticket_number(db)
     cols.setdefault("title", "t")
     cols.setdefault("description", "d")
     cols.setdefault("ticket_type", ticket_type)
