@@ -237,3 +237,43 @@ def get_request(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # n
     if row["requester_id"] != me.id and not role_tiers.is_staff(me.role):
         raise AppError(403, "not your request")
     return JsonOut({"request": req})
+
+
+def pick_agent(db):
+    """Auto-route: assign to the active AGENT with the fewest open requests."""
+    row = db.fetch_optional(
+        "SELECT u.id, COUNT(sr.id)::bigint AS load FROM users u "
+        "LEFT JOIN service_requests sr ON sr.assignee_id = u.id "
+        "AND sr.status IN ('SUBMITTED', 'APPROVED', 'IN_PROGRESS') "
+        "WHERE u.role = 'AGENT' AND u.active = TRUE "
+        "GROUP BY u.id ORDER BY load ASC, u.name ASC LIMIT 1")
+    return None if row is None else row["id"]
+
+
+def validate_catalog_required(form_fields, details) -> None:
+    """GL-CT-07: catalog required-field validation, mirroring the frontend
+    create form. Missing/null/empty answers for required fields → 400
+    naming the fields. Malformed form_fields (not an array) impose nothing."""
+    if not isinstance(form_fields, list):
+        return
+    missing = []
+    for field in form_fields:
+        if not isinstance(field, dict) or field.get("required") is not True:
+            continue
+        key = field.get("key")
+        if not isinstance(key, str) or not key:
+            continue
+        value = details.get(key) if isinstance(details, dict) else None
+        if value is None:
+            present = False
+        elif isinstance(value, str):
+            present = bool(value.strip())
+        elif isinstance(value, (list, dict)):
+            present = len(value) > 0
+        else:
+            present = True
+        if not present:
+            label = field.get("label")
+            missing.append(label if isinstance(label, str) and label.strip() else key)
+    if missing:
+        raise AppError(400, f"missing required catalog fields: {', '.join(missing)}")

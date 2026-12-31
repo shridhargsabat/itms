@@ -230,3 +230,57 @@ def test_get_request_owner_staff_other_and_bad_id(client, db, as_):
     r = client.get(f"{URL}/nope", headers=as_("emp"))
     assert r.status_code == 400 and r.text == "Invalid URL: Cannot parse `id`"
     assert client.get(f"{URL}/{rid}").status_code == 401
+
+
+def test_catalog_required_fields_enforced():
+    from itms.routes.requests import validate_catalog_required
+
+    fields = [
+        {"key": "employee_name", "label": "Employee name", "type": "text", "required": True},
+        {"key": "justification", "label": "Justification", "type": "textarea", "required": True},
+        {"key": "model_preference", "label": "Model preference", "type": "select", "required": False},
+    ]
+    validate_catalog_required(fields, {"employee_name": "Ada", "justification": "new joiner"})
+    with pytest.raises(AppError) as exc:
+        validate_catalog_required(fields, {"employee_name": "Ada"})
+    assert exc.value.status == 400 and "Justification" in exc.value.message
+    for bad in ({"employee_name": "", "justification": "x"},
+                {"employee_name": "   ", "justification": "x"},
+                {"employee_name": None, "justification": "x"}, {}, None):
+        with pytest.raises(AppError):
+            validate_catalog_required(fields, bad)
+    # Non-string present values count as answered.
+    validate_catalog_required(fields, {"employee_name": 42, "justification": ["because"]})
+    with pytest.raises(AppError):
+        validate_catalog_required(fields, {"employee_name": {}, "justification": "x"})
+    # Malformed form_fields → no requirements.
+    validate_catalog_required({}, {})
+    validate_catalog_required([], {})
+
+
+def test_pick_agent_least_loaded(db):
+    from itms.routes.requests import pick_agent
+
+    email = f"pick-{uuid.uuid4().hex[:8]}@example.com"
+    agent2 = db.scalar(
+        "INSERT INTO users (name, email, role, department, password_hash, active) "
+        "VALUES ('Aaa Pick Agent', $1, 'AGENT', 'IT', 'test-hash', TRUE) RETURNING id", email)
+    try:
+        # No open load for the new agent -> wins over the seeded AGENT (who
+        # may carry load from other tests in this session).
+        assert pick_agent(db) == agent2
+        # Give the new agent an open request, then create a third agent with
+        # no load: the third wins.
+        _seed_request(db, "pick load", assignee=agent2)
+        email3 = f"pick3-{uuid.uuid4().hex[:8]}@example.com"
+        agent3 = db.scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) "
+            "VALUES ('Zzz Pick Agent', $1, 'AGENT', 'IT', 'test-hash', TRUE) RETURNING id", email3)
+        try:
+            assert pick_agent(db) == agent3
+            db.execute("DELETE FROM service_requests WHERE assignee_id = $1", agent2)
+            db.execute("DELETE FROM users WHERE id = $1", agent3)
+        finally:
+            pass
+    finally:
+        db.execute("DELETE FROM users WHERE id = $1", agent2)
