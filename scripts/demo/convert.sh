@@ -26,7 +26,7 @@ command -v gifsicle >/dev/null && HAVE_GIFSICLE=1
 # clip:seek:len (seconds into the raw WebM; window covers the payoff beat).
 # theme-switch starts at the settled ThemeManager (raw ~6.2s) so the GIF
 # never dwells on the bare Settings page behind it.
-clips="hero-dashboard:1:8 theme-switch:6.2:6.2 tickets-flow:1.5:6.5 cmdb-impact:1.5:8.5 mobile-nav:1:9"
+clips="hero-dashboard:1:8.5 theme-switch:6.2:6.2 tickets-flow:1.5:6.5 cmdb-impact:1.5:6.5 mobile-nav:1:9"
 
 for spec in $clips; do
   c="${spec%%:*}"; rest="${spec#*:}"; ss="${rest%%:*}"; len="${rest##*:}"

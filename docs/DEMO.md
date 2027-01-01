@@ -1,8 +1,8 @@
 # ITMS Demo Gallery
 
-All captures are scripted and reproducible: `cd scripts/demo && npm install && ITMS_DEMO_PASSWORD=… node capture.mjs` (clips, against live prod by default; or via pwbox with an env file), then `./convert.sh`. Budgets: GIF ≤3MB, MP4 ≤8MB, PNG ≤400KB.
+All captures are scripted and reproducible: `cd scripts/demo && npm install && ITMS_DEMO_PASSWORD=… node capture.mjs` (clips, against a seeded demo stack — see SHOTLIST; or via pwbox with an env file), then `./convert.sh`. Budgets: GIF ≤3MB, MP4 ≤8MB, PNG ≤400KB.
 
-> **Animated clips were re-shot from live production** (2027-01-01, Opus Light default / Opus Dark) with `scripts/demo/capture.mjs` under pwbox — read-only, no prod data mutated; raw WebMs are in `demo/raw/`. Static PNGs were re-shot from live production (build `itms-e3a95709`, 2027-01-01) with pwbox at 1440×900 (375×812 for mobile, 1200×630 for the social preview), Liquid Glass Light/Dark via the app's theme toggle; uncompressed originals are in `demo/raw/`.
+> **Animated clips were re-shot from seeded demo data** (2027-01-01, Opus Light default / Opus Dark; same build images as prod, `tools.seed` dataset — prod rows are never captured for the public gallery) with `scripts/demo/capture.mjs` under pwbox; raw WebMs are in `demo/raw/`. Static PNGs were re-shot from live production (build `itms-e3a95709`, 2027-01-01) with pwbox at 1440×900 (375×812 for mobile, 1200×630 for the social preview), Liquid Glass Light/Dark via the app's theme toggle; uncompressed originals are in `demo/raw/`.
 >
 > Legacy capture stack (clips): Postgres via podman + native backend (`PORT=8080`) + Vite dev (`:5173`, proxies `/api`). Set `ITMS_BASE_URL=http://localhost:5173`. Needs `ffmpeg` (libx264 preferred; Hermes toolchain has it); `gifsicle` is used opportunistically if present.
 

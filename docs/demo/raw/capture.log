@@ -1,6 +1,6 @@
-base=https://itms.ai-automation-hub.tech
+base=https://itms-demo.local:18096
 clips=all
-console.error: Failed to load resource: the server responded with a status of 401 ()
+console.error: Failed to load resource: the server responded with a status of 401 (Unauthorized)
 admin original theme pref: opus-light
 auth state saved
 server theme pref -> opus-light
@@ -8,6 +8,6 @@ video hero-dashboard.webm
 video theme-switch.webm
 video tickets-flow.webm
 server theme pref -> opus-light
-cmdb rows: 2
+cmdb rows: 10
 video cmdb-impact.webm
 video mobile-nav.webm

@@ -55,6 +55,7 @@ async function newPage(browser, { theme, viewport, video = false, storageState }
     // Deterministic capture: no SW update toast ("A new version is
     // available") covering the mobile tab bar mid-clip.
     serviceWorkers: 'block',
+    ignoreHTTPSErrors: !!process.env.ITMS_IGNORE_HTTP_ERRORS, // seeded scratch stacks with self-signed certs
     // Explicit size: Playwright otherwise defaults recordings to 800px wide.
     recordVideo: video ? { dir: RAW, size: { width: viewport.width, height: viewport.height } } : undefined,
     storageState,
@@ -118,7 +119,8 @@ async function saveVideo(page, context, name) {
   note(`video ${name}`);
 }
 
-const browser = await chromium.launch({ args: ['--no-sandbox'] });
+const EXTRA_ARGS = (process.env.ITMS_CHROMIUM_EXTRA_ARGS || '').split(',').map((s) => s.trim()).filter(Boolean);
+const browser = await chromium.launch({ args: ['--no-sandbox', ...EXTRA_ARGS] });
 const AUTH = join(RAW, 'auth.json');
 let originalTheme = 'opus-light';
 let trackedTheme = null; // last theme we preset/applied server-side
@@ -228,8 +230,13 @@ try {
     note(`cmdb rows: ${n}`);
     if (n === 0) throw new Error('cmdb-impact: no CI rows');
     await page.waitForTimeout(1200); // first CI auto-selected, panel settled
+    // Seeded demo: the Catalyst switch has 2 downstream servers — the
+    // money row. Prod data may not have it; fall back to the second row.
+    const catalyst = page.locator('tbody tr:has-text("Catalyst 9300-48P")').first();
+    const target = (await catalyst.count()) > 0 ? catalyst : rows.nth(1);
     if (n > 1) {
-      await rows.nth(1).click();
+      await target.scrollIntoViewIfNeeded().catch(() => {});
+      await target.click();
       await page.waitForTimeout(2600);
     }
     await rows.first().click();
