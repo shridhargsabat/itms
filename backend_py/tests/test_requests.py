@@ -290,6 +290,42 @@ def test_pick_agent_least_loaded(db):
         db.execute("DELETE FROM users WHERE id = $1", agent2)
 
 
+def test_pick_agent_includes_custom_staff_role_excludes_admin_tier(db):
+    """P-3: auto-routing honours the role-tier model — a custom staff-tier
+    role is picked, while tier "admin" (built-in ADMIN included) is not,
+    matching the old role = 'AGENT' behaviour for built-ins."""
+    from itms import role_tiers
+    from itms.routes.requests import pick_agent
+
+    # Give every existing AGENT one open request (see test_pick_agent_least_loaded).
+    seeded_ids = [_seed_request(db, "pick custom preload", assignee=row["id"])
+                  for row in db.fetch_all("SELECT id FROM users WHERE role = 'AGENT'")]
+    code = "CUSTP3" + uuid.uuid4().hex[:6].upper()
+    created = []
+    try:
+        db.execute("INSERT INTO roles (code, name, tier, active) VALUES ($1, 'P3 Custom', 'staff', TRUE)", code)
+        role_tiers.refresh(db)
+        # Admin-tier probe sorts first by name at load 0 but must be skipped.
+        admin_probe = db.scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) "
+            "VALUES ('Aaa Admin Probe', $1, 'ADMIN', 'IT', 'test-hash', TRUE) RETURNING id",
+            f"pick3adm-{uuid.uuid4().hex[:8]}@example.com")
+        created.append(admin_probe)
+        custom = db.scalar(
+            "INSERT INTO users (name, email, role, department, password_hash, active) "
+            "VALUES ('Aaa Custom Staff', $1, $2, 'IT', 'test-hash', TRUE) RETURNING id",
+            f"pick3cst-{uuid.uuid4().hex[:8]}@example.com", code)
+        created.append(custom)
+        assert pick_agent(db) == custom
+    finally:
+        if seeded_ids:
+            db.execute("DELETE FROM service_requests WHERE id = ANY($1)", seeded_ids)
+        for uid in created:
+            db.execute("DELETE FROM users WHERE id = $1", uid)
+        db.execute("DELETE FROM roles WHERE code = $1", code)
+        role_tiers.refresh(db)
+
+
 def _make_catalog(client, as_, **kw):
     code = "MK" + uuid.uuid4().hex[:10].upper()
     body = _catalog_body(code, **kw)
@@ -506,6 +542,38 @@ def test_approve_request_flow_and_guards(client, db, as_):
     assert (r.status_code, r.json()) == (400, {"error": "cannot approve request in state APPROVED"})
     assert client.post(f"{URL}/{rid}/approve").status_code == 401
     assert client.post(f"{URL}/nope/approve", headers=as_("agent")).status_code == 400
+
+
+def test_patch_approved_transition_blocked_mirroring_approve_endpoint(client, db, as_):
+    """P-5: PATCH may not set APPROVED (that bypassed approved_by/at, the
+    REQUEST_APPROVE audit and the requester notice). The block mirrors the
+    approve endpoint's checks/shapes in order; a same-status APPROVED
+    rewrite stays a no-op."""
+    # staff + approval-required + SUBMITTED: all approve checks pass, still
+    # blocked — approval must go through POST /approve, atomically (the
+    # bundled subject edit must not land either).
+    rid = _seed_request(db, "patch approve subject", approval=True)
+    r = client.patch(f"{URL}/{rid}", headers=as_("agent"),
+                     json={"status": "APPROVED", "subject": "pwned"})
+    assert (r.status_code, r.json()) == (400, {"error": "use the approve endpoint to approve this request"})
+    row = db.fetch_one("SELECT subject, status, approved_by FROM service_requests WHERE id = $1", rid)
+    assert (row["subject"], row["status"], row["approved_by"]) == ("patch approve subject", "SUBMITTED", None)
+    assert db.scalar("SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'REQUEST_APPROVE'", rid) == 0
+    # non-staff gets the approve endpoint's 403 shape
+    r = client.patch(f"{URL}/{rid}", headers=as_("emp"), json={"status": "APPROVED"})
+    assert (r.status_code, r.json()) == (403, {"error": "only IT support engineers can approve"})
+    # catalog without approval_required -> approve endpoint's 400
+    rid2 = _seed_request(db, "patch approve noapproval", approval=False)
+    r = client.patch(f"{URL}/{rid2}", headers=as_("agent"), json={"status": "APPROVED"})
+    assert (r.status_code, r.json()) == (400, {"error": "this catalog item does not require approval"})
+    # wrong state (approval-required) -> approve endpoint's 400 naming the state
+    rid3 = _seed_request(db, "patch approve wrongstate", approval=True, status="IN_PROGRESS")
+    r = client.patch(f"{URL}/{rid3}", headers=as_("agent"), json={"status": "APPROVED"})
+    assert (r.status_code, r.json()) == (400, {"error": "cannot approve request in state IN_PROGRESS"})
+    # same-status APPROVED rewrite is not a transition: staff no-op passes
+    rid4 = _seed_request(db, "patch approve same", approval=True, status="APPROVED")
+    r = client.patch(f"{URL}/{rid4}", headers=as_("agent"), json={"status": "APPROVED"})
+    assert r.status_code == 200 and r.json()["status"] == "APPROVED"
 
 
 def test_approve_rejects_non_approval_catalog(client, db, as_):

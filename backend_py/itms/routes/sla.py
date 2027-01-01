@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request
 
+from itms import role_tiers
 from itms.app import Mount
 from itms.auth_ctx import client_ip
 from itms.db import DB, Db
@@ -93,9 +94,13 @@ def escalate(request: Request, db: Db = DB):
                 recipients, unassigned = [direct], False
             else:
                 # unassigned, inactive, or missing assignee → the whole
-                # active staff team (TBE-17: ADMINs included).
+                # active staff team (TBE-17: ADMINs included). Staff-tier
+                # via the roles tier module (cache + legacy fallback),
+                # never literal role names in SQL — custom staff/admin
+                # roles escalate too.
                 recipients = [r["id"] for r in tx.fetch_all(
-                    "SELECT id FROM users WHERE role IN ('AGENT', 'ADMIN') AND active = TRUE")]
+                    "SELECT id, role FROM users WHERE active = TRUE")
+                    if role_tiers.is_staff(r["role"])]
                 unassigned = True
 
             # TBE-17: stamp + audit ONLY when somebody was actually notified —

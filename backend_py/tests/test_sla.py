@@ -161,6 +161,58 @@ def test_inactive_assignee_falls_back_to_active_staff(client, db):
     assert audits == 1
 
 
+def test_escalate_notifies_custom_tier_roles(client, db):
+    """P-3: the staff fallback resolves tiers via role_tiers, so custom
+    staff- and admin-tier roles are notified; a custom requester-tier
+    role is not. Built-in AGENT/ADMIN behaviour is unchanged (the
+    inactive-assignee test above covers AGENT delivery; here a custom
+    requester must stay silent on the same sweep)."""
+    from itms import role_tiers
+
+    uniq = uuid.uuid4().hex[:8]
+    codes = {"staff": f"CSTP3{uniq.upper()}", "admin": f"CADP3{uniq.upper()}",
+             "requester": f"CRQP3{uniq.upper()}"}
+    created_users, tid = [], None
+    try:
+        for tier, code in codes.items():
+            db.execute("INSERT INTO roles (code, name, tier, active) VALUES ($1, $2, $3, TRUE)",
+                       code, f"P3 {tier} probe", tier)
+        role_tiers.refresh(db)
+        custom_staff = _create_user(db, f"cstaff-{uniq}", codes["staff"], True)
+        custom_admin = _create_user(db, f"cadmin-{uniq}", codes["admin"], True)
+        custom_req = _create_user(db, f"creq-{uniq}", codes["requester"], True)
+        created_users = [custom_staff, custom_admin, custom_req]
+        inactive = _create_user(db, f"inactp3-{uniq}", "AGENT", False)
+        created_users.append(inactive)
+        req = _create_user(db, f"reqp3-{uniq}", "EMPLOYEE", True)
+        created_users.append(req)
+        number = f"INC-P3{uniq}Z"
+        tid = _create_breached_ticket(db, number, "custom tier escalation case", req, inactive,
+                                      "NOW() - INTERVAL '2 hours'")
+
+        r = client.post(ESCALATE_URL, headers=TOKEN_HEADERS)
+        assert r.status_code == 200 and r.json()["escalated"] >= 1
+
+        assert _is_stamped(db, tid), "breached ticket must be stamped via staff fallback"
+        assert _notifications_for(db, custom_staff, tid) == 1, "custom staff-tier role must be notified"
+        assert _notifications_for(db, custom_admin, tid) == 1, "custom admin-tier role must be notified"
+        assert _notifications_for(db, custom_req, tid) == 0, "custom requester-tier role must NOT be notified"
+        assert _notifications_for(db, inactive, tid) == 0, "inactive assignee must NOT be notified"
+    finally:
+        # Leaked staff users would skew pick_agent in test_requests (load 0),
+        # so remove every row this test made, then restore the tier cache.
+        if tid is not None:
+            db.execute("DELETE FROM notifications WHERE ref_id = $1", tid)
+            db.execute("DELETE FROM audit_logs WHERE target_id = $1 AND action = 'SLA_ESCALATE'", tid)
+            db.execute("DELETE FROM tickets WHERE id = $1", tid)
+        for uid in created_users:
+            db.execute("DELETE FROM notifications WHERE user_id = $1", uid)
+            db.execute("DELETE FROM users WHERE id = $1", uid)
+        for code in codes.values():
+            db.execute("DELETE FROM roles WHERE code = $1", code)
+        role_tiers.refresh(db)
+
+
 def test_active_assignee_notified_directly_without_staff_spam(client, db):
     uniq = uuid.uuid4().hex
     assignee = _create_user(db, f"asg-{uniq}", "AGENT", True)
