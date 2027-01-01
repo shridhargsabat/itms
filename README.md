@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge" alt="MIT license">
 </p>
 
-> **One system for ITAM + ITSM + CMDB** — track assets, resolve tickets, and map blast radius. Liquid Glass UI in light & dark. 👇 Watch it move:
+> **One system for ITAM + ITSM + CMDB** — track assets, resolve tickets, and map blast radius. Opus Light by default (Opus Dark and four more design families included). 👇 Watch it move:
 >
 > 1. **ITAM** — hardware inventory, JSONB specs, user assignments, lifecycle tracking
 > 2. **ITSM** — incidents, service requests, priority matrices, requester→asset linkages
@@ -22,21 +22,21 @@
   <br><em>Live deployment — accounts are provisioned by the IT admin; there is no demo login on the production site — <a href="https://itms.ai-automation-hub.tech">itms.ai-automation-hub.tech →</a></em>
 </p>
 
-## ✨ Themes — Opus light & dark (default)
+## ✨ Opus Light — the default theme, with Opus Dark
 
 <p align="center">
   <img src="./docs/demo/theme-switch.gif" alt="Switching ITMS from Opus to Opus Dark in the Theme Manager" width="800">
   <br><em>Settings → Change theme: Opus (default) → Opus Dark, applied live.</em>
 </p>
 
-| ☀︎ Liquid Glass Light | ☾ Liquid Glass Dark |
+| ☀︎ Opus Light (default) | ☾ Opus Dark |
 |---|---|
 | ![Dashboard light](./docs/demo/dashboard-light.png) | ![Dashboard dark](./docs/demo/dashboard-dark.png) |
 | ![Assets light](./docs/demo/assets-light.png) | ![Assets dark](./docs/demo/assets-dark.png) |
 | ![Login light](./docs/demo/login-light.png) | ![Login dark](./docs/demo/login-dark.png) |
 | ![Ticket drawer with AI write assist](./docs/demo/ai-write-assist-light.png) | ![Tickets dark](./docs/demo/tickets-dark.png) |
 
-Liquid Glass is one of five design families (Calm, Console, Neu, Opus) — new visitors land on Opus Light by default, and everyone can pick their own in Settings → Change theme (it syncs across devices).
+Liquid Glass is one of five design families (Calm, Console, Neu, Opus) — new visitors land on Opus Light by default. Everyone signed in can switch theme from the theme switcher in the app shell (header/account menu, present in every design family); the choice syncs across devices. Settings → Change theme opens the full theme manager, but Settings is admin-only in the menu, so non-admins use the switcher.
 
 <details>
 <summary>🎬 More clips (tickets · CMDB impact · mobile)</summary>
@@ -79,18 +79,52 @@ History: the original Rust/axum backend is archived verbatim on branch `archive/
 
 ## Local run
 
+Two ways to run ITMS locally: the from-source dev stack (recommended — this is the recipe the demo gallery is captured from) and the production-shaped Docker Compose stack. The backend does **not** load a `.env` file (`backend_py/itms/settings.py` reads `os.environ` directly), so pass its settings inline as shown.
+
+### Dev stack (Postgres sidecar + backend + Vite)
+
+The compose `db` service publishes **no** host port, so it cannot be reached or seeded from the host — run a standalone Postgres instead:
+
 ```bash
-cp .env.example .env   # set POSTGRES_PASSWORD and INTAKE_SENDER_ALLOWLIST (both required by docker-compose.yml)
-docker compose up -d   # db + backend + frontend (backend/frontend images pulled from GHCR)
+# 1. Database — replace <password> with a throwaway local password (same value in step 2)
+docker run -d --name itms-db-dev \
+  -e POSTGRES_USER=itms -e POSTGRES_PASSWORD='<password>' -e POSTGRES_DB=itms \
+  -p 5432:5432 postgres:18-alpine
+# if 5432 is already in use on your machine, change the host side of -p and the port in DATABASE_URL below
 
-# optional demo data (truncates the demo tables — refuses to run without ITMS_ALLOW_TRUNCATE=yes):
+# 2. Backend — DATABASE_URL is required (settings.py raises KeyError without it);
+#    UPLOAD_DIR overrides the container default /app/uploads.
+#    Migrations apply on boot, so start the backend before seeding (step 3, second terminal).
+#    Listens on PORT (default 8080).
 cd backend_py && uv sync
-ITMS_ALLOW_TRUNCATE=yes DATABASE_URL=postgres://itms:<password>@localhost:5432/itms uv run python -m tools.seed
-
-# run the backend directly without Docker (migrations apply on boot):
-uv run python -m itms  # uvicorn on PORT (default 8080), single worker
-uv run pytest -q       # backend tests (DB-backed tests need TEST_DATABASE_URL)
+DATABASE_URL='postgres://itms:<password>@localhost:5432/itms' UPLOAD_DIR=./uploads uv run python -m itms
 ```
+
+```bash
+# 3. Optional demo data, from a second terminal (truncates the demo tables and
+#    refuses to run without ITMS_ALLOW_TRUNCATE=yes — tools/seed.py checks before touching the DB):
+cd backend_py
+ITMS_ALLOW_TRUNCATE=yes DATABASE_URL='postgres://itms:<password>@localhost:5432/itms' uv run python -m tools.seed
+# seeded logins (local stacks only): admin@itms.local / demo1234
+
+# 4. Frontend (Vite proxies /api to the backend on localhost:8080 — keep the backend on the default PORT):
+cd frontend && npm install && npm run dev   # http://localhost:5173
+
+# backend tests (DB-backed tests need TEST_DATABASE_URL pointing at a scratch database):
+cd ../backend_py && uv run pytest -q
+```
+
+### Docker Compose stack (Traefik-hosted shape)
+
+`docker-compose.yml` publishes no host ports and declares `dokploy-network` as an external network (`external: true`), so it only works behind a Traefik setup that owns that network:
+
+```bash
+cp .env.example .env   # set POSTGRES_PASSWORD and INTAKE_SENDER_ALLOWLIST (both required — compose refuses to start without them)
+docker network create dokploy-network   # external prerequisite declared in docker-compose.yml; skip if the network already exists
+docker compose up -d   # db + backend + frontend (backend/frontend images pulled from GHCR)
+```
+
+The frontend container joins `dokploy-network` with Traefik labels for `Host('itms.ai-automation-hub.tech')` on container port 8080, so the app is reached through that Traefik router (HTTPS via Let's Encrypt), not at a localhost port. On a host without that Traefik/DNS setup, use the dev stack above instead. There is currently no way to seed a compose database from the host: the `db` service publishes no port and the backend image does not ship `tools/seed.py` — seed only against the dev-stack sidecar.
 
 ## API surface
 
