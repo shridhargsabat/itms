@@ -138,6 +138,68 @@ def test_inactive_login_verifies_then_rate_limits(client, db):
         db.execute("DELETE FROM users WHERE id = $1", uid)
 
 
+def _make_login_user(db, marker):
+    email = f"p1-{marker}@example.com"
+    password = f"p1-correct-pw-{marker}"
+    uid = db.scalar(
+        "INSERT INTO users (name, email, role, department, password_hash, active, theme) "
+        "VALUES ('P1 Tester', $1, 'EMPLOYEE', 'IT', $2, TRUE, 'light') RETURNING id",
+        email, hash_password(password))
+    return uid, email, password
+
+
+def _delete_login_user(db, uid):
+    db.execute("DELETE FROM sessions WHERE user_id = $1", uid)
+    db.execute("DELETE FROM users WHERE id = $1", uid)
+
+
+def test_login_correct_password_is_blocked_once_account_bucket_trips(client, db):
+    # P-1: the account bucket is consulted BEFORE password verification, so
+    # after 5 failures even the CORRECT password gets 429 (previously it
+    # succeeded and cleared the counters, so guessing was never throttled).
+    marker = uuid.uuid4().hex
+    uid, email, password = _make_login_user(db, marker)
+    try:
+        for _ in range(5):
+            r = client.post(LOGIN_URL, json={"email": email, "password": f"wrong-pw-{marker}"})
+            assert (r.status_code, r.json()) == (401, {"error": "invalid email or password"})
+        r = client.post(LOGIN_URL, json={"email": email, "password": password})
+        assert (r.status_code, r.json()) == (
+            429, {"error": "too many login attempts for this account — try again in 15 minutes"})
+    finally:
+        _delete_login_user(db, uid)
+
+
+def test_login_success_clears_buckets_so_only_failures_accumulate(client, db):
+    # 4 failures, a success, then 4 more failures and another success must
+    # both pass: successes clear the buckets instead of counting toward them.
+    marker = uuid.uuid4().hex
+    uid, email, password = _make_login_user(db, marker)
+    try:
+        for _round in range(2):
+            for _ in range(4):
+                r = client.post(LOGIN_URL, json={"email": email, "password": f"wrong-pw-{marker}"})
+                assert r.status_code == 401, r.text
+            r = client.post(LOGIN_URL, json={"email": email, "password": password})
+            assert r.status_code == 200, r.text
+            db.execute("DELETE FROM sessions WHERE token_hash = $1", hash_token(r.json()["token"]))
+    finally:
+        _delete_login_user(db, uid)
+
+
+def test_login_correct_password_is_blocked_once_ip_bucket_trips(client):
+    # P-1 per-IP bucket: 10 failures from one IP (distinct unknown accounts,
+    # so no single account bucket trips) block the 11th attempt — here a
+    # login with the seeded admin's CORRECT password — with the IP message.
+    for i in range(10):
+        r = client.post(LOGIN_URL, json={"email": f"ghost-{i}@parity.example",
+                                          "password": "whatever-12345"})
+        assert (r.status_code, r.json()) == (401, {"error": "invalid email or password"})
+    r = client.post(LOGIN_URL, json={"email": "admin@parity.example", "password": SEED_PW})
+    assert (r.status_code, r.json()) == (
+        429, {"error": "too many login attempts — try again in 15 minutes"})
+
+
 # ---- slice 233-344: theme ----
 
 
