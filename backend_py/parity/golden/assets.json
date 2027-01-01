@@ -4,18 +4,18 @@
    {
     "asset_tag": "SEEDONLY-004",
     "days_left": -5,
-    "id": "<uuid:5>",
+    "id": "<uuid:2>",
     "name": "Seed Expired",
     "status": "IN_STOCK",
-    "warranty_expiry": "2026-12-26"
+    "warranty_expiry": "2026-12-27"
    },
    {
     "asset_tag": "SEEDONLY-005",
     "days_left": 10,
-    "id": "<uuid:6>",
+    "id": "<uuid:9>",
     "name": "Seed Soon",
     "status": "ASSIGNED",
-    "warranty_expiry": "2027-01-10"
+    "warranty_expiry": "2027-01-11"
    }
   ],
   "headers": {
@@ -38,10 +38,10 @@
    {
     "asset_tag": "SEEDONLY-004",
     "days_left": -5,
-    "id": "<uuid:5>",
+    "id": "<uuid:2>",
     "name": "Seed Expired",
     "status": "IN_STOCK",
-    "warranty_expiry": "2026-12-26"
+    "warranty_expiry": "2026-12-27"
    }
   ],
   "headers": {
@@ -55,10 +55,10 @@
    {
     "asset_tag": "SEEDONLY-005",
     "days_left": 10,
-    "id": "<uuid:6>",
+    "id": "<uuid:9>",
     "name": "Seed Soon",
     "status": "ASSIGNED",
-    "warranty_expiry": "2027-01-10"
+    "warranty_expiry": "2027-01-11"
    }
   ],
   "headers": {
@@ -72,10 +72,10 @@
    {
     "asset_tag": "SEEDONLY-005",
     "days_left": 10,
-    "id": "<uuid:6>",
+    "id": "<uuid:9>",
     "name": "Seed Soon",
     "status": "ASSIGNED",
-    "warranty_expiry": "2027-01-10"
+    "warranty_expiry": "2027-01-11"
    }
   ],
   "headers": {
@@ -121,14 +121,14 @@
  "assign ok": {
   "body": {
    "asset_tag": "SEEDONLY-001",
-   "assigned_to_user_id": "<uuid:3>",
+   "assigned_to_user_id": "<uuid:8>",
    "assigned_user_name": null,
    "category": "LAPTOP",
    "created_at": "<ts>",
    "currency": "EUR",
    "current_value": 0.0,
    "expected_eol": null,
-   "id": "<uuid:1>",
+   "id": "<uuid:6>",
    "location_id": null,
    "location_name": null,
    "name": " Renamed ",
@@ -448,7 +448,7 @@
    "currency": "USD",
    "current_value": 0.0,
    "expected_eol": null,
-   "id": "<uuid:2>",
+   "id": "<uuid:7>",
    "location_id": null,
    "location_name": null,
    "name": "Created One",
@@ -515,7 +515,7 @@
   "status": 422
  },
  "export ids": {
-  "body": "asset_tag,name,category,serial_number,status,assigned_to,purchase_date,warranty_expiry,unit_cost,currency,expected_eol,current_value,specs,created_at\nSEEDONLY-001, Renamed ,LAPTOP,SEED-SER-1,IN_STOCK,,,,99.50,EUR,,0.00,\"{\"\"ram\"\":\"\"16GB\"\"}\",2026-01-01T00:00:00+00:00\nSEEDONLY-002,Seed Two,LAPTOP,SEED-SER-2,MAINTENANCE,,2025-06-01,,2000.00,USD,,1055.71,{},2026-01-01T01:00:00+00:00\n",
+  "body": "asset_tag,name,category,serial_number,status,assigned_to,purchase_date,warranty_expiry,unit_cost,currency,expected_eol,current_value,specs,created_at\nSEEDONLY-001, Renamed ,LAPTOP,SEED-SER-1,IN_STOCK,,,,99.50,EUR,,0.00,\"{\"\"ram\"\":\"\"16GB\"\"}\",2026-01-01T00:00:00+00:00\nSEEDONLY-002,Seed Two,LAPTOP,SEED-SER-2,MAINTENANCE,,2025-06-01,,2000.00,USD,,1057.53,{},2026-01-01T01:00:00+00:00\n",
   "headers": {
    "content-disposition": "attachment; filename=\"assets.csv\"",
    "content-type": "text/csv; charset=utf-8"
@@ -523,7 +523,7 @@
   "status": 200
  },
  "export ok": {
-  "body": "asset_tag,name,category,serial_number,status,assigned_to,purchase_date,warranty_expiry,unit_cost,currency,expected_eol,current_value,specs,created_at\nSEEDONLY-001, Renamed ,LAPTOP,SEED-SER-1,IN_STOCK,,,,99.50,EUR,,0.00,\"{\"\"ram\"\":\"\"16GB\"\"}\",2026-01-01T00:00:00+00:00\nSEEDONLY-009,Seed Delete,LAPTOP,SEED-SER-9,IN_STOCK,,,,,INR,,,{},2026-01-01T08:00:00+00:00\nSEEDONLY-004,Seed Expired,MONITOR,SEED-SER-4,IN_STOCK,,,2026-12-26,,INR,,,{},2026-01-01T03:00:00+00:00\nSEEDONLY-007,Seed Extend,LAPTOP,SEED-SER-7,IN_STOCK,,,2028-02-04,,INR,,,{},2026-01-01T06:00:00+00:00\nSEEDONLY-006,Seed Far,MONITOR,SEED-SER-6,IN_STOCK,,,2027-07-19,,INR,,,{},2026-01-01T05:00:00+00:00\nSEEDONLY-008,Seed Located,LAPTOP,SEED-SER-8,IN_STOCK,,,,,INR,,,{},2026-01-01T07:00:00+00:00\nSEEDONLY-003,Seed Retired,LAPTOP,SEED-SER-3,RETIRED,,,2027-01-10,,INR,,,{},2026-01-01T02:00:00+00:00\nSEEDONLY-005,Seed Soon,MONITOR,SEED-SER-5,ASSIGNED,Eve Employee,,2027-01-10,,INR,,,{},2026-01-01T04:00:00+00:00\nSEEDONLY-002,Seed Two,LAPTOP,SEED-SER-2,MAINTENANCE,,2025-06-01,,2000.00,USD,,1055.71,{},2026-01-01T01:00:00+00:00\n",
+  "body": "asset_tag,name,category,serial_number,status,assigned_to,purchase_date,warranty_expiry,unit_cost,currency,expected_eol,current_value,specs,created_at\nSEEDONLY-001, Renamed ,LAPTOP,SEED-SER-1,IN_STOCK,,,,99.50,EUR,,0.00,\"{\"\"ram\"\":\"\"16GB\"\"}\",2026-01-01T00:00:00+00:00\nSEEDONLY-009,Seed Delete,LAPTOP,SEED-SER-9,IN_STOCK,,,,,INR,,,{},2026-01-01T08:00:00+00:00\nSEEDONLY-004,Seed Expired,MONITOR,SEED-SER-4,IN_STOCK,,,2026-12-27,,INR,,,{},2026-01-01T03:00:00+00:00\nSEEDONLY-007,Seed Extend,LAPTOP,SEED-SER-7,IN_STOCK,,,2028-02-05,,INR,,,{},2026-01-01T06:00:00+00:00\nSEEDONLY-006,Seed Far,MONITOR,SEED-SER-6,IN_STOCK,,,2027-07-20,,INR,,,{},2026-01-01T05:00:00+00:00\nSEEDONLY-008,Seed Located,LAPTOP,SEED-SER-8,IN_STOCK,,,,,INR,,,{},2026-01-01T07:00:00+00:00\nSEEDONLY-003,Seed Retired,LAPTOP,SEED-SER-3,RETIRED,,,2027-01-11,,INR,,,{},2026-01-01T02:00:00+00:00\nSEEDONLY-005,Seed Soon,MONITOR,SEED-SER-5,ASSIGNED,Eve Employee,,2027-01-11,,INR,,,{},2026-01-01T04:00:00+00:00\nSEEDONLY-002,Seed Two,LAPTOP,SEED-SER-2,MAINTENANCE,,2025-06-01,,2000.00,USD,,1057.53,{},2026-01-01T01:00:00+00:00\n",
   "headers": {
    "content-disposition": "attachment; filename=\"assets.csv\"",
    "content-type": "text/csv; charset=utf-8"
@@ -574,7 +574,7 @@
    "currency": "INR",
    "current_value": null,
    "expected_eol": null,
-   "id": "<uuid:14>",
+   "id": "<uuid:3>",
    "location_id": null,
    "location_name": null,
    "name": "Seed Extend",
@@ -586,7 +586,7 @@
    "updated_at": "<ts>",
    "vendor_id": null,
    "vendor_name": null,
-   "warranty_expiry": "2029-02-04"
+   "warranty_expiry": "2029-02-05"
   },
   "headers": {
    "content-type": "application/json"
@@ -626,9 +626,9 @@
    "category": "LAPTOP",
    "created_at": "<ts>",
    "currency": "INR",
-   "current_value": 665.75,
+   "current_value": 666.67,
    "expected_eol": null,
-   "id": "<uuid:1>",
+   "id": "<uuid:6>",
    "location_id": null,
    "location_name": null,
    "name": "Seed One",
@@ -797,12 +797,12 @@
  "lifecycle after bulk": {
   "body": [
    {
-    "actor_id": "<uuid:7>",
+    "actor_id": "<uuid:10>",
     "actor_name": "Ada Admin",
-    "asset_id": "<uuid:4>",
+    "asset_id": "<uuid:5>",
     "created_at": "<ts>",
     "from_status": "IN_STOCK",
-    "id": "<uuid:15>",
+    "id": "<uuid:17>",
     "note": null,
     "to_status": "MAINTENANCE"
    }
@@ -822,22 +822,22 @@
  "lifecycle ok": {
   "body": [
    {
-    "actor_id": "<uuid:7>",
+    "actor_id": "<uuid:10>",
     "actor_name": "Ada Admin",
-    "asset_id": "<uuid:1>",
+    "asset_id": "<uuid:6>",
     "created_at": "<ts>",
     "from_status": "ASSIGNED",
-    "id": "<uuid:8>",
+    "id": "<uuid:11>",
     "note": "assignment changed",
     "to_status": "IN_STOCK"
    },
    {
-    "actor_id": "<uuid:7>",
+    "actor_id": "<uuid:10>",
     "actor_name": "Ada Admin",
-    "asset_id": "<uuid:1>",
+    "asset_id": "<uuid:6>",
     "created_at": "<ts>",
     "from_status": "IN_STOCK",
-    "id": "<uuid:9>",
+    "id": "<uuid:12>",
     "note": "assignment changed",
     "to_status": "ASSIGNED"
    }
@@ -864,49 +864,183 @@
   "status": 200
  },
  "list bad limit": {
-  "body": {
-   "error": "authentication required"
-  },
+  "body": "<axum rejection>",
   "headers": {
-   "content-type": "application/json"
+   "content-type": "text/plain; charset=utf-8"
   },
-  "status": 401
+  "status": 400
  },
  "list bad location": {
-  "body": {
-   "error": "authentication required"
-  },
+  "body": "<axum rejection>",
   "headers": {
-   "content-type": "application/json"
+   "content-type": "text/plain; charset=utf-8"
   },
-  "status": 401
+  "status": 400
  },
  "list emp": {
-  "body": {
-   "error": "authentication required"
-  },
+  "body": [
+   {
+    "asset_tag": "SEEDONLY-009",
+    "assigned_to_user_id": null,
+    "assigned_user_name": null,
+    "category": "LAPTOP",
+    "created_at": "<ts>",
+    "currency": "INR",
+    "current_value": null,
+    "expected_eol": null,
+    "id": "<uuid:1>",
+    "location_id": null,
+    "location_name": null,
+    "name": "Seed Delete",
+    "purchase_date": null,
+    "serial_number": "SEED-SER-9",
+    "specs": {},
+    "status": "IN_STOCK",
+    "unit_cost": null,
+    "updated_at": "<ts>",
+    "vendor_id": null,
+    "vendor_name": null,
+    "warranty_expiry": null
+   },
+   {
+    "asset_tag": "SEEDONLY-004",
+    "assigned_to_user_id": null,
+    "assigned_user_name": null,
+    "category": "MONITOR",
+    "created_at": "<ts>",
+    "currency": "INR",
+    "current_value": null,
+    "expected_eol": null,
+    "id": "<uuid:2>",
+    "location_id": null,
+    "location_name": null,
+    "name": "Seed Expired",
+    "purchase_date": null,
+    "serial_number": "SEED-SER-4",
+    "specs": {},
+    "status": "IN_STOCK",
+    "unit_cost": null,
+    "updated_at": "<ts>",
+    "vendor_id": null,
+    "vendor_name": null,
+    "warranty_expiry": "2026-12-27"
+   },
+   {
+    "asset_tag": "SEEDONLY-007",
+    "assigned_to_user_id": null,
+    "assigned_user_name": null,
+    "category": "LAPTOP",
+    "created_at": "<ts>",
+    "currency": "INR",
+    "current_value": null,
+    "expected_eol": null,
+    "id": "<uuid:3>",
+    "location_id": null,
+    "location_name": null,
+    "name": "Seed Extend",
+    "purchase_date": null,
+    "serial_number": "SEED-SER-7",
+    "specs": {},
+    "status": "IN_STOCK",
+    "unit_cost": null,
+    "updated_at": "<ts>",
+    "vendor_id": null,
+    "vendor_name": null,
+    "warranty_expiry": "2028-02-05"
+   }
+  ],
   "headers": {
-   "content-type": "application/json"
+   "content-type": "application/json",
+   "x-total-count": "9"
   },
-  "status": 401
+  "status": 200
  },
  "list pagination": {
-  "body": {
-   "error": "authentication required"
-  },
+  "body": [
+   {
+    "asset_tag": "SEEDONLY-007",
+    "assigned_to_user_id": null,
+    "assigned_user_name": null,
+    "category": "LAPTOP",
+    "created_at": "<ts>",
+    "currency": "INR",
+    "current_value": null,
+    "expected_eol": null,
+    "id": "<uuid:3>",
+    "location_id": null,
+    "location_name": null,
+    "name": "Seed Extend",
+    "purchase_date": null,
+    "serial_number": "SEED-SER-7",
+    "specs": {},
+    "status": "IN_STOCK",
+    "unit_cost": null,
+    "updated_at": "<ts>",
+    "vendor_id": null,
+    "vendor_name": null,
+    "warranty_expiry": "2028-02-05"
+   },
+   {
+    "asset_tag": "SEEDONLY-006",
+    "assigned_to_user_id": null,
+    "assigned_user_name": null,
+    "category": "MONITOR",
+    "created_at": "<ts>",
+    "currency": "INR",
+    "current_value": null,
+    "expected_eol": null,
+    "id": "<uuid:4>",
+    "location_id": null,
+    "location_name": null,
+    "name": "Seed Far",
+    "purchase_date": null,
+    "serial_number": "SEED-SER-6",
+    "specs": {},
+    "status": "IN_STOCK",
+    "unit_cost": null,
+    "updated_at": "<ts>",
+    "vendor_id": null,
+    "vendor_name": null,
+    "warranty_expiry": "2027-07-20"
+   }
+  ],
   "headers": {
-   "content-type": "application/json"
+   "content-type": "application/json",
+   "x-total-count": "9"
   },
-  "status": 401
+  "status": 200
  },
  "list search": {
-  "body": {
-   "error": "authentication required"
-  },
+  "body": [
+   {
+    "asset_tag": "SEEDONLY-002",
+    "assigned_to_user_id": null,
+    "assigned_user_name": null,
+    "category": "LAPTOP",
+    "created_at": "<ts>",
+    "currency": "USD",
+    "current_value": 1057.53,
+    "expected_eol": null,
+    "id": "<uuid:5>",
+    "location_id": null,
+    "location_name": null,
+    "name": "Seed Two",
+    "purchase_date": "2025-06-01",
+    "serial_number": "SEED-SER-2",
+    "specs": {},
+    "status": "IN_STOCK",
+    "unit_cost": 2000.0,
+    "updated_at": "<ts>",
+    "vendor_id": null,
+    "vendor_name": null,
+    "warranty_expiry": null
+   }
+  ],
   "headers": {
-   "content-type": "application/json"
+   "content-type": "application/json",
+   "x-total-count": "1"
   },
-  "status": 401
+  "status": 200
  },
  "list unauth": {
   "body": {
@@ -927,15 +1061,15 @@
  "moves ok": {
   "body": [
    {
-    "actor_id": "<uuid:7>",
+    "actor_id": "<uuid:10>",
     "actor_name": "Ada Admin",
-    "asset_id": "<uuid:10>",
+    "asset_id": "<uuid:13>",
     "created_at": "<ts>",
-    "from_location_id": "<uuid:11>",
+    "from_location_id": "<uuid:14>",
     "from_location_name": "HQ / B1 / 3 / 301",
-    "id": "<uuid:12>",
+    "id": "<uuid:15>",
     "note": "seeded move",
-    "to_location_id": "<uuid:13>",
+    "to_location_id": "<uuid:16>",
     "to_location_name": "Annex"
    }
   ],
@@ -1013,7 +1147,7 @@
    "currency": "EUR",
    "current_value": 0.0,
    "expected_eol": null,
-   "id": "<uuid:1>",
+   "id": "<uuid:6>",
    "location_id": null,
    "location_name": null,
    "name": " Renamed ",
@@ -1123,7 +1257,7 @@
    "currency": "EUR",
    "current_value": 0.0,
    "expected_eol": null,
-   "id": "<uuid:1>",
+   "id": "<uuid:6>",
    "location_id": null,
    "location_name": null,
    "name": " Renamed ",
@@ -1154,7 +1288,7 @@
    "currency": "EUR",
    "current_value": 0.0,
    "expected_eol": null,
-   "id": "<uuid:1>",
+   "id": "<uuid:6>",
    "location_id": null,
    "location_name": null,
    "name": " Renamed ",
@@ -1183,9 +1317,9 @@
    "category": "LAPTOP",
    "created_at": "<ts>",
    "currency": "USD",
-   "current_value": 1055.71,
+   "current_value": 1057.53,
    "expected_eol": null,
-   "id": "<uuid:4>",
+   "id": "<uuid:5>",
    "location_id": null,
    "location_name": null,
    "name": "Seed Two",
@@ -1269,7 +1403,7 @@
    "currency": "EUR",
    "current_value": 0.0,
    "expected_eol": null,
-   "id": "<uuid:1>",
+   "id": "<uuid:6>",
    "location_id": null,
    "location_name": null,
    "name": " Renamed ",

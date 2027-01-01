@@ -2,6 +2,8 @@
 
 These tests fake Service/psycopg/httpx -- no docker or Postgres involved.
 """
+import copy
+import json
 from typing import ClassVar
 
 from parity import run
@@ -103,3 +105,53 @@ def test_play_disables_keepalive_reuse(monkeypatch):
     out = run.play("http://127.0.0.1:18100", [{"name": "s1", "method": "GET", "path": "/x"}])
     assert out["s1"]["status"] == 200
     assert captured["limits"].max_keepalive_connections == 0
+
+
+def _res(status):
+    return {"status": status, "headers": {}, "body": None}
+
+
+def test_expect_diffs_flags_stale_golden_even_when_python_matches():
+    steps = [{"name": "list emp", "expect": 200}]
+    assert run.expect_diffs(steps, {"list emp": _res(401)}, {"list emp": _res(401)}) == [
+        "list emp: expect=200 golden=401 python=401"]
+
+
+def test_expect_diffs_flags_python_drift_and_passes_clean():
+    steps = [{"name": "a", "expect": 200}, {"name": "b", "expect": 400}]
+    want = {"a": _res(200), "b": _res(400)}
+    assert run.expect_diffs(steps, want, want) == []
+    assert run.expect_diffs(steps, {"a": _res(500), "b": _res(400)}, want) == [
+        "a: expect=200 golden=200 python=500"]
+
+
+def test_expect_diffs_skips_live_only_and_unexpected_steps():
+    steps = [{"name": "live", "expect": 200}, {"name": "plain"}]
+    want = {"plain": _res(999)}  # live absent from golden; plain has no expect
+    assert run.expect_diffs(steps, {"live": _res(500), "plain": _res(999)}, want) == []
+
+
+def _golden_ai():
+    return json.loads((run.HERE / "golden" / "ai.json").read_text())
+
+
+def test_replay_run_counts_expect_mismatch_on_top_of_diff(monkeypatch):
+    _patch(monkeypatch)
+    golden = _golden_ai()
+    scenario = json.loads((run.HERE / "scenarios" / "ai.json").read_text())
+    step = next(s for s in scenario["steps"] if "expect" in s and s["name"] in golden)
+
+    def play(_base, _steps):
+        out = copy.deepcopy(golden)
+        out[step["name"]]["status"] = 999
+        return out
+
+    monkeypatch.setattr(run, "play", play)
+    # 1 body/status diff (golden vs python) + 1 expect mismatch.
+    assert run.run_module("ai", "replay", 0, "tpl") == 2
+
+
+def test_replay_run_clean_when_python_reproduces_golden(monkeypatch):
+    _patch(monkeypatch)
+    monkeypatch.setattr(run, "play", lambda _b, _s: copy.deepcopy(_golden_ai()))
+    assert run.run_module("ai", "replay", 0, "tpl") == 0
