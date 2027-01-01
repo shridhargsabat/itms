@@ -1,21 +1,30 @@
 # Dependabot: weekly dependency updates for the frontend (npm), the Python
 # backend (uv — PEP 621 pyproject.toml + uv.lock in /backend_py), and the
-# Docker base images.
+# Docker base images. The 7-day cooldown waits before proposing updates to
+# newly published package versions (semgrep dependabot-missing-cooldown).
 version: 2
 updates:
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
   - package-ecosystem: "uv"
     directory: "/backend_py"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
   - package-ecosystem: "docker"
     directory: "/backend_py"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
   - package-ecosystem: "docker"
     directory: "/frontend"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
