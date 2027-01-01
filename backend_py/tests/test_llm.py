@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import time
 
 import httpx
 import pytest
@@ -162,6 +163,47 @@ def test_timeout_is_not_retried():
     assert exc.value.kind is LlmErrorKind.TIMEOUT
     assert exc.value.status == 504
     assert len(calls) == 1
+
+
+def test_overall_deadline_bounds_slow_provider():
+    # D5: a provider that takes far longer than the deadline must be cut
+    # off at ~the deadline (overall wall-clock), not after its full wait.
+    # MockTransport accepts an async handler for AsyncClient (httpx 0.28
+    # has no separate AsyncMockTransport); the wait is cancellable, unlike
+    # a sync handler which would block the event loop.
+    async def handler(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(5)
+        return _ok("too late")
+
+    started = time.monotonic()
+    with pytest.raises(LlmError) as exc:
+        _run(chat_completion(_cfg(timeout=0.15, max_retries=0), "sk-test", "s", "u",
+                             transport=httpx.MockTransport(handler)))
+    elapsed = time.monotonic() - started
+    assert exc.value.kind is LlmErrorKind.TIMEOUT
+    assert exc.value.status == 504
+    assert elapsed < 2.0, f"deadline not enforced: took {elapsed:.2f}s for a 0.15s deadline"
+
+
+def test_overall_deadline_bounds_trickling_body():
+    # D5 trickle: body bytes keep arriving (each within any per-read
+    # timeout) but the TOTAL exceeds the deadline -> timeout, not success.
+    async def handler(request: httpx.Request) -> httpx.AsyncByteStream:
+        class Trickle(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                for _ in range(20):
+                    await asyncio.sleep(0.05)
+                    yield b"x"
+        return httpx.Response(200, headers={"content-type": "application/json"},
+                              stream=Trickle(), request=request)
+
+    started = time.monotonic()
+    with pytest.raises(LlmError) as exc:
+        _run(chat_completion(_cfg(timeout=0.22, max_retries=0), "sk-test", "s", "u",
+                             transport=httpx.MockTransport(handler)))
+    elapsed = time.monotonic() - started
+    assert exc.value.kind is LlmErrorKind.TIMEOUT
+    assert elapsed < 2.0, f"trickle not bounded by deadline: {elapsed:.2f}s"
 
 
 def test_transport_retries_then_succeeds():

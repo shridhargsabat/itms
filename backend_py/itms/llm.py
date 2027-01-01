@@ -47,7 +47,10 @@ SESSION_HEADER = "x-opencode-session"
 #: Opaque per-service session value for ``SESSION_HEADER``. Routing
 #: affinity only — carries no prompt text, user data, or secret.
 SESSION_VALUE = "itms-backend-llm"
-#: Per-request timeout (seconds) for a single provider call.
+#: Overall wall-clock deadline (seconds) for one provider call, retries
+#: and body read included. httpx's own timeout is per-read, so a provider
+#: trickling bytes could otherwise run unbounded; ``chat_completion``
+#: enforces this deadline with ``asyncio.wait_for``.
 DEFAULT_TIMEOUT = 30.0
 #: Bounded retries for transport-level failures (never for HTTP 4xx/5xx
 #: responses, which are provider answers, not transport failures).
@@ -245,6 +248,12 @@ async def chat_completion(
     Retries (bounded by ``config.max_retries``) apply ONLY to transport-level
     send failures. HTTP error statuses are raised immediately as
     ``ProviderStatus`` without leaking the provider body.
+
+    ``config.timeout`` is an OVERALL wall-clock deadline for the whole
+    call (all attempts, backoffs and the body read), enforced with
+    ``asyncio.wait_for``: the httpx per-read timeout alone would let a
+    provider that trickles bytes run unbounded. Expiry maps to the same
+    ``Timeout`` error (504) as an httpx read timeout.
     """
     if not api_key.strip():
         raise LlmError.not_configured()
@@ -272,19 +281,52 @@ async def chat_completion(
     except Exception:  # noqa: BLE001 - Rust maps client-build failure to Transport
         raise LlmError.transport() from None
 
+    # Overall wall-clock deadline (D5): httpx timeouts are per-read, so a
+    # provider trickling bytes one chunk per read-timeout would run
+    # unbounded. Every await below (post, retry backoff, body read) is
+    # bounded by the time REMAINING until the deadline, and the per-call
+    # httpx timeout is set to that remainder as well.
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + config.timeout if config.timeout is not None else None
+
+    def _remaining() -> float | None:
+        return None if deadline is None else deadline - loop.time()
+
+    async def _within_deadline(coro):
+        remaining = _remaining()
+        if remaining is None:
+            return await coro
+        if remaining <= 0:
+            raise LlmError.timeout()
+        try:
+            return await asyncio.wait_for(coro, timeout=remaining)
+        except TimeoutError:
+            raise LlmError.timeout() from None
+
     attempt = 0
     async with client:
         while True:
             attempt += 1
+            remaining = _remaining()
+            if remaining is not None and remaining <= 0:
+                raise LlmError.timeout()
             try:
-                resp = await client.post(config.endpoint, json=body)
+                resp = await _within_deadline(
+                    client.post(
+                        config.endpoint,
+                        json=body,
+                        timeout=config.timeout if remaining is None else remaining,
+                    )
+                )
+            except LlmError:
+                raise
             except httpx.TimeoutException:
                 raise LlmError.timeout() from None
             except httpx.HTTPError as exc:
                 if _is_retryable_send_error(exc) and attempt <= config.max_retries:
                     # Small linear backoff; never log the error detail beyond
                     # its class — keep the log surface minimal by design.
-                    await asyncio.sleep(0.1 * attempt)
+                    await _within_deadline(asyncio.sleep(0.1 * attempt))
                     continue
                 log.warning("llm provider transport failure attempt=%s", attempt)
                 raise LlmError.transport() from None
@@ -300,7 +342,9 @@ async def chat_completion(
                 raise LlmError.provider_status_error(resp.status_code)
 
             try:
-                await resp.aread()
+                await _within_deadline(resp.aread())
+            except LlmError:
+                raise
             except httpx.TimeoutException:
                 raise LlmError.timeout() from None
             except httpx.HTTPError:

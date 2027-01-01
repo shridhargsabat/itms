@@ -1,4 +1,5 @@
 import secrets
+import time
 import urllib.parse
 import uuid
 from contextlib import contextmanager
@@ -259,6 +260,64 @@ def _assert_failed(r):
     assert r.headers["location"] == FAILED_LOC
     assert r.headers["set-cookie"].startswith("itms_oauth_state=;")
     assert "Max-Age=0" in r.headers["set-cookie"]
+
+
+# --- D5: overall wall-clock deadline for token/userinfo calls ---
+
+
+class _TrickleStream(httpx.SyncByteStream):
+    def __iter__(self):
+        for _ in range(20):
+            time.sleep(0.05)
+            yield b"x"
+
+
+def test_request_with_deadline_returns_body_on_normal_path():
+    def handler(request):
+        return httpx.Response(200, json={"access_token": "tok"}, request=request)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    resp = oauth_mod._request_with_deadline(
+        client, "POST", "https://idp.test/token", timeout=5.0, data={"a": "b"})
+    assert resp.is_success
+    assert resp.json() == {"access_token": "tok"}
+
+
+def test_request_with_deadline_bounds_trickling_idp():
+    def handler(request):
+        return httpx.Response(200, stream=_TrickleStream(), request=request)
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    started = time.monotonic()
+    with pytest.raises(httpx.ReadTimeout):
+        oauth_mod._request_with_deadline(
+            client, "POST", "https://idp.test/token", timeout=0.22, data={"a": "b"})
+    elapsed = time.monotonic() - started
+    assert elapsed < 2.0, f"trickle not bounded by deadline: {elapsed:.2f}s"
+
+
+def test_callback_trickling_token_endpoint_fails_fast(client, db, monkeypatch):
+    assert oauth_mod.OAUTH_OVERALL_TIMEOUT == 15.0
+
+    def handler(request):
+        return httpx.Response(200, stream=_TrickleStream(), request=request)
+
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(oauth_mod, "_http_client",
+                        lambda transport=None, _t=transport: httpx.Client(
+                            timeout=15.0, follow_redirects=False, transport=_t))
+    monkeypatch.setattr(oauth_mod, "OAUTH_OVERALL_TIMEOUT", 0.22)
+    _insert_state(db, "state-trickle")
+    try:
+        with _config(db, enabled=True, client_id="cid", client_secret="sec",
+                     allowed_domains=[]):
+            started = time.monotonic()
+            r = _callback(client, db, "code-emp", "state-trickle")
+            elapsed = time.monotonic() - started
+        _assert_failed(r)
+        assert elapsed < 5.0, f"callback not bounded: {elapsed:.2f}s"
+    finally:
+        _delete_state(db, "state-trickle")
 
 
 def test_callback_error_param_redirects_sanitized(client):
