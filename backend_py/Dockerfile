@@ -9,7 +9,36 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,id=itms-uv,target=/root/.cache/uv \
     UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never uv sync --frozen --no-dev --no-build --compile-bytecode
 
-FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+# ── Ephemeral one-shot seeder (FRESH/empty databases ONLY — demo data) ──────
+# The prod runtime stage below deliberately does NOT ship tools/ (`tools.seed`
+# TRUNCATEs user-visible tables — it must never be one exec away in prod).
+# When a FRESH database needs demo data, build + run THIS target as an
+# ephemeral container on the backend network instead (migrations must already
+# be applied — a backend boot applies them; compose publishes no DB port):
+#   docker build --target seeder \
+#     --build-context migrations=backend_py/migrations \
+#     -f backend_py/Dockerfile -t itms-seeder backend_py
+#   docker run --rm --network itms-net \
+#     -e DATABASE_URL='postgres://itms:***@itms-db:5432/itms' \
+#     -e ITMS_ALLOW_TRUNCATE=yes itms-seeder
+# (tools/seed.py refuses to run without ITMS_ALLOW_TRUNCATE=yes.)
+# NOTE: this stage MUST stay before the final runtime stage — the default
+# `docker build` target is the LAST stage, which must remain the runtime.
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS seeder
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && groupadd -g 10001 itms && useradd -u 10001 -g itms -d /app -s /usr/sbin/nologin itms \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=deps /app/.venv ./.venv
+COPY --from=migrations . ./migrations
+COPY itms ./itms
+COPY tools ./tools
+RUN .venv/bin/python -m compileall -q itms tools && mkdir -p uploads && chown itms:itms /app uploads
+ENV PATH=/app/.venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 MIGRATIONS_DIR=/app/migrations MALLOC_ARENA_MAX=1
+USER 10001:10001
+CMD ["python", "-m", "tools.seed"]
+
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2 AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates wget poppler-utils \
     && groupadd -g 10001 itms && useradd -u 10001 -g itms -d /app -s /usr/sbin/nologin itms \
     && rm -rf /var/lib/apt/lists/*

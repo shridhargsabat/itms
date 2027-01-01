@@ -1,7 +1,21 @@
-# Dependabot: weekly dependency updates for the frontend (npm).
+# Dependabot: weekly dependency updates for the frontend (npm), the Python
+# backend (uv — PEP 621 pyproject.toml + uv.lock in /backend_py), and the
+# Docker base images.
 version: 2
 updates:
   - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "uv"
+    directory: "/backend_py"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "docker"
+    directory: "/backend_py"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "docker"
     directory: "/frontend"
     schedule:
       interval: "weekly"

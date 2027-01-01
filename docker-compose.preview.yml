@@ -46,7 +46,7 @@ services:
         limits: { cpus: "0.75", memory: 768M }
 
   backend:
-    # Python backend image published by the dual rust+py deploy build (X2).
+    # Python backend image published by the py-only deploy build (scripts/build-deploy.sh).
     image: ghcr.io/shridhargsabat/itms-backend:${BACKEND_TAG:-itms-py-latest}
     pull_policy: always
     restart: unless-stopped
