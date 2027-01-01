@@ -665,3 +665,125 @@ def test_failed_bulk_status_leaves_no_phantom_history_or_partial_update(client, 
         db.execute("DELETE FROM assets WHERE id = ANY($1)", [a1, a2])
         db.execute("DELETE FROM users WHERE email LIKE $1", f"ops21-%-{marker}@example.com")
         db.execute("DELETE FROM users WHERE email LIKE $1", f"gl334-%-{marker}@example.com")
+
+
+def _cleanup_import(db, marker, *serial_prefixes):
+    db.execute("DELETE FROM audit_logs WHERE actor_id = $1 AND action = 'ASSET_IMPORT'",
+               uuid.UUID("00000000-0000-0000-0000-0000000000a1"))
+    for prefix in serial_prefixes:
+        db.execute("DELETE FROM assets WHERE serial_number LIKE $1", f"{prefix}{marker}%")
+
+
+def test_import_skips_blank_lines_leading_middle_trailing(client, db, as_):
+    # D1: blank lines (before header, between rows, trailing) are skipped,
+    # and failed-row numbers count real records only (header is row 1).
+    marker = _marker()
+    csv_text = (
+        "\n"
+        "name,category,serial_number\n"
+        f"blank-ok-1-{marker},LAPTOP,SER-BLANK-{marker}-1\n"
+        "\n"
+        f"blank-bad-{marker},NOPE,SER-BLANK-{marker}-2\n"
+        f"blank-ok-3-{marker},LAPTOP,SER-BLANK-{marker}-3\n"
+        "\n"
+    )
+    try:
+        r = client.post(f"{URL}/import", headers=as_("admin"), content=csv_text.encode())
+        assert r.status_code == 200, r.text
+        result = r.json()
+        assert result["imported"] == 2
+        assert len(result["failed"]) == 1
+        assert result["failed"][0]["row"] == 3
+        assert "unknown category 'NOPE'" in result["failed"][0]["error"]
+        for serial in (f"SER-BLANK-{marker}-1", f"SER-BLANK-{marker}-3"):
+            assert db.scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)", serial)
+        assert not db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)",
+            f"SER-BLANK-{marker}-2")
+    finally:
+        _cleanup_import(db, marker, "SER-BLANK-")
+
+
+def test_import_bom_lenient_quotes_and_long_field(client, db, as_):
+    # D7: BOM stripped by utf-8-sig, non-strict quoting tolerated, and a
+    # field past csv's old 131072-char cap parses (body limit still gates).
+    marker = _marker()
+    blob = "x" * 140_000
+    try:
+        body = (
+            "\ufeffname,category,serial_number,specs\n"
+            f'"ab"c-{marker},LAPTOP,SER-BOM-{marker}-1,"{{""blob"":""{blob}""}}"\n'
+        ).encode()
+        r = client.post(f"{URL}/import", headers=as_("admin"), content=body)
+        assert r.status_code == 200, r.text
+        result = r.json()
+        assert result == {"imported": 1, "failed": []}, result
+        row = db.fetch_one("SELECT name, specs FROM assets WHERE serial_number = $1",
+                           f"SER-BOM-{marker}-1")
+        assert row["name"] == f"abc-{marker}"
+        assert row["specs"]["blob"] == blob
+
+        # Unterminated quote consumes to EOF as one field: a per-row
+        # failure (missing columns), not a whole-file error.
+        body = f'name,category,serial_number\n"open-{marker},LAPTOP,SER-BOM-{marker}-2\n'.encode()
+        r = client.post(f"{URL}/import", headers=as_("admin"), content=body)
+        assert r.status_code == 200, r.text
+        assert r.json()["imported"] == 0 and len(r.json()["failed"]) == 1
+    finally:
+        _cleanup_import(db, marker, "SER-BOM-")
+
+
+def test_import_overlong_value_is_row_failure_not_midfile_500(client, db, as_):
+    # P-4: name varchar(255) overflow is a failed row; rows before and
+    # after still import (single tx + per-row savepoint) and the audit
+    # row is written.
+    marker = _marker()
+    admin_id = uuid.UUID("00000000-0000-0000-0000-0000000000a1")
+    csv_text = (
+        "name,category,serial_number\n"
+        f"ok-before-{marker},LAPTOP,SER-OVER-{marker}-1\n"
+        f"{'y' * 300},LAPTOP,SER-OVER-{marker}-2\n"
+        f"ok-after-{marker},LAPTOP,SER-OVER-{marker}-3\n"
+    )
+    try:
+        r = client.post(f"{URL}/import", headers=as_("admin"), content=csv_text.encode())
+        assert r.status_code == 200, r.text
+        result = r.json()
+        assert result["imported"] == 2
+        assert len(result["failed"]) == 1
+        assert result["failed"][0]["row"] == 3
+        assert "too long" in result["failed"][0]["error"]
+        for serial in (f"SER-OVER-{marker}-1", f"SER-OVER-{marker}-3"):
+            assert db.scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)", serial)
+        assert not db.scalar(
+            "SELECT EXISTS(SELECT 1 FROM assets WHERE serial_number = $1)",
+            f"SER-OVER-{marker}-2")
+        audit_rows = db.fetch_all(
+            "SELECT diff FROM audit_logs WHERE actor_id = $1 AND action = 'ASSET_IMPORT'", admin_id)
+        assert audit_rows and audit_rows[-1]["diff"] == {"imported": 2, "failed": 1}
+    finally:
+        _cleanup_import(db, marker, "SER-OVER-")
+
+
+def test_import_duplicate_serial_midfile_does_not_poison_transaction(client, db, as_):
+    # Savepoint guard: a duplicate-serial row aborts its subtransaction;
+    # the following valid row must still import.
+    marker = _marker()
+    csv_text = (
+        "name,category,serial_number\n"
+        f"first-{marker},LAPTOP,SER-DUPMID-{marker}-1\n"
+        f"dupe-{marker},LAPTOP,SER-DUPMID-{marker}-1\n"
+        f"after-{marker},LAPTOP,SER-DUPMID-{marker}-2\n"
+    )
+    try:
+        r = client.post(f"{URL}/import", headers=as_("admin"), content=csv_text.encode())
+        assert r.status_code == 200, r.text
+        result = r.json()
+        assert result["imported"] == 2
+        assert len(result["failed"]) == 1
+        assert result["failed"][0]["row"] == 3
+        assert result["failed"][0]["error"] == "serial_number already exists"
+        assert db.scalar("SELECT COUNT(*) FROM assets WHERE serial_number LIKE $1",
+                         f"SER-DUPMID-{marker}-%") == 2
+    finally:
+        _cleanup_import(db, marker, "SER-DUPMID-")

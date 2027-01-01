@@ -1517,6 +1517,39 @@
    "expect": 405,
    "json": {},
    "as": "admin"
+  },
+  {
+   "name": "import blank lines",
+   "method": "POST",
+   "path": "/api/v1/assets/import",
+   "expect": 200,
+   "raw": "\nname,category,serial_number\nimp blank1,LAPTOP,IMP-BLANK-1\n\nimp blank2,LAPTOP,IMP-BLANK-2\n\n",
+   "headers": {
+    "content-type": "text/csv"
+   },
+   "as": "admin"
+  },
+  {
+   "name": "import bom",
+   "method": "POST",
+   "path": "/api/v1/assets/import",
+   "expect": 200,
+   "raw": "\ufeffname,category,serial_number\nimp bom,LAPTOP,IMP-BOM-1\n",
+   "headers": {
+    "content-type": "text/csv"
+   },
+   "as": "admin"
+  },
+  {
+   "name": "import lenient quote",
+   "method": "POST",
+   "path": "/api/v1/assets/import",
+   "expect": 200,
+   "raw": "name,category,serial_number\n\"ab\"c imp,LAPTOP,IMP-LENIENT-1\n",
+   "headers": {
+    "content-type": "text/csv"
+   },
+   "as": "admin"
   }
  ]
 }
