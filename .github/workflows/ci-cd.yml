@@ -122,7 +122,7 @@ jobs:
         run: pipx install --force "uv==$(cat .uv-version)"
 
       - name: Backend (Python) - install dependencies
-        run: uv sync --frozen --dev --python 3.12
+        run: uv sync --frozen --dev --python 3.15
 
       - name: Backend (Python) - install pdftotext (invoice text-layer tests)
         # backend_py/Dockerfile installs poppler-utils for exactly this
