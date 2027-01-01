@@ -1,7 +1,7 @@
 import { ASSET_STATUSES, type AssetStatus } from '@/api/types';
 
 /**
- * #289: mirror of backend `can_transition` (backend/src/routes/assets.rs).
+ * #289: mirror of backend `can_transition` (backend_py/itms/routes/assets.py).
  * The backend 422s any other move, so every status select must offer only
  * the targets reachable from the asset's current status:
  *   IN_STOCK / ASSIGNED / MAINTENANCE → any status
