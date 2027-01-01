@@ -113,6 +113,23 @@
      "seats_used": 0,
      "updated_at": "<ts>",
      "vendor": "Autodesk"
+    },
+    {
+     "active": true,
+     "cost_per_seat": 14760.0,
+     "cost_total": null,
+     "created_at": "<ts>",
+     "currency": "INR",
+     "expiry_date": "2026-12-31",
+     "id": "<uuid:6>",
+     "license_type": "SUBSCRIPTION",
+     "name": "Zoho One",
+     "notes": "Ops + admin",
+     "renewal_cost": null,
+     "seats_total": 15,
+     "seats_used": 0,
+     "updated_at": "<ts>",
+     "vendor": "Zoho"
     }
    ],
    "expiring_30": [],
@@ -127,63 +144,9 @@
  "alerts expiring scope": {
   "body": {
    "expired": [],
-   "expiring_30": [
-    {
-     "active": true,
-     "cost_per_seat": 14760.0,
-     "cost_total": null,
-     "created_at": "<ts>",
-     "currency": "INR",
-     "expiry_date": "2026-12-31",
-     "id": "<uuid:6>",
-     "license_type": "SUBSCRIPTION",
-     "name": "Zoho One",
-     "notes": "Ops + admin",
-     "renewal_cost": null,
-     "seats_total": 15,
-     "seats_used": 0,
-     "updated_at": "<ts>",
-     "vendor": "Zoho"
-    }
-   ],
-   "expiring_60": [
-    {
-     "active": true,
-     "cost_per_seat": 14760.0,
-     "cost_total": null,
-     "created_at": "<ts>",
-     "currency": "INR",
-     "expiry_date": "2026-12-31",
-     "id": "<uuid:6>",
-     "license_type": "SUBSCRIPTION",
-     "name": "Zoho One",
-     "notes": "Ops + admin",
-     "renewal_cost": null,
-     "seats_total": 15,
-     "seats_used": 0,
-     "updated_at": "<ts>",
-     "vendor": "Zoho"
-    }
-   ],
-   "expiring_90": [
-    {
-     "active": true,
-     "cost_per_seat": 14760.0,
-     "cost_total": null,
-     "created_at": "<ts>",
-     "currency": "INR",
-     "expiry_date": "2026-12-31",
-     "id": "<uuid:6>",
-     "license_type": "SUBSCRIPTION",
-     "name": "Zoho One",
-     "notes": "Ops + admin",
-     "renewal_cost": null,
-     "seats_total": 15,
-     "seats_used": 0,
-     "updated_at": "<ts>",
-     "vendor": "Zoho"
-    }
-   ]
+   "expiring_30": [],
+   "expiring_60": [],
+   "expiring_90": []
   },
   "headers": {
    "content-type": "application/json"
@@ -277,9 +240,7 @@
      "seats_used": 0,
      "updated_at": "<ts>",
      "vendor": "Autodesk"
-    }
-   ],
-   "expiring_30": [
+    },
     {
      "active": true,
      "cost_per_seat": 14760.0,
@@ -298,44 +259,9 @@
      "vendor": "Zoho"
     }
    ],
-   "expiring_60": [
-    {
-     "active": true,
-     "cost_per_seat": 14760.0,
-     "cost_total": null,
-     "created_at": "<ts>",
-     "currency": "INR",
-     "expiry_date": "2026-12-31",
-     "id": "<uuid:6>",
-     "license_type": "SUBSCRIPTION",
-     "name": "Zoho One",
-     "notes": "Ops + admin",
-     "renewal_cost": null,
-     "seats_total": 15,
-     "seats_used": 0,
-     "updated_at": "<ts>",
-     "vendor": "Zoho"
-    }
-   ],
-   "expiring_90": [
-    {
-     "active": true,
-     "cost_per_seat": 14760.0,
-     "cost_total": null,
-     "created_at": "<ts>",
-     "currency": "INR",
-     "expiry_date": "2026-12-31",
-     "id": "<uuid:6>",
-     "license_type": "SUBSCRIPTION",
-     "name": "Zoho One",
-     "notes": "Ops + admin",
-     "renewal_cost": null,
-     "seats_total": 15,
-     "seats_used": 0,
-     "updated_at": "<ts>",
-     "vendor": "Zoho"
-    }
-   ]
+   "expiring_30": [],
+   "expiring_60": [],
+   "expiring_90": []
   },
   "headers": {
    "content-type": "application/json"
@@ -909,16 +835,7 @@
     "seats_used": 0,
     "updated_at": "<ts>",
     "vendor": "Autodesk"
-   }
-  ],
-  "headers": {
-   "content-type": "application/json",
-   "x-total-count": "5"
-  },
-  "status": 200
- },
- "list expiring scope": {
-  "body": [
+   },
    {
     "active": true,
     "cost_per_seat": 14760.0,
@@ -939,7 +856,15 @@
   ],
   "headers": {
    "content-type": "application/json",
-   "x-total-count": "1"
+   "x-total-count": "6"
+  },
+  "status": 200
+ },
+ "list expiring scope": {
+  "body": [],
+  "headers": {
+   "content-type": "application/json",
+   "x-total-count": "0"
   },
   "status": 200
  },

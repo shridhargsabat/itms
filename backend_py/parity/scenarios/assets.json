@@ -15,31 +15,36 @@
    "name": "list emp",
    "method": "GET",
    "path": "/api/v1/assets?sort=name&order=asc&limit=3",
-   "expect": 200
+   "expect": 200,
+   "as": "emp"
   },
   {
    "name": "list pagination",
    "method": "GET",
    "path": "/api/v1/assets?sort=name&order=asc&limit=2&offset=2",
-   "expect": 200
+   "expect": 200,
+   "as": "emp"
   },
   {
    "name": "list search",
    "method": "GET",
    "path": "/api/v1/assets?search=SEED-SER-2",
-   "expect": 200
+   "expect": 200,
+   "as": "emp"
   },
   {
    "name": "list bad limit",
    "method": "GET",
    "path": "/api/v1/assets?limit=abc",
-   "expect": 400
+   "expect": 400,
+   "as": "emp"
   },
   {
    "name": "list bad location",
    "method": "GET",
    "path": "/api/v1/assets?location_id=nope",
-   "expect": 400
+   "expect": 400,
+   "as": "emp"
   },
   {
    "name": "get unauth",

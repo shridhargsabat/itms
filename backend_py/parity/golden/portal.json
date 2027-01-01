@@ -48,12 +48,6 @@
     "reason": "Approved for work.",
     "verdict": "YES",
     "what": "Perpetual"
-   },
-   {
-    "name": "Zoho One",
-    "reason": "Approved for work.",
-    "verdict": "YES",
-    "what": "Subscription"
    }
   ],
   "headers": {
@@ -110,12 +104,6 @@
     "reason": "Approved for work.",
     "verdict": "YES",
     "what": "Perpetual"
-   },
-   {
-    "name": "Zoho One",
-    "reason": "Approved for work.",
-    "verdict": "YES",
-    "what": "Subscription"
    }
   ],
   "headers": {
@@ -332,7 +320,7 @@
    "assignee_name": null,
    "created_at": "<ts>",
    "description": "help",
-   "id": "<uuid:20>",
+   "id": "<uuid:19>",
    "license_id": "<uuid:9>",
    "priority": "MEDIUM",
    "requester_id": "<uuid:1>",
@@ -419,18 +407,6 @@
      "seats_total": 12,
      "seats_used": 0,
      "vendor": "Microsoft"
-    },
-    {
-     "cost_per_seat": 14760.0,
-     "currency": "INR",
-     "free_seats": 15,
-     "id": "<uuid:18>",
-     "license_type": "SUBSCRIPTION",
-     "name": "Zoho One",
-     "pending_request_ticket_id": null,
-     "seats_total": 15,
-     "seats_used": 0,
-     "vendor": "Zoho"
     }
    ],
    "mine": [
@@ -511,18 +487,6 @@
      "seats_total": 12,
      "seats_used": 0,
      "vendor": "Microsoft"
-    },
-    {
-     "cost_per_seat": 14760.0,
-     "currency": "INR",
-     "free_seats": 15,
-     "id": "<uuid:18>",
-     "license_type": "SUBSCRIPTION",
-     "name": "Zoho One",
-     "pending_request_ticket_id": null,
-     "seats_total": 15,
-     "seats_used": 0,
-     "vendor": "Zoho"
     }
    ],
    "mine": [
@@ -553,7 +517,7 @@
      "id": "<uuid:9>",
      "license_type": "SUBSCRIPTION",
      "name": "PorLicence",
-     "pending_request_ticket_id": "<uuid:20>",
+     "pending_request_ticket_id": "<uuid:19>",
      "seats_total": 5,
      "seats_used": 1,
      "vendor": "PorVendor"
@@ -593,18 +557,6 @@
      "seats_total": 12,
      "seats_used": 0,
      "vendor": "Microsoft"
-    },
-    {
-     "cost_per_seat": 14760.0,
-     "currency": "INR",
-     "free_seats": 15,
-     "id": "<uuid:18>",
-     "license_type": "SUBSCRIPTION",
-     "name": "Zoho One",
-     "pending_request_ticket_id": null,
-     "seats_total": 15,
-     "seats_used": 0,
-     "vendor": "Zoho"
     }
    ],
    "mine": [
@@ -675,18 +627,6 @@
      "seats_total": 12,
      "seats_used": 0,
      "vendor": "Microsoft"
-    },
-    {
-     "cost_per_seat": 14760.0,
-     "currency": "INR",
-     "free_seats": 15,
-     "id": "<uuid:18>",
-     "license_type": "SUBSCRIPTION",
-     "name": "Zoho One",
-     "pending_request_ticket_id": null,
-     "seats_total": 15,
-     "seats_used": 0,
-     "vendor": "Zoho"
     }
    ],
    "mine": [
@@ -737,7 +677,7 @@
  "release emp ok": {
   "body": {
    "assigned_at": "<ts>",
-   "id": "<uuid:19>",
+   "id": "<uuid:18>",
    "license_id": "<uuid:9>",
    "revoked_at": "<ts>",
    "user_email": "emp@parity.example",
@@ -858,7 +798,7 @@
    "asset_id": null,
    "asset_name": null,
    "asset_tag": null,
-   "assignee_id": "<uuid:21>",
+   "assignee_id": "<uuid:20>",
    "assignee_name": "Gus Agent",
    "created_at": "<ts>",
    "description": "d",
@@ -886,7 +826,7 @@
    "asset_id": null,
    "asset_name": null,
    "asset_tag": null,
-   "assignee_id": "<uuid:21>",
+   "assignee_id": "<uuid:20>",
    "assignee_name": "Gus Agent",
    "created_at": "<ts>",
    "description": "d",
@@ -947,7 +887,7 @@
    ],
    "onboarding": {
     "event_type": "ONBOARDING",
-    "start_date": "2026-12-31",
+    "start_date": "2027-01-01",
     "tasks": [
      {
       "asset_id": null,
@@ -1137,7 +1077,7 @@
     {
      "department": "IT",
      "email": "demo@itms.local",
-     "id": "<uuid:23>",
+     "id": "<uuid:22>",
      "name": "Demo User",
      "next_move": null,
      "role": "Employee",
@@ -1150,7 +1090,7 @@
      "id": "<uuid:1>",
      "name": "Eve Employee",
      "next_move": {
-      "date": "2026-12-31",
+      "date": "2027-01-01",
       "kind": "ONBOARDING"
      },
      "role": "Employee",
@@ -1160,7 +1100,7 @@
     {
      "department": "IT",
      "email": "agent@parity.example",
-     "id": "<uuid:21>",
+     "id": "<uuid:20>",
      "name": "Gus Agent",
      "next_move": null,
      "role": "IT Support Engineer",
@@ -1185,7 +1125,7 @@
    "it_contacts": [
     {
      "email": "admin@parity.example",
-     "id": "<uuid:22>",
+     "id": "<uuid:21>",
      "name": "Ada Admin",
      "next_move": null,
      "role": "Administrator",
@@ -1194,7 +1134,7 @@
     },
     {
      "email": "agent@parity.example",
-     "id": "<uuid:21>",
+     "id": "<uuid:20>",
      "name": "Gus Agent",
      "next_move": null,
      "role": "IT Support Engineer",
@@ -1214,7 +1154,7 @@
     {
      "department": "IT",
      "email": "admin@parity.example",
-     "id": "<uuid:22>",
+     "id": "<uuid:21>",
      "name": "Ada Admin",
      "next_move": null,
      "role": "Administrator",
@@ -1224,7 +1164,7 @@
     {
      "department": "IT",
      "email": "demo@itms.local",
-     "id": "<uuid:23>",
+     "id": "<uuid:22>",
      "name": "Demo User",
      "next_move": null,
      "role": "Employee",
@@ -1234,7 +1174,7 @@
     {
      "department": "IT",
      "email": "agent@parity.example",
-     "id": "<uuid:21>",
+     "id": "<uuid:20>",
      "name": "Gus Agent",
      "next_move": null,
      "role": "IT Support Engineer",
@@ -1259,7 +1199,7 @@
    "it_contacts": [
     {
      "email": "admin@parity.example",
-     "id": "<uuid:22>",
+     "id": "<uuid:21>",
      "name": "Ada Admin",
      "next_move": null,
      "role": "Administrator",
@@ -1268,7 +1208,7 @@
     },
     {
      "email": "agent@parity.example",
-     "id": "<uuid:21>",
+     "id": "<uuid:20>",
      "name": "Gus Agent",
      "next_move": null,
      "role": "IT Support Engineer",

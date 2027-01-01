@@ -41,7 +41,7 @@
     }
    ],
    "dated": false,
-   "generated_for": "As of 31 Dec 2026",
+   "generated_for": "As of 1 Jan 2027",
    "group": "Software",
    "id": "app-risk",
    "rows": [
@@ -129,7 +129,7 @@
     }
    ],
    "dated": false,
-   "generated_for": "As of 31 Dec 2026",
+   "generated_for": "As of 1 Jan 2027",
    "group": "Software",
    "id": "app-risk",
    "rows": [
@@ -217,7 +217,7 @@
     }
    ],
    "dated": false,
-   "generated_for": "As of 31 Dec 2026",
+   "generated_for": "As of 1 Jan 2027",
    "group": "Devices",
    "id": "asset-register",
    "rows": [
@@ -230,7 +230,7 @@
      "ASSIGNED",
      "2024-01-15",
      1200.0,
-     "2027-07-19"
+     "2027-07-20"
     ],
     [
      "B09REG-B",
@@ -252,7 +252,7 @@
      "IN_STOCK",
      null,
      500.0,
-     "2026-12-21"
+     "2026-12-22"
     ]
    ],
    "summary": "3 devices bought for ₹1,700, including retired ones.",
@@ -305,7 +305,7 @@
     }
    ],
    "dated": false,
-   "generated_for": "As of 31 Dec 2026",
+   "generated_for": "As of 1 Jan 2027",
    "group": "Devices",
    "id": "asset-register",
    "rows": [
@@ -318,7 +318,7 @@
      "ASSIGNED",
      "2024-01-15",
      1200.0,
-     "2027-07-19"
+     "2027-07-20"
     ],
     [
      "B09REG-B",
@@ -340,7 +340,7 @@
      "IN_STOCK",
      null,
      500.0,
-     "2026-12-21"
+     "2026-12-22"
     ]
    ],
    "summary": "3 devices bought for ₹1,700, including retired ones.",
@@ -381,13 +381,13 @@
     }
    ],
    "dated": false,
-   "generated_for": "As of 31 Dec 2026",
+   "generated_for": "As of 1 Jan 2027",
    "group": "People",
    "id": "leaver-check",
    "rows": [
     [
      "B09 Complete",
-     "2026-12-26",
+     "2026-12-27",
      0,
      0,
      0,
@@ -395,7 +395,7 @@
     ],
     [
      "B09 Late",
-     "2026-12-30",
+     "2026-12-31",
      1,
      1,
      1,
@@ -403,7 +403,7 @@
     ],
     [
      "B09 Progress",
-     "2027-01-05",
+     "2027-01-06",
      0,
      0,
      1,
@@ -448,13 +448,13 @@
     }
    ],
    "dated": false,
-   "generated_for": "As of 31 Dec 2026",
+   "generated_for": "As of 1 Jan 2027",
    "group": "People",
    "id": "leaver-check",
    "rows": [
     [
      "B09 Complete",
-     "2026-12-26",
+     "2026-12-27",
      0,
      0,
      0,
@@ -462,7 +462,7 @@
     ],
     [
      "B09 Late",
-     "2026-12-30",
+     "2026-12-31",
      1,
      1,
      1,
@@ -470,7 +470,7 @@
     ],
     [
      "B09 Progress",
-     "2027-01-05",
+     "2027-01-06",
      0,
      0,
      1,
@@ -527,7 +527,7 @@
     }
    ],
    "dated": false,
-   "generated_for": "As of 31 Dec 2026",
+   "generated_for": "As of 1 Jan 2027",
    "group": "Software",
    "id": "license-usage",
    "rows": [
@@ -615,7 +615,7 @@
      1,
      2,
      0,
-     "2027-01-30",
+     "2027-01-31",
      400.0,
      300.0
     ],
@@ -626,7 +626,7 @@
      0,
      0,
      1,
-     "2027-03-31",
+     "2027-04-01",
      50.0,
      0.0
     ],
@@ -692,7 +692,7 @@
     }
    ],
    "dated": false,
-   "generated_for": "As of 31 Dec 2026",
+   "generated_for": "As of 1 Jan 2027",
    "group": "Software",
    "id": "license-usage",
    "rows": [
@@ -780,7 +780,7 @@
      1,
      2,
      0,
-     "2027-01-30",
+     "2027-01-31",
      400.0,
      300.0
     ],
@@ -791,7 +791,7 @@
      0,
      0,
      1,
-     "2027-03-31",
+     "2027-04-01",
      50.0,
      0.0
     ],
@@ -845,7 +845,7 @@
     }
    ],
    "dated": true,
-   "generated_for": "Last 7 days, up to 31 Dec 2026",
+   "generated_for": "Last 7 days, up to 1 Jan 2027",
    "group": "Tickets",
    "id": "problem-types",
    "rows": [
@@ -912,7 +912,7 @@
     }
    ],
    "dated": true,
-   "generated_for": "Last 28 days, up to 31 Dec 2026",
+   "generated_for": "Last 28 days, up to 1 Jan 2027",
    "group": "Tickets",
    "id": "problem-types",
    "rows": [
@@ -1111,7 +1111,7 @@
     }
    ],
    "dated": false,
-   "generated_for": "As of 31 Dec 2026",
+   "generated_for": "As of 1 Jan 2027",
    "group": "Devices",
    "id": "replacement-plan",
    "rows": [
@@ -1119,7 +1119,7 @@
      "B09REG-A",
      "b09 reg asset",
      "Eve Employee",
-     "2027-06-30",
+     "2027-07-01",
      "Covered",
      1200.0
     ]
@@ -1162,7 +1162,7 @@
     }
    ],
    "dated": false,
-   "generated_for": "As of 31 Dec 2026",
+   "generated_for": "As of 1 Jan 2027",
    "group": "Devices",
    "id": "replacement-plan",
    "rows": [
@@ -1170,7 +1170,7 @@
      "B09REG-A",
      "b09 reg asset",
      "Eve Employee",
-     "2027-06-30",
+     "2027-07-01",
      "Covered",
      1200.0
     ]
@@ -1268,7 +1268,7 @@
     }
    ],
    "dated": true,
-   "generated_for": "Last 7 days, up to 31 Dec 2026",
+   "generated_for": "Last 7 days, up to 1 Jan 2027",
    "group": "Tickets",
    "id": "team-performance",
    "rows": [
@@ -1321,7 +1321,7 @@
     }
    ],
    "dated": true,
-   "generated_for": "Last 28 days, up to 31 Dec 2026",
+   "generated_for": "Last 28 days, up to 1 Jan 2027",
    "group": "Tickets",
    "id": "team-performance",
    "rows": [
@@ -1374,7 +1374,7 @@
     }
    ],
    "dated": true,
-   "generated_for": "Last 28 days, up to 31 Dec 2026",
+   "generated_for": "Last 28 days, up to 1 Jan 2027",
    "group": "Tickets",
    "id": "team-performance",
    "rows": [

@@ -167,6 +167,23 @@ def diff(a, b, p="$"):
     return [] if a == b else [f"{p}: rust={a!r} python={b!r}"]
 
 
+def expect_diffs(steps, got, want):
+    """Replay-mode `expect` check. One line per step whose golden or Python
+    status departs from the scenario's declared expectation, so a stale
+    golden (recorded 401 where the scenario expects 200) fails even when
+    Python faithfully reproduces the golden. Steps absent from `want`
+    (live_only) and steps without `expect` are skipped."""
+    out = []
+    for s in steps:
+        name, exp = s["name"], s.get("expect")
+        if exp is None or name not in want:
+            continue
+        g, p = want[name]["status"], got[name]["status"]
+        if g != exp or p != exp:
+            out.append(f"{name}: expect={exp} golden={g} python={p}")
+    return out
+
+
 def _db_url(name):
     return ADMIN_URL.rsplit("/", 1)[0] + "/" + name
 
@@ -379,6 +396,10 @@ def run_module(module, mode, index, tpl):
         for d in diff(w, results["python"][name]):
             bad += 1
             print(f"  {module}/{name} {d}")
+    if mode == "replay":
+        for d in expect_diffs(sc["steps"], results["python"], want):
+            bad += 1
+            print(f"  {module}/{d}")
     print(f"{module}: {len(want)} steps, {bad} diffs", flush=True)
     return bad
 
