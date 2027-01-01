@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://itms.ai-automation-hub.tech"><img src="https://img.shields.io/badge/●_Live-online-brightgreen?style=for-the-badge" alt="Live deployment online"></a>
   <img src="https://img.shields.io/github/stars/shridhargsabat/itms?style=for-the-badge&label=Stars" alt="GitHub stars">
-  <img src="https://img.shields.io/badge/Python_3.12-FastAPI-blue?style=for-the-badge" alt="Python 3.12 FastAPI">
+  <img src="https://img.shields.io/badge/Python_3.15-FastAPI-blue?style=for-the-badge" alt="Python 3.15 FastAPI">
   <img src="https://img.shields.io/badge/React-19-blue?style=for-the-badge" alt="React 19">
   <img src="https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge" alt="MIT license">
 </p>
@@ -60,7 +60,7 @@ Full-quality MP4s (no GIF dither): [`docs/demo/`](./docs/demo/) — `hero-dashbo
 
 | Layer | Tech |
 |---|---|
-| Backend | Python 3.12 · FastAPI 0.133 (OpenAPI/docs off) · psycopg 3 sync (single uvicorn worker) · pydantic 2 · Argon2 password hashing |
+| Backend | Python 3.15 · FastAPI 0.133 (OpenAPI/docs off) · psycopg 3 sync (single uvicorn worker) · pydantic 2 · Argon2 password hashing |
 | Database | PostgreSQL 18 (`postgres:18-alpine`) · jsonb specs |
 | Frontend | React 19 · Vite · TypeScript · Tailwind CSS v4 · TanStack Query · react-router 7 |
 | Routing/TLS | Traefik v3.6 (shared VPS ingress, Let's Encrypt) |
