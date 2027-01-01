@@ -808,3 +808,36 @@ def test_asset_register_reads_require_staff(client, db, as_):
         db.execute("DELETE FROM assets WHERE id = $1", uuid.UUID(r.json()["id"]))
     finally:
         db.execute("DELETE FROM assets WHERE id = $1", aid)
+
+
+def test_scan_audit_requires_staff(client, db, as_):
+    marker = _marker()
+    aid = _seed_asset(db, marker, 32, "IN_STOCK")
+    try:
+        before_events = db.scalar(
+            "SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = $1 AND note = 'QR scan audit'", aid)
+        before_audit = db.scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'ASSET_SCAN_AUDIT'", aid)
+        r = client.post(f"{URL}/{aid}/scan-audit", headers=as_("emp"))
+        assert (r.status_code, r.json()) == (403, {"error": "staff role required"})
+        assert client.post(f"{URL}/{aid}/scan-audit").status_code == 401
+        # The denied scans wrote nothing.
+        assert db.scalar(
+            "SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = $1 AND note = 'QR scan audit'",
+            aid) == before_events
+        assert db.scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'ASSET_SCAN_AUDIT'",
+            aid) == before_audit
+        r = client.post(f"{URL}/{aid}/scan-audit", headers=as_("agent"))
+        assert r.status_code == 200, r.text
+        assert r.json()["asset_tag"] == f"GL334-{marker}-32"
+        assert db.scalar(
+            "SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = $1 AND note = 'QR scan audit'",
+            aid) == before_events + 1
+        assert db.scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'ASSET_SCAN_AUDIT'",
+            aid) == before_audit + 1
+    finally:
+        db.execute("DELETE FROM asset_lifecycle_events WHERE asset_id = $1", aid)
+        db.execute("DELETE FROM audit_logs WHERE target_id = $1", aid)
+        db.execute("DELETE FROM assets WHERE id = $1", aid)

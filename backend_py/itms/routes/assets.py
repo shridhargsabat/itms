@@ -818,7 +818,7 @@ def export_assets(params: AssetListParams = query(AssetListParams), db: Db = DB)
     )
 
 
-@router.post("/{id}/scan-audit")
+@router.post("/{id}/scan-audit", dependencies=[STAFF])
 def scan_audit(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
     row = db.fetch_optional(
         "SELECT id, asset_tag, name, status, serial_number FROM assets WHERE id = $1", id)
