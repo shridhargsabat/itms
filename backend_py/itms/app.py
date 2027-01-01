@@ -71,6 +71,23 @@ class RequestLog:
                      scope["method"], logged_path, status, (time.perf_counter() - started) * 1000)
 
 
+def _finalize_route_list(routes: list) -> None:
+    """Sort one route list: HEAD for GET routes, static segments before params.
+
+    Sorts the APIRoute subsequence in place (stable), leaving any non-API
+    entries at their original positions.
+    """
+    api = [r for r in routes if isinstance(r, APIRoute)]
+    for r in api:
+        if "GET" in r.methods:
+            r.methods.add("HEAD")
+    api.sort(key=lambda r: tuple(s.startswith("{") for s in r.path.strip("/").split("/")))
+    ordered = iter(api)
+    for i, r in enumerate(routes):
+        if isinstance(r, APIRoute):
+            routes[i] = next(ordered)
+
+
 def finalize_routes(app: FastAPI) -> None:
     """axum matches static segments before params and serves HEAD for GET. Starlette does neither."""
     routes = app.router.routes
@@ -80,6 +97,14 @@ def finalize_routes(app: FastAPI) -> None:
             r.methods.add("HEAD")
     api.sort(key=lambda r: tuple(s.startswith("{") for s in r.path.strip("/").split("/")))
     routes[:] = [r for r in routes if not isinstance(r, APIRoute)] + api
+    # FastAPI >= 0.168 include_router is lazy (_IncludedRouter entries hold the
+    # source router instead of flattening APIRoutes), so the app-level sort
+    # above cannot reach mounted routes. Finalize each included router too;
+    # this runs before serving, while its candidate cache is still empty.
+    for r in routes:
+        sub = getattr(r, "original_router", None)
+        if sub is not None:
+            _finalize_route_list(sub.routes)
 
 
 def _probes() -> APIRouter:
@@ -124,7 +149,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(lifespan=lifespan, openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
     app.state.settings, app.state.db, app.state.attempts = s, db, Attempts()
-    app.include_router(_probes(), prefix="/api/v1")
+    probes = _probes()
+    _finalize_route_list(probes.routes)
+    app.include_router(probes, prefix="/api/v1")
 
     from itms import routes
 
@@ -132,6 +159,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # info.name comes from pkgutil.iter_modules over our own itms.routes
         # package directory on disk, never from user input.
         for m in importlib.import_module(f"itms.routes.{info.name}").MOUNTS:  # nosemgrep: python.lang.security.audit.non-literal-import.non-literal-import
+            _finalize_route_list(m.router.routes)
             app.include_router(m.router, prefix="/api/v1" + m.prefix,
                                dependencies=[Depends(csrf_guard)] if m.protected else [])
     errors.install(app)
