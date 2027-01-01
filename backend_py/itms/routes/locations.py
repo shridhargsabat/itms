@@ -5,7 +5,7 @@ from starlette.responses import Response
 
 from itms import role_tiers
 from itms.app import Mount
-from itms.auth_ctx import ME, Principal
+from itms.auth_ctx import ME, STAFF, Principal
 from itms.db import DB, Db
 from itms.errors import AppError, not_found
 from itms.models.rows import Asset, Location, LocationWithCount
@@ -62,7 +62,7 @@ def list_locations(search: str | None = None, db: Db = DB):
     return JsonOut([project(LocationWithCount, r) for r in db.fetch_all(sql, *args)])
 
 
-@router.get("/{id}/assets")
+@router.get("/{id}/assets", dependencies=[STAFF])
 def location_assets(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
     if not db.scalar("SELECT EXISTS(SELECT 1 FROM locations WHERE id = $1)", id):
         raise not_found("location not found")
