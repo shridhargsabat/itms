@@ -280,7 +280,12 @@ class ClaimInput(In):
 
 
 @claims_router.get("")
-def list_claims(params: ClaimListParams = query(ClaimListParams), db: Db = DB):  # noqa: B008
+def list_claims(me: Principal = ME, params: ClaimListParams = query(ClaimListParams), db: Db = DB):  # noqa: B008
+    # Staff-gated (wave scan T2): CLAIM_SELECT exposes issue/outcome/
+    # ticket_number/asset_tag for every claim, so an ungated listing let any
+    # requester enumerate claims on tickets outside their visibility scope.
+    # Tiering now matches create (staff) — delete stays admin-only.
+    require_staff(me.role)
     cqb = Sql(
         "SELECT COUNT(*) FROM vendor_claims c "
         "LEFT JOIN assets a ON a.id = c.asset_id "
