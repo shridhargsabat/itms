@@ -19,7 +19,7 @@ Do not open a public issue, discussion, or PR for a suspected vulnerability.
 
 Include in your report:
 
-- Affected component and version/commit (e.g. `backend/src/routes/auth.rs @ a1b2c3d`)
+- Affected component and version/commit (e.g. `backend_py/itms/routes/auth.py @ a1b2c3d`)
 - Steps to reproduce (curl commands or a minimal script beat prose)
 - Impact: what an attacker gains (read/modify/delete whose data, which privilege boundary crossed)
 - Suggested fix, if you have one (optional)
@@ -34,7 +34,7 @@ What happens next:
 
 In scope:
 
-- `backend/` (Rust/axum API, auth, sessions, SQL via sqlx)
+- `backend_py/` (Python/FastAPI API, auth, sessions, SQL via psycopg)
 - `frontend/` (React SPA, auth flows, XSS/sensitive-data exposure)
 - `docker-compose.yml`, `Dockerfile`s, `.github/workflows/ci-cd.yml` (supply chain, secrets handling)
 - The live demo deployment's *application behavior* (https://itms.ai-automation-hub.tech)

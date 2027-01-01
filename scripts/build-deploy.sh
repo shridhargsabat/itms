@@ -1,11 +1,13 @@
 #!/bin/sh
 # build-deploy.sh — ITMS CI/CD deploy script.
 #
-# Builds BOTH the backend (Rust) and frontend (React/Vite) images, pushes them
-# to GHCR (shridhargsabat namespace), then brings the live stack up with
-# --pull always so every service actually recreates with the freshly pushed
-# image (fixes the stale-backend trap where a locally-built `itms-backend`
-# image tag never changes and compose silently skips rebuilding).
+# Builds the backend (Python, backend_py/) and frontend (React/Vite) images,
+# pushes them to GHCR (shridhargsabat namespace), then brings the live stack
+# up with --pull always so every service actually recreates with the freshly
+# pushed image (fixes the stale-backend trap where a locally-built
+# `itms-backend` image tag never changes and compose silently skips
+# rebuilding). The Rust backend was retired in X7 (archive/rust-backend);
+# its GHCR image remains pullable as the parity oracle.
 #
 # Runs EITHER directly on the VPS (/root/itms checkout, invoked over SSH by
 # .github/workflows/ci-cd.yml) OR inside the legacy Gitea helper container
@@ -99,21 +101,17 @@ fi
 echo "$REG_TOKEN" | docker login "$REGISTRY" -u "$PUSH_USER" --password-stdin >/dev/null 2>&1
 echo "==> Registry login OK (${PUSH_USER}@${REGISTRY})"
 
-# ── 3. Build + push backend (Rust and Python; deploy/backend-impl picks the live one)
-BACKEND_IMPL="$(tr -d '[:space:]' < deploy/backend-impl 2>/dev/null || echo rust)"
-case "$BACKEND_IMPL" in rust|py) ;; *) echo "FATAL: bad deploy/backend-impl '$BACKEND_IMPL'" >&2; exit 1 ;; esac
-echo "==> Building backend images (live: ${BACKEND_IMPL})..."
-docker build -t "${BACKEND_IMG}:itms-rust-${SHA}" -t "${BACKEND_IMG}:itms-rust-latest" \
-  -f backend/Dockerfile backend
-docker build --build-context migrations=backend/migrations \
+# ── 3. Build + push backend (Python only — Rust retired in X7)
+echo "==> Building backend images (live: py)..."
+docker build --build-context migrations=backend_py/migrations \
   -t "${BACKEND_IMG}:itms-py-${SHA}" -t "${BACKEND_IMG}:itms-py-latest" \
   -f backend_py/Dockerfile backend_py
-docker tag "${BACKEND_IMG}:itms-${BACKEND_IMPL}-${SHA}" "${BACKEND_IMG}:${TAG}"
-docker tag "${BACKEND_IMG}:itms-${BACKEND_IMPL}-${SHA}" "${BACKEND_IMG}:${LATEST_TAG}"
-for t in "itms-rust-${SHA}" itms-rust-latest "itms-py-${SHA}" itms-py-latest "$TAG" "$LATEST_TAG"; do
+docker tag "${BACKEND_IMG}:itms-py-${SHA}" "${BACKEND_IMG}:${TAG}"
+docker tag "${BACKEND_IMG}:itms-py-${SHA}" "${BACKEND_IMG}:${LATEST_TAG}"
+for t in "itms-py-${SHA}" itms-py-latest "$TAG" "$LATEST_TAG"; do
   docker push "${BACKEND_IMG}:${t}" >/dev/null
 done
-echo "==> Pushed ${BACKEND_IMG}:${TAG} (${BACKEND_IMPL})"
+echo "==> Pushed ${BACKEND_IMG}:${TAG} (py)"
 
 # ── 4. Build + push frontend ────────────────────────────────────────────
 echo "==> Building frontend..."

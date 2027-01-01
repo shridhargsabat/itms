@@ -5,7 +5,7 @@ import psycopg
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-MIGRATIONS = Path(os.environ.get("MIGRATIONS_DIR", ROOT.parent / "backend" / "migrations"))
+MIGRATIONS = Path(os.environ.get("MIGRATIONS_DIR", ROOT / "migrations"))
 TOKENS = {"admin": "a" * 64, "agent": "b" * 64, "emp": "c" * 64, "other": "d" * 64}
 
 

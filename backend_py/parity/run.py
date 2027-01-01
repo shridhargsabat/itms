@@ -23,7 +23,7 @@ import httpx
 import psycopg
 
 HERE = Path(__file__).resolve().parent
-MIGRATIONS = os.environ.get("MIGRATIONS_DIR", str(HERE.parents[1] / "backend" / "migrations"))
+MIGRATIONS = os.environ.get("MIGRATIONS_DIR", str(HERE.parent / "migrations"))
 ADMIN_URL = os.environ.get("PARITY_PG_URL", "postgres://itms:itms@127.0.0.1:55432/postgres")
 RUST_IMAGE = os.environ.get("PARITY_RUST_IMAGE", "ghcr.io/shridhargsabat/itms-backend:itms-3479a306")
 TOKENS = {"admin": "a" * 64, "agent": "b" * 64, "emp": "c" * 64, "other": "d" * 64}

@@ -16,7 +16,7 @@ from itms.security import hash_password, hash_token
 
 SEED_PW = "legacy-compat-test-pw-7"
 LOGIN_URL = "/api/v1/auth/login"
-MIGRATIONS = Path(__file__).resolve().parents[2] / "backend" / "migrations"
+MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
 
 
 def _request(headers=None):

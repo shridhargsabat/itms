@@ -36,46 +36,12 @@ jobs:
           cd frontend
           npm run build
 
-  # ── Backend: Rust compile check ───────────────────────────────────────
-  # Runs on the default node:20-bullseye container (which has node, required
-  # by actions/checkout — an overridden rust-only image breaks checkout with
-  # "exec: node not found"). We install the Rust toolchain inside the step.
-  backend-check:
-    runs-on: ubuntu-latest
-    env:
-      CARGO_HOME: /root/.cargo
-      RUSTUP_HOME: /root/.rustup
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Backend - Install Rust toolchain
-        run: |
-          # node:20-bullseye already ships curl/gcc/cc/make/pkg-config (verified
-          # in-image 2026-10-21) and Bullseye apt is EOL-broken (deb.debian.org
-          # 404s), so there is deliberately NO apt-get here. Fail loud with the
-          # tool name if the job image ever changes underneath us.
-          for t in curl gcc cc make pkg-config; do
-            command -v "$t" >/dev/null || { echo "missing build tool: $t" >&2; exit 1; }
-          done
-          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
-            -o /tmp/rustup-init.sh
-          sh /tmp/rustup-init.sh -y --profile minimal --default-toolchain stable
-          export PATH="$CARGO_HOME/bin:$PATH"
-          rustc --version && cargo --version
-
-      - name: Backend - cargo check (release profile)
-        run: |
-          export PATH="$CARGO_HOME/bin:$PATH"
-          cd backend
-          cargo check --release
-
   # ── Deploy: build+push registry images, compose up, smoke ─────────────
   # Runs on the VPS runner (docker socket + filesystem access). Only fires on
-  # a real push to main (PRs only run the two check jobs above, not deploy).
+  # a real push to main (PRs only run the check job above, not deploy).
   deploy:
     runs-on: vps-deploy
-    needs: [frontend-check, backend-check]
+    needs: [frontend-check]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     steps:
       - name: Deploy to live via Host Docker

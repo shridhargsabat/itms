@@ -61,25 +61,6 @@ jobs:
           cd frontend
           npm run build
 
-  # ── Backend: Rust compile check ──────────────────────────────────────────
-  # GitHub's ubuntu-latest already ships a stable Rust toolchain, so unlike the
-  # old Gitea job there is no rustup install step here.
-  backend-check:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Cache cargo registry
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: backend
-
-      - name: Backend - cargo check (release profile)
-        run: |
-          cd backend
-          cargo check --release
-
   # ── Frontend: npm audit (high/critical only) ─────────────────────────────
   npm-audit:
     runs-on: ubuntu-latest
@@ -99,67 +80,19 @@ jobs:
           cd frontend
           npm audit --audit-level=high
 
-  # ── Backend: dependency vulnerability audit ──────────────────────────────
-  # Ignores live in backend/audit.toml (lockfile-only uncompiled crates, each
-  # with justification + expiry). cargo-audit only discovers config at
-  # ./.cargo/audit.toml, so the job stages the committed file there first.
-  cargo-audit:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Cache cargo registry
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: backend
-
-      - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
-
-      - name: Backend - cargo audit
-        run: |
-          cd backend
-          mkdir -p .cargo
-          cp audit.toml .cargo/audit.toml
-          cargo audit
-
-  # ── Backend: Rust unit tests (no DB required) ────────────────────────────
-  backend-tests:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
-        env: { POSTGRES_USER: itms, POSTGRES_PASSWORD: itms, POSTGRES_DB: itms_test }
-        ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U itms" --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgres://itms:itms@localhost:5432/itms_test
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Cache cargo registry
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: backend
-
-      - name: Backend - cargo test
-        run: |
-          cd backend
-          cargo test -- --test-threads=1
-
   # ── Backend: Python tests + parity gates (backend_py) ───────────────────
   # Cutover X4: until now no CI job compiled or tested backend_py/ — every
   # Python PR was gated only by reviewer runs, which is how the A3/A4 modules
   # could be missing while parity/routes.txt listed their routes. This job
   # runs the full pytest suite against a real Postgres (tests create/drop
   # their own itms_t_<pid> databases via TEST_DATABASE_URL, never skipped),
-  # the pip-audit dependency scan, and the three parity gates: route
-  # coverage against routes.txt, the Rust-test port map, and a live dual run
+  # the pip-audit dependency scan, and the parity gates: route
+  # coverage against routes.txt and a live dual run
   # against the pinned Rust oracle image (public GHCR package; HTTP behaviour
   # identical to itms-rust-latest at the pin — the only Rust change since is
-  # X1's boot-time set_ignore_missing). The Rust jobs above stay until X7.
+  # X1's boot-time set_ignore_missing). The Rust jobs were retired in X7; the
+  # oracle image remains pullable from GHCR and the Rust source is archived
+  # on branch archive/rust-backend (tag rust-backend-final).
   backend-py-tests:
     runs-on: ubuntu-latest
     services:
@@ -171,10 +104,10 @@ jobs:
     # NOTE: the DB URLs below are assembled in-shell from PGPASS, never
     # written as a literal credential URL in this file: a previous literal
     # credential URL committed here arrived masked (password replaced by
-    # asterisks), which silently broke DB auth for the Rust job (its tests
-    # skip on connect failure) and hard-fails this suite, whose conftest
-    # refuses to skip. PGPASS is the throwaway service-container password
-    # from the services block above, not a real secret.
+    # asterisks), which silently broke DB auth and hard-fails this suite,
+    # whose conftest refuses to skip. PGPASS is the throwaway
+    # service-container password from the services block above, not a real
+    # secret.
     env:
       PGPASS: itms
       PARITY_RUST_IMAGE: ghcr.io/shridhargsabat/itms-backend:itms-3479a306
@@ -213,10 +146,6 @@ jobs:
         if: always()
         run: uv run python -m parity.coverage
 
-      - name: Parity - test map
-        if: always()
-        run: uv run python -m parity.testmap
-
       - name: Parity - dual run against the Rust oracle image
         if: always()
         # GHCR package is public, so the login is belt-and-braces only;
@@ -226,25 +155,6 @@ jobs:
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin \
             || echo "::warning::docker login failed; pulling the public GHCR package anonymously"
           uv run python -m parity.run dual
-
-  # ── Backend: clippy lints (warn-level only — warnings never fail) ───────
-  # Deliberately NO `-D warnings`: the tree has pre-existing warnings and the
-  # gate must stay green while they are paid down incrementally.
-  clippy:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - name: Cache cargo registry
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: backend
-
-      - name: Backend - cargo clippy (warnings allowed)
-        run: |
-          cd backend
-          cargo clippy --all-targets
 
   # ── Deploy: SSH to the VPS, build+push GHCR images, compose up, smoke ────
   # Only fires on a real push to main (PRs run the two check jobs above, not
@@ -261,7 +171,7 @@ jobs:
   # so the VPS can pull on container restarts without credentials.
   deploy:
     runs-on: ubuntu-latest
-    needs: [frontend-check, backend-check, backend-py-tests]
+    needs: [frontend-check, backend-py-tests]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     steps:
       - name: Checkout code (deploy-script copy source)
