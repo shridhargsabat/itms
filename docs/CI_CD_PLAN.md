@@ -19,9 +19,9 @@ deploy and the observed stale-backend problem.
 | `.gitea/workflows/` | **does not exist** — deploys are 100% manual |
 | Compose | `docker compose -f /root/itms/docker-compose.yml -p itms …` (not Dokploy) |
 | Compose images | `build: ./backend` and `build: ./frontend` — **locally built, no registry, no `pull_policy`** |
-| Stack | Rust axum backend · Postgres 18 · React/Vite/Tailwind frontend · nginx (Traefik ingress) |
+| Stack | Python FastAPI backend (`backend_py/`, uv) · Postgres 18 · React/Vite/Tailwind frontend · nginx (Traefik ingress) |
 | Frontend build | `tsc -b && vite build` (typecheck + build combined; no lint, no test runner) |
-| Backend build | `cargo build --release --bin server --bin seed` (no unit tests yet) |
+| Backend build | `uv sync --frozen` in `backend_py/` (wheels-only venv; image built from `backend_py/Dockerfile`) |
 | Gitea runner | `sapl-runner` — labels `ubuntu-latest` + `vps-deploy`; `fetch_interval: 20s`; docker socket mounted |
 | Registry token | `/root/.hermes/registry-token.txt` (used by SAPL deploy bot) |
 
@@ -37,7 +37,7 @@ backend running stale code while reporting "deployed". This is the exact
 ## 2. Design goals
 
 1. **Push → auto-deploy** to the live ITMS environment (no manual `docker compose`).
-2. **Quality gates before deploy:** frontend typecheck+build, backend `cargo check`.
+2. **Quality gates before deploy:** frontend typecheck+build, backend pytest (`backend-py-tests`).
 3. **Both services always rebuild on deploy** — switch to **registry-tagged images +
    `pull_policy: always`** so a changed backend can NEVER silently stay stale.
 4. **Immutable, inspectable releases:** each deploy tagged `itms-<short-sha>` +
@@ -102,12 +102,9 @@ jobs:
       - name: Frontend typecheck + build
         run: cd frontend && npm run build
 
-      # Backend — Rust compile check (cargo check is cheaper than full release
-      # build and catches type/lint errors; the release build happens in deploy)
-      - name: Backend cargo check
-        run: |
-          apt-get update -qq && apt-get install -y -qq gcc libc6-dev pkg-config 2>&1 | tail -2
-          cd backend && cargo check --release
+      # Backend — Python tests in backend_py (uv sync + pytest)
+      - name: Backend tests
+        run: cd backend_py && uv sync --frozen && uv run pytest
 ```
 
 - Both jobs use the runner's `ubuntu-latest` label (node:20-bullseye container).
