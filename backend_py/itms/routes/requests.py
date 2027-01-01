@@ -388,6 +388,12 @@ def update_request(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
         raise not_found("request not found")
     requester_id, old_status = current["requester_id"], current["status"]
     is_agent = role_tiers.is_staff(me.role)
+    # T4: ownership gates every PATCH at entry (the get_request boundary:
+    # requester or staff). It must not depend on which fields are present —
+    # an empty/absent-fields body previously reached the unconditional
+    # UPDATE ... RETURNING below and leaked the full row (incl. details).
+    if not is_agent and me.id != requester_id:
+        raise AppError(403, "only the requester or IT support engineers can edit this request")
 
     if body.status is not None:
         if body.status not in REQUEST_STATUSES:
@@ -424,10 +430,6 @@ def update_request(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
         exists = db.scalar("SELECT EXISTS(SELECT 1 FROM users WHERE id = $1)", body.assignee_id)
         if not exists:
             raise AppError(422, "invalid assignee_id")
-    if not is_agent and (body.subject is not None or body.priority is not None) \
-            and me.id != requester_id:
-        raise AppError(403, "only the requester or IT support engineers can edit this request")
-
     row = db.fetch_one(
         "UPDATE service_requests SET "
         "subject = COALESCE($2, subject), "
