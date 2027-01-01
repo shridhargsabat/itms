@@ -1,4 +1,5 @@
 import json
+import subprocess
 import tempfile
 import uuid
 from pathlib import Path
@@ -8,8 +9,10 @@ import pytest
 
 from itms.errors import AppError
 from itms.llm import SESSION_HEADER, SESSION_VALUE
+from itms.routes import invoice as invoice_mod
 from itms.routes.invoice import (
     _PARSE_SEMAPHORE,
+    _http_client,
     configured_opencode_key,
     extract_items,
     extract_text,
@@ -17,6 +20,7 @@ from itms.routes.invoice import (
     ocr_page,
     ocr_pdf,
     parse_drafts_json,
+    rasterize_pages,
     truncate,
 )
 
@@ -129,6 +133,50 @@ def test_parse_semaphore_caps_concurrency_at_two():
         _PARSE_SEMAPHORE.release()
 
 
+def test_http_client_has_finite_timeouts_on_every_phase():
+    client = _http_client(httpx.MockTransport(lambda r: httpx.Response(200)))
+    try:
+        t = client.timeout
+        assert (t.connect, t.read, t.write, t.pool) == (10.0, 60.0, 10.0, 10.0)
+        assert all(v is not None and v > 0 for v in (t.connect, t.read, t.write, t.pool))
+    finally:
+        client.close()
+    assert invoice_mod.EXTRACT_TIMEOUT_SECONDS > 0
+    assert invoice_mod.RASTERIZE_TIMEOUT_SECONDS > 0
+    assert invoice_mod.PARSE_ACQUIRE_TIMEOUT_SECONDS > 0
+
+
+def test_extract_text_subprocess_timeout_maps_to_422(monkeypatch):
+    def fake_run(*args, **kwargs):
+        assert kwargs.get("timeout") == invoice_mod.EXTRACT_TIMEOUT_SECONDS
+        raise subprocess.TimeoutExpired("pdftotext", kwargs["timeout"])
+
+    monkeypatch.setattr(invoice_mod.subprocess, "run", fake_run)
+    with pytest.raises(AppError) as e:
+        extract_text(b"%PDF-fake")
+    assert e.value.status == 422
+    assert e.value.message.startswith("could not read PDF text layer: timed out after")
+
+
+def test_rasterize_subprocess_timeout_maps_to_422_and_cleans_dir(monkeypatch, tmp_path):
+    temp = Path(tempfile.gettempdir())
+
+    def ocr_dirs() -> set[str]:
+        return {p.name for p in temp.iterdir() if p.name.startswith("itms_ocr_")}
+
+    def fake_run(*args, **kwargs):
+        assert kwargs.get("timeout") == invoice_mod.RASTERIZE_TIMEOUT_SECONDS
+        raise subprocess.TimeoutExpired("pdftoppm", kwargs["timeout"])
+
+    monkeypatch.setattr(invoice_mod.subprocess, "run", fake_run)
+    before = ocr_dirs()
+    with pytest.raises(AppError) as e:
+        rasterize_pages(tmp_path / "x.pdf")
+    assert e.value.status == 422
+    assert e.value.message.startswith("pdftoppm timed out after")
+    assert ocr_dirs() - before == set()
+
+
 # ── slice 223-358 ─────────────────────────────────────────────────────────
 
 def test_parse_drafts_json_plain_array():
@@ -158,6 +206,39 @@ def test_parse_drafts_json_rejects_wrong_shape_and_prose():
     assert parse_drafts_json("just prose no json") is None
     assert parse_drafts_json('{"not":"an array"}') is None
     assert parse_drafts_json("") is None
+
+
+def test_parse_drafts_json_rejects_nonfinite_constants():
+    assert parse_drafts_json('[{"name":"x","unitCost":NaN}]') is None
+    assert parse_drafts_json('[{"name":"x","unitCost":Infinity}]') is None
+    assert parse_drafts_json('[{"name":"x","unitCost":-Infinity}]') is None
+
+
+def test_parse_drafts_json_nonfinite_exponent_cost_drops_to_none():
+    drafts = parse_drafts_json('[{"name":"x","unitCost":1e999}]')
+    assert drafts is not None and len(drafts) == 1
+    assert drafts[0]["unitCost"] is None
+
+
+def test_ocr_page_rejects_nonfinite_json(tmp_path):
+    transport = httpx.MockTransport(
+        lambda r: httpx.Response(200, content=b'{"choices":[],"usage":NaN}'))
+    png = tmp_path / f"llm_ocr_nan_{uuid.uuid4()}.png"
+    png.write_bytes(b"fake png bytes")
+    with pytest.raises(AppError) as e:
+        ocr_page("sk-test", png, "http://mock.test/v1/chat/completions", transport=transport)
+    assert e.value.status == 502
+    assert e.value.message == "OCR upstream returned invalid JSON"
+
+
+def test_extract_items_rejects_nonfinite_json():
+    transport = httpx.MockTransport(
+        lambda r: httpx.Response(200, content=b'{"choices":[],"usage":NaN}'))
+    with pytest.raises(AppError) as e:
+        extract_items("sk-test", "invoice text", "http://mock.test/v1/chat/completions",
+                      transport=transport)
+    assert e.value.status == 502
+    assert e.value.message == "parse upstream invalid JSON"
 
 
 def test_parse_drafts_json_multi_item():
@@ -284,6 +365,25 @@ def test_parse_invoice_scanned_pdf_reports_no_readable_text(client, db, as_):
         "No readable text found in the PDF (scanned or empty). "
         "Please fill the form manually.")
     db.execute("DELETE FROM asset_documents WHERE id = $1", uuid.UUID(body["documentId"]))
+
+
+def test_parse_invoice_busy_semaphore_returns_503_and_stores_nothing(
+        client, db, as_, monkeypatch):
+    pdf = _pdf_with_text(LONG_TEXT)
+    filename = f"busy-{uuid.uuid4().hex}.pdf"
+    before = db.scalar("SELECT count(*) FROM asset_documents WHERE filename = $1", filename)
+    assert _PARSE_SEMAPHORE.acquire(blocking=False) is True
+    assert _PARSE_SEMAPHORE.acquire(blocking=False) is True
+    monkeypatch.setattr(invoice_mod, "PARSE_ACQUIRE_TIMEOUT_SECONDS", 0.05)
+    try:
+        r = client.post(PARSE_URL, headers=as_("admin"),
+                        files={"file": (filename, pdf, "application/pdf")})
+    finally:
+        _PARSE_SEMAPHORE.release()
+        _PARSE_SEMAPHORE.release()
+    assert (r.status_code, r.json()) == (503, {"error": invoice_mod.PARSE_BUSY_MESSAGE})
+    assert db.scalar(
+        "SELECT count(*) FROM asset_documents WHERE filename = $1", filename) == before
 
 
 def test_link_document_unknown_asset_is_404_not_500(client, db, as_):
@@ -461,9 +561,11 @@ def test_list_and_download_documents(client, db, as_, tmp_path):
             "($1, $2, 'old.pdf', 'application/pdf', 8, $3, $4, '2026-01-01T00:00:00Z'),"
             "($5, $2, 'new.pdf', 'application/pdf', 8, $6, $4, '2026-01-02T00:00:00Z')",
             doc_old, asset_id, str(p_old), user, doc_new, str(p_new))
-        # any authenticated user may read (emp here); unauth -> 401
+        # P-2: staff/admin only; employee -> 403, unauth -> 401
         assert client.get(f"/api/v1/assets/{asset_id}/documents").status_code == 401
         r = client.get(f"/api/v1/assets/{asset_id}/documents", headers=as_("emp"))
+        assert (r.status_code, r.json()) == (403, {"error": "staff role required"})
+        r = client.get(f"/api/v1/assets/{asset_id}/documents", headers=as_("agent"))
         assert r.status_code == 200, r.text
         docs = r.json()
         assert [d["filename"] for d in docs] == ["new.pdf", "old.pdf"]  # created_at DESC
@@ -472,6 +574,9 @@ def test_list_and_download_documents(client, db, as_, tmp_path):
 
         r = client.get(f"/api/v1/assets/{asset_id}/documents/{doc_new}/download",
                        headers=as_("emp"))
+        assert (r.status_code, r.json()) == (403, {"error": "staff role required"})
+        r = client.get(f"/api/v1/assets/{asset_id}/documents/{doc_new}/download",
+                       headers=as_("agent"))
         assert r.status_code == 200
         assert r.content == b"%PDF-new"
         assert r.headers["content-type"] == "application/pdf"
@@ -479,12 +584,12 @@ def test_list_and_download_documents(client, db, as_, tmp_path):
 
         # cross-asset / unknown doc -> 404; bad path id -> 400
         r = client.get(f"/api/v1/assets/{uuid.uuid4()}/documents/{doc_new}/download",
-                       headers=as_("emp"))
+                       headers=as_("agent"))
         assert (r.status_code, r.json()) == (404, {"error": "document not found"})
         assert client.get("/api/v1/assets/nope/documents",
-                          headers=as_("emp")).status_code == 400
+                          headers=as_("agent")).status_code == 400
         assert client.get(f"/api/v1/assets/{asset_id}/documents/nope/download",
-                          headers=as_("emp")).status_code == 400
+                          headers=as_("agent")).status_code == 400
     finally:
         db.execute("DELETE FROM asset_documents WHERE asset_id = $1", asset_id)
         db.execute("DELETE FROM assets WHERE id = $1", asset_id)

@@ -147,22 +147,22 @@
    "expect": 401
   },
   {
-   "name": "list emp",
-   "as": "emp",
+   "name": "list agent",
+   "as": "agent",
    "method": "GET",
    "path": "/api/v1/assets/00000000-0000-0000-0000-000000000d01/documents",
    "expect": 200
   },
   {
    "name": "list bad id",
-   "as": "emp",
+   "as": "agent",
    "method": "GET",
    "path": "/api/v1/assets/nope/documents",
    "expect": 400
   },
   {
    "name": "list unknown asset",
-   "as": "emp",
+   "as": "agent",
    "method": "GET",
    "path": "/api/v1/assets/00000000-0000-0000-0000-0000000000ff/documents",
    "expect": 200
@@ -174,29 +174,29 @@
    "expect": 401
   },
   {
-   "name": "download emp ok",
-   "as": "emp",
+   "name": "download agent ok",
+   "as": "agent",
    "method": "GET",
    "path": "/api/v1/assets/00000000-0000-0000-0000-000000000d01/documents/{{doc}}/download",
    "expect": 200
   },
   {
    "name": "download wrong asset",
-   "as": "emp",
+   "as": "agent",
    "method": "GET",
    "path": "/api/v1/assets/00000000-0000-0000-0000-0000000000ff/documents/{{doc}}/download",
    "expect": 404
   },
   {
    "name": "download bad doc id",
-   "as": "emp",
+   "as": "agent",
    "method": "GET",
    "path": "/api/v1/assets/00000000-0000-0000-0000-000000000d01/documents/nope/download",
    "expect": 400
   },
   {
    "name": "download unknown doc",
-   "as": "emp",
+   "as": "agent",
    "method": "GET",
    "path": "/api/v1/assets/00000000-0000-0000-0000-000000000d01/documents/00000000-0000-0000-0000-0000000000ff/download",
    "expect": 404
