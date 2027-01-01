@@ -454,6 +454,34 @@ def test_non_owner_cannot_edit_subject_or_priority(client, db, as_):
     assert r.status_code == 200 and r.json()["priority"] == "LOW"
 
 
+def test_non_owner_empty_body_patch_is_403_and_leaks_no_row(client, db, as_):
+    """T4: an all-absent body must not bypass ownership. The old guard only
+    fired on subject/priority, so PATCH {} (or assignee_id: null, which is
+    absent) reached UPDATE ... RETURNING and returned the full row."""
+    marker = "t4empty" + uuid.uuid4().hex[:8]
+    rid = _seed_request(db, f"{marker} secret subject")
+    db.execute("UPDATE service_requests SET details = '{\"leakcheck\": \"t4-secret\"}'::jsonb "
+               "WHERE id = $1", rid)
+    for body in ({}, {"assignee_id": None}):
+        r = client.patch(f"{URL}/{rid}", headers=as_("other"), json=body)
+        assert r.status_code == 403, r.text
+        assert r.json() == {"error": "only the requester or IT support engineers can edit this request"}
+        assert marker not in r.text and "t4-secret" not in r.text
+    assert db.scalar("SELECT subject FROM service_requests WHERE id = $1", rid) == \
+        f"{marker} secret subject"
+    # The requester can still PATCH their own request (incl. an empty body),
+    # and staff can still update any request.
+    r = client.patch(f"{URL}/{rid}", headers=as_("emp"), json={})
+    assert r.status_code == 200, r.text
+    assert r.json()["subject"] == f"{marker} secret subject"
+    r = client.patch(f"{URL}/{rid}", headers=as_("emp"), json={"subject": "owner still edits"})
+    assert r.status_code == 200 and r.json()["subject"] == "owner still edits"
+    r = client.patch(f"{URL}/{rid}", headers=as_("agent"), json={})
+    assert r.status_code == 200, r.text
+    r = client.patch(f"{URL}/{rid}", headers=as_("agent"), json={"priority": "URGENT"})
+    assert r.status_code == 200 and r.json()["priority"] == "URGENT"
+
+
 def test_update_request_validation_and_assignee_fk(client, db, as_):
     rid = _seed_request(db, "r3p2 subject")
     r = client.patch(f"{URL}/{rid}", headers=as_("emp"), json={"priority": "bogus"})
@@ -477,10 +505,13 @@ def test_update_status_cancel_reassign_gates_and_audit(client, db, as_):
     r = client.patch(f"{URL}/{rid}", headers=as_("agent"), json={"status": "BOGUS"})
     assert (r.status_code, r.json()) == (400, {"error": "invalid status"})
     # non-agent cannot set a non-cancel status, nor cancel someone else's
+    # (a non-owner is now stopped by the entry ownership guard before the
+    # cancel-specific check)
     r = client.patch(f"{URL}/{rid}", headers=as_("emp"), json={"status": "IN_PROGRESS"})
     assert (r.status_code, r.json()) == (403, {"error": "you may only cancel your own pending request"})
     r = client.patch(f"{URL}/{rid}", headers=as_("other"), json={"status": "CANCELLED"})
-    assert (r.status_code, r.json()) == (403, {"error": "you may only cancel your own pending request"})
+    assert (r.status_code, r.json()) == \
+        (403, {"error": "only the requester or IT support engineers can edit this request"})
     # non-agent cannot reassign to a real user; explicit null is absent in
     # Rust (plain Option<Option<Uuid>>) and passes the gate as a no-op
     r = client.patch(f"{URL}/{rid}", headers=as_("emp"),
