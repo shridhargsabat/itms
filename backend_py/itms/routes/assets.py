@@ -484,7 +484,6 @@ IMPORT_BODY_LIMIT = 10 * 1024 * 1024
 # fields (e.g. a specs JSON blob). No field can exceed the body, so the
 # body limit is the natural bound; IMPORT_BODY_LIMIT stays the only gate.
 IMPORT_FIELD_LIMIT = IMPORT_BODY_LIMIT
-_IMPORT_SAVEPOINT = "asset_import_row"
 
 
 class _RowError(Exception):
@@ -507,7 +506,7 @@ def _parse_rust_f64(s: str):
 def insert_imported_asset(q, name, category, serial, status, assigned_to_user_id, specs,
                           purchase_date, warranty_expiry, unit_cost, currency, expected_eol, custom_tag):
     # Caller (import_assets) runs inside one transaction with a per-row
-    # SAVEPOINT named _IMPORT_SAVEPOINT already established; a failed
+    # SAVEPOINT asset_import_row already established; a failed
     # insert aborts that savepoint's subtransaction, so the auto-tag
     # retry below must roll back to it before re-querying.
     for attempt in range(3):
@@ -527,7 +526,7 @@ def insert_imported_asset(q, name, category, serial, status, assigned_to_user_id
                 raise _RowError(f"asset_tag '{asset_tag}' already exists") from None
             if cons == "assets_asset_tag_key" and attempt < 2:
                 try:
-                    q.execute(f"ROLLBACK TO SAVEPOINT {_IMPORT_SAVEPOINT}")
+                    q.execute("ROLLBACK TO SAVEPOINT asset_import_row")
                 except psycopg.Error:
                     pass  # no savepoint (autocommit caller): nothing to undo
                 continue
@@ -711,18 +710,18 @@ def import_assets(me: Principal = ME, body: bytes = raw_body(IMPORT_BODY_LIMIT),
                 failed.append({"row": row_no, "error": "; ".join(errs), "data": data})
                 continue
 
-            tx.execute(f"SAVEPOINT {_IMPORT_SAVEPOINT}")
+            tx.execute("SAVEPOINT asset_import_row")
             try:
                 insert_imported_asset(
                     tx, name, category, serial, status, assigned_to_user_id, specs,
                     purchase_date, warranty_expiry, unit_cost, currency, expected_eol,
                     get("asset_tag"))
             except _RowError as e:
-                tx.execute(f"ROLLBACK TO SAVEPOINT {_IMPORT_SAVEPOINT}")
-                tx.execute(f"RELEASE SAVEPOINT {_IMPORT_SAVEPOINT}")
+                tx.execute("ROLLBACK TO SAVEPOINT asset_import_row")
+                tx.execute("RELEASE SAVEPOINT asset_import_row")
                 failed.append({"row": row_no, "error": str(e), "data": data})
             else:
-                tx.execute(f"RELEASE SAVEPOINT {_IMPORT_SAVEPOINT}")
+                tx.execute("RELEASE SAVEPOINT asset_import_row")
                 imported += 1
 
         if imported > 0 or failed:
