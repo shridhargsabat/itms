@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from starlette.responses import Response
 
 from itms.app import Mount
-from itms.auth_ctx import ADMIN, ME, Principal
+from itms.auth_ctx import ADMIN, ME, STAFF, Principal
 from itms.db import DB, Db, Sql, jsonb
 from itms.errors import AppError, not_found
 from itms.models.requests import (
@@ -225,7 +225,7 @@ def insert_asset_with_tag_retry(q, body: CreateAssetRequest, actor_id):
     raise AppError(500, "could not allocate a unique asset tag")
 
 
-@router.get("")
+@router.get("", dependencies=[STAFF])
 def list_assets(params: AssetListParams = query(AssetListParams), db: Db = DB):  # noqa: B008
     where, args = _asset_filters(params)
     order_dir = "ASC" if params.order == "asc" else "DESC"
@@ -244,7 +244,7 @@ def list_assets(params: AssetListParams = query(AssetListParams), db: Db = DB): 
     return JsonOut([project(Asset, r) for r in rows], headers=total_header(total_row["c"]))
 
 
-@router.get("/{id}")
+@router.get("/{id}", dependencies=[STAFF])
 def get_asset(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
     row = db.fetch_optional(f"{ASSET_SELECT} WHERE a.id = $1", id)
     if row is None:
@@ -421,7 +421,7 @@ def extend_warranty(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB): 
     return JsonOut(project(Asset, updated))
 
 
-@router.get("/{id}/lifecycle")
+@router.get("/{id}/lifecycle", dependencies=[STAFF])
 def asset_lifecycle(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
     rows = db.fetch_all(
         "SELECT e.id, e.asset_id, e.from_status, e.to_status, e.actor_id, e.note, e.created_at, "
@@ -430,7 +430,7 @@ def asset_lifecycle(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
     return JsonOut([project(LifecycleEvent, r) for r in rows])
 
 
-@router.get("/{id}/moves")
+@router.get("/{id}/moves", dependencies=[STAFF])
 def asset_moves(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
     rows = db.fetch_all(
         "SELECT m.id, m.asset_id, m.from_location_id, m.to_location_id, "
@@ -453,7 +453,7 @@ class AlertParams(BaseModel):
     offset: QInt | None = None
 
 
-@router.get("/alerts")
+@router.get("/alerts", dependencies=[STAFF])
 def warranty_alerts(params: AlertParams = query(AlertParams), db: Db = DB):  # noqa: B008
     scope = params.scope if params.scope is not None else "all"
     where_sql = ("WHERE status <> 'RETIRED' AND warranty_expiry IS NOT NULL "
@@ -766,7 +766,7 @@ def _rfc3339_plus(dt) -> str:
     return base + (f".{us // 1000:03d}+00:00" if us % 1000 == 0 else f".{us:06d}+00:00")
 
 
-@router.get("/export")
+@router.get("/export", dependencies=[STAFF])
 def export_assets(params: AssetListParams = query(AssetListParams), db: Db = DB):  # noqa: B008
     where, args = _asset_filters(params)
     if params.ids and params.ids.strip():
@@ -818,7 +818,7 @@ def export_assets(params: AssetListParams = query(AssetListParams), db: Db = DB)
     )
 
 
-@router.post("/{id}/scan-audit")
+@router.post("/{id}/scan-audit", dependencies=[STAFF])
 def scan_audit(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
     row = db.fetch_optional(
         "SELECT id, asset_tag, name, status, serial_number FROM assets WHERE id = $1", id)

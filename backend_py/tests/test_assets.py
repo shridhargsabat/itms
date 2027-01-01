@@ -138,7 +138,7 @@ def test_list_assets_defaults_to_100_rows(client, db, as_):
         "'SER24-' || $1 || '-' || g FROM generate_series(1, 105) g",
         marker,
     )
-    r = client.get(f"{URL}?search={marker}", headers=as_("emp"))
+    r = client.get(f"{URL}?search={marker}", headers=as_("agent"))
     assert r.status_code == 200
     rows = r.json()
     mine = [x for x in rows if x["serial_number"].startswith(f"SER24-{marker}-")]
@@ -381,9 +381,9 @@ def test_create_asset_validation_vendor_fk_and_duplicate_serial(client, db, as_)
 
         r = client.patch(f"{URL}/{other_id}", headers=as_("admin"), json={"currency": "eur"})
         assert r.status_code == 200 and r.json()["currency"] == "EUR"
-        r = client.get(f"{URL}/{other_id}", headers=as_("emp"))
+        r = client.get(f"{URL}/{other_id}", headers=as_("agent"))
         assert r.status_code == 200 and r.json()["currency"] == "EUR"
-        r = client.get(f"{URL}/{uuid.uuid4()}", headers=as_("emp"))
+        r = client.get(f"{URL}/{uuid.uuid4()}", headers=as_("agent"))
         assert r.status_code == 404
 
         r = client.patch(f"{URL}/{other_id}", headers=as_("admin"), json={"currency": "US"})
@@ -581,7 +581,7 @@ def test_export_csv_contains_currency_column_and_values(client, db, as_):
         r = client.post(URL, headers=as_("admin"), json=_create_body(
             f"exp-cur-{marker}", serial, unit_cost=42.0, currency="usd"))
         assert r.status_code == 201 and r.json()["currency"] == "USD"
-        r = client.get(f"{URL}/export?search={marker}", headers=as_("emp"))
+        r = client.get(f"{URL}/export?search={marker}", headers=as_("agent"))
         assert r.status_code == 200, r.text
         assert r.headers["content-type"] == "text/csv; charset=utf-8"
         assert r.headers["content-disposition"] == 'attachment; filename="assets.csv"'
@@ -787,3 +787,57 @@ def test_import_duplicate_serial_midfile_does_not_poison_transaction(client, db,
                          f"SER-DUPMID-{marker}-%") == 2
     finally:
         _cleanup_import(db, marker, "SER-DUPMID-")
+
+
+def test_asset_register_reads_require_staff(client, db, as_):
+    marker = _marker()
+    aid = _seed_asset(db, marker, 31, "IN_STOCK")
+    try:
+        for path in ("", f"/{aid}", "/export", "/alerts", f"/{aid}/lifecycle", f"/{aid}/moves"):
+            r = client.get(f"{URL}{path}", headers=as_("emp"))
+            assert (r.status_code, r.json()) == (403, {"error": "staff role required"}), path
+            assert client.get(f"{URL}{path}").status_code == 401, path
+        for path in ("", f"/{aid}", "/export", "/alerts", f"/{aid}/lifecycle", f"/{aid}/moves"):
+            r = client.get(f"{URL}{path}", headers=as_("agent"))
+            assert r.status_code == 200, (path, r.text)
+        # Admin writes still work behind the read gate.
+        r = client.post(URL, headers=as_("admin"), json=_create_body(
+            f"gate-write-{marker}", f"SER-GATE-{marker}-1"))
+        assert r.status_code == 201, r.text
+        db.execute("DELETE FROM audit_logs WHERE target_id = $1", uuid.UUID(r.json()["id"]))
+        db.execute("DELETE FROM assets WHERE id = $1", uuid.UUID(r.json()["id"]))
+    finally:
+        db.execute("DELETE FROM assets WHERE id = $1", aid)
+
+
+def test_scan_audit_requires_staff(client, db, as_):
+    marker = _marker()
+    aid = _seed_asset(db, marker, 32, "IN_STOCK")
+    try:
+        before_events = db.scalar(
+            "SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = $1 AND note = 'QR scan audit'", aid)
+        before_audit = db.scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'ASSET_SCAN_AUDIT'", aid)
+        r = client.post(f"{URL}/{aid}/scan-audit", headers=as_("emp"))
+        assert (r.status_code, r.json()) == (403, {"error": "staff role required"})
+        assert client.post(f"{URL}/{aid}/scan-audit").status_code == 401
+        # The denied scans wrote nothing.
+        assert db.scalar(
+            "SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = $1 AND note = 'QR scan audit'",
+            aid) == before_events
+        assert db.scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'ASSET_SCAN_AUDIT'",
+            aid) == before_audit
+        r = client.post(f"{URL}/{aid}/scan-audit", headers=as_("agent"))
+        assert r.status_code == 200, r.text
+        assert r.json()["asset_tag"] == f"GL334-{marker}-32"
+        assert db.scalar(
+            "SELECT COUNT(*) FROM asset_lifecycle_events WHERE asset_id = $1 AND note = 'QR scan audit'",
+            aid) == before_events + 1
+        assert db.scalar(
+            "SELECT COUNT(*) FROM audit_logs WHERE target_id = $1 AND action = 'ASSET_SCAN_AUDIT'",
+            aid) == before_audit + 1
+    finally:
+        db.execute("DELETE FROM asset_lifecycle_events WHERE asset_id = $1", aid)
+        db.execute("DELETE FROM audit_logs WHERE target_id = $1", aid)
+        db.execute("DELETE FROM assets WHERE id = $1", aid)

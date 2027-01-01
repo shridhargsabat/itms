@@ -49,14 +49,33 @@ def test_list_search_and_asset_count(client, db, as_):
     rows = client.get(URL, headers=as_("emp"), params={"search": site.lower()}).json()
     assert [r["id"] for r in rows] == [made["id"]] and rows[0]["asset_count"] == 1
     assert client.get(URL, headers=as_("emp"), params={"search": "no-such-" + site}).json() == []
-    assets = client.get(f"{URL}/{made['id']}/assets", headers=as_("emp")).json()
+    assets = client.get(f"{URL}/{made['id']}/assets", headers=as_("agent")).json()
     assert [a["asset_tag"] for a in assets] == [f"AST-{site}"]
 
 
+def test_location_assets_staff_gate(client, db, as_):
+    site = _site()
+    made = client.post(URL, headers=as_("admin"), json={"site": site}).json()
+    db.execute(
+        "INSERT INTO assets (asset_tag, name, category, serial_number, location_id) VALUES ($1, $2, 'LAPTOP', $3, $4)",
+        f"AST-{site}", "Thing", f"SN-{site}", uuid.UUID(made["id"]))
+    try:
+        r = client.get(f"{URL}/{made['id']}/assets", headers=as_("emp"))
+        assert (r.status_code, r.json()) == (403, {"error": "staff role required"})
+        for who in ("agent", "admin"):
+            r = client.get(f"{URL}/{made['id']}/assets", headers=as_(who))
+            assert r.status_code == 200, (who, r.text)
+            assert [a["asset_tag"] for a in r.json()] == [f"AST-{site}"]
+        # The location list itself (counts only, no register rows) stays open.
+        assert client.get(URL, headers=as_("emp"), params={"search": site.lower()}).status_code == 200
+    finally:
+        db.execute("DELETE FROM assets WHERE location_id = $1", uuid.UUID(made["id"]))
+
+
 def test_location_assets_not_found_and_bad_id(client, as_):
-    r = client.get(f"{URL}/{uuid.uuid4()}/assets", headers=as_("emp"))
+    r = client.get(f"{URL}/{uuid.uuid4()}/assets", headers=as_("agent"))
     assert (r.status_code, r.json()) == (404, {"error": "location not found"})
-    assert client.get(f"{URL}/nope/assets", headers=as_("emp")).status_code == 400
+    assert client.get(f"{URL}/nope/assets", headers=as_("agent")).status_code == 400
 
 
 def test_location_mutations_write_attributed_audit_rows(client, db, as_):
