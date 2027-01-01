@@ -1,10 +1,10 @@
 # ITMS Demo Gallery
 
-All captures are scripted and reproducible: `cd scripts/demo && npm install && node capture.mjs`, then `./convert.sh`. Budgets: GIF ≤3MB, MP4 ≤8MB, PNG ≤400KB.
+All captures are scripted and reproducible: `cd scripts/demo && npm install && ITMS_BASE_URL=http://localhost:5173 ITMS_DEMO_PASSWORD=… node capture.mjs` (clips, against a seeded demo stack — `ITMS_BASE_URL` is required and the script refuses the prod host; see SHOTLIST; or via pwbox with an env file carrying both vars), then `./convert.sh`. Budgets: GIF ≤3MB, MP4 ≤8MB, PNG ≤400KB.
 
-> **Static PNGs were re-shot from live production** (build `itms-e3a95709`, 2027-01-01) with pwbox at 1440×900 (375×812 for mobile, 1200×630 for the social preview), Liquid Glass Light/Dark via the app's theme toggle; uncompressed originals are in `demo/raw/`. The GIF/MP4 clips below predate the current UI (older dashboard cards, `build local` stamps) and are kept for history — re-recording them is a follow-up.
+> **Animated clips were re-shot from seeded demo data** (2027-01-01, Opus Light default / Opus Dark; same build images as prod, `tools.seed` dataset — prod rows are never captured for the public gallery) with `scripts/demo/capture.mjs` under pwbox; raw WebMs are in `demo/raw/`. Static PNGs were re-shot from live production (build `itms-e3a95709`, 2027-01-01) with pwbox at 1440×900 (375×812 for mobile, 1200×630 for the social preview), Liquid Glass Light/Dark via the app's theme toggle; uncompressed originals are in `demo/raw/`.
 >
-> Legacy capture stack (clips): Postgres via podman + native backend (`PORT=8080`) + Vite dev (`:5173`, proxies `/api`). Set `ITMS_BASE_URL=http://localhost:5173`. Needs `ffmpeg` (libx264 preferred; Hermes toolchain has it), `gifsicle`, `pngquant`.
+> Legacy capture stack (clips): Postgres via podman + native backend (`PORT=8080`) + Vite dev (`:5173`, proxies `/api`). Set `ITMS_BASE_URL=http://localhost:5173`. Needs `ffmpeg` (libx264 preferred; Hermes toolchain has it); `gifsicle` is used opportunistically if present.
 
 ## Hero
 
@@ -12,7 +12,7 @@ All captures are scripted and reproducible: `cd scripts/demo && npm install && n
 
 [`hero-dashboard.mp4`](./demo/hero-dashboard.mp4) — full quality, no dither.
 
-## Theme switch (Light → Dark)
+## Theme switch (Opus → Opus Dark)
 
 ![Theme switch](./demo/theme-switch.gif)
 
@@ -20,11 +20,11 @@ All captures are scripted and reproducible: `cd scripts/demo && npm install && n
 
 ## Flows
 
-### Tickets (dark) — list → drawer → Advance status
+### Tickets (Opus Dark) — list → open ticket drawer
 
 ![Tickets flow](./demo/tickets-flow.gif) — [`tickets-flow.mp4`](./demo/tickets-flow.mp4)
 
-### CMDB impact (light) — click switch → 2 impacted
+### CMDB impact (light) — click a CI → impact panel
 
 ![CMDB impact](./demo/cmdb-impact.gif) — [`cmdb-impact.mp4`](./demo/cmdb-impact.mp4)
 
@@ -53,5 +53,5 @@ All captures are scripted and reproducible: `cd scripts/demo && npm install && n
 ## Re-shoot checklist
 
 1. Start stack (any throwaway local password — e.g. `export PGPASS="$(openssl rand -hex 12)"`): `podman run -d --name itms-demo-db -e POSTGRES_USER=itms -e POSTGRES_PASSWORD="$PGPASS" -e POSTGRES_DB=itms -p 5433:5432 postgres:18-alpine` → backend `cd backend_py && uv sync && DATABASE_URL=postgres://itms:***@localhost:5433/itms uv run python -m itms` → seed `ITMS_ALLOW_TRUNCATE=yes DATABASE_URL=... uv run python -m tools.seed` → frontend `npm run dev` (or `docker compose up -d` where compose exists)
-2. `cd scripts/demo && npm install && npx playwright install chromium && ITMS_BASE_URL=http://localhost:5173 node capture.mjs`
+2. `cd scripts/demo && npm install && npx playwright install chromium && ITMS_BASE_URL=http://localhost:5173 ITMS_DEMO_PASSWORD=… node capture.mjs`
 3. `FFMPEG=<libx264 ffmpeg> ./convert.sh` → budget check (Task 9) → commit.

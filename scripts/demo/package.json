@@ -5,8 +5,7 @@
   "type": "module",
   "scripts": {
     "capture": "node capture.mjs",
-    "capture:png": "node capture.mjs --only=png",
-    "capture:video": "node capture.mjs --only=video"
+    "capture:video": "node capture.mjs"
   },
   "dependencies": {
     "playwright": "^1.49.0"

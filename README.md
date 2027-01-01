@@ -17,16 +17,16 @@
 
 <p align="center">
   <a href="https://itms.ai-automation-hub.tech">
-    <img src="./docs/demo/hero-dashboard.gif" alt="ITMS dashboard animating: KPIs count up over drifting aurora" width="800">
+    <img src="./docs/demo/hero-dashboard.gif" alt="ITMS Dashboard in Opus Light: KPI strip and tickets opened/solved chart" width="800">
   </a>
   <br><em>Live deployment — accounts are provisioned by the IT admin; there is no demo login on the production site — <a href="https://itms.ai-automation-hub.tech">itms.ai-automation-hub.tech →</a></em>
 </p>
 
-## ✨ Liquid Glass — light & dark
+## ✨ Themes — Opus light & dark (default)
 
 <p align="center">
-  <img src="./docs/demo/theme-switch.gif" alt="Switching ITMS from Liquid Glass Light to Dark" width="800">
-  <br><em>One click: Liquid Glass Light → Dark. System-auto mode follows your device.</em>
+  <img src="./docs/demo/theme-switch.gif" alt="Switching ITMS from Opus to Opus Dark in the Theme Manager" width="800">
+  <br><em>Settings → Change theme: Opus (default) → Opus Dark, applied live.</em>
 </p>
 
 | ☀︎ Liquid Glass Light | ☾ Liquid Glass Dark |
@@ -44,9 +44,9 @@ Liquid Glass is one of five design families (Calm, Console, Neu, Opus) — new v
 
 | Flow | Preview |
 |---|---|
-| 🎫 Tickets (dark) — list → drawer → Advance status | <img src="./docs/demo/tickets-flow.gif" alt="Ticket drawer opening and status advancing to resolved" width="480"> |
-| 🕸 CMDB blast radius (light) — click switch → 2 impacted | <img src="./docs/demo/cmdb-impact.gif" alt="CMDB impact analysis showing 2 impacted servers" width="480"> |
-| 📱 Mobile bottom-nav (375px) | <img src="./docs/demo/mobile-nav.gif" alt="Mobile navigation across Dashboard, Tickets, Scan, CMDB" width="240"> |
+| 🎫 Tickets (Opus Dark) — list → open ticket drawer | <img src="./docs/demo/tickets-flow.gif" alt="Ticket drawer opening for the open ticket" width="480"> |
+| 🕸 CMDB impact (light) — click a CI → impact panel | <img src="./docs/demo/cmdb-impact.gif" alt="CMDB impact panel for the selected configuration item" width="480"> |
+| 📱 Mobile bottom-nav (375px) | <img src="./docs/demo/mobile-nav.gif" alt="Mobile navigation across Today, Tickets and the All pages sheet to CMDB" width="240"> |
 
 Full-quality MP4s (no GIF dither): [`docs/demo/`](./docs/demo/) — `hero-dashboard.mp4`, `theme-switch.mp4`, `tickets-flow.mp4`, `cmdb-impact.mp4`, `mobile-nav.mp4`.
 
