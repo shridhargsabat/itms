@@ -108,7 +108,7 @@ ITMS_ALLOW_TRUNCATE=yes DATABASE_URL='postgres://itms:<password>@localhost:5432/
 # seeded logins (local stacks only): admin@itms.local / demo1234
 
 # 4. Frontend (Vite proxies /api to the backend on localhost:8080 — keep the backend on the default PORT):
-cd frontend && npm install && npm run dev   # http://localhost:5173
+cd ../frontend && npm install && npm run dev   # http://localhost:5173
 
 # backend tests (DB-backed tests need TEST_DATABASE_URL pointing at a scratch database):
 cd ../backend_py && uv run pytest -q
