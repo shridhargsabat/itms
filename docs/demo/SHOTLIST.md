@@ -34,16 +34,16 @@ cookie is Secure-only). Static PNGs are re-shot separately with pwbox
 5. `mobile-nav.mp4/.gif` — 375px Opus tab bar: Today → Tickets tab →
    More ("All pages" sheet) → CMDB tile → back to Today tab. Light theme.
 
-## Static (PNG, ≤400KB each — pwbox, not capture.mjs)
-
+## Static (PNG, ≤400KB each — pwbox, not capture.mjs) — Opus Light / Opus Dark (the default theme), seeded demo data only, never production
 - `dashboard-light.png` / `dashboard-dark.png` (1440x900)
 - `assets-light.png` / `assets-dark.png`
-- `tickets-dark.png`
+- `tickets-light.png` / `tickets-dark.png`
+- `ai-write-assist-light.png` (ticket detail modal, Improve writing button)
 - `cmdb-light.png`
 - `login-light.png` / `login-dark.png`
-- `theme-manager-light.png` / `theme-manager-dark.png` (modal open)
+- `theme-manager-light.png` / `theme-manager-dark.png` (modal open, Opus/Opus Dark cards)
 - `mobile-dashboard-light.png` (375x812)
-- `social-preview.png` (1280x640)
+- `social-preview.png` (1200x630)
 
 ## Out of scope
 
