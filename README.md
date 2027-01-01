@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://itms.ai-automation-hub.tech"><img src="https://img.shields.io/badge/●_Live-online-brightgreen?style=for-the-badge" alt="Live deployment online"></a>
   <img src="https://img.shields.io/github/stars/shridhargsabat/itms?style=for-the-badge&label=Stars" alt="GitHub stars">
-  <img src="https://img.shields.io/badge/Rust-axum-orange?style=for-the-badge" alt="Rust axum">
+  <img src="https://img.shields.io/badge/Python_3.12-FastAPI-blue?style=for-the-badge" alt="Python 3.12 FastAPI">
   <img src="https://img.shields.io/badge/React-19-blue?style=for-the-badge" alt="React 19">
   <img src="https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge" alt="MIT license">
 </p>
@@ -13,7 +13,7 @@
 > 1. **ITAM** — hardware inventory, JSONB specs, user assignments, lifecycle tracking
 > 2. **ITSM** — incidents, service requests, priority matrices, requester→asset linkages
 > 3. **CMDB** — CI dependency mapping with recursive downstream impact analysis
-> - **Google Workspace SSO** — admins enable it in Settings → Google SSO (Google Cloud OAuth Web client; redirect URI `https://itms.ai-automation-hub.tech/api/v1/auth/oauth/callback`); existing ITMS users are linked by email — no auto-provisioning.
+> - **Google Workspace SSO** — admins enable it in Settings → Google SSO (Google Cloud OAuth Web client; redirect URI `https://itms.ai-automation-hub.tech/api/v1/auth/oauth/callback`); existing ITMS users are linked by email, and first-time sign-ins from allowed domains are auto-provisioned as `EMPLOYEE`.
 
 <p align="center">
   <a href="https://itms.ai-automation-hub.tech">
@@ -34,6 +34,9 @@
 | ![Dashboard light](./docs/demo/dashboard-light.png) | ![Dashboard dark](./docs/demo/dashboard-dark.png) |
 | ![Assets light](./docs/demo/assets-light.png) | ![Assets dark](./docs/demo/assets-dark.png) |
 | ![Login light](./docs/demo/login-light.png) | ![Login dark](./docs/demo/login-dark.png) |
+| ![Ticket drawer with AI write assist](./docs/demo/ai-write-assist-light.png) | ![Tickets dark](./docs/demo/tickets-dark.png) |
+
+Liquid Glass is one of five design families (Calm, Console, Neu, Opus) — new visitors land on Opus Light by default, and everyone can pick their own in Settings → Change theme (it syncs across devices).
 
 <details>
 <summary>🎬 More clips (tickets · CMDB impact · mobile)</summary>
@@ -57,7 +60,7 @@ Full-quality MP4s (no GIF dither): [`docs/demo/`](./docs/demo/) — `hero-dashbo
 
 | Layer | Tech |
 |---|---|
-| Backend | Rust 1.85+ · axum 0.8 · sqlx 0.9 (runtime queries, embedded migrations) |
+| Backend | Python 3.12 · FastAPI 0.133 (OpenAPI/docs off) · psycopg 3 sync (single uvicorn worker) · pydantic 2 · Argon2 password hashing |
 | Database | PostgreSQL 18 (`postgres:18-alpine`) · jsonb specs |
 | Frontend | React 19 · Vite · TypeScript · Tailwind CSS v4 · TanStack Query · react-router 7 |
 | Routing/TLS | Traefik v3.6 (shared VPS ingress, Let's Encrypt) |
@@ -66,18 +69,27 @@ Full-quality MP4s (no GIF dither): [`docs/demo/`](./docs/demo/) — `hero-dashbo
 ## Layout
 
 ```
-backend/    Rust API server (server bin) + seed bin
+backend_py/ Python API server (FastAPI + uvicorn, `python -m itms`), `itms/migrate.py` migrator writing `_sqlx_migrations`, `parity/` harness, `tools/seed.py` demo seed
 frontend/   React SPA (Vite build → nginx, /api proxied to backend)
-docs/       PLAN.md (build & deploy plan), screenshots/
+docs/       DEMO.md gallery + demo/ screenshots & clips
 docker-compose.yml   db + backend + frontend, Traefik labels for itms.ai-automation-hub.tech
 ```
+
+History: the original Rust/axum backend is archived verbatim on branch `archive/rust-backend` / tag `rust-backend-final`, and the `itms-rust-latest` GHCR image remains pullable.
 
 ## Local run
 
 ```bash
-cp .env.example .env   # set POSTGRES_PASSWORD
-docker compose up -d --build
-docker compose exec backend /usr/local/bin/seed   # demo data
+cp .env.example .env   # set POSTGRES_PASSWORD and INTAKE_SENDER_ALLOWLIST (both required by docker-compose.yml)
+docker compose up -d   # db + backend + frontend (backend/frontend images pulled from GHCR)
+
+# optional demo data (truncates the demo tables — refuses to run without ITMS_ALLOW_TRUNCATE=yes):
+cd backend_py && uv sync
+ITMS_ALLOW_TRUNCATE=yes DATABASE_URL=postgres://itms:<password>@localhost:5432/itms uv run python -m tools.seed
+
+# run the backend directly without Docker (migrations apply on boot):
+uv run python -m itms  # uvicorn on PORT (default 8080), single worker
+uv run pytest -q       # backend tests (DB-backed tests need TEST_DATABASE_URL)
 ```
 
 ## API surface
