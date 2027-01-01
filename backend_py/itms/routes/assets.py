@@ -480,6 +480,10 @@ def warranty_alerts(params: AlertParams = query(AlertParams), db: Db = DB):  # n
 
 MAX_IMPORT_ROWS = 10_000
 IMPORT_BODY_LIMIT = 10 * 1024 * 1024
+# D7: csv's default field_size_limit (131072) rejects legitimate wide
+# fields (e.g. a specs JSON blob). No field can exceed the body, so the
+# body limit is the natural bound; IMPORT_BODY_LIMIT stays the only gate.
+IMPORT_FIELD_LIMIT = IMPORT_BODY_LIMIT
 
 
 class _RowError(Exception):
@@ -501,6 +505,10 @@ def _parse_rust_f64(s: str):
 
 def insert_imported_asset(q, name, category, serial, status, assigned_to_user_id, specs,
                           purchase_date, warranty_expiry, unit_cost, currency, expected_eol, custom_tag):
+    # Caller (import_assets) runs inside one transaction with a per-row
+    # SAVEPOINT asset_import_row already established; a failed
+    # insert aborts that savepoint's subtransaction, so the auto-tag
+    # retry below must roll back to it before re-querying.
     for attempt in range(3):
         asset_tag = custom_tag if custom_tag is not None else allocate_next_asset_tag(q)
         try:
@@ -517,8 +525,17 @@ def insert_imported_asset(q, name, category, serial, status, assigned_to_user_id
             if cons == "assets_asset_tag_key" and custom_tag is not None:
                 raise _RowError(f"asset_tag '{asset_tag}' already exists") from None
             if cons == "assets_asset_tag_key" and attempt < 2:
+                try:
+                    q.execute("ROLLBACK TO SAVEPOINT asset_import_row")
+                except psycopg.Error:
+                    pass  # no savepoint (autocommit caller): nothing to undo
                 continue
             raise _RowError(f"unique constraint violation: {cons}") from None
+        except psycopg.DataError as e:
+            # P-4: over-long values (varchar truncation) and numeric
+            # out-of-range are per-row failures, not a mid-file 500.
+            msg = (e.diag.message_primary if e.diag else None) or str(e)
+            raise _RowError(msg.strip()) from None
     raise _RowError("could not allocate a unique asset tag")
 
 
@@ -536,8 +553,12 @@ def _parse_import_date(v, field, errs):
 
 @router.post("/import", dependencies=[ADMIN])
 def import_assets(me: Principal = ME, body: bytes = raw_body(IMPORT_BODY_LIMIT), db: Db = DB):
-    text = body.decode("utf-8", "replace")
-    reader = csv.reader(io.StringIO(text), strict=True)
+    # D7: utf-8-sig strips a leading BOM (else it sticks to the first
+    # header and the file 422s); non-strict csv tolerates `"ab"c` and
+    # unterminated quotes like Rust's reader instead of erroring rows.
+    text = body.decode("utf-8-sig", "replace")
+    csv.field_size_limit(IMPORT_FIELD_LIMIT)
+    reader = csv.reader(io.StringIO(text))
     raw_rows = []
     while True:
         try:
@@ -546,6 +567,11 @@ def import_assets(me: Principal = ME, body: bytes = raw_body(IMPORT_BODY_LIMIT),
             break
         except csv.Error as e:  # keep position-per-row like Rust's collected Results
             raw_rows.append(e)
+    # D1: csv.reader yields [] for blank lines (leading/middle/trailing);
+    # Rust's csv crate skips them. Drop [] rows everywhere — including
+    # before the header — so row numbers count real records only, exactly
+    # like enumerating Rust's records() iterator.
+    raw_rows = [r for r in raw_rows if not (isinstance(r, list) and not r)]
     if not raw_rows:
         headers = []
         records = []
@@ -583,113 +609,124 @@ def import_assets(me: Principal = ME, body: bytes = raw_body(IMPORT_BODY_LIMIT),
                     emails):
                 assignees[r["email_lower"]] = r["id"]
 
-    imported = 0
-    failed = []
+    # P-4: one transaction for the whole import (was autocommit-per-row,
+    # so a mid-file fatal error left earlier rows committed with no audit
+    # row). Per-row SAVEPOINTs below preserve Rust's partial-success
+    # contract: a failed row rolls back to its savepoint and the import
+    # continues; a fatal error escaping the loop rolls back everything.
+    with db.begin() as tx:
+        imported = 0
+        failed = []
 
-    for i, record in enumerate(records):
-        row_no = i + 2
-        if isinstance(record, Exception):
-            failed.append({"row": row_no, "error": f"parse error: {record}", "data": {}})
-            continue
-        cells = [c.strip() for c in record]
+        for i, record in enumerate(records):
+            row_no = i + 2
+            if isinstance(record, Exception):
+                failed.append({"row": row_no, "error": f"parse error: {record}", "data": {}})
+                continue
+            cells = [c.strip() for c in record]
 
-        def get(name, _cells=cells):
-            idx = col(name)
-            if idx is None or idx >= len(_cells):
-                return None
-            return _cells[idx] or None
+            def get(name, _cells=cells):
+                idx = col(name)
+                if idx is None or idx >= len(_cells):
+                    return None
+                return _cells[idx] or None
 
-        data = {h: v for h, v in zip(headers, cells) if v.strip()}
+            data = {h: v for h, v in zip(headers, cells) if v.strip()}
 
-        errs = []
-        name = get("name") or ""
-        category = (get("category") or "").upper()
-        serial = get("serial_number") or ""
-        if not name:
-            errs.append("name is required")
-        if not category:
-            errs.append("category is required")
-        elif category not in cats:
-            errs.append(f"unknown category '{category}'")
-        if not serial:
-            errs.append("serial_number is required")
+            errs = []
+            name = get("name") or ""
+            category = (get("category") or "").upper()
+            serial = get("serial_number") or ""
+            if not name:
+                errs.append("name is required")
+            if not category:
+                errs.append("category is required")
+            elif category not in cats:
+                errs.append(f"unknown category '{category}'")
+            if not serial:
+                errs.append("serial_number is required")
 
-        explicit_status = get("status").upper() if get("status") else None
-        if explicit_status is not None and explicit_status not in KNOWN_STATUSES:
-            errs.append(f"invalid status '{explicit_status}'")
+            explicit_status = get("status").upper() if get("status") else None
+            if explicit_status is not None and explicit_status not in KNOWN_STATUSES:
+                errs.append(f"invalid status '{explicit_status}'")
 
-        purchase_date = _parse_import_date(get("purchase_date"), "purchase_date", errs)
-        warranty_expiry = _parse_import_date(get("warranty_expiry"), "warranty_expiry", errs)
-        expected_eol = _parse_import_date(get("expected_eol"), "expected_eol", errs)
+            purchase_date = _parse_import_date(get("purchase_date"), "purchase_date", errs)
+            warranty_expiry = _parse_import_date(get("warranty_expiry"), "warranty_expiry", errs)
+            expected_eol = _parse_import_date(get("expected_eol"), "expected_eol", errs)
 
-        unit_cost = None
-        raw_cost = get("unit_cost")
-        if raw_cost is not None:
-            parsed = _parse_rust_f64(raw_cost)
-            if parsed is not None and not invalid_money(parsed):
-                unit_cost = parsed
-            else:
-                errs.append(f"invalid unit_cost '{raw_cost}'")
+            unit_cost = None
+            raw_cost = get("unit_cost")
+            if raw_cost is not None:
+                parsed = _parse_rust_f64(raw_cost)
+                if parsed is not None and not invalid_money(parsed):
+                    unit_cost = parsed
+                else:
+                    errs.append(f"invalid unit_cost '{raw_cost}'")
 
-        raw_currency = get("currency")
-        if raw_currency is None:
-            currency = "INR"
-        else:
-            code = normalize_currency_code(raw_currency)
-            if code is None:
-                errs.append(f"invalid currency '{raw_currency}'")
+            raw_currency = get("currency")
+            if raw_currency is None:
                 currency = "INR"
             else:
-                currency = code
+                code = normalize_currency_code(raw_currency)
+                if code is None:
+                    errs.append(f"invalid currency '{raw_currency}'")
+                    currency = "INR"
+                else:
+                    currency = code
 
-        raw_specs = get("specs")
-        if raw_specs is None:
-            specs = {}
-        else:
-            try:
-                v = json.loads(raw_specs, parse_constant=_bad_constant)
-            except ValueError:
-                errs.append("specs is not valid JSON")
+            raw_specs = get("specs")
+            if raw_specs is None:
                 specs = {}
             else:
-                if isinstance(v, dict):
-                    specs = v
-                else:
-                    errs.append("specs must be a JSON object")
+                try:
+                    v = json.loads(raw_specs, parse_constant=_bad_constant)
+                except ValueError:
+                    errs.append("specs is not valid JSON")
                     specs = {}
+                else:
+                    if isinstance(v, dict):
+                        specs = v
+                    else:
+                        errs.append("specs must be a JSON object")
+                        specs = {}
 
-        assigned_to_user_id = None
-        raw_assignee = get("assigned_to")
-        if raw_assignee is not None:
-            found = assignees.get(raw_assignee.lower())
-            if found is None:
-                errs.append(f"unknown user email '{raw_assignee}'")
+            assigned_to_user_id = None
+            raw_assignee = get("assigned_to")
+            if raw_assignee is not None:
+                found = assignees.get(raw_assignee.lower())
+                if found is None:
+                    errs.append(f"unknown user email '{raw_assignee}'")
+                else:
+                    assigned_to_user_id = found
+
+            try:
+                status = resolve_import_status(explicit_status, assigned_to_user_id is not None)
+            except ValueError as e:
+                if str(e) not in errs:
+                    errs.append(str(e))
+                status = "IN_STOCK"
+
+            if errs:
+                failed.append({"row": row_no, "error": "; ".join(errs), "data": data})
+                continue
+
+            tx.execute("SAVEPOINT asset_import_row")
+            try:
+                insert_imported_asset(
+                    tx, name, category, serial, status, assigned_to_user_id, specs,
+                    purchase_date, warranty_expiry, unit_cost, currency, expected_eol,
+                    get("asset_tag"))
+            except _RowError as e:
+                tx.execute("ROLLBACK TO SAVEPOINT asset_import_row")
+                tx.execute("RELEASE SAVEPOINT asset_import_row")
+                failed.append({"row": row_no, "error": str(e), "data": data})
             else:
-                assigned_to_user_id = found
+                tx.execute("RELEASE SAVEPOINT asset_import_row")
+                imported += 1
 
-        try:
-            status = resolve_import_status(explicit_status, assigned_to_user_id is not None)
-        except ValueError as e:
-            if str(e) not in errs:
-                errs.append(str(e))
-            status = "IN_STOCK"
-
-        if errs:
-            failed.append({"row": row_no, "error": "; ".join(errs), "data": data})
-            continue
-
-        try:
-            insert_imported_asset(
-                db, name, category, serial, status, assigned_to_user_id, specs,
-                purchase_date, warranty_expiry, unit_cost, currency, expected_eol,
-                get("asset_tag"))
-            imported += 1
-        except _RowError as e:
-            failed.append({"row": row_no, "error": str(e), "data": data})
-
-    if imported > 0 or failed:
-        audit(db, me.id, "ASSET_IMPORT", "asset", uuid.uuid4(),
-              {"imported": imported, "failed": len(failed)})
+        if imported > 0 or failed:
+            audit(tx, me.id, "ASSET_IMPORT", "asset", uuid.uuid4(),
+                  {"imported": imported, "failed": len(failed)})
     return JsonOut({"imported": imported, "failed": failed})
 
 
