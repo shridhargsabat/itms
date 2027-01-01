@@ -4,17 +4,22 @@ Pure helper tests keep the Rust names; DB handler/helper tests run against the
 seeded test DB (conftest tokens admin/agent/emp/other).
 """
 
+import asyncio
 import itertools
+import threading
 import uuid
 
 import psycopg
 import pytest
 
+from itms.auth_ctx import Principal
 from itms.db import jsonb
 from itms.errors import AppError
+from itms.routes import comments as comments_mod
 from itms.routes.comments import (
     ThreadListParams,
     _clean_file_name,
+    _visible_upload,
     check_attachment_quota,
     lock_ticket_for_mutation,
     map_attachment_fk_violation,
@@ -411,6 +416,43 @@ def test_delete_comment_permissions_and_404s(client, db, as_):
     assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
 
 
+# D3: the visibility dep is async (it awaits the multipart parser), so the
+# synchronous visibility check must run off the event-loop thread, and an
+# invisible ticket must short-circuit before any body is read.
+def test_visible_upload_visibility_off_loop_and_before_body(monkeypatch):
+    seen = {}
+
+    def fake_ensure(db, ticket_id, actor, role):
+        seen["thread"] = threading.get_ident()
+        seen["args"] = (ticket_id, actor, role)
+        raise AppError(404, "ticket not found")
+
+    monkeypatch.setattr(comments_mod, "ensure_ticket_visible", fake_ensure)
+    dep = _visible_upload().dependency
+    tid = uuid.uuid4()
+
+    class FakeRequest:
+        def __init__(self):
+            self.headers = {"content-type": "text/plain"}  # parser would 400 if reached
+            self.path_params = {"ticket_id": str(tid)}
+
+        def stream(self):
+            raise AssertionError("body must not be read before visibility passes")
+
+    async def run():
+        loop_thread = threading.get_ident()
+        with pytest.raises(AppError) as exc:
+            await dep(request=FakeRequest(),
+                      me=Principal(OTHER, "EMPLOYEE", "bearer", {}),
+                      ticket_id=tid, db=object())
+        assert exc.value.status == 404
+        return loop_thread
+
+    loop_thread = asyncio.run(run())
+    assert seen["thread"] != loop_thread
+    assert seen["args"] == (tid, OTHER, "EMPLOYEE")
+
+
 # ---- slice 438-578 upload_attachment ----
 
 
@@ -480,6 +522,21 @@ def test_upload_validation_errors(client, db, as_):
     assert client.post(_att_url(tid), files={"file": ("x.txt", b"hi", "text/plain")}).status_code == 401
     assert client.post("/api/v1/tickets/nope/attachments", headers=as_("agent"),
                        files={"file": ("x.txt", b"hi", "text/plain")}).status_code == 422
+
+
+def test_upload_invisible_ticket_visibility_precedes_body_parse(client, db, as_):
+    # D3: visibility 404 wins over every body shape — absent body, a
+    # non-multipart body the parser would 400, and an oversize multipart
+    # body the parser would 413.
+    tid = make_ticket(db, EMP)
+    r = client.post(_att_url(tid), headers=as_("other"))
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
+    r = client.post(_att_url(tid), headers={**as_("other"), "content-type": "text/plain"},
+                    content=b"not multipart")
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
+    big = b"x" * (10 * 1024 * 1024 + 1)
+    r = _upload(client, as_, tid, data=big, who="other")
+    assert (r.status_code, r.json()) == (404, {"error": "ticket not found"})
 
 
 def test_upload_oversize_file_413_with_byte_count(client, db, as_):

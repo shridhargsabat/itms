@@ -7,6 +7,7 @@ from pathlib import Path
 import psycopg
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
 from itms import role_tiers
@@ -249,7 +250,14 @@ def _visible_upload():
     async def dep(request: Request, me: Principal = ME,
                   ticket_id=uuid_path("ticket_id"),  # noqa: B008 - FastAPI Depends-in-default pattern
                   db: Db = DB):
-        ensure_ticket_visible(db, ticket_id, me.id, me.role)
+        # D3: dep is async (the multipart parser below must be awaited), so
+        # run the sync visibility check in the threadpool instead of blocking
+        # the event loop for up to the pool-checkout timeout. `Db` is the
+        # pool handle — each query borrows a pooled connection per call
+        # (db.py `_Queries._cursor`), unlike the thread-bound `Tx` — so
+        # crossing threads here is safe. Ordering is unchanged: visibility
+        # still runs (and raises) before the body is read.
+        await run_in_threadpool(ensure_ticket_visible, db, ticket_id, me.id, me.role)
         upload: Upload | None = await inner.dependency(request)
         return ticket_id, upload
 
