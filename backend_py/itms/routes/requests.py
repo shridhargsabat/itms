@@ -243,14 +243,21 @@ def get_request(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # n
 
 
 def pick_agent(db):
-    """Auto-route: assign to the active AGENT with the fewest open requests."""
-    row = db.fetch_optional(
-        "SELECT u.id, COUNT(sr.id)::bigint AS load FROM users u "
+    """Auto-route: assign to the active staff-tier user with the fewest
+    open requests. Staff tier resolves through role_tiers (cache + legacy
+    fallback), never a literal role name in SQL, so custom staff roles are
+    routed to. Tier "staff" only: built-in ADMIN (tier "admin") was never
+    auto-assigned and stays excluded."""
+    rows = db.fetch_all(
+        "SELECT u.id, u.role, COUNT(sr.id)::bigint AS load FROM users u "
         "LEFT JOIN service_requests sr ON sr.assignee_id = u.id "
         "AND sr.status IN ('SUBMITTED', 'APPROVED', 'IN_PROGRESS') "
-        "WHERE u.role = 'AGENT' AND u.active = TRUE "
-        "GROUP BY u.id ORDER BY load ASC, u.name ASC LIMIT 1")
-    return None if row is None else row["id"]
+        "WHERE u.active = TRUE "
+        "GROUP BY u.id, u.role ORDER BY load ASC, u.name ASC")
+    for row in rows:
+        if role_tiers.tier_of(row["role"]) == "staff":
+            return row["id"]
+    return None
 
 
 def validate_catalog_required(form_fields, details) -> None:
@@ -385,6 +392,24 @@ def update_request(me: Principal = ME, id=plain_uuid_path("id"),  # noqa: B008
     if body.status is not None:
         if body.status not in REQUEST_STATUSES:
             raise AppError(400, "invalid status")
+        if body.status == "APPROVED" and old_status != "APPROVED":
+            # P-5: approving must go through POST /{id}/approve, which
+            # records approved_by/approved_at, audits REQUEST_APPROVE and
+            # notifies the requester. Mirror its checks in order (staff,
+            # approval_required, state) so PATCH returns the endpoint's
+            # 400/403 shapes; a same-status APPROVED rewrite is a no-op,
+            # not a transition, and stays allowed below.
+            if not is_agent:
+                raise AppError(403, "only IT support engineers can approve")
+            approval_required = db.scalar(
+                "SELECT c.approval_required FROM service_requests r "
+                "JOIN request_catalog_items c ON c.id = r.catalog_item_id "
+                "WHERE r.id = $1", id)
+            if not approval_required:
+                raise AppError(400, "this catalog item does not require approval")
+            if old_status != "SUBMITTED":
+                raise AppError(400, f"cannot approve request in state {old_status}")
+            raise AppError(400, "use the approve endpoint to approve this request")
         if not is_agent:
             allowed = (me.id == requester_id and body.status == "CANCELLED"
                        and old_status in ("SUBMITTED", "APPROVED"))
