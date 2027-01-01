@@ -67,7 +67,7 @@ def push_event_filters(qb: Sql, q: EventQuery) -> None:
         qb.push(")")
 
 
-@router.get("")
+@router.get("", dependencies=[ADMIN])
 def list_events(q: EventQuery = query(EventQuery), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
     qb = Sql(
         "SELECT e.id, e.event_type, e.person_name, e.person_email, e.start_date, e.notes,"
@@ -89,7 +89,7 @@ def list_events(q: EventQuery = query(EventQuery), db: Db = DB):  # noqa: B008 -
     return JsonOut([project(OnboardingEvent, r) for r in rows], headers=total_header(total))
 
 
-@router.get("/{id}")
+@router.get("/{id}", dependencies=[ADMIN])
 def get_event(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
     row = db.fetch_optional(
         f"SELECT {EVENT_COLS}, 0::bigint AS total_tasks, 0::bigint AS done_tasks,"
@@ -275,7 +275,7 @@ def _asset_leg(tx, actor_id, task_id, asset_id, event_type, person_email, person
     return effects
 
 
-@router.patch("/tasks/{task_id}")
+@router.patch("/tasks/{task_id}", dependencies=[ADMIN])
 def update_task(me: Principal = ME, task_id=plain_uuid_path("task_id"),  # noqa: B008 - FastAPI Depends-in-default pattern
                 body: UpdateTaskRequest = json_body(UpdateTaskRequest),  # noqa: B008 - FastAPI Depends-in-default pattern
                 db: Db = DB):
