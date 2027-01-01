@@ -5,9 +5,11 @@ Deviations from the Rust original (behaviour-preserving where noted):
   ``pdf-extract`` crate (plan §5.4 B4); the endpoint swallows extraction
   failures exactly like Rust's ``unwrap_or_default``, so the only visible
   difference is the internal error text of ``extract_text`` itself.
-- The HTTP calls keep the bespoke Rust shape (``timeout=None``,
-  ``follow_redirects=True``, distinct 502 messages) instead of going through
-  ``itms.llm`` — see the note at the top of ``backend/src/llm.rs``.
+- The HTTP calls keep the bespoke Rust shape (``follow_redirects=True``,
+  distinct 502 messages) instead of going through ``itms.llm`` — see the note
+  at the top of ``backend/src/llm.rs``. Timeouts are FINITE (D2, deliberate
+  divergence from Rust's unbounded client): a hung provider must not park a
+  worker thread forever behind the 2-slot parse semaphore.
 - ``store_pdf`` roots documents under ``Settings.upload_dir`` (prod default
   ``/app/uploads``, so the stored path string is identical to Rust's).
 - Parse concurrency is capped with a semaphore of 2 (plan §5.4 B4).
@@ -17,6 +19,7 @@ Deviations from the Rust original (behaviour-preserving where noted):
 
 import base64
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -31,7 +34,7 @@ from fastapi import APIRouter, Request
 from starlette.responses import Response
 
 from itms.app import Mount
-from itms.auth_ctx import ADMIN, ME, Principal
+from itms.auth_ctx import ADMIN, ME, STAFF, Principal
 from itms.db import DB, Db
 from itms.errors import AppError, Rejection, not_found
 from itms.llm import DEFAULT_MODEL, SESSION_HEADER, SESSION_VALUE
@@ -56,6 +59,23 @@ MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 #: Cap on concurrent parse pipelines (plan §5.4 B4).
 MAX_CONCURRENT_PARSES = 2
 _PARSE_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_PARSES)
+#: Finite per-phase provider timeouts (D2). httpx has no overall deadline;
+#: connect/write/pool fail fast and read bounds each provider wait, so a hung
+#: upstream releases its parse slot instead of parking a worker thread.
+HTTP_TIMEOUT = httpx.Timeout(connect=10.0, read=60.0, write=10.0, pool=10.0)
+#: pdftotext on a <=10MB upload normally finishes in well under a second.
+EXTRACT_TIMEOUT_SECONDS = 30.0
+#: pdftoppm at 300dpi for a multi-page <=10MB PDF.
+RASTERIZE_TIMEOUT_SECONDS = 60.0
+#: How long a parse request waits for one of the 2 slots before 503 (D2).
+PARSE_ACQUIRE_TIMEOUT_SECONDS = 30.0
+PARSE_BUSY_MESSAGE = "invoice parsing is busy — try again shortly"
+
+
+def _bad_constant(_x):
+    # Mirror assets.py: reject NaN/Infinity/-Infinity in provider JSON (D13)
+    # instead of letting non-finite floats reach money/serialization later.
+    raise ValueError("invalid constant")
 
 
 # ---------------------------------------------------------------------------
@@ -95,7 +115,12 @@ def extract_text(pdf: bytes) -> str:
             f.write(pdf)
         try:
             out = subprocess.run(
-                ["pdftotext", str(tmp), "-"], capture_output=True, check=False)
+                ["pdftotext", str(tmp), "-"], capture_output=True, check=False,
+                timeout=EXTRACT_TIMEOUT_SECONDS)
+        except subprocess.TimeoutExpired:
+            raise AppError(
+                422, f"could not read PDF text layer: "
+                     f"timed out after {EXTRACT_TIMEOUT_SECONDS:g}s") from None
         except OSError as e:
             raise AppError(422, f"could not read PDF text layer: {e}") from None
         if out.returncode != 0:
@@ -126,7 +151,11 @@ def rasterize_pages(pdf_path: Path) -> list[Path]:
     try:
         out = subprocess.run(
             ["pdftoppm", "-png", "-r", "300", str(pdf_path), str(prefix)],
-            capture_output=True, check=False)
+            capture_output=True, check=False, timeout=RASTERIZE_TIMEOUT_SECONDS)
+    except subprocess.TimeoutExpired:
+        shutil.rmtree(dir_path, ignore_errors=True)
+        raise AppError(
+            422, f"pdftoppm timed out after {RASTERIZE_TIMEOUT_SECONDS:g}s") from None
     except OSError as e:
         shutil.rmtree(dir_path, ignore_errors=True)
         raise AppError(500, f"pdftoppm not available: {e}") from None
@@ -159,9 +188,10 @@ def encode_base64(data: bytes) -> str:
 
 def _http_client(transport: httpx.BaseTransport | None = None) -> httpx.Client:
     # reqwest in invoice.rs: no timeout, follows redirects (trap 10).
+    # D2 divergence: finite HTTP_TIMEOUT instead of Rust's unbounded client.
     return httpx.Client(
         headers={"User-Agent": OPENCODE_GO_UA},
-        timeout=None,
+        timeout=HTTP_TIMEOUT,
         follow_redirects=True,
         transport=transport,
     )
@@ -211,7 +241,7 @@ def ocr_page(api_key: str | None, png_path: Path, endpoint: str,
     if not resp.is_success:
         raise AppError(502, f"OCR upstream {_status_text(resp.status_code)}: {truncate(text, 300)}")
     try:
-        parsed = json.loads(text)
+        parsed = json.loads(text, parse_constant=_bad_constant)
     except ValueError:
         raise AppError(502, "OCR upstream returned invalid JSON") from None
     content = ""
@@ -281,7 +311,7 @@ def parse_drafts_json(content: str) -> list[dict] | None:
         trimmed = trimmed[:-len("```")]
     trimmed = trimmed.strip()
     try:
-        v = json.loads(trimmed)
+        v = json.loads(trimmed, parse_constant=_bad_constant)
     except ValueError:
         return None
     if not isinstance(v, list):
@@ -292,11 +322,16 @@ def parse_drafts_json(content: str) -> list[dict] | None:
             return None
         conf = item.get("confidence", {})
         raw_cost = item.get("unitCost")
-        unit_cost = (
-            float(raw_cost)
-            if isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool)
-            else None
-        )
+        unit_cost = None
+        if isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool):
+            try:
+                candidate = float(raw_cost)
+            except (OverflowError, ValueError):
+                candidate = None
+            # parse_constant rejects NaN/Infinity literals; a `1e999` literal
+            # still parses to inf, so non-finite costs drop to None (D13).
+            if candidate is not None and math.isfinite(candidate):
+                unit_cost = candidate
         draft: dict = {
             "name": get_str(item, "name"),
             "serialNumber": get_str(item, "serialNumber"),
@@ -364,7 +399,7 @@ def extract_items(api_key: str | None, text: str, endpoint: str,
                 raise AppError(
                     502, f"parse upstream {_status_text(resp.status_code)}: {truncate(raw, 300)}")
             try:
-                parsed = json.loads(raw)
+                parsed = json.loads(raw, parse_constant=_bad_constant)
             except ValueError:
                 raise AppError(502, "parse upstream invalid JSON") from None
             drafts = parse_drafts_json(_completion_content(parsed))
@@ -470,10 +505,16 @@ def parse_invoice(request: Request, me: Principal = ME,
         raise AppError(400, "uploaded file is not a PDF")
     filename = upload.filename or "invoice.pdf"
     settings = request.app.state.settings
-    document_id = store_pdf(db, data, filename, me.id, settings.upload_dir)
-    with _PARSE_SEMAPHORE:
+    # D2: bounded wait for a parse slot; on timeout 503 BEFORE storing, so a
+    # busy rejection leaves no orphan staged document behind.
+    if not _PARSE_SEMAPHORE.acquire(timeout=PARSE_ACQUIRE_TIMEOUT_SECONDS):
+        raise AppError(503, PARSE_BUSY_MESSAGE)
+    try:
+        document_id = store_pdf(db, data, filename, me.id, settings.upload_dir)
         source, raw_preview, drafts, parse_error = _parse_pipeline(
             data, settings.opencode_api_key)
+    finally:
+        _PARSE_SEMAPHORE.release()
     body: dict = {
         "drafts": drafts or [],
         "source": source,
@@ -549,12 +590,16 @@ def delete_staged_document(db, actor_id: uuid.UUID, doc_id: uuid.UUID) -> None:
           {"via": "parse-invoice-delete", "filename": row["filename"]})
 
 
-@documents_router.get("/assets/{asset_id}/documents")
+# P-2 (deliberate security divergence from Rust): invoice documents are
+# staff/admin surfaces like the parse/link/delete lifecycle above, not
+# employee surfaces. `storage_path` was never on the wire (AssetDocument is
+# skip-serialized in both backends), so only the role gate diverges.
+@documents_router.get("/assets/{asset_id}/documents", dependencies=[STAFF])
 def list_documents_endpoint(asset_id=plain_uuid_path("asset_id"), db: Db = DB):  # noqa: B008
     return JsonOut(list_documents(db, asset_id))
 
 
-@documents_router.get("/assets/{asset_id}/documents/{doc_id}/download")
+@documents_router.get("/assets/{asset_id}/documents/{doc_id}/download", dependencies=[STAFF])
 def download_document_endpoint(asset_id=plain_uuid_path("asset_id"),  # noqa: B008
                                doc_id=plain_uuid_path("doc_id"),  # noqa: B008
                                db: Db = DB):

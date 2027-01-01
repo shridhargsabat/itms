@@ -63,7 +63,7 @@
   },
   "status": 400
  },
- "download emp ok": {
+ "download agent ok": {
   "body": "sha256:<hex64>",
   "headers": {
    "content-disposition": "attachment; filename=\"inv.pdf\"",
@@ -164,7 +164,7 @@
   },
   "status": 400
  },
- "list emp": {
+ "list agent": {
   "body": [
    {
     "asset_id": "<uuid:3>",
