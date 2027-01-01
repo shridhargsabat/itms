@@ -3,23 +3,18 @@ import uuid
 import pytest
 
 from itms.errors import AppError
-from itms.routes.kb import normalize_type, resolve_update_ticket_type, search_filter, suggest_token
+from itms.routes.kb import like_pattern, normalize_type, resolve_update_ticket_type
 
 URL = "/api/v1/kb/articles"
 ADMIN_ID = "00000000-0000-0000-0000-0000000000a1"
 
 
-def test_search_filter_escapes_wildcards_and_quotes():
-    assert search_filter("printer") == (
-        "(a.title ILIKE '%printer%' ESCAPE '\\' OR a.body ILIKE '%printer%' ESCAPE '\\')"
-    )
-    assert search_filter("100%_x\\y") == (
-        "(a.title ILIKE '%100\\%\\_x\\\\y%' ESCAPE '\\' OR a.body ILIKE '%100\\%\\_x\\\\y%' ESCAPE '\\')"
-    )
-    assert search_filter("o'clock %") == (
-        "(a.title ILIKE '%o''clock \\%%' ESCAPE '\\' OR a.body ILIKE '%o''clock \\%%' ESCAPE '\\')"
-    )
-    assert suggest_token("a_b%") == "a\\_b\\%"
+def test_like_pattern_escapes_wildcards_but_not_quotes():
+    # P-6: the pattern is bound as a parameter, so wildcards are escaped
+    # but quotes are passed through untouched (no SQL-literal doubling).
+    assert like_pattern("printer") == "%printer%"
+    assert like_pattern("100%_x\\y") == "%100\\%\\_x\\\\y%"
+    assert like_pattern("o'clock %") == "%o'clock \\%%"
 
 
 def test_resolve_update_ticket_type_rejects_empty_keeps_absent():
@@ -86,6 +81,23 @@ def test_list_articles_filters_pagination_and_total(client, db, as_):
 
     r = client.get(URL, headers=as_("emp"), params={"search": "no-such-term"})
     assert r.json() == [] and r.headers["x-total-count"] == "0"
+
+
+def test_search_terms_are_bound_parameters_not_interpolated(client, db, as_):
+    # P-6: quote-breakout probes are literal search text — no 500, no
+    # rows leaked by an injected OR — on both the list and suggest paths.
+    _seed_articles(db)
+    for probe in ("' OR '1'='1", "x' OR a.title ILIKE '%", "'; DROP TABLE kb_articles; --"):
+        r = client.get(URL, headers=as_("emp"), params={"search": probe})
+        assert (r.status_code, r.json()) == (200, []), (probe, r.text)
+        assert r.headers["x-total-count"] == "0"
+        r = client.get("/api/v1/kb/suggest", headers=as_("emp"), params={"search": probe})
+        assert (r.status_code, r.json()) == (200, []), (probe, r.text)
+    # ticket_type is bound too: a quote-bearing value matches nothing.
+    r = client.get(URL, headers=as_("emp"), params={"ticket_type": "INCIDENT' OR '1'='1"})
+    assert (r.status_code, r.json()) == (200, [])
+    # Table survived the DROP probe and ordinary search still works.
+    assert client.get(URL, headers=as_("emp"), params={"search": "printer"}).status_code == 200
 
 
 def test_get_article(client, db, as_):

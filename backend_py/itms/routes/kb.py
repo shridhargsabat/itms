@@ -92,17 +92,14 @@ def resolve_update_ticket_type(provided: str | None, current: str) -> str:
     return normalize_type(provided)
 
 
-def search_filter(term: str) -> str:
-    """GL-TKT-BE-05 (#345): KB list search condition — LIKE wildcards escaped
-    via the tickets helper, quotes doubled for the SQL literal, ESCAPE '\\'
-    on each predicate."""
-    esc = escape_like(term).replace("'", "''")
-    return f"(a.title ILIKE '%{esc}%' ESCAPE '\\' OR a.body ILIKE '%{esc}%' ESCAPE '\\')"
-
-
-def suggest_token(token: str) -> str:
-    """GL-TKT-BE-05 (#345): one suggest token — wildcard-escaped, quote-doubled."""
-    return escape_like(token).replace("'", "''")
+def like_pattern(term: str) -> str:
+    """P-6: bound LIKE pattern for a search term — wildcards escaped via
+    the tickets helper so percent/underscore/backslash stay literal under
+    the ESCAPE clause, then wrapped in percent signs. The caller binds
+    the result as a query parameter; quotes need no doubling once bound
+    (previously the term was escaped, quote-doubled, and interpolated
+    into the SQL text)."""
+    return f"%{escape_like(term)}%"
 
 
 class ArticleListQuery(BaseModel):
@@ -114,28 +111,36 @@ class ArticleListQuery(BaseModel):
 
 @router.get("/articles")
 def list_articles(params: ArticleListQuery = query(ArticleListQuery), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
+    # P-6: every user-supplied value is a bound parameter ($n), never
+    # interpolated into the SQL text; conds carry only static fragments
+    # plus placeholder numbers derived from len(params).
     conds: list[str] = []
+    bind: list = []
     if params.ticket_type and params.ticket_type != "ALL":
         normalized = normalize_type(params.ticket_type)
         if normalized == "SERVICE_REQUEST":
-            # Match historical 'REQUEST' rows too.
+            # Match historical 'REQUEST' rows too (static literals only).
             conds.append("a.ticket_type IN ('SERVICE_REQUEST', 'REQUEST')")
         else:
-            conds.append(f"a.ticket_type = '{normalized.replace(chr(39), chr(39) * 2)}'")
+            bind.append(normalized)
+            conds.append(f"a.ticket_type = ${len(bind)}")
     term = params.search.strip() if params.search is not None else ""
     if term:
-        conds.append(search_filter(term))
+        bind.append(like_pattern(term))
+        ph = f"${len(bind)}"
+        conds.append(f"(a.title ILIKE {ph} ESCAPE '\\' OR a.body ILIKE {ph} ESCAPE '\\')")
     where_sql = f" WHERE {' AND '.join(conds)}" if conds else ""
 
     # Count query mirrors the same WHERE (joins are 1:1, COUNT(*) is exact).
-    total = db.scalar(f"SELECT COUNT(*) FROM kb_articles a{where_sql}")
+    total = db.scalar(f"SELECT COUNT(*) FROM kb_articles a{where_sql}", *bind)
 
     sql = ARTICLE_SELECT + where_sql + " ORDER BY a.updated_at DESC"
     limit, offset = page_params(params.limit, params.offset)
     limit = 50 if limit is None else limit
-    sql += f" LIMIT {limit} OFFSET {offset}"
+    bind.extend((limit, offset))
+    sql += f" LIMIT ${len(bind) - 1} OFFSET ${len(bind)}"
 
-    rows = db.fetch_all(sql)
+    rows = db.fetch_all(sql, *bind)
     return JsonOut([project(KbArticle, r) for r in rows], headers=total_header(total))
 
 
@@ -321,11 +326,15 @@ def suggest(params: ArticleListQuery = query(ArticleListQuery), db: Db = DB):  #
     term = params.search.strip() if params.search is not None else ""
     if not term:
         return JsonOut([])
-    tokens = [suggest_token(t) for t in term.split()]
-    # tokenized AND match: every word must appear in title OR body (lite search)
+    tokens = term.split()
+    # Tokenized AND match: every word must appear in title OR body (lite search).
+    # P-6: bind each token's LIKE pattern as a parameter ($1..$n reused
+    # for the title/body pair and, for $1, the title-match ORDER BY).
+    bind = [like_pattern(t) for t in tokens]
     cond = " AND ".join(
-        f"(a.title ILIKE '%{t}%' ESCAPE '\\' OR a.body ILIKE '%{t}%' ESCAPE '\\')" for t in tokens)
+        f"(a.title ILIKE ${i + 1} ESCAPE '\\' OR a.body ILIKE ${i + 1} ESCAPE '\\')"
+        for i in range(len(tokens)))
     rows = db.fetch_all(
         f"{ARTICLE_SELECT} WHERE {cond} "
-        f"ORDER BY (a.title ILIKE '%{tokens[0]}%' ESCAPE '\\') DESC, a.updated_at DESC LIMIT 3")
+        f"ORDER BY (a.title ILIKE $1 ESCAPE '\\') DESC, a.updated_at DESC LIMIT 3", *bind)
     return JsonOut([project(KbArticle, r) for r in rows])

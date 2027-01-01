@@ -56,8 +56,19 @@ class RequestLog:
         try:
             await self.app(scope, receive, _send)
         finally:
+            # D12: log raw_path (still percent-encoded), never the decoded
+            # scope["path"] — a %0A in the URL decodes to a newline and
+            # would forge extra log lines. repr() additionally escapes any
+            # literal control characters a raw path might carry.
+            raw_path = scope.get("raw_path")
+            if isinstance(raw_path, bytes):
+                logged_path = repr(raw_path.decode("utf-8", "backslashreplace"))
+            elif raw_path:
+                logged_path = repr(raw_path)
+            else:
+                logged_path = repr(scope.get("path", ""))
             log.info("finished processing request method=%s path=%s status=%s latency_ms=%d",
-                     scope["method"], scope["path"], status, (time.perf_counter() - started) * 1000)
+                     scope["method"], logged_path, status, (time.perf_counter() - started) * 1000)
 
 
 def finalize_routes(app: FastAPI) -> None:

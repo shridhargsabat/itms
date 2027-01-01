@@ -111,12 +111,24 @@ def login(request: Request, body: LoginRequest = json_body(LoginRequest), db: Db
     attempts = request.app.state.attempts
     ip = client_ip(request)
     email = body.email.strip().lower()
+    # P-1 (deliberate divergence from Rust): consult BOTH throttle buckets
+    # before the DB lookup and any password verify, so a tripped bucket
+    # returns 429 even when the supplied password is correct — previously
+    # the counters were only consulted after a failed verify, so a correct
+    # guess always succeeded and cleared them and guessing was never
+    # actually throttled. These calls also record this attempt; a
+    # successful login clears both buckets below, so only failed (or
+    # inactive-account) attempts accumulate toward lockout. Thresholds and
+    # the 15-minute window are unchanged. Accepted trade-off: the
+    # per-account bucket lets an attacker who knows an email lock that
+    # account out for the window (extended by continued hammering, per
+    # Attempts.account) — same exposure Rust already had on failures.
+    attempts.public(ip)
+    attempts.account(email)
     row = db.fetch_optional(
         "SELECT id, email, name, role, department, theme, password_hash, active "
         "FROM users WHERE email = $1", email)
     if row is None:
-        attempts.public(ip)
-        attempts.account(email)
         verify_password(body.password, DUMMY_HASH)
         raise AppError(401, "invalid email or password")
     if row["password_hash"]:
@@ -125,14 +137,10 @@ def login(request: Request, body: LoginRequest = json_body(LoginRequest), db: Db
         verify_password(body.password, DUMMY_HASH)
         valid = False
     if not row["active"]:
-        attempts.public(ip)
-        attempts.account(email)
         if valid:
             raise AppError(403, "account disabled — contact your administrator")
         raise AppError(401, "invalid email or password")
     if not valid:
-        attempts.public(ip)
-        attempts.account(email)
         raise AppError(401, "invalid email or password")
     attempts.clear(ip)
     attempts.clear(f"acct:{email}")
