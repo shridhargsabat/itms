@@ -11,7 +11,7 @@ dependencies = [
   "argon2-cffi>=23.1",              # load-bearing: stored hashes
   "python-multipart>=0.0.20",
   "uvicorn>=0.54,<1",
-  "httpx>=0.28,<0.29",
+  "httpx>=0.29.0,<0.30",
 ]
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.6", "pip-audit>=2.7"]
