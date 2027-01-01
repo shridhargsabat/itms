@@ -210,32 +210,33 @@ def test_rename_staff_role_migration_0032_updates_display_name_only():
     # only in 0032 (0030 is checksummed on prod and must not be edited), and
     # the user-facing copy follows suit.
     root = Path(__file__).resolve().parents[2]
-    sql = (root / "backend" / "migrations" / "0032_rename_staff_role.sql").read_text()
+    sql = (root / "backend_py" / "migrations" / "0032_rename_staff_role.sql").read_text()
     assert "UPDATE roles" in sql
     assert "'IT Support Engineer'" in sql
     assert "WHERE code = 'AGENT'" in sql
     assert "is_system" in sql
-    roles_0030 = (root / "backend" / "migrations" / "0030_roles.sql").read_text()
+    roles_0030 = (root / "backend_py" / "migrations" / "0030_roles.sql").read_text()
     assert "IT Support Engineer" not in roles_0030
 
-    routes = root / "backend" / "src" / "routes"
+    routes = root / "backend_py" / "itms" / "routes"
+    shared = root / "backend_py" / "itms" / "shared"
     old_copy = [
-        ("kb.rs", "agents and admins only"),
-        ("templates.rs", "agents and admins only"),
-        ("vendors.rs", "agents and admins only"),
-        ("tickets.rs", "agents and admins only"),
-        ("tickets.rs", "assignee must be an agent or admin"),
-        ("requests.rs", "only agents can reassign"),
-        ("requests.rs", "only agents can approve"),
-        ("requests.rs", "only agents can reject"),
-        ("requests.rs", "only the requester or agents can edit"),
+        ("kb.py", "agents and admins only"),
+        ("templates.py", "agents and admins only"),
+        ("vendors.py", "agents and admins only"),
+        ("tickets.py", "agents and admins only"),
+        ("requests.py", "only agents can reassign"),
+        ("requests.py", "only agents can approve"),
+        ("requests.py", "only agents can reject"),
+        ("requests.py", "only the requester or agents can edit"),
     ]
     for fname, old in old_copy:
         assert old not in (routes / fname).read_text(), f"{fname} still carries: {old}"
-    for fname in ("kb.rs", "templates.rs", "vendors.rs", "tickets.rs"):
+    for fname in ("kb.py", "templates.py", "vendors.py", "tickets.py"):
         assert "IT support engineers and admins only" in (routes / fname).read_text()
-    assert "assignee must be an IT support engineer or admin" in (routes / "tickets.rs").read_text()
-    requests_src = (routes / "requests.rs").read_text()
+    assert "assignee must be an agent or admin" not in (shared / "ticket_rules.py").read_text()
+    assert "assignee must be an IT support engineer or admin" in (shared / "ticket_rules.py").read_text()
+    requests_src = (routes / "requests.py").read_text()
     assert "only IT support engineers can reassign" in requests_src
     assert "only IT support engineers can approve" in requests_src
     assert "only IT support engineers can reject" in requests_src

@@ -1,5 +1,6 @@
-# Rust
-backend/target/
+# Python backend
+backend_py/.venv/
+__pycache__/
 
 # Node
 frontend/node_modules/

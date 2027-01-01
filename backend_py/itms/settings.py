@@ -11,7 +11,7 @@ class Settings:
     database_url: str = field(repr=False)
     port: int = 8080
     upload_dir: str = "/app/uploads"
-    migrations_dir: str = "../backend/migrations"
+    migrations_dir: str = "../backend_py/migrations"
     trusted_proxies: str = ""
     demo_login_enabled: bool = False
     demo_login_email: str = "demo@itms.local"

@@ -150,7 +150,7 @@ def test_blank_ticket_type_put_422_and_row_unchanged_db(client, db, as_):
 
 
 def test_seed_ticket_templates_migration_is_idempotent_and_complete():
-    sql = (ROOT / "backend" / "migrations" / "0031_seed_ticket_templates.sql").read_text()
+    sql = (ROOT / "backend_py" / "migrations" / "0031_seed_ticket_templates.sql").read_text()
     assert "ON CONFLICT (name) DO NOTHING" in sql, "must be idempotent"
     for name in [
         "New hire setup", "Laptop issue (not working / slow)", "Printer or scanner issue",
