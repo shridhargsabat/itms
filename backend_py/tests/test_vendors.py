@@ -461,24 +461,36 @@ def test_claims_list_filters_pagination_and_delete(client, db, as_):
     )
 
     assert client.get(CLAIMS_URL).status_code == 401
+    # Wave scan T2: listing is staff-gated (same tier as create). A
+    # requester-tier session gets 403 on a schema-valid request, with the
+    # staff-gate message, instead of enumerating every claim.
     r = client.get(CLAIMS_URL, headers=as_("emp"), params={"vendor_id": str(vendor_id)})
+    assert (r.status_code, r.json()) == (403, {"error": "IT support engineers and admins only"})
+    r = client.get(CLAIMS_URL, headers=as_("emp"), params={"asset_id": str(asset_id)})
+    assert r.status_code == 403
+    r = client.get(CLAIMS_URL, headers=as_("emp"))
+    assert r.status_code == 403
+    # Staff (agent) and admin listing/filtering/pagination still work.
+    r = client.get(CLAIMS_URL, headers=as_("agent"), params={"vendor_id": str(vendor_id)})
     assert r.status_code == 200 and r.headers["x-total-count"] == "3"
     assert [c["id"] for c in r.json()] == list(reversed(ids)), "created_at DESC"
     r = client.get(
-        CLAIMS_URL, headers=as_("emp"), params={"vendor_id": str(vendor_id), "limit": 2, "offset": 2}
+        CLAIMS_URL, headers=as_("agent"), params={"vendor_id": str(vendor_id), "limit": 2, "offset": 2}
     )
     assert r.headers["x-total-count"] == "3" and [c["id"] for c in r.json()] == [ids[0]]
-    r = client.get(CLAIMS_URL, headers=as_("emp"), params={"asset_id": str(asset_id)})
+    r = client.get(CLAIMS_URL, headers=as_("agent"), params={"asset_id": str(asset_id)})
     assert r.headers["x-total-count"] == "3"
     r = client.get(
-        CLAIMS_URL, headers=as_("emp"), params={"vendor_id": str(vendor_id), "asset_id": str(uuid.uuid4())}
+        CLAIMS_URL, headers=as_("agent"), params={"vendor_id": str(vendor_id), "asset_id": str(uuid.uuid4())}
     )
     assert r.json() == [] and r.headers["x-total-count"] == "0"
+    r = client.get(CLAIMS_URL, headers=as_("admin"), params={"vendor_id": str(vendor_id)})
+    assert r.status_code == 200 and r.headers["x-total-count"] == "3"
     # Default limit 50; limit clamps via page_params.
-    r = client.get(CLAIMS_URL, headers=as_("emp"), params={"vendor_id": str(vendor_id), "limit": 0})
+    r = client.get(CLAIMS_URL, headers=as_("agent"), params={"vendor_id": str(vendor_id), "limit": 0})
     assert len(r.json()) == 1  # clamped to 1
-    assert client.get(CLAIMS_URL, headers=as_("emp"), params={"vendor_id": "nope"}).status_code == 400
-    assert client.get(CLAIMS_URL, headers=as_("emp"), params={"limit": "abc"}).status_code == 400
+    assert client.get(CLAIMS_URL, headers=as_("agent"), params={"vendor_id": "nope"}).status_code == 400
+    assert client.get(CLAIMS_URL, headers=as_("agent"), params={"limit": "abc"}).status_code == 400
 
     # Create gates / distinct 4xx messages.
     r = client.post(CLAIMS_URL, headers=as_("emp"), json={"vendor_id": str(vendor_id), "issue": "x"})
