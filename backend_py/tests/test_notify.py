@@ -5,7 +5,9 @@ Rust module). The mark-read router tests in Rust belong to the notifications
 route card (A8), not this helper.
 """
 
+import logging
 import uuid
+from types import SimpleNamespace
 
 from itms.shared.notify import (
     EMAIL_SUBJECT_MAX,
@@ -190,3 +192,79 @@ class _MissingUserDb:
 
 def test_notify_missing_recipient_is_silent_noop():
     assert notify(_MissingUserDb(), uuid.uuid4(), "TEST", "t", "b", "ticket", uuid.uuid4()) is None
+
+
+# --- D6: DB errors are logged via diag.message_primary / type name only ---
+
+_SECRET = "victim@example.com reset-link-secret-token"
+
+
+class _DiagError(Exception):
+    """psycopg-shaped error: str() carries DETAIL row values (secret),
+    diag.message_primary is the safe primary message."""
+
+    def __init__(self, message):
+        super().__init__(message)
+        self.diag = SimpleNamespace(
+            message_primary="duplicate key value violates unique constraint"
+        )
+
+
+class _DiagBrokenDb:
+    def scalar_optional(self, *args):
+        raise _DiagError(f"insert failed DETAIL: Key (email)=({_SECRET}) already exists")
+
+    def fetch_optional(self, *args):
+        raise _DiagError(f"lookup failed DETAIL: {_SECRET}")
+
+    def execute(self, *args):
+        raise _DiagError(f"exec failed DETAIL: {_SECRET}")
+
+
+class _DiagFailingInsertDb:
+    """Active recipient; both inserts raise diag errors carrying secrets."""
+
+    def scalar_optional(self, sql, *args):
+        return True
+
+    def fetch_optional(self, sql, *args):
+        return {"email": "real@example.com", "name": "N"}
+
+    def execute(self, sql, *args):
+        raise _DiagError(f"insert failed DETAIL: {_SECRET}")
+
+
+def test_notify_db_errors_log_primary_only_never_row_values(caplog):
+    with caplog.at_level(logging.ERROR, logger="itms"):
+        notify(_DiagBrokenDb(), uuid.uuid4(), "TEST", "t", "b", "ticket", uuid.uuid4())
+    assert "duplicate key value violates unique constraint" in caplog.text
+    assert _SECRET not in caplog.text
+    assert "victim@example.com" not in caplog.text
+    assert "reset-link-secret-token" not in caplog.text
+
+
+def test_notify_insert_and_email_errors_log_primary_only(caplog):
+    with caplog.at_level(logging.ERROR, logger="itms"):
+        notify(_DiagFailingInsertDb(), uuid.uuid4(), "TEST", "t", "b", "ticket", uuid.uuid4())
+    assert caplog.text.count("duplicate key value violates unique constraint") == 2
+    assert "notify: insert failed:" in caplog.text
+    assert "notify: email queue insert failed:" in caplog.text
+    assert _SECRET not in caplog.text
+
+
+def test_notify_non_db_error_logs_type_name_only(caplog):
+    class _PlainBrokenDb:
+        def scalar_optional(self, *args):
+            raise RuntimeError(f"boom {_SECRET}")
+
+        def fetch_optional(self, *args):  # pragma: no cover - not reached
+            raise AssertionError("unreachable")
+
+        def execute(self, *args):  # pragma: no cover - not reached
+            raise AssertionError("unreachable")
+
+    with caplog.at_level(logging.ERROR, logger="itms"):
+        notify(_PlainBrokenDb(), uuid.uuid4(), "TEST", "t", "b", "ticket", uuid.uuid4())
+    assert "RuntimeError" in caplog.text
+    assert _SECRET not in caplog.text
+    assert "boom" not in caplog.text

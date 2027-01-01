@@ -33,6 +33,16 @@ def truncate_chars(s: str, max_chars: int) -> str:
     return s[:max_chars]
 
 
+def _safe_error(e: Exception) -> str:
+    """Log-safe DB error text: never ``str(e)`` — psycopg appends DETAIL,
+    which holds row values such as emails and queued-mail bodies (reset
+    links). Mirrors ``itms.errors``: ``diag.message_primary`` or the
+    exception type name."""
+    diag = getattr(e, "diag", None)
+    primary = getattr(diag, "message_primary", None) if diag is not None else None
+    return primary or type(e).__name__
+
+
 def notify(
     db: Db | Tx,
     user_id: uuid.UUID,
@@ -52,7 +62,7 @@ def notify(
     try:
         active = db.scalar_optional("SELECT active FROM users WHERE id = $1", user_id)
     except Exception as e:  # noqa: BLE001 - best-effort hook: log and return, never raise (Rust parity)
-        log.error("notify: recipient lookup failed: %s", e)
+        log.error("notify: recipient lookup failed: %s", _safe_error(e))
         return
     if active is not True:
         return
@@ -73,7 +83,7 @@ def notify(
             ref_id,
         )
     except Exception as e:  # noqa: BLE001 - best-effort hook: log and continue to email (Rust parity)
-        log.error("notify: insert failed: %s", e)
+        log.error("notify: insert failed: %s", _safe_error(e))
 
     # outbound email — only for real addresses (skip @itms.local seed users).
     # Rust `.ok().flatten()`: lookup errors are swallowed silently.
@@ -105,4 +115,4 @@ def notify(
                 ref_id,
             )
         except Exception as e:  # noqa: BLE001 - best-effort hook: log, never raise (Rust parity)
-            log.error("notify: email queue insert failed: %s", e)
+            log.error("notify: email queue insert failed: %s", _safe_error(e))

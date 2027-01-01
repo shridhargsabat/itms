@@ -1,5 +1,6 @@
 """Port of the Rust tests in backend/src/routes/ai.rs (same test names)."""
 
+import threading
 import uuid as _uuid
 from types import SimpleNamespace
 
@@ -272,6 +273,68 @@ def test_rate_limit_trips_429_on_n_plus_1th_call():
             transport=_ok_transport("ok"),
         )
     assert exc.value.status == 429
+
+
+def test_global_cap_is_small_relative_to_threadpool():
+    # D4: the cap must leave most of Starlette's 40-thread pool serving
+    # readyz/other API while assists wait on the provider.
+    assert ai_routes.MAX_CONCURRENT_ASSISTS == 4
+    assert 1 <= ai_routes.MAX_CONCURRENT_ASSISTS <= 8
+
+
+def test_global_cap_saturated_is_fast_503_without_provider_call():
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": "ok"}}]}, request=request
+        )
+
+    sem = threading.BoundedSemaphore(1)
+    assert sem.acquire(blocking=False)  # saturate the only slot
+    try:
+        with pytest.raises(AppError) as exc:
+            assist(
+                _state("sk-test"), _uuid.uuid4(), _req("proofread", "hello"),
+                _cfg(), RateLimiter(), transport=httpx.MockTransport(handler),
+                semaphore=sem,
+            )
+        assert exc.value.status == 503
+        assert exc.value.message == (
+            "AI text assist is temporarily busy — please try again shortly"
+        )
+        assert calls == [], "saturated request must not reach the provider"
+    finally:
+        sem.release()
+
+
+def test_global_cap_slot_released_after_success_and_after_error():
+    sem = threading.BoundedSemaphore(1)
+    # Success releases: a second sequential call with the same 1-slot cap passes.
+    for _ in range(2):
+        out = assist(
+            _state("sk-test"), _uuid.uuid4(), _req("proofread", "hello"),
+            _cfg(), RateLimiter(), transport=_ok_transport("ok"), semaphore=sem,
+        )
+        assert out["suggestion"] == "ok"
+
+    def handler500(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, text="boom", request=request)
+
+    with pytest.raises(AppError) as exc:
+        assist(
+            _state("sk-test"), _uuid.uuid4(), _req("proofread", "hello"),
+            _cfg(), RateLimiter(), transport=httpx.MockTransport(handler500),
+            semaphore=sem,
+        )
+    assert exc.value.status == 502
+    # Error path released too: the next call succeeds instead of 503-ing.
+    out = assist(
+        _state("sk-test"), _uuid.uuid4(), _req("proofread", "hello"),
+        _cfg(), RateLimiter(), transport=_ok_transport("ok"), semaphore=sem,
+    )
+    assert out["suggestion"] == "ok"
 
 
 def test_validation_errors_precede_rate_limit_and_key():

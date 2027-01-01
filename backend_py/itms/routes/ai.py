@@ -9,6 +9,7 @@ held during the round-trip.
 """
 import asyncio
 import logging
+import threading
 import time
 import uuid
 from collections import deque
@@ -32,6 +33,15 @@ RATE_LIMIT_WINDOW = 5 * 60.0
 #: Upper bound on tracked users in the in-memory limiter; expired entries
 #: are pruned before the cap is enforced (at the cap, fail closed).
 RATE_LIMIT_MAX_USERS = 10_000
+#: Global concurrency cap on in-flight provider calls (D4). Sync handlers
+#: run on Starlette's 40-thread pool and each assist call holds one thread
+#: for the whole provider wait (up to the LLM overall deadline, 30 s by
+#: default); the per-user limit alone let two users fill the pool and
+#: stall ``/readyz``. 4 slots = at most 10% of the pool, leaving >=36
+#: threads for the rest of the API. Saturated callers get a fast 503
+#: instead of queueing (non-blocking acquire).
+MAX_CONCURRENT_ASSISTS = 4
+_ASSIST_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_ASSISTS)
 #: Start/end markers wrapping the user text in the prompt.
 OPEN_DELIM = "<<<USER_TEXT>>>"
 CLOSE_DELIM = "<<<END_USER_TEXT>>>"
@@ -267,11 +277,14 @@ def assist(
     audit_db=None,
     *,
     transport=None,
+    semaphore: threading.BoundedSemaphore | None = None,
 ) -> dict:
     """Validate -> rate-limit -> provider call -> normalise -> best-effort
     audit. ``audit_db`` is the pool in production (touched only AFTER the
     provider call returns) and None in unit tests without a database.
-    ``transport`` is the httpx test seam for the mock provider."""
+    ``transport`` is the httpx test seam for the mock provider.
+    ``semaphore`` is the global in-flight cap (D4); None uses the
+    process-global ``_ASSIST_SEMAPHORE``."""
     mode = AssistMode.parse(req.mode)
     validate_text(req.text)
     field = validate_field(req.field)
@@ -289,14 +302,25 @@ def assist(
         )
 
     system, user = build_messages(mode, req.text)
-    # No DB connection is held here: the pool is only touched for the
-    # audit insert after the provider answers. Handlers are plain defs
-    # (threadpool, no running loop), so asyncio.run drives the async
-    # client in this thread.
+    # Global cap (D4): non-blocking acquire so saturation sheds load with
+    # a fast 503 instead of consuming a threadpool thread. Held only for
+    # the provider call and released in `finally`, including on error.
+    cap = _ASSIST_SEMAPHORE if semaphore is None else semaphore
+    if not cap.acquire(blocking=False):
+        raise AppError(
+            503, "AI text assist is temporarily busy — please try again shortly"
+        )
     try:
-        raw = asyncio.run(chat_completion(config, key, system, user, transport=transport))
-    except LlmError as e:
-        raise map_llm_error(e) from None
+        # No DB connection is held here: the pool is only touched for the
+        # audit insert after the provider answers. Handlers are plain defs
+        # (threadpool, no running loop), so asyncio.run drives the async
+        # client in this thread.
+        try:
+            raw = asyncio.run(chat_completion(config, key, system, user, transport=transport))
+        except LlmError as e:
+            raise map_llm_error(e) from None
+    finally:
+        cap.release()
 
     input_chars = len(req.text)
     suggestion = normalise_suggestion(raw, input_chars)

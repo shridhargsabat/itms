@@ -9,6 +9,7 @@ Mock-IdP test overrides: GOOGLE_OAUTH_{AUTH,TOKEN,USERINFO}_URL settings
 """
 import logging
 import secrets
+import time
 from dataclasses import dataclass
 
 import httpx
@@ -227,7 +228,43 @@ class UserInfo(In):
 
 def _http_client(transport: httpx.BaseTransport | None = None) -> httpx.Client:
     # oauth.rs reqwest builder: 15s timeout. Card: follow_redirects=False.
+    # The 15s is enforced as an OVERALL wall-clock deadline per call by
+    # _request_with_deadline (below) — httpx's own timeout is per-read, so
+    # a trickling IdP could otherwise run unbounded.
     return httpx.Client(timeout=15.0, follow_redirects=False, transport=transport)
+
+
+#: Overall wall-clock deadline (seconds) for EACH IdP call (token exchange
+#: and userinfo), matching the reqwest 15s whole-call timeout.
+OAUTH_OVERALL_TIMEOUT = 15.0
+
+
+def _request_with_deadline(client: httpx.Client, method: str, url: str,
+                           timeout: float | None = None, **kwargs) -> httpx.Response:
+    """One IdP call bounded by an overall wall-clock deadline (D5).
+
+    Streams the body chunk by chunk and aborts with ``httpx.ReadTimeout``
+    as soon as the deadline passes, so a provider trickling one chunk per
+    per-read timeout cannot hold the handler thread indefinitely (the
+    plain ``client.post/get`` per-read timeout would reset on every
+    chunk). The returned response is detached (body already read) so
+    callers keep the usual ``.is_error`` / ``.json()`` shape.
+    """
+    limit = OAUTH_OVERALL_TIMEOUT if timeout is None else timeout
+    deadline = time.monotonic() + limit
+    with client.stream(method, url, timeout=limit, **kwargs) as resp:
+        req = getattr(resp, "request", None)
+        if time.monotonic() > deadline:
+            raise httpx.ReadTimeout("overall deadline exceeded", request=req)
+        chunks = []
+        for chunk in resp.iter_bytes():
+            if time.monotonic() > deadline:
+                raise httpx.ReadTimeout("overall deadline exceeded", request=req)
+            chunks.append(chunk)
+        if time.monotonic() > deadline:
+            raise httpx.ReadTimeout("overall deadline exceeded", request=req)
+        return httpx.Response(resp.status_code, headers=resp.headers,
+                              content=b"".join(chunks), request=req)
 
 
 def _redirect(location: str) -> Response:
@@ -272,7 +309,7 @@ def callback(request: Request, params: CallbackParams = query(CallbackParams), d
         return _failed(base)
     with client:
         try:
-            resp = client.post(settings.google_token_url, data={
+            resp = _request_with_deadline(client, "POST", settings.google_token_url, data={
                 "code": code,
                 "client_id": cfg.client_id,
                 "client_secret": cfg.client_secret,
@@ -291,7 +328,7 @@ def callback(request: Request, params: CallbackParams = query(CallbackParams), d
             log.warning("oauth callback rejected: token response parse")
             return _failed(base)
         try:
-            resp = client.get(settings.google_userinfo_url,
+            resp = _request_with_deadline(client, "GET", settings.google_userinfo_url,
                               headers={"Authorization": f"Bearer {token_resp.access_token}"})
         except httpx.HTTPError:
             log.warning("oauth callback rejected: userinfo failed")
