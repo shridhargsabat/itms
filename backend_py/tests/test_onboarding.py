@@ -51,26 +51,30 @@ def test_list_filters_pagination_and_unauth(client, db, as_):
     _event(db, admin, f"pg {uniq} two", event_type="OFFBOARDING")
 
     assert client.get(URL).status_code == 401
-    r = client.get(URL, params={"search": f"pg {uniq}", "type": "BOGUS"}, headers=as_("emp"))
+    # T5: list/detail are ADMIN-only (employee self-service is /portal/summary).
+    assert client.get(URL, headers=as_("emp")).status_code == 403
+    assert client.get(URL, headers=as_("agent")).status_code == 403
+    r = client.get(URL, params={"search": f"pg {uniq}", "type": "BOGUS"}, headers=as_("admin"))
     assert (r.status_code, r.json()) == (422, {"error": "event_type must be ONBOARDING or OFFBOARDING"})
-    r = client.get(URL, params={"search": f"pg {uniq}", "status": "BOGUS"}, headers=as_("emp"))
+    r = client.get(URL, params={"search": f"pg {uniq}", "status": "BOGUS"}, headers=as_("admin"))
     assert (r.status_code, r.json()) == (422, {"error": "status must be OPEN or CLOSED"})
 
-    r = client.get(URL, params={"search": f"pg {uniq}", "type": "ONBOARDING"}, headers=as_("emp"))
+    r = client.get(URL, params={"search": f"pg {uniq}", "type": "ONBOARDING"}, headers=as_("admin"))
     assert r.headers["x-total-count"] == "1" and r.json()[0]["event_type"] == "ONBOARDING"
 
     # Rust serde renames to `type` only: `event_type=` is ignored, unfiltered.
-    r = client.get(URL, params={"search": f"pg {uniq}", "event_type": "BOGUS"}, headers=as_("emp"))
+    r = client.get(URL, params={"search": f"pg {uniq}", "event_type": "BOGUS"}, headers=as_("admin"))
     assert r.status_code == 200 and r.headers["x-total-count"] == "2"
 
-    r = client.get(URL, params={"search": f"pg {uniq}", "limit": 1, "offset": 0}, headers=as_("emp"))
+    r = client.get(URL, params={"search": f"pg {uniq}", "limit": 1, "offset": 0}, headers=as_("admin"))
     assert r.headers["x-total-count"] == "2" and len(r.json()) == 1
-    r = client.get(URL, params={"search": f"pg {uniq}", "limit": 1, "offset": 1}, headers=as_("emp"))
+    r = client.get(URL, params={"search": f"pg {uniq}", "limit": 1, "offset": 1}, headers=as_("admin"))
     assert r.headers["x-total-count"] == "2" and len(r.json()) == 1
 
     # bad path id: plain Path<Uuid> -> 400 text (axum default)
-    assert client.get(f"{URL}/nope", headers=as_("emp")).status_code == 400
-    r = client.get(f"{URL}/{uuid.uuid4()}", headers=as_("emp"))
+    assert client.get(f"{URL}/nope", headers=as_("admin")).status_code == 400
+    assert client.get(f"{URL}/{uuid.uuid4()}", headers=as_("emp")).status_code == 403
+    r = client.get(f"{URL}/{uuid.uuid4()}", headers=as_("admin"))
     assert (r.status_code, r.json()) == (404, {"error": "onboarding event not found"})
 
 
@@ -80,6 +84,8 @@ def test_get_event_returns_event_and_tasks(client, db, as_):
     db.execute(
         "INSERT INTO onboarding_tasks (event_id, title, category) VALUES ($1, 'first task', 'ACCESS')", ev)
     r = client.get(f"{URL}/{ev}", headers=as_("emp"))
+    assert r.status_code == 403  # T5: detail is ADMIN-only
+    r = client.get(f"{URL}/{ev}", headers=as_("admin"))
     assert r.status_code == 200
     body = r.json()
     assert body["event"]["id"] == str(ev) and body["event"]["total_tasks"] == 1
@@ -138,7 +144,7 @@ def test_create_event_default_checklists_and_counts(client, db, as_):
     ev = r.json()
     assert ev["total_tasks"] == 4 and ev["done_tasks"] == 0 and ev["status"] == "OPEN"
     assert ev["created_by"] == "00000000-0000-0000-0000-0000000000a1"
-    detail = client.get(f"{URL}/{ev['id']}", headers=as_("emp")).json()
+    detail = client.get(f"{URL}/{ev['id']}", headers=as_("admin")).json()
     assert [(t["title"], t["category"], t["due_date"]) for t in detail["tasks"]] == [
         ("Assign laptop/desktop from stock", "ASSET", "2026-01-05"),
         ("Create / verify email account", "ACCESS", "2026-01-05"),
@@ -151,7 +157,7 @@ def test_create_event_default_checklists_and_counts(client, db, as_):
     r = _create(client, as_, event_type="OFFBOARDING", person_name=f"def off {uniq}",
                 person_email=f"defoff-{uniq}@example.com", tasks=[])
     assert r.status_code == 201  # empty list -> default checklist
-    detail = client.get(f"{URL}/{r.json()['id']}", headers=as_("emp")).json()
+    detail = client.get(f"{URL}/{r.json()['id']}", headers=as_("admin")).json()
     assert [(t["title"], t["category"]) for t in detail["tasks"]] == [
         ("Collect company assets", "RETURN"),
         ("Revoke email & app access", "ACCESS"),
@@ -164,7 +170,7 @@ def test_create_event_default_checklists_and_counts(client, db, as_):
                 tasks=[{"title": "  overdue task  ", "category": " access ", "due_date": "2000-01-01"}])
     ev = r.json()
     assert (ev["total_tasks"], ev["done_tasks"], ev["overdue_tasks"]) == (1, 0, 1)
-    detail = client.get(f"{URL}/{ev['id']}", headers=as_("emp")).json()
+    detail = client.get(f"{URL}/{ev['id']}", headers=as_("admin")).json()
     assert detail["tasks"][0]["title"] == "overdue task"
     assert detail["tasks"][0]["category"] == "ACCESS"
 
@@ -314,13 +320,13 @@ def test_update_task_validation_and_add_task_fk_checks(client, db, as_):
     # explicit null / "" clears asset_id, due_date, note (double_option)
     asset = _asset(db, uuid.uuid4().hex[:8], "clear")
     t2 = _task_row(db, ev, "ASSET", asset_id=asset)
-    r = client.patch(f"{URL}/tasks/{t2}", headers=as_("emp"),
+    r = client.patch(f"{URL}/tasks/{t2}", headers=as_("admin"),
                      json={"asset_id": "", "due_date": None, "note": "n"})
     assert r.status_code == 200 and r.json()["task"]["asset_id"] is None
     assert r.json()["task"]["note"] == "n"
 
     # valid field updates trim/uppercase
-    r = client.patch(f"{URL}/tasks/{task}", headers=as_("emp"),
+    r = client.patch(f"{URL}/tasks/{task}", headers=as_("admin"),
                      json={"title": "  renamed task ", "category": " other "})
     assert r.status_code == 200
     assert r.json()["task"]["title"] == "renamed task"
@@ -394,7 +400,7 @@ def test_offboarding_asset_task_releases_and_reopen_is_noop(client, db, as_):
                      " AND to_status = 'IN_STOCK'", asset) == 1
 
     # lowercase status input is normalized by trim+uppercase
-    r = client.patch(f"{URL}/tasks/{task}", headers=as_("emp"), json={"status": " pending "})
+    r = client.patch(f"{URL}/tasks/{task}", headers=as_("admin"), json={"status": " pending "})
     assert r.status_code == 200 and r.json()["task"]["status"] == "PENDING"
 
 
@@ -515,7 +521,7 @@ def test_license_tasks_revoke_allocate_and_skip_over_limit(client, db, as_):
     assert "nothing to revoke" in body["effects"][0]["detail"]
 
 
-def test_task_add_delete_require_admin_but_completion_stays_open(client, db, as_):
+def test_task_add_delete_and_completion_require_admin(client, db, as_):
     admin = uuid.UUID("00000000-0000-0000-0000-0000000000a1")
     ev = _event(db, admin, "r3p1 carol")
     task = db.scalar(
@@ -527,7 +533,12 @@ def test_task_add_delete_require_admin_but_completion_stays_open(client, db, as_
     r = client.delete(f"{URL}/tasks/{task}", headers=as_("emp"))
     assert r.status_code == 403
     r = _flip(client, as_, task, "DONE", who="emp")
-    assert r.status_code == 200  # completion stays open to any authenticated user
+    # T1: completion is ADMIN-only now (was open to any authenticated user);
+    # the denied flip must leave the task PENDING.
+    assert r.status_code == 403
+    assert db.scalar("SELECT status FROM onboarding_tasks WHERE id = $1", task) == "PENDING"
+    r = _flip(client, as_, task, "DONE", who="admin")
+    assert r.status_code == 200 and r.json()["task"]["status"] == "DONE"
 
     task2 = db.scalar(
         "INSERT INTO onboarding_tasks (event_id, title, category) VALUES ($1, 'r3p1 temp', 'ACCESS') RETURNING id", ev)
@@ -607,6 +618,50 @@ def test_update_task_both_legs_and_overdue_count(client, db, as_):
     assert overdue_task_count(db) == before + 1
     db.execute("UPDATE onboarding_events SET status = 'CLOSED' WHERE id = $1", ev)
     assert overdue_task_count(db) == before
+
+
+def test_employee_reads_and_done_flip_denied_without_legs(client, db, as_):
+    """T1+T5 regression: EMPLOYEE (and staff-tier AGENT) get 403 on the
+    onboarding list/detail and on PATCH task DONE; no asset/license leg runs.
+    ADMIN still lists/reads and completes the task with both legs firing."""
+    marker = uuid.uuid4().hex[:12]
+    actor, _ = _user(db, marker, "actor")
+    person, email = _user(db, marker, "gateperson")
+    asset = _asset(db, marker, "gate")
+    lic = _license(db, marker, "gate", seats=5)
+    ev = _event_row(db, marker, "ONBOARDING", email, actor)
+    task = _task_row(db, ev, "ASSET", asset_id=asset, license_id=lic)
+
+    for who in ("emp", "agent"):
+        assert client.get(URL, headers=as_(who)).status_code == 403
+        assert client.get(f"{URL}/{ev}", headers=as_(who)).status_code == 403
+        r = _flip(client, as_, task, "DONE", who=who)
+        assert r.status_code == 403
+        # also denied when the same call tries to rewrite asset/license links
+        r = client.patch(f"{URL}/tasks/{task}", headers=as_(who),
+                         json={"status": "DONE", "asset_id": str(asset), "license_id": str(lic)})
+        assert r.status_code == 403
+
+    # nothing moved: task pending, asset in stock, no seat, no leg effects
+    assert db.scalar("SELECT status FROM onboarding_tasks WHERE id = $1", task) == "PENDING"
+    arow = db.fetch_one("SELECT status, assigned_to_user_id FROM assets WHERE id = $1", asset)
+    assert arow["status"] == "IN_STOCK" and arow["assigned_to_user_id"] is None
+    assert _active_seats(db, lic, person) == 0
+    assert db.scalar("SELECT COUNT(*) FROM audit_logs WHERE action IN"
+                     " ('ONBOARDING_ASSET_ASSIGNED', 'ONBOARDING_SEAT_ASSIGNED')"
+                     " AND target_id IN ($1, $2)", asset, lic) == 0
+
+    # ADMIN reads and completes; both legs fire exactly once.
+    r = client.get(URL, params={"search": marker}, headers=as_("admin"))
+    assert r.status_code == 200 and r.headers["x-total-count"] == "1"
+    detail = client.get(f"{URL}/{ev}", headers=as_("admin"))
+    assert detail.status_code == 200 and len(detail.json()["tasks"]) == 1
+
+    body = _flip(client, as_, task, "DONE").json()
+    assert _types(body) == ["ASSET_ASSIGNED", "SEAT_ASSIGNED"]
+    arow = db.fetch_one("SELECT status, assigned_to_user_id FROM assets WHERE id = $1", asset)
+    assert arow["status"] == "ASSIGNED" and arow["assigned_to_user_id"] == person
+    assert _active_seats(db, lic, person) == 1
 
 
 
