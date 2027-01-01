@@ -4,7 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "fastapi>=0.133,<0.134",          # load-bearing: route order, dependency order
-  "starlette>=1.10,<1.11",          # load-bearing: multipart parser, 404/405
+  "starlette>=1.11.2,<1.12",          # load-bearing: multipart parser, 404/405
   "pydantic>=2.14,<3",              # load-bearing: strict JSON
   "psycopg[binary]>=3.2,<4",        # load-bearing: RawCursor
   "psycopg-pool>=3.2,<4",
