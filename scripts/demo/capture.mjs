@@ -2,10 +2,14 @@
 // theme-switch, tickets-flow, cmdb-impact, mobile-nav. Static PNGs are shot
 // separately with pwbox (see docs/DEMO.md); this script is video-only.
 //
-// Usage (live prod, the default):
-//   ITMS_DEMO_PASSWORD='<admin password>' node scripts/demo/capture.mjs [--only=<clip|all>]
+// Usage (seeded demo stack — REQUIRED, there is no default target):
+//   ITMS_BASE_URL='http://localhost:5173' ITMS_DEMO_PASSWORD='<seeded admin password>' \
+//     node scripts/demo/capture.mjs [--only=<clip|all>]
+// ITMS_BASE_URL must point at a local/seeded demo stack (see SHOTLIST).
+// The script refuses to run without it and refuses the prod host — prod
+// rows hold real employees and must never be captured for the gallery.
 // Usage (house pwbox runner — browser QA only runs there):
-//   pwbox run scripts/demo/capture.mjs --shot-dir <dir> --env-file <0600 env with ITMS_DEMO_PASSWORD>
+//   pwbox run scripts/demo/capture.mjs --shot-dir <dir> --env-file <0600 env with ITMS_BASE_URL + ITMS_DEMO_PASSWORD>
 //   (pwbox sets SHOT_OUT; WebMs land there — move them into docs/demo/raw/ after.)
 // Output: WebM into docs/demo/raw/ (convert.sh makes final GIF/MP4). Auth
 // bootstrap is a real API/form login; clips record from storageState so the
@@ -16,22 +20,43 @@
 // script, so boots land on the right theme with no flash. The admin's
 // measured original pref is restored in `finally`. theme-switch drives the
 // real Settings → Change theme → ThemeManager UI (Opus → Opus Dark).
-// Clips are READ-ONLY against prod: no ticket Advance, no CMDB edits.
+// Clips are READ-ONLY against the seeded stack: no ticket Advance, no CMDB edits.
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+
+// Capture-target guards (before loading Playwright, so misuse fails fast):
+// ITMS_BASE_URL is required and must not be the prod host. There is no
+// default target — capturing prod rows is exactly what SHOTLIST forbids.
+const BASE_RAW = (process.env.ITMS_BASE_URL || '').trim();
+if (!BASE_RAW) {
+  console.error('ITMS_BASE_URL is required: point it at a local/seeded demo stack (e.g. http://localhost:5173). There is no default target.');
+  process.exit(2);
+}
+let BASE;
+try {
+  const u = new URL(BASE_RAW);
+  if (u.hostname === 'itms.ai-automation-hub.tech' || u.hostname.endsWith('.ai-automation-hub.tech')) {
+    console.error(`refusing to capture prod host ${u.hostname}: use a local/seeded demo stack (see docs/demo/SHOTLIST.md).`);
+    process.exit(2);
+  }
+  BASE = BASE_RAW.replace(/\/$/, '');
+} catch {
+  console.error(`ITMS_BASE_URL is not a valid URL: ${BASE_RAW}`);
+  process.exit(2);
+}
+const EMAIL = process.env.ITMS_DEMO_EMAIL || 'admin@itms.local';
+const PASSWORD = process.env.ITMS_DEMO_PASSWORD || '';
+
 const { chromium } = require('playwright'); // CJS resolve: host node_modules or pwbox NODE_PATH
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 // pwbox mounts the script dir read-only and sets SHOT_OUT=/shots.
 const RAW = process.env.ITMS_DEMO_RAW || process.env.SHOT_OUT || join(ROOT, 'docs', 'demo', 'raw');
 mkdirSync(RAW, { recursive: true });
-const BASE = (process.env.ITMS_BASE_URL || 'https://itms.ai-automation-hub.tech').replace(/\/$/, '');
-const EMAIL = process.env.ITMS_DEMO_EMAIL || 'admin@itms.local';
-const PASSWORD = process.env.ITMS_DEMO_PASSWORD || '';
 const only = (process.argv.find((a) => a.startsWith('--only=')) || '').split('=')[1] || 'all';
 const CLIPS = ['hero-dashboard', 'theme-switch', 'tickets-flow', 'cmdb-impact', 'mobile-nav'];
 if (only !== 'all' && !CLIPS.includes(only)) {
@@ -219,8 +244,8 @@ try {
   }
 
   // 4. cmdb-impact (Opus Light, READ-ONLY): click the second CI row; the
-  // impact panel re-renders for the newly selected item. Live prod has 2
-  // CIs and no relationships, so the panel honestly shows "0 impacted".
+  // impact panel re-renders for the newly selected item. On the seeded
+  // stack the panel shows the Catalyst switch's downstream servers.
   if (want('cmdb-impact')) {
     await ensureTheme('opus-light');
     const { context, page } = await newPage(browser, { theme: 'opus-light', viewport: DESKTOP, video: true, storageState: AUTH });
@@ -231,7 +256,7 @@ try {
     if (n === 0) throw new Error('cmdb-impact: no CI rows');
     await page.waitForTimeout(1200); // first CI auto-selected, panel settled
     // Seeded demo: the Catalyst switch has 2 downstream servers — the
-    // money row. Prod data may not have it; fall back to the second row.
+    // money row. Fall back to the second row if it is absent.
     const catalyst = page.locator('tbody tr:has-text("Catalyst 9300-48P")').first();
     const target = (await catalyst.count()) > 0 ? catalyst : rows.nth(1);
     if (n > 1) {

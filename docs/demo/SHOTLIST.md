@@ -6,7 +6,8 @@ mobile 375x812 (recorded 374w). Source: a **seeded, non-production** stack
 Catalyst switch with 2 downstream servers) running the same build images
 as prod, via `scripts/demo/capture.mjs` (storageState after a real form
 login — the login form/password never appear). Never capture prod rows:
-prod holds real employees. Credentials come from
+prod holds real employees — `capture.mjs` enforces this by requiring
+`ITMS_BASE_URL` (no default target) and refusing the prod host. Credentials come from
 `ITMS_DEMO_PASSWORD`/`ITMS_DEMO_EMAIL` env only; the admin's measured
 theme pref is restored after recording. For a local seeded stack behind
 pwbox, point `ITMS_BASE_URL` at it and pass
