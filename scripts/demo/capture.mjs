@@ -69,12 +69,15 @@ async function newPage(browser, { theme, viewport, video = false, storageState }
 }
 
 async function goto(page, path) {
+  if (!/^\/[\w/-]*$/.test(path)) throw new Error(`refusing non-path goto: ${path}`);
+  // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- path is allowlist-validated above and every call site passes a literal in this script; BASE is the operator-set capture target
   await page.goto(BASE + path, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForTimeout(1800); // settle: data + entrance motion
 }
 
 /** PUT the server theme pref from an authed page (cookie session). */
 async function putTheme(page, theme) {
+  // nosemgrep: javascript.playwright.security.audit.playwright-evaluate-arg-injection.playwright-evaluate-arg-injection -- demo capture script; theme is an internal literal (opus-light/opus-dark) or the admin's measured pref restored verbatim, and the API validates it (422 on unknown values)
   await page.evaluate(async (t) => {
     const r = await fetch('/api/v1/auth/theme', {
       method: 'PUT',
