@@ -22,6 +22,7 @@ Deviations from the Rust original (behaviour-preserving):
 """
 
 import asyncio
+import json
 import logging
 import os
 from dataclasses import dataclass
@@ -55,6 +56,16 @@ DEFAULT_TIMEOUT = 30.0
 #: Bounded retries for transport-level failures (never for HTTP 4xx/5xx
 #: responses, which are provider answers, not transport failures).
 MAX_TRANSPORT_RETRIES = 2
+#: Cap on the provider response body (bytes). A legitimate completion is
+#: bounded by ``max_tokens`` (4000) in the request — a few KiB of text plus
+#: JSON overhead — so 4 MiB is generous headroom. The deadline bounds
+#: time, not bytes: without this cap a compromised/misconfigured gateway
+#: could force the worker to buffer an arbitrarily large body (OOM).
+#: The body is streamed and aborted as soon as the cap is exceeded.
+MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+#: Read chunk size when streaming the provider body. At most one chunk
+#: beyond the cap is ever pulled before aborting.
+RESPONSE_CHUNK_BYTES = 64 * 1024
 #: Cloudflare in front of OpenCode Go blocks non-browser UAs (see invoice.rs).
 USER_AGENT = "Mozilla/5.0 (ITMS-Backend/1.0) itms-ai-assist"
 
@@ -86,10 +97,13 @@ class LlmConfig:
     model: str = DEFAULT_MODEL
     timeout: float = DEFAULT_TIMEOUT
     max_retries: int = MAX_TRANSPORT_RETRIES
+    max_response_bytes: int = MAX_RESPONSE_BYTES
 
     def __post_init__(self) -> None:
         if isinstance(self.timeout, timedelta):
             object.__setattr__(self, "timeout", self.timeout.total_seconds())
+        if self.max_response_bytes <= 0:
+            raise ValueError("max_response_bytes must be positive")
 
     @classmethod
     def from_env(cls) -> "LlmConfig":
@@ -254,6 +268,11 @@ async def chat_completion(
     ``asyncio.wait_for``: the httpx per-read timeout alone would let a
     provider that trickles bytes run unbounded. Expiry maps to the same
     ``Timeout`` error (504) as an httpx read timeout.
+
+    The body is streamed with a byte cap (``config.max_response_bytes``,
+    default ``MAX_RESPONSE_BYTES``): past the cap the read is aborted and
+    ``InvalidResponse`` is raised, so a runaway provider cannot force the
+    worker to buffer an arbitrarily large response.
     """
     if not api_key.strip():
         raise LlmError.not_configured()
@@ -303,34 +322,37 @@ async def chat_completion(
         except TimeoutError:
             raise LlmError.timeout() from None
 
-    attempt = 0
-    async with client:
-        while True:
-            attempt += 1
-            remaining = _remaining()
-            if remaining is not None and remaining <= 0:
-                raise LlmError.timeout()
-            try:
-                resp = await _within_deadline(
-                    client.post(
-                        config.endpoint,
-                        json=body,
-                        timeout=config.timeout if remaining is None else remaining,
-                    )
+    async def _read_capped(resp: httpx.Response) -> bytes:
+        """Stream the body, aborting as soon as cumulative bytes exceed the
+        cap. At most cap + one chunk is buffered; the remainder of an
+        oversized body is never pulled from the provider."""
+        chunks: list[bytes] = []
+        total = 0
+        async for chunk in resp.aiter_bytes(chunk_size=RESPONSE_CHUNK_BYTES):
+            total += len(chunk)
+            if total > config.max_response_bytes:
+                log.warning(
+                    "llm provider response exceeded size cap cap=%s model=%s",
+                    config.max_response_bytes,
+                    config.model,
                 )
-            except LlmError:
-                raise
-            except httpx.TimeoutException:
-                raise LlmError.timeout() from None
-            except httpx.HTTPError as exc:
-                if _is_retryable_send_error(exc) and attempt <= config.max_retries:
-                    # Small linear backoff; never log the error detail beyond
-                    # its class — keep the log surface minimal by design.
-                    await _within_deadline(asyncio.sleep(0.1 * attempt))
-                    continue
-                log.warning("llm provider transport failure attempt=%s", attempt)
-                raise LlmError.transport() from None
+                raise LlmError.invalid_response()
+            chunks.append(chunk)
+        return b"".join(chunks)
 
+    # Phase of the current attempt ("send" until response headers arrive,
+    # then "read"): transport errors are retryable only while sending,
+    # matching the old post/aread split (read errors were never retried).
+    phase = ["send"]
+
+    async def _attempt_once(request_timeout: float | None) -> bytes:
+        phase[0] = "send"
+        async with client.stream(
+            "POST",
+            config.endpoint,
+            json=body,
+            timeout=request_timeout,
+        ) as resp:
             if not resp.is_success:
                 # Discard the provider body unread: it must never reach logs
                 # or the client response.
@@ -340,17 +362,54 @@ async def chat_completion(
                     config.model,
                 )
                 raise LlmError.provider_status_error(resp.status_code)
+            phase[0] = "read"
+            declared = resp.headers.get("content-length")
+            if declared is not None:
+                try:
+                    declared_len: int | None = int(declared)
+                except ValueError:
+                    declared_len = None
+                if declared_len is not None and declared_len > config.max_response_bytes:
+                    log.warning(
+                        "llm provider response too large declared=%s cap=%s model=%s",
+                        declared_len,
+                        config.max_response_bytes,
+                        config.model,
+                    )
+                    raise LlmError.invalid_response()
+            return await _read_capped(resp)
 
+    attempt = 0
+    async with client:
+        while True:
+            attempt += 1
+            remaining = _remaining()
+            if remaining is not None and remaining <= 0:
+                raise LlmError.timeout()
+            phase[0] = "send"
             try:
-                await _within_deadline(resp.aread())
+                raw = await _within_deadline(
+                    _attempt_once(config.timeout if remaining is None else remaining)
+                )
             except LlmError:
                 raise
             except httpx.TimeoutException:
                 raise LlmError.timeout() from None
-            except httpx.HTTPError:
+            except httpx.HTTPError as exc:
+                if (
+                    phase[0] == "send"
+                    and _is_retryable_send_error(exc)
+                    and attempt <= config.max_retries
+                ):
+                    # Small linear backoff; never log the error detail beyond
+                    # its class — keep the log surface minimal by design.
+                    await _within_deadline(asyncio.sleep(0.1 * attempt))
+                    continue
+                log.warning("llm provider transport failure attempt=%s", attempt)
                 raise LlmError.transport() from None
+
             try:
-                payload = resp.json()
+                payload = json.loads(raw)
             except ValueError:
                 raise LlmError.invalid_response() from None
             content = extract_content(payload)

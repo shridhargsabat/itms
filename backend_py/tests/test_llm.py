@@ -10,6 +10,8 @@ from itms.llm import (
     DEFAULT_ENDPOINT,
     DEFAULT_MODEL,
     DEFAULT_TIMEOUT,
+    MAX_RESPONSE_BYTES,
+    RESPONSE_CHUNK_BYTES,
     SESSION_HEADER,
     SESSION_VALUE,
     LlmConfig,
@@ -204,6 +206,84 @@ def test_overall_deadline_bounds_trickling_body():
     elapsed = time.monotonic() - started
     assert exc.value.kind is LlmErrorKind.TIMEOUT
     assert elapsed < 2.0, f"trickle not bounded by deadline: {elapsed:.2f}s"
+
+
+# --- T7: provider response body is streamed with a byte cap ---
+
+
+class _CountingStream(httpx.AsyncByteStream):
+    """Yields fixed-size chunks, recording how many bytes were pulled."""
+
+    def __init__(self, chunks):
+        self._chunks = chunks
+        self.yielded = 0
+
+    async def __aiter__(self):
+        for chunk in self._chunks:
+            self.yielded += len(chunk)
+            yield chunk
+
+
+def test_oversized_streaming_response_rejected_without_buffering_full_body():
+    # T7: a provider streaming far more than the cap must be rejected
+    # early — the remainder of the body is never pulled, so the full
+    # body is never buffered.
+    cap = 8 * 1024
+    chunk = b"x" * 4096
+    stream = _CountingStream([chunk] * 100)  # 400 KiB total
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, headers={"content-type": "application/json"}, stream=stream, request=request
+        )
+
+    with pytest.raises(LlmError) as exc:
+        _run(chat_completion(_cfg(max_response_bytes=cap), "sk-test", "s", "u",
+                             transport=httpx.MockTransport(handler)))
+    assert exc.value.kind is LlmErrorKind.INVALID_RESPONSE
+    assert exc.value.status == 502
+    total = 100 * len(chunk)
+    assert stream.yielded < total, "oversized body was fully consumed"
+    # At most the cap plus one read chunk may have been pulled: the abort
+    # fires as soon as cumulative bytes pass the cap, not at end-of-body.
+    assert stream.yielded <= cap + RESPONSE_CHUNK_BYTES
+    assert MAX_RESPONSE_BYTES == 4 * 1024 * 1024
+
+
+def test_oversized_content_length_rejected_without_reading_body():
+    cap = 8 * 1024
+    stream = _CountingStream([b"x" * 4096] * 10)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-type": "application/json", "content-length": "999999999"},
+            stream=stream,
+            request=request,
+        )
+
+    with pytest.raises(LlmError) as exc:
+        _run(chat_completion(_cfg(max_response_bytes=cap), "sk-test", "s", "u",
+                             transport=httpx.MockTransport(handler)))
+    assert exc.value.kind is LlmErrorKind.INVALID_RESPONSE
+    assert stream.yielded == 0
+
+
+def test_streaming_completion_within_cap_returns_content():
+    payload = json.dumps({"choices": [{"message": {"content": "streamed ok"}}]}).encode()
+    # Split the JSON across chunks; a body exactly at the cap is accepted.
+    chunks = [payload[:5], payload[5:20], payload[20:]]
+    stream = _CountingStream(chunks)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, headers={"content-type": "application/json"}, stream=stream, request=request
+        )
+
+    out = _run(chat_completion(_cfg(max_response_bytes=len(payload)), "sk-test", "s", "u",
+                               transport=httpx.MockTransport(handler)))
+    assert out == "streamed ok"
+    assert stream.yielded == len(payload)
 
 
 def test_transport_retries_then_succeeds():
