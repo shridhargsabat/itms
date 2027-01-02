@@ -813,6 +813,20 @@ describe('opus.css F13 completeness audits (#459)', () => {
     expect(ruleBody('op-iconbtn')).toContain('width: var(--op-ctl)');
     expect(ruleBody('op-iconbtn')).toContain('height: var(--op-ctl)');
   });
+
+  it('AI writing panel buttons are 44px on coarse pointers, trigger included (QA t_1fc553d0)', () => {
+    // jsdom cannot evaluate (pointer: coarse), so pin the CSS text: the
+    // coarse block must lift every panel button (close, mode chips, and
+    // Use suggestion / Try again / Retry / Dismiss — all <button> inside
+    // .op-ai-panel) plus the Sparkles trigger to the 44px control height,
+    // while the fine-pointer base chip rule stays at the 36px compact height.
+    const coarseBlock =
+      css.match(/@media \(pointer: coarse\) \{\s*\[data-family="opus"\] \.op-ai-trigger,[^}]*\.op-ai-panel button\s*\{([^}]*)\}/s)?.[1] ??
+      '';
+    expect(coarseBlock, 'coarse AI trigger/panel rule').toContain('min-height: var(--op-ctl)');
+    expect(coarseBlock, 'coarse AI trigger/panel rule').toContain('min-width: var(--op-ctl)');
+    expect(ruleBody('op-ai-chip')).toContain('min-height: var(--op-ctl-compact)');
+  });
 });
 
 describe('opus.css notifications rows (audit #11/#12)', () => {
