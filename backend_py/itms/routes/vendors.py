@@ -126,7 +126,11 @@ def _name_conflict(e: psycopg.errors.IntegrityError) -> AppError:
 
 
 @vendors_router.get("")
-def list_vendors(db: Db = DB):
+def list_vendors(me: Principal = ME, db: Db = DB):
+    # Staff-gated (rescan T5): VENDOR_SELECT exposes contact_name/email/phone,
+    # so an ungated listing let any requester enumerate vendor contacts.
+    # Tiering now matches create/update (staff) — delete stays admin-only.
+    require_staff(me.role)
     rows = db.fetch_all(f"{VENDOR_SELECT} ORDER BY name")
     return JsonOut([project(Vendor, r) for r in rows])
 
@@ -198,7 +202,10 @@ def delete_vendor(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  #
 
 
 @vendors_router.get("/{id}/coverage")
-def vendor_coverage(id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
+def vendor_coverage(me: Principal = ME, id=plain_uuid_path("id"), db: Db = DB):  # noqa: B008
+    # Staff-gated (rescan T5): coverage exposes per-vendor asset/ticket/claim
+    # breakdowns, so it shares the list/create staff tier.
+    require_staff(me.role)
     vendor = db.fetch_optional("SELECT name, amc_expiry FROM vendors WHERE id = $1", id)
     if vendor is None:
         raise not_found("vendor not found")

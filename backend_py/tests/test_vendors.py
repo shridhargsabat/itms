@@ -168,7 +168,11 @@ def test_create_and_list_vendors(client, db, as_):
     assert audit["diff"] == {"name": name}
     assert str(audit["actor_id"]).endswith("a2")  # agent seed user
 
-    rows = client.get(URL, headers=as_("emp")).json()
+    # Rescan T5: listing is staff-gated (same tier as create). A requester
+    # gets 403 instead of vendor contacts; staff listing still works.
+    r = client.get(URL, headers=as_("emp"))
+    assert (r.status_code, r.json()) == (403, {"error": "IT support engineers and admins only"})
+    rows = client.get(URL, headers=as_("agent")).json()
     assert name in {r["name"] for r in rows}
     names = [r["name"] for r in rows]
     assert names == sorted(names), "ORDER BY name"
@@ -339,7 +343,11 @@ def test_vendor_coverage_derives_breakdowns(client, db, as_):
         )
 
     assert client.get(f"{URL}/{vendor_id}/coverage").status_code == 401
+    # Rescan T5: coverage is staff-gated — a requester gets 403 on a valid
+    # vendor id, while staff (agent/admin) coverage still works.
     r = client.get(f"{URL}/{vendor_id}/coverage", headers=as_("emp"))
+    assert (r.status_code, r.json()) == (403, {"error": "IT support engineers and admins only"})
+    r = client.get(f"{URL}/{vendor_id}/coverage", headers=as_("agent"))
     assert r.status_code == 200, r.text
     cov = r.json()
     assert cov["vendor_id"] == str(vendor_id)
@@ -360,15 +368,37 @@ def test_vendor_coverage_derives_breakdowns(client, db, as_):
     assert cov["claims_total"] == 3 and cov["claims_replacement"] == 1
     assert cov["active_tickets"] == 1, "OPEN counts, RESOLVED does not"
 
-    empty = client.get(f"{URL}/{empty_id}/coverage", headers=as_("emp")).json()
+    empty = client.get(f"{URL}/{empty_id}/coverage", headers=as_("agent")).json()
     assert empty["total_assets"] == 0 and empty["by_category"] == [] and empty["by_location"] == []
     assert empty["by_department"] == [] and empty["unassigned_location"] == 0
     assert empty["unassigned_department"] == 0 and empty["claims_total"] == 0
     assert empty["active_tickets"] == 0
 
-    r = client.get(f"{URL}/{uuid.uuid4()}/coverage", headers=as_("emp"))
+    r = client.get(f"{URL}/{uuid.uuid4()}/coverage", headers=as_("agent"))
     assert (r.status_code, r.json()) == (404, {"error": "vendor not found"})
-    assert client.get(f"{URL}/nope/coverage", headers=as_("emp")).status_code == 400
+    assert client.get(f"{URL}/nope/coverage", headers=as_("agent")).status_code == 400
+
+
+def test_requester_cannot_list_vendors_or_view_coverage(client, db, as_):
+    # Rescan T5 regression: a requester (emp) is 403 on both reads, while
+    # staff (agent) and admin still list vendors and view coverage.
+    marker = uuid.uuid4().hex[:12]
+    vendor_id = db.scalar(
+        "INSERT INTO vendors (name) VALUES ($1) RETURNING id", f"GateVendor-{marker}"
+    )
+    r = client.get(URL, headers=as_("emp"))
+    assert (r.status_code, r.json()) == (403, {"error": "IT support engineers and admins only"})
+    r = client.get(f"{URL}/{vendor_id}/coverage", headers=as_("emp"))
+    assert (r.status_code, r.json()) == (403, {"error": "IT support engineers and admins only"})
+    # Gate runs before the lookup: an unknown id is 403 for a requester too.
+    r = client.get(f"{URL}/{uuid.uuid4()}/coverage", headers=as_("emp"))
+    assert r.status_code == 403
+    for actor in ("agent", "admin"):
+        r = client.get(URL, headers=as_(actor))
+        assert r.status_code == 200, (actor, r.text)
+        assert f"GateVendor-{marker}" in {v["name"] for v in r.json()}
+        r = client.get(f"{URL}/{vendor_id}/coverage", headers=as_(actor))
+        assert r.status_code == 200 and r.json()["vendor_id"] == str(vendor_id), (actor, r.text)
 
 
 def test_claim_input_tolerates_empty_string_uuids():
