@@ -1,6 +1,6 @@
 {
   "setup_sql": [
-    "INSERT INTO assets (id, asset_tag, name, category, serial_number) VALUES ('00000000-0000-0000-0000-0000000000b1', 'AST-PAR01', 'Parity Laptop', 'LAPTOP', 'PARSN01')",
+    "INSERT INTO assets (id, asset_tag, name, category, serial_number, assigned_to_user_id) VALUES ('00000000-0000-0000-0000-0000000000b1', 'AST-PAR01', 'Parity Laptop', 'LAPTOP', 'PARSN01', '00000000-0000-0000-0000-0000000000a3')",
     "INSERT INTO licenses (id, name, vendor, seats_total) VALUES ('00000000-0000-0000-0000-0000000000c1', 'Parity SeatApp', 'PV', 5)",
     "INSERT INTO licenses (id, name, vendor, seats_total) VALUES ('00000000-0000-0000-0000-0000000000c2', 'Parity FullApp', 'PV', 0)",
     "INSERT INTO tickets (id, ticket_number, title, description, requester_id, created_at, updated_at) VALUES ('00000000-0000-0000-0000-0000000000d1', 'INC-9001', '=probe,export', 'export,body', '00000000-0000-0000-0000-0000000000a3', '2026-01-02T03:04:05Z', '2026-01-02T03:04:05Z')"
