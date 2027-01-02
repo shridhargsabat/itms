@@ -1,11 +1,11 @@
 {
   "steps": [
     {"name": "list unauth", "method": "GET", "path": "/api/v1/users", "expect": 401},
-    {"name": "list emp", "as": "emp", "method": "GET", "path": "/api/v1/users", "expect": 200},
-    {"name": "list search", "as": "emp", "method": "GET", "path": "/api/v1/users?search=ada", "expect": 200},
-    {"name": "list pagination", "as": "emp", "method": "GET", "path": "/api/v1/users?limit=2&offset=1", "expect": 200},
-    {"name": "list bad limit", "as": "emp", "method": "GET", "path": "/api/v1/users?limit=abc", "expect": 400},
-    {"name": "list sort desc", "as": "emp", "method": "GET", "path": "/api/v1/users?search=parity&sort=email&order=desc", "expect": 200},
+    {"name": "list emp", "as": "admin", "method": "GET", "path": "/api/v1/users", "expect": 200},
+    {"name": "list search", "as": "admin", "method": "GET", "path": "/api/v1/users?search=ada", "expect": 200},
+    {"name": "list pagination", "as": "admin", "method": "GET", "path": "/api/v1/users?limit=2&offset=1", "expect": 200},
+    {"name": "list bad limit", "as": "admin", "method": "GET", "path": "/api/v1/users?limit=abc", "expect": 400},
+    {"name": "list sort desc", "as": "admin", "method": "GET", "path": "/api/v1/users?search=parity&sort=email&order=desc", "expect": 200},
     {"name": "create unauth", "method": "POST", "path": "/api/v1/users", "json": {}, "expect": 401},
     {"name": "create emp", "as": "emp", "method": "POST", "path": "/api/v1/users", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 403},
     {"name": "create malformed", "as": "admin", "method": "POST", "path": "/api/v1/users", "raw": "{", "headers": {"content-type": "application/json"}, "expect": 400},

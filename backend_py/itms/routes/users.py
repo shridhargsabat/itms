@@ -4,7 +4,7 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 
 from itms.app import Mount
-from itms.auth_ctx import ADMIN, ME, Principal
+from itms.auth_ctx import ADMIN, ME, STAFF, Principal
 from itms.db import DB, Db, Sql
 from itms.errors import AppError, not_found
 from itms.models.rows import User
@@ -60,7 +60,7 @@ class ListParams(BaseModel):
     order: str | None = None
 
 
-@router.get("")
+@router.get("", dependencies=[STAFF])
 def list_users(params: ListParams = query(ListParams), db: Db = DB):  # noqa: B008
     qb = Sql(f"SELECT {COLS} FROM users WHERE 1=1")
     cqb = Sql("SELECT COUNT(*) FROM users WHERE 1=1")
@@ -79,6 +79,8 @@ def list_users(params: ListParams = query(ListParams), db: Db = DB):  # noqa: B0
     qb.push(" DESC" if params.order == "desc" else " ASC")
     qb.push(", name ASC")
     limit, offset = page_params(params.limit, params.offset)
+    if limit is None:
+        limit = 100  # default page so an omitted limit cannot dump the whole table
     push_pagination(qb, limit, offset)
     rows = db.fetch_all(qb.text, *qb.args)
     if limit is not None:
