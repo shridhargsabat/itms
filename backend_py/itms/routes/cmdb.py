@@ -6,7 +6,7 @@ from fastapi import APIRouter
 from starlette.responses import Response
 
 from itms.app import Mount
-from itms.auth_ctx import ADMIN, ME, Principal
+from itms.auth_ctx import ADMIN, ME, STAFF, Principal
 from itms.db import DB, Db
 from itms.errors import AppError, not_found
 from itms.models.rows import CiRelationship, ImpactedAsset, ImpactResponse, TopologyEdge, TopologyNode
@@ -43,7 +43,7 @@ def would_create_cycle(db, parent_asset_id, child_asset_id) -> bool:
         """, child_asset_id, parent_asset_id))
 
 
-@router.get("/topology")
+@router.get("/topology", dependencies=[STAFF])
 def topology(db: Db = DB):
     nodes = db.fetch_all(
         "SELECT id, asset_tag, name, category, status FROM assets ORDER BY name")
@@ -55,7 +55,7 @@ def topology(db: Db = DB):
     })
 
 
-@router.get("/impact/{asset_id}")
+@router.get("/impact/{asset_id}", dependencies=[STAFF])
 def impact(asset_id=plain_uuid_path("asset_id"), db: Db = DB):  # noqa: B008 - FastAPI Depends-in-default pattern
     if not db.scalar("SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)", asset_id):
         raise not_found("asset not found")
