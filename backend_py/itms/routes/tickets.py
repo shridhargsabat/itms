@@ -165,9 +165,18 @@ def create_ticket_core(db: Db, actor_id, role: str, body: CreateTicketRequest) -
     assignee_id = body.assignee_id if role_tiers.is_staff(role) else None
     if assignee_id is not None:
         check_assignee(db, assignee_id)
-    if body.asset_id is not None and not db.scalar(
-            "SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)", body.asset_id):
-        raise AppError(422, "asset not found")
+    # T8: non-staff may only link an asset assigned to them (mirrors the
+    # portal predicate in portal.py); staff may link any existing asset.
+    if body.asset_id is not None:
+        if role_tiers.is_staff(role):
+            asset_ok = db.scalar(
+                "SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1)", body.asset_id)
+        else:
+            asset_ok = db.scalar(
+                "SELECT EXISTS(SELECT 1 FROM assets WHERE id = $1 AND assigned_to_user_id = $2)",
+                body.asset_id, actor_id)
+        if not asset_ok:
+            raise AppError(422, "asset not found")
     if body.license_id is not None and not db.scalar(
             "SELECT EXISTS(SELECT 1 FROM licenses WHERE id = $1)", body.license_id):
         raise AppError(422, "license not found")

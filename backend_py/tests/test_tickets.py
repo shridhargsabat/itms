@@ -244,6 +244,42 @@ def test_create_nonstaff_forced_requester_and_no_assignee(client, db, as_):
     assert t["priority"] == "HIGH" and t["ticket_type"] == "SERVICE_REQUEST"
 
 
+def _make_asset(db, assigned_to):
+    tag = f"AST-{uuid.uuid4().hex[:8]}"
+    return db.scalar(
+        "INSERT INTO assets (asset_tag, name, category, serial_number, assigned_to_user_id) "
+        "VALUES ($1, 'Probe', 'LAPTOP', $2, $3) RETURNING id",
+        tag, f"SN-{uuid.uuid4().hex[:8]}", assigned_to), tag
+
+
+def test_create_asset_ownership_nonstaff_422_own_ok_staff_any(client, db, as_):
+    # T8: a non-staff requester may only link an asset assigned to them
+    # (mirrors portal.py); staff may link any existing asset.
+    others_asset, others_tag = _make_asset(db, OTHER)
+    own_asset, own_tag = _make_asset(db, EMP)
+    unassigned_asset, _ = _make_asset(db, None)
+
+    r = client.post(URL, headers=as_("emp"),
+                    json={"title": "others asset", "asset_id": str(others_asset)})
+    assert r.status_code == 422, r.text
+    assert r.json()["error"] == "asset not found"
+    r = client.post(URL, headers=as_("emp"),
+                    json={"title": "unassigned asset", "asset_id": str(unassigned_asset)})
+    assert r.status_code == 422, r.text
+
+    r = client.post(URL, headers=as_("emp"),
+                    json={"title": "own asset", "asset_id": str(own_asset)})
+    assert r.status_code == 201, r.text
+    assert r.json()["asset_id"] == str(own_asset) and r.json()["asset_tag"] == own_tag
+
+    for who in ("agent", "admin"):
+        r = client.post(URL, headers=as_(who),
+                        json={"title": f"staff {who} any asset", "asset_id": str(others_asset)})
+        assert r.status_code == 201, (who, r.text)
+        assert r.json()["asset_id"] == str(others_asset)
+        assert r.json()["asset_tag"] == others_tag
+
+
 def test_create_staff_on_behalf_notifies(client, db, as_):
     r = client.post(URL, headers=as_("admin"), json={
         "title": "behalf probe", "requester_id": str(EMP), "assignee_id": str(AGENT)})
