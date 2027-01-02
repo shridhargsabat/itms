@@ -594,3 +594,63 @@ def test_list_and_download_documents(client, db, as_, tmp_path):
         db.execute("DELETE FROM asset_documents WHERE asset_id = $1", asset_id)
         db.execute("DELETE FROM assets WHERE id = $1", asset_id)
         db.execute("DELETE FROM users WHERE id = $1", user)
+
+
+def _seed_download_doc(db, tmp_path, filename, marker):
+    user = _seed_doc_user(db, marker)
+    asset_id = db.scalar(
+        "INSERT INTO assets (asset_tag, name, category, serial_number) "
+        "VALUES ($1, 'cd asset', 'LAPTOP', $2) RETURNING id",
+        f"ASTCD-{marker}", f"SNCD-{marker}")
+    doc_id = uuid.uuid4()
+    path = tmp_path / f"cd_{uuid.uuid4()}.pdf"
+    path.write_bytes(b"%PDF-cd")
+    _insert_doc(db, doc_id, asset_id, filename, str(path), user)
+    return user, asset_id, doc_id
+
+
+def _cleanup_download_doc(db, user, asset_id, doc_id):
+    db.execute("DELETE FROM asset_documents WHERE id = $1", doc_id)
+    db.execute("DELETE FROM assets WHERE id = $1", asset_id)
+    db.execute("DELETE FROM users WHERE id = $1", user)
+
+
+def test_download_document_sanitizes_quote_and_semicolon_in_filename(client, db, as_, tmp_path):
+    # T6: a stored filename with a quote must not break out of the quoted
+    # filename parameter (the semicolon then stays inside the one value).
+    from email.message import Message
+
+    marker = uuid.uuid4().hex
+    user, asset_id, doc_id = _seed_download_doc(
+        db, tmp_path, 'evil";inj.pdf', marker)
+    try:
+        r = client.get(
+            f"/api/v1/assets/{asset_id}/documents/{doc_id}/download",
+            headers=as_("agent"))
+        assert r.status_code == 200, r.text
+        header = r.headers["content-disposition"]
+        assert header == 'attachment; filename="evil_;inj.pdf"'
+        assert header.count("filename=") == 1
+        assert header.count('"') == 2
+        msg = Message()
+        msg["Content-Disposition"] = header
+        # A breakout would make the parser see filename="evil" plus a stray
+        # `inj.pdf"` token; the sanitized header parses as one filename value.
+        assert msg.get_filename() == "evil_;inj.pdf"
+    finally:
+        _cleanup_download_doc(db, user, asset_id, doc_id)
+
+
+def test_download_document_preserves_normal_filename(client, db, as_, tmp_path):
+    marker = uuid.uuid4().hex
+    user, asset_id, doc_id = _seed_download_doc(
+        db, tmp_path, "quarterly report.pdf", marker)
+    try:
+        r = client.get(
+            f"/api/v1/assets/{asset_id}/documents/{doc_id}/download",
+            headers=as_("agent"))
+        assert r.status_code == 200, r.text
+        assert r.headers["content-disposition"] == (
+            'attachment; filename="quarterly report.pdf"')
+    finally:
+        _cleanup_download_doc(db, user, asset_id, doc_id)

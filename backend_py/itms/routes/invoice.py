@@ -39,7 +39,7 @@ from itms.db import DB, Db
 from itms.errors import AppError, Rejection, not_found
 from itms.llm import DEFAULT_MODEL, SESSION_HEADER, SESSION_VALUE
 from itms.models.rows import AssetDocument
-from itms.util import audit
+from itms.util import audit, content_disposition
 from itms.wire import JsonOut, multipart_file, plain_uuid_path, project
 
 #: 413 rejection raised when the multipart body exceeds MAX_UPLOAD_BYTES.
@@ -564,8 +564,7 @@ def download_document(db, asset_id: uuid.UUID, doc_id: uuid.UUID) -> Response:
     except OSError as e:
         raise AppError(500, f"read: {e}") from None
     content_type = doc["content_type"] if _header_value_ok(doc["content_type"]) else "application/pdf"
-    disposition_value = f'attachment; filename="{doc["filename"]}"'
-    disposition = disposition_value if _header_value_ok(disposition_value) else "attachment"
+    disposition = content_disposition(doc["filename"])
     return Response(content=data, media_type=content_type,
                     headers={"content-disposition": disposition})
 
