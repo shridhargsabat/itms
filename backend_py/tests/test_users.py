@@ -43,12 +43,17 @@ def test_role_is_active_reads_role_master(db):
         db.execute("DELETE FROM roles WHERE code = $1", code)
 
 
-def test_list_users_open_to_any_authenticated(client, as_):
+def test_list_users_requires_staff_or_admin(client, as_):
+    # T2 rescan fix: requester-tier accounts must not enumerate every user
+    # (incl. inactive/other-department). Staff/admin keep search+paging;
+    # employees use the department-scoped /portal/team directory instead.
     assert client.get(URL).status_code == 401
-    r = client.get(URL, headers=as_("emp"))
-    assert r.status_code == 200
-    emails = {u["email"] for u in r.json()}
-    assert "admin@parity.example" in emails
+    assert client.get(URL, headers=as_("emp")).status_code == 403
+    for who in ("agent", "admin"):
+        r = client.get(URL, headers=as_(who))
+        assert r.status_code == 200, who
+        emails = {u["email"] for u in r.json()}
+        assert "admin@parity.example" in emails
 
 
 def test_list_users_filters_sort_and_pagination(client, db, as_):
@@ -58,26 +63,48 @@ def test_list_users_filters_sort_and_pagination(client, db, as_):
             "INSERT INTO users (name, email, role, department, password_hash) VALUES ($1,$2,$3,$4,'x')",
             f"zz{marker} {name}", f"zz{marker}-{role.lower()}@example.com", role, dept)
     try:
-        r = client.get(URL, headers=as_("emp"), params={"search": f"zz{marker}"})
+        # staff-tier search works (first leg as agent; the rest as admin)
+        r = client.get(URL, headers=as_("agent"), params={"search": f"zz{marker}"})
         assert [u["name"] for u in r.json()] == [f"zz{marker} Aaa One", f"zz{marker} Aaa Two"]
         assert r.headers["x-total-count"] == "2"
-        r = client.get(URL, headers=as_("emp"), params={"search": f"zz{marker}", "role": "AGENT"})
+        r = client.get(URL, headers=as_("admin"), params={"search": f"zz{marker}", "role": "AGENT"})
         assert [u["name"] for u in r.json()] == [f"zz{marker} Aaa Two"]
-        r = client.get(URL, headers=as_("emp"), params={"search": f"zz{marker}", "department": "IT"})
+        r = client.get(URL, headers=as_("admin"), params={"search": f"zz{marker}", "department": "IT"})
         assert [u["name"] for u in r.json()] == [f"zz{marker} Aaa One"]
-        r = client.get(URL, headers=as_("emp"),
+        r = client.get(URL, headers=as_("admin"),
                        params={"search": f"zz{marker}", "sort": "name", "order": "desc"})
         assert [u["name"] for u in r.json()] == [f"zz{marker} Aaa Two", f"zz{marker} Aaa One"]
-        r = client.get(URL, headers=as_("emp"), params={"search": f"zz{marker}", "limit": 1, "offset": 1})
+        r = client.get(URL, headers=as_("admin"), params={"search": f"zz{marker}", "limit": 1, "offset": 1})
         assert [u["name"] for u in r.json()] == [f"zz{marker} Aaa Two"]
         assert r.headers["x-total-count"] == "2"
         # wildcard in search is literal, not a pattern
-        r = client.get(URL, headers=as_("emp"), params={"search": "zz%"})
+        r = client.get(URL, headers=as_("admin"), params={"search": "zz%"})
         assert r.json() == []
         # bad sort falls back to name; bad limit is a query rejection
-        r = client.get(URL, headers=as_("emp"), params={"search": f"zz{marker}", "sort": "bogus"})
+        r = client.get(URL, headers=as_("admin"), params={"search": f"zz{marker}", "sort": "bogus"})
         assert r.status_code == 200 and r.json()[0]["name"] == f"zz{marker} Aaa One"
-        assert client.get(URL, headers=as_("emp"), params={"limit": "abc"}).status_code == 400
+        assert client.get(URL, headers=as_("admin"), params={"limit": "abc"}).status_code == 400
+    finally:
+        db.execute("DELETE FROM users WHERE email LIKE $1", f"zz{marker}%")
+
+
+def test_list_users_omitted_limit_defaults_to_100(client, db, as_):
+    # T2 rescan fix: no limit must not dump the whole table (default page 100,
+    # total still reports the full filtered count, offset paging still works).
+    marker = _marker()
+    for i in range(105):
+        db.execute(
+            "INSERT INTO users (name, email, role, department, password_hash) "
+            "VALUES ($1,$2,'EMPLOYEE','IT','x')",
+            f"zz{marker} Bulk {i:03d}", f"zz{marker}-bulk{i:03d}@example.com")
+    try:
+        r = client.get(URL, headers=as_("admin"), params={"search": f"zz{marker}"})
+        assert r.status_code == 200
+        assert len(r.json()) == 100
+        assert r.headers["x-total-count"] == "105"
+        r = client.get(URL, headers=as_("agent"), params={"search": f"zz{marker}", "offset": 100})
+        assert len(r.json()) == 5
+        assert r.headers["x-total-count"] == "105"
     finally:
         db.execute("DELETE FROM users WHERE email LIKE $1", f"zz{marker}%")
 
