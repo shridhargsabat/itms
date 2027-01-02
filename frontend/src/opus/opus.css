@@ -2178,6 +2178,17 @@
 [data-family="opus"] .op-ai-quiet { color: var(--op-soft); }
 [data-family="opus"] .op-ai-skel { background: var(--op-track); }
 [data-family="opus"] .op-ai-close:hover { background: var(--op-hover); }
+/* Coarse pointers get the full 44px control height on every AI-panel
+   button (close, mode chips, Use suggestion / Try again / Retry /
+   Dismiss) and on the Sparkles trigger — QA t_1fc553d0 measured all of
+   them at the 36px compact height on a 390px touch viewport. Fine
+   pointers keep the 36px compact rules above unchanged. min-width too:
+   the close button is icon-only, and text buttons already exceed 44px
+   wide, so this never forces a wider layout at 390px (rows still wrap). */
+@media (pointer: coarse) {
+  [data-family="opus"] .op-ai-trigger,
+  [data-family="opus"] .op-ai-panel button { min-height: var(--op-ctl); min-width: var(--op-ctl); }
+}
 @media (prefers-reduced-motion: reduce) {
   [data-family="opus"] .op-ai-skel { animation: none; }
 }
